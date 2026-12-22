@@ -1,0 +1,143 @@
+import type { Db, DbListener, TransactionResult, TransactionUpdater, Unsubscribe, UpdateValues } from './types';
+import { clone, normalizePath, splitPath } from './paths';
+
+type Json = unknown;
+
+function isObject(value: Json): value is Record<string, Json> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * In-memory Db used in tests and in DEMO MODE (no Firebase env vars).
+ * Data lives only in this browser tab / process and is never saved.
+ */
+export class MemoryDb implements Db {
+  private root: Json = null;
+  private listeners = new Map<string, Set<DbListener<unknown>>>();
+  private connectionListeners = new Set<(online: boolean) => void>();
+  private online = true;
+  private pushCounter = 0;
+  private queue: Promise<unknown> = Promise.resolve();
+
+  constructor(initial?: unknown) {
+    if (initial !== undefined) this.root = clone(initial);
+  }
+
+  private read(path: string): Json {
+    let node: Json = this.root;
+    for (const segment of splitPath(path)) {
+      if (Array.isArray(node)) {
+        const index = Number(segment);
+        if (!Number.isInteger(index) || index < 0 || index >= node.length) return null;
+        node = node[index];
+      } else if (isObject(node)) {
+        if (!(segment in node)) return null;
+        node = node[segment];
+      } else {
+        return null;
+      }
+    }
+    return node === undefined ? null : node;
+  }
+
+  private write(path: string, value: Json): void {
+    const segments = splitPath(path);
+    const clean = value === undefined ? null : clone(value);
+    if (segments.length === 0) {
+      this.root = clean;
+      return;
+    }
+    if (!isObject(this.root) && !Array.isArray(this.root)) this.root = {};
+    let node = this.root as Record<string, Json>;
+    for (let i = 0; i < segments.length - 1; i++) {
+      const key = segments[i];
+      const child = node[key];
+      if (!isObject(child) && !Array.isArray(child)) node[key] = {};
+      node = node[key] as Record<string, Json>;
+    }
+    const last = segments[segments.length - 1];
+    if (clean === null) delete node[last];
+    else node[last] = clean;
+  }
+
+  private notify(): void {
+    for (const [path, set] of this.listeners) {
+      const value = clone(this.read(path));
+      for (const listener of set) listener(value);
+    }
+  }
+
+  async get<T>(path: string): Promise<T | null> {
+    return clone(this.read(path)) as T | null;
+  }
+
+  async set<T>(path: string, value: T): Promise<void> {
+    this.write(path, value);
+    this.notify();
+  }
+
+  async update(path: string, values: UpdateValues): Promise<void> {
+    for (const [childPath, value] of Object.entries(values)) {
+      const full = normalizePath(path + '/' + childPath);
+      this.write(full, value);
+    }
+    this.notify();
+  }
+
+  async push<T>(path: string, value: T): Promise<string> {
+    this.pushCounter += 1;
+    const key = `-demo${Date.now().toString(36)}${this.pushCounter.toString(36).padStart(4, '0')}`;
+    this.write(normalizePath(path) + '/' + key, value);
+    this.notify();
+    return key;
+  }
+
+  subscribe<T>(path: string, listener: DbListener<T>): Unsubscribe {
+    const key = normalizePath(path);
+    let set = this.listeners.get(key);
+    if (!set) {
+      set = new Set();
+      this.listeners.set(key, set);
+    }
+    const wrapped = listener as DbListener<unknown>;
+    set.add(wrapped);
+    listener(clone(this.read(path)) as T | null);
+    return () => {
+      set.delete(wrapped);
+      if (set.size === 0) this.listeners.delete(key);
+    };
+  }
+
+  runTransaction<T>(path: string, updater: TransactionUpdater<T>): Promise<TransactionResult<T>> {
+    // Serialize transactions so concurrent calls see each other's results.
+    const run = this.queue.then(() => {
+      const current = clone(this.read(path)) as T | null;
+      const next = updater(current);
+      if (next === undefined) return { committed: false, value: current };
+      this.write(path, next);
+      this.notify();
+      return { committed: true, value: clone(next) as T | null };
+    });
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  subscribeConnection(listener: (online: boolean) => void): Unsubscribe {
+    this.connectionListeners.add(listener);
+    listener(this.online);
+    return () => {
+      this.connectionListeners.delete(listener);
+    };
+  }
+
+  /** Test helper: simulate going offline/online. */
+  setOnline(online: boolean): void {
+    this.online = online;
+    for (const listener of this.connectionListeners) listener(online);
+  }
+}
+
+/** Creates a new in-memory database, optionally pre-filled with data. */
+export function createMemoryDb(initial?: unknown): MemoryDb {
+  return new MemoryDb(initial);
+}
