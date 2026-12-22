@@ -312,9 +312,18 @@ function ChangePinSection({ db, eventId }: { db: Db; eventId: string }) {
         return;
       }
       const hash = await hashPin(next);
-      await db.update(settingsPath(eventId), { staffPinHash: hash });
-      // Keep this session unlocked with the new PIN.
+      // Keep this session unlocked with the new PIN. Mark it before the write:
+      // the write notifies the settings subscribers, and the gate re-renders
+      // with the new hash right away. If the session still held the old hash at
+      // that moment, the gate would lock.
       markUnlocked(hash);
+      try {
+        await db.update(settingsPath(eventId), { staffPinHash: hash });
+      } catch (writeError) {
+        // The write failed, so the old PIN is still stored: restore this session's unlock.
+        if (stored?.staffPinHash) markUnlocked(stored.staffPinHash);
+        throw writeError;
+      }
       setCurrent('');
       setNext('');
       setConfirm('');
