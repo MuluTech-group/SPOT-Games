@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -7,7 +8,7 @@ import { db } from '../../lib/db';
 import { EVENT_ID } from '../../lib/db/event';
 import { seedDemoEvent } from '../../lib/domain/seed';
 import type { Settings, Team } from '../../lib/domain/types';
-import { hashPin, markUnlocked } from '../auth/pin';
+import { UNLOCK_STORAGE_KEY, hashPin, markUnlocked } from '../auth/pin';
 
 const settingsPath = 'events/' + EVENT_ID + '/settings';
 const PIN = '2468';
@@ -134,6 +135,59 @@ describe('settings page: team size and PIN', () => {
     expect(JSON.stringify(settings)).not.toContain('9876');
     // Still unlocked on this device after the change.
     expect(screen.getByRole('heading', { level: 2, name: 'Team colors' })).toBeInTheDocument();
+  });
+
+  it('keeps the Settings page unlocked after changing the PIN when rendered under StrictMode', async () => {
+    const user = userEvent.setup();
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={['/settings']}>
+          <AppRoutes />
+        </MemoryRouter>
+      </StrictMode>,
+    );
+    await screen.findByRole('heading', { level: 2, name: 'Team colors' });
+    await user.type(screen.getByLabelText('Current PIN'), PIN);
+    await user.type(screen.getByLabelText('New PIN'), '9876');
+    await user.type(screen.getByLabelText('Confirm new PIN'), '9876');
+    await user.click(screen.getByRole('button', { name: 'Change PIN' }));
+    expect(await screen.findByText('PIN changed.')).toBeInTheDocument();
+    await waitFor(async () => expect((await storedSettings()).staffPinHash).toBe(await hashPin('9876')));
+    // The page stays unlocked instead of switching to the PIN gate.
+    expect(screen.queryByRole('heading', { name: 'Staff PIN' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Team colors' })).toBeInTheDocument();
+    expect(screen.getByText('PIN changed.')).toBeInTheDocument();
+  });
+
+  it('marks the session unlocked with the new hash before the new hash is written', async () => {
+    const user = userEvent.setup();
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={['/settings']}>
+          <AppRoutes />
+        </MemoryRouter>
+      </StrictMode>,
+    );
+    await screen.findByRole('heading', { level: 2, name: 'Team colors' });
+    const newHash = await hashPin('9876');
+    // Record what the session holds at the moment the settings subscribers are
+    // told about the new PIN hash. In the browser the gate re-renders right
+    // then, so the session must already be unlocked with the new hash.
+    const sessionAtNotify: (string | null)[] = [];
+    const unsubscribe = db.subscribe<Settings>(settingsPath, (value) => {
+      if (value?.staffPinHash === newHash) sessionAtNotify.push(sessionStorage.getItem(UNLOCK_STORAGE_KEY));
+    });
+
+    await user.type(screen.getByLabelText('Current PIN'), PIN);
+    await user.type(screen.getByLabelText('New PIN'), '9876');
+    await user.type(screen.getByLabelText('Confirm new PIN'), '9876');
+    await user.click(screen.getByRole('button', { name: 'Change PIN' }));
+    expect(await screen.findByText('PIN changed.')).toBeInTheDocument();
+    unsubscribe();
+
+    expect(sessionAtNotify.length).toBeGreaterThan(0);
+    for (const stored of sessionAtNotify) expect(stored).toBe(newHash);
+    expect(screen.queryByRole('heading', { name: 'Staff PIN' })).not.toBeInTheDocument();
   });
 
   it('refuses to change the PIN when the current PIN is wrong', async () => {
