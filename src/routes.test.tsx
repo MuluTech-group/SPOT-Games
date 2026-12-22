@@ -26,9 +26,9 @@ describe('routes', () => {
     expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument();
   });
 
-  it('shows the team code on /t/:code', () => {
+  it('shows the not-found message on /t/:code for an unknown team code', async () => {
     renderAt('/t/ABC234');
-    expect(screen.getByText(/ABC234/)).toBeInTheDocument();
+    expect(await screen.findByText('Team not found - ask check-in')).toBeInTheDocument();
   });
 
   it('shows a not-found page for unknown URLs', () => {
