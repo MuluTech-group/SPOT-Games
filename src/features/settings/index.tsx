@@ -1,8 +1,371 @@
-/** Route stub: renders the page title only. */
-export default function Page() {
+import { useId, useState, type FormEvent } from 'react';
+import { db as appDb, EVENT_ID } from '../../lib/db';
+import type { Db } from '../../lib/db/types';
+import type { Settings, TeamColor } from '../../lib/domain/types';
+import { PinGate } from '../auth/PinGate';
+import { MIN_PIN_LENGTH, hashPin, isValidPin, markUnlocked, verifyPin } from '../auth/pin';
+import { normalizeSettings, settingsPath, useSettings, useTeams } from '../auth/settingsStore';
+import {
+  addColor,
+  deleteBlockedReason,
+  deleteColor,
+  renameColor,
+  reorderColor,
+  setTeamSize,
+  type ReducerResult,
+} from './reducers';
+import '../auth/auth.css';
+import './settings.css';
+
+interface PageProps {
+  db?: Db;
+  eventId?: string;
+}
+
+/** Settings page (/settings), behind the staff PIN. */
+export default function SettingsPage({ db = appDb, eventId = EVENT_ID }: PageProps) {
   return (
-    <section className="page">
+    <PinGate title="Settings" db={db} eventId={eventId}>
+      <SettingsContent db={db} eventId={eventId} />
+    </PinGate>
+  );
+}
+
+function SettingsContent({ db, eventId }: { db: Db; eventId: string }) {
+  const { settings } = useSettings(db, eventId);
+  const teams = useTeams(db, eventId);
+
+  if (!settings) {
+    return (
+      <section className="page">
+        <h1>Settings</h1>
+        <p className="muted">Loading…</p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="page settings-page">
       <h1>Settings</h1>
+      <TeamColorsSection db={db} eventId={eventId} settings={settings} teams={teams} />
+      <TeamSizeSection db={db} eventId={eventId} settings={settings} />
+      <ChangePinSection db={db} eventId={eventId} />
+    </section>
+  );
+}
+
+/** Applies a reducer to the latest settings inside a transaction and writes the result. */
+async function applyReducer(
+  db: Db,
+  eventId: string,
+  reducer: (current: Settings) => ReducerResult,
+): Promise<string | null> {
+  let error: string | null = null;
+  await db.runTransaction<Partial<Settings>>(settingsPath(eventId), (current) => {
+    const result = reducer(normalizeSettings(current));
+    if (!result.ok) {
+      error = result.error;
+      return undefined;
+    }
+    error = null;
+    return result.settings;
+  });
+  return error;
+}
+
+function TeamColorsSection({
+  db,
+  eventId,
+  settings,
+  teams,
+}: {
+  db: Db;
+  eventId: string;
+  settings: Settings;
+  teams: ReturnType<typeof useTeams>;
+}) {
+  const id = useId();
+  const [name, setName] = useState('');
+  const [hex, setHex] = useState('#7c3aed');
+  const [error, setError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+
+  async function run(reducer: (current: Settings) => ReducerResult): Promise<boolean> {
+    try {
+      const err = await applyReducer(db, eventId, reducer);
+      setError(err);
+      return err === null;
+    } catch (e) {
+      setError('Could not save: ' + (e instanceof Error ? e.message : String(e)));
+      return false;
+    }
+  }
+
+  async function onAdd(event: FormEvent) {
+    event.preventDefault();
+    if (await run((current) => addColor(current, { name, hex }))) {
+      setName('');
+    }
+  }
+
+  async function onRename(event: FormEvent, colorId: string) {
+    event.preventDefault();
+    if (await run((current) => renameColor(current, colorId, editName))) {
+      setEditingId(null);
+    }
+  }
+
+  return (
+    <section className="settings-section" aria-labelledby={id + '-title'}>
+      <h2 id={id + '-title'}>Team colors</h2>
+      {error ? (
+        <p role="alert" className="pin-error">
+          {error}
+        </p>
+      ) : null}
+      <ul className="color-list">
+        {settings.teamColors.map((color: TeamColor, index: number) => {
+          const blocked = deleteBlockedReason(color.id, teams);
+          const reasonId = id + '-reason-' + color.id;
+          return (
+            <li key={color.id} className="color-row">
+              <span className="color-swatch" style={{ background: color.hex }} aria-hidden="true" />
+              <div className="color-main">
+                {editingId === color.id ? (
+                  <form className="color-rename" onSubmit={(e) => onRename(e, color.id)}>
+                    <label className="sr-only" htmlFor={id + '-rename-' + color.id}>
+                      New name for {color.name}
+                    </label>
+                    <input
+                      id={id + '-rename-' + color.id}
+                      value={editName}
+                      onChange={(e) => setEditName(e.target.value)}
+                      autoFocus
+                    />
+                    <button type="submit" className="btn">
+                      Save
+                    </button>
+                    <button type="button" className="btn" onClick={() => setEditingId(null)}>
+                      Cancel
+                    </button>
+                  </form>
+                ) : (
+                  <span className="color-name">
+                    {color.name} <span className="muted">{color.hex}</span>
+                  </span>
+                )}
+                {blocked ? (
+                  <span id={reasonId} className="color-reason muted">
+                    {blocked}
+                  </span>
+                ) : null}
+              </div>
+              <div className="color-actions">
+                <button
+                  type="button"
+                  className="btn"
+                  aria-label={'Move ' + color.name + ' up'}
+                  disabled={index === 0}
+                  onClick={() => run((current) => reorderColor(current, color.id, -1))}
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  aria-label={'Move ' + color.name + ' down'}
+                  disabled={index === settings.teamColors.length - 1}
+                  onClick={() => run((current) => reorderColor(current, color.id, 1))}
+                >
+                  ↓
+                </button>
+                {editingId === color.id ? null : (
+                  <button
+                    type="button"
+                    className="btn"
+                    aria-label={'Rename ' + color.name}
+                    onClick={() => {
+                      setEditingId(color.id);
+                      setEditName(color.name);
+                    }}
+                  >
+                    Rename
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  aria-label={'Delete ' + color.name}
+                  disabled={blocked !== null}
+                  aria-describedby={blocked ? reasonId : undefined}
+                  title={blocked ?? undefined}
+                  onClick={() => run((current) => deleteColor(current, color.id, teams))}
+                >
+                  Delete
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <form className="color-add" onSubmit={onAdd}>
+        <h3>Add a color</h3>
+        <label htmlFor={id + '-name'}>Name</label>
+        <input id={id + '-name'} value={name} onChange={(e) => setName(e.target.value)} />
+        <label htmlFor={id + '-hex'}>Hex</label>
+        <div className="color-hex-inputs">
+          <input
+            type="color"
+            aria-label="Pick a color"
+            value={/^#[0-9a-fA-F]{6}$/.test(hex) ? hex : '#000000'}
+            onChange={(e) => setHex(e.target.value)}
+          />
+          <input id={id + '-hex'} value={hex} onChange={(e) => setHex(e.target.value)} placeholder="#1d4ed8" />
+        </div>
+        <button type="submit" className="btn btn-primary">
+          Add color
+        </button>
+      </form>
+    </section>
+  );
+}
+
+function TeamSizeSection({ db, eventId, settings }: { db: Db; eventId: string; settings: Settings }) {
+  const id = useId();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const value = draft ?? String(settings.teamSize);
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    setSaved(false);
+    const parsed = value.trim() === '' ? NaN : Number(value);
+    try {
+      const err = await applyReducer(db, eventId, (current) => setTeamSize(current, parsed));
+      setError(err);
+      if (err === null) {
+        setDraft(null);
+        setSaved(true);
+      }
+    } catch (e) {
+      setError('Could not save: ' + (e instanceof Error ? e.message : String(e)));
+    }
+  }
+
+  return (
+    <section className="settings-section" aria-labelledby={id + '-title'}>
+      <h2 id={id + '-title'}>Team size</h2>
+      <p className="muted">Soft cap: a team at or above this size is marked full but can still take guests.</p>
+      <form className="team-size-form" onSubmit={onSubmit}>
+        <label htmlFor={id + '-size'}>Team size</label>
+        <input
+          id={id + '-size'}
+          type="number"
+          inputMode="numeric"
+          min={1}
+          step={1}
+          value={value}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setSaved(false);
+          }}
+        />
+        <button type="submit" className="btn btn-primary">
+          Save team size
+        </button>
+      </form>
+      {error ? (
+        <p role="alert" className="pin-error">
+          {error}
+        </p>
+      ) : null}
+      {saved ? <p role="status">Team size saved.</p> : null}
+    </section>
+  );
+}
+
+function ChangePinSection({ db, eventId }: { db: Db; eventId: string }) {
+  const id = useId();
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    setSaved(false);
+    if (!isValidPin(next)) {
+      setError('The new PIN must be at least ' + MIN_PIN_LENGTH + ' digits.');
+      return;
+    }
+    if (next !== confirm) {
+      setError('The two new PINs do not match.');
+      return;
+    }
+    try {
+      const stored = await db.get<Partial<Settings>>(settingsPath(eventId));
+      if (!(await verifyPin(current, stored?.staffPinHash))) {
+        setError('The current PIN is wrong.');
+        return;
+      }
+      const hash = await hashPin(next);
+      await db.update(settingsPath(eventId), { staffPinHash: hash });
+      // Keep this session unlocked with the new PIN.
+      markUnlocked(hash);
+      setCurrent('');
+      setNext('');
+      setConfirm('');
+      setError(null);
+      setSaved(true);
+    } catch (e) {
+      setError('Could not change the PIN: ' + (e instanceof Error ? e.message : String(e)));
+    }
+  }
+
+  return (
+    <section className="settings-section" aria-labelledby={id + '-title'}>
+      <h2 id={id + '-title'}>Change PIN</h2>
+      <form className="pin-form" onSubmit={onSubmit}>
+        <label htmlFor={id + '-current'}>Current PIN</label>
+        <input
+          id={id + '-current'}
+          type="password"
+          inputMode="numeric"
+          autoComplete="off"
+          value={current}
+          onChange={(e) => setCurrent(e.target.value)}
+        />
+        <label htmlFor={id + '-new'}>New PIN</label>
+        <input
+          id={id + '-new'}
+          type="password"
+          inputMode="numeric"
+          autoComplete="off"
+          value={next}
+          onChange={(e) => setNext(e.target.value)}
+        />
+        <label htmlFor={id + '-confirm'}>Confirm new PIN</label>
+        <input
+          id={id + '-confirm'}
+          type="password"
+          inputMode="numeric"
+          autoComplete="off"
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value)}
+        />
+        {error ? (
+          <p role="alert" className="pin-error">
+            {error}
+          </p>
+        ) : null}
+        {saved ? <p role="status">PIN changed.</p> : null}
+        <button type="submit" className="btn btn-primary">
+          Change PIN
+        </button>
+      </form>
     </section>
   );
 }
