@@ -1,0 +1,11 @@
+import type { GamePanelEntry } from './GameArea';
+import DemoPanel, { DEMO_GAME_ID } from './DemoPanel';
+
+/**
+ * Registry of game panels on the leader page.
+ * Keep one entry per line, sorted alphabetically by id, so later game tickets
+ * only add their own line.
+ */
+export const gamePanels: GamePanelEntry[] = [
+  { id: DEMO_GAME_ID, label: 'Demo game', Panel: DemoPanel },
+];

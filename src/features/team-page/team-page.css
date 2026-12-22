@@ -1,0 +1,198 @@
+.team-page {
+  display: grid;
+  gap: 1rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.team-page *,
+.team-page *::before,
+.team-page *::after {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.team-banner {
+  border-radius: var(--radius);
+  padding: 1rem;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+}
+
+.team-banner-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.team-banner-label,
+.team-color-name {
+  margin: 0;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.9;
+}
+
+.team-page .team-name {
+  margin: 0.25rem 0;
+  color: inherit;
+  border-left: 0;
+  padding-left: 0;
+  font-size: 1.8rem;
+  line-height: 1.2;
+}
+
+.team-offline-badge {
+  display: inline-block;
+  background: var(--color-crimson);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+}
+
+.team-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.team-stat {
+  background: #fff;
+  border: 1px solid var(--color-ivory-dark);
+  border-radius: var(--radius);
+  padding: 0.75rem;
+  display: grid;
+  gap: 0.15rem;
+  text-align: center;
+}
+
+.team-stat-label {
+  font-size: 0.8rem;
+  color: var(--color-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.team-stat-value {
+  font-size: 1.8rem;
+  font-weight: 700;
+  color: var(--color-emerald-dark);
+}
+
+.team-stat-value small {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+
+.team-section,
+.game-area {
+  background: #fff;
+  border: 1px solid var(--color-ivory-dark);
+  border-radius: var(--radius);
+  padding: 0.75rem 1rem;
+}
+
+.team-page h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+  color: var(--color-emerald-dark);
+}
+
+.team-members,
+.team-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.team-members li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--color-ivory-dark);
+}
+
+.team-members li:last-child {
+  border-bottom: 0;
+}
+
+.team-leader-tag {
+  flex: none;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: var(--color-gold);
+  color: #2b2206;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+}
+
+.team-history li {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: baseline;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--color-ivory-dark);
+}
+
+.team-history li:last-child {
+  border-bottom: 0;
+}
+
+.team-history-points {
+  font-weight: 700;
+  color: var(--color-emerald-dark);
+}
+
+.team-history-points.is-negative {
+  color: var(--color-crimson);
+}
+
+.team-history li.is-undone .team-history-activity {
+  text-decoration: line-through;
+  color: var(--color-muted);
+}
+
+.team-history-time {
+  font-size: 0.8rem;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.game-slot + .game-slot {
+  margin-top: 0.75rem;
+}
+
+.game-panel h3 {
+  margin: 0 0 0.25rem;
+}
+
+.team-not-found-message {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--color-crimson);
+}
+
+@media (max-width: 380px) {
+  .team-page {
+    gap: 0.75rem;
+  }
+
+  .team-section,
+  .game-area,
+  .team-banner {
+    padding: 0.65rem 0.75rem;
+  }
+}
