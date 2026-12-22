@@ -1,0 +1,63 @@
+/* Staff PIN gate (mobile first). */
+.pin-gate {
+  max-width: 26rem;
+}
+
+.pin-form {
+  display: grid;
+  gap: 0.5rem;
+  background: #fff;
+  border: 1px solid #e6dcc3;
+  border-radius: 10px;
+  padding: 1rem;
+}
+
+.pin-form h2 {
+  margin: 0;
+}
+
+.pin-form label {
+  font-weight: 600;
+}
+
+.pin-form input {
+  font-size: 1.25rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid #b8ad92;
+  border-radius: 8px;
+  width: 100%;
+  letter-spacing: 0.2em;
+}
+
+.pin-error {
+  color: #9b1c1c;
+  font-weight: 600;
+  margin: 0.25rem 0;
+}
+
+.btn {
+  font: inherit;
+  font-weight: 600;
+  padding: 0.6rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid #b8ad92;
+  background: #fff;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: #0f5c3f;
+  border-color: #0f5c3f;
+  color: #fff;
+}
+
+.btn-danger {
+  color: #9b1c1c;
+  border-color: #9b1c1c;
+}

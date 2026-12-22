@@ -1,8 +1,12 @@
-/** Route stub: renders the page title only. */
+import { PinGate } from '../auth/PinGate';
+
+/** Score page, behind the staff PIN. */
 export default function Page() {
   return (
-    <section className="page">
-      <h1>Score</h1>
-    </section>
+    <PinGate title="Score">
+      <section className="page">
+        <h1>Score</h1>
+      </section>
+    </PinGate>
   );
 }

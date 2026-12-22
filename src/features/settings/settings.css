@@ -1,0 +1,108 @@
+/* Settings page (mobile first, 360px). */
+.settings-section {
+  background: #fff;
+  border: 1px solid #e6dcc3;
+  border-radius: 10px;
+  padding: 0.75rem 1rem 1rem;
+  margin-bottom: 1rem;
+}
+
+.settings-section h2 {
+  margin-top: 0.25rem;
+}
+
+.color-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.color-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  border-bottom: 1px solid #efe8d6;
+  padding-bottom: 0.5rem;
+}
+
+.color-swatch {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  border: 1px solid #8a8170;
+  flex: none;
+}
+
+.color-main {
+  flex: 1 1 8rem;
+  min-width: 0;
+  display: grid;
+}
+
+.color-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.color-reason {
+  font-size: 0.8rem;
+}
+
+.color-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.color-actions .btn {
+  padding: 0.4rem 0.6rem;
+}
+
+.color-rename,
+.color-add,
+.team-size-form {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.color-rename {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.settings-page input:not([type='color']) {
+  font: inherit;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid #b8ad92;
+  border-radius: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.color-hex-inputs {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.color-hex-inputs input[type='color'] {
+  width: 3rem;
+  height: 2.6rem;
+  padding: 0;
+  border: 1px solid #b8ad92;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

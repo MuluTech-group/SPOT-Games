@@ -1,8 +1,12 @@
-/** Route stub: renders the page title only. */
+import { PinGate } from '../auth/PinGate';
+
+/** Check-in page, behind the staff PIN. */
 export default function Page() {
   return (
-    <section className="page">
-      <h1>Check-in</h1>
-    </section>
+    <PinGate title="Check-in">
+      <section className="page">
+        <h1>Check-in</h1>
+      </section>
+    </PinGate>
   );
 }
