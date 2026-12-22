@@ -1,0 +1,10 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "events": {
+      ".read": "auth != null",
+      ".write": "auth != null"
+    }
+  }
+}
