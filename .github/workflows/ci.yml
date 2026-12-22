@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [dev, test, main]
+  push:
+    branches: [dev, test, main]
+
+jobs:
+  guard-promotion:
+    name: Enforce promotion chain
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check source branch for target
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+        run: |
+          echo "PR: $HEAD -> $BASE"
+          case "$BASE" in
+            main) [ "$HEAD" = "test" ] || { echo "main only accepts PRs from test"; exit 1; } ;;
+            test) [ "$HEAD" = "dev" ]  || { echo "test only accepts PRs from dev"; exit 1; } ;;
+            dev)  case "$HEAD" in feature/*|fix/*|chore/*|docs/*) ;; *) echo "dev accepts feature/*, fix/*, chore/*, docs/*"; exit 1 ;; esac ;;
+          esac
+
+  build-and-test:
+    name: Build and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Detect Node project
+        id: detect
+        run: |
+          if [ -f package.json ]; then echo "node=true" >> "$GITHUB_OUTPUT"; else echo "node=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-node@v4
+        if: steps.detect.outputs.node == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        if: steps.detect.outputs.node == 'true'
+        run: npm ci
+      - name: Lint
+        if: steps.detect.outputs.node == 'true'
+        run: npm run lint --if-present
+      - name: Type check and build
+        if: steps.detect.outputs.node == 'true'
+        run: npm run build --if-present
+      - name: Test
+        if: steps.detect.outputs.node == 'true'
+        run: npm test --if-present
+      - name: No Node project yet
+        if: steps.detect.outputs.node == 'false'
+        run: echo "No package.json yet, nothing to build."
