@@ -1,0 +1,99 @@
+/**
+ * Shared data model for SPOT Games. See docs/ARCHITECTURE.md.
+ * Stored under /events/{eventId}/ in Firebase Realtime Database.
+ * Records are stored in maps keyed by id; the id is the key, not a field.
+ */
+
+/** A team color staff can assign at check-in. */
+export interface TeamColor {
+  id: string;
+  name: string;
+  hex: string;
+}
+
+/** A scoring activity inside a category, with its default point value. */
+export interface ScoringActivity {
+  id: string;
+  name: string;
+  points: number;
+}
+
+/** A scoring category (e.g. Gathering, Games, Bonus) with its activities. */
+export interface ScoringCategory {
+  id: string;
+  name: string;
+  activities: ScoringActivity[];
+}
+
+/** settings.scoring: the editable list of categories and activities. */
+export interface ScoringSettings {
+  categories: ScoringCategory[];
+}
+
+/** A named countdown timer, in seconds. */
+export interface TimerSetting {
+  id: string;
+  name: string;
+  seconds: number;
+}
+
+/** settings.timers: the editable list of named timers. */
+export interface TimerSettings {
+  timers: TimerSetting[];
+}
+
+/** /events/{eventId}/settings */
+export interface Settings {
+  name: string;
+  /** SHA-256 hash of the staff PIN. Empty string until a PIN is set. */
+  staffPinHash: string;
+  teamColors: TeamColor[];
+  /** Soft cap for team size. */
+  teamSize: number;
+  scoring: ScoringSettings;
+  timers: TimerSettings;
+}
+
+/** /events/{eventId}/teams/{teamId} */
+export interface Team {
+  /** Team color id (TeamColor.id). */
+  color: string;
+  /** 1 for the first team of a color, 2 for the next, and so on. */
+  number: number;
+  /** Display name: "Blue", "Blue-2", "Blue-3", ... */
+  name: string;
+  /** Short unique code used in the leader link /t/{code}. */
+  code: string;
+  leaderGuestId: string | null;
+  /** Milliseconds since epoch. */
+  createdAt: number;
+}
+
+/** /events/{eventId}/guests/{guestId} */
+export interface Guest {
+  fullName: string;
+  teamId: string;
+  isLeader: boolean;
+  /** Milliseconds since epoch. */
+  checkedInAt: number;
+}
+
+/** Role that wrote a score entry. */
+export type ScoreRole = 'staff' | 'host' | 'system';
+
+/** /events/{eventId}/scoreLog/{id} */
+export interface ScoreEntry {
+  teamId: string;
+  /** May be negative (e.g. wrong order penalty or manual adjustment). */
+  points: number;
+  categoryId: string;
+  activityId: string;
+  reason: string;
+  /** Milliseconds since epoch. */
+  at: number;
+  byRole: ScoreRole;
+  /** True once this entry has been undone. Undone entries never count. */
+  undone: boolean;
+  /** Id of the entry this entry undoes, or null for a normal entry. */
+  undoOf: string | null;
+}
