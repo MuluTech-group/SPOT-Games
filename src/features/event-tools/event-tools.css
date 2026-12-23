@@ -38,3 +38,58 @@
   justify-content: space-between;
   gap: 8px;
 }
+
+.event-tools-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.event-tools-private {
+  font-weight: 600;
+}
+.event-tools input[type='file'] {
+  min-height: 44px;
+  padding: 8px 0;
+}
+.event-tools-table-wrap {
+  overflow-x: auto;
+  margin: 8px 0;
+}
+.event-tools-compare {
+  width: 100%;
+  border-collapse: collapse;
+}
+.event-tools-compare th,
+.event-tools-compare td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid #e5dfd0;
+}
+.auto-backup-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 600;
+}
+.auto-backup-switch input {
+  width: 28px;
+  height: 28px;
+}
+.auto-backup-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.auto-backup-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.auto-backup .btn {
+  min-height: 44px;
+}
