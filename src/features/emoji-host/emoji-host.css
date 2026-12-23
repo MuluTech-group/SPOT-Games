@@ -166,6 +166,15 @@ body:has(.emoji-screen) {
 .emoji-screen-options li {
   padding: 0.7vh 1vw;
 }
+/*
+ * Steps 3 and 4 add the big timer, so with 4 long choices the T45 choice size
+ * (min(3.3vw, 4.3vh)) runs past the bottom at 1280x720 and 1920x1080.
+ * Use the largest size that still fits there; steps 2 and 5 keep the T45 size.
+ */
+.emoji-screen[data-phase='open'] .emoji-screen-options,
+.emoji-screen[data-phase='locked'] .emoji-screen-options {
+  font-size: min(3.3vw, 3.5vh);
+}
 @media (min-width: 900px) {
   .emoji-screen-options {
     grid-template-columns: 1fr 1fr;

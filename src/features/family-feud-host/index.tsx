@@ -197,7 +197,6 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const allRevealed = answerCount > 0 && progress.shown >= progress.total && phase === 'revealed';
 
   const closedEarly =
-    !practice &&
     phase === 'closed' &&
     Boolean(state.questionId) &&
     state.opensAt !== null &&

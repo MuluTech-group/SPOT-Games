@@ -6,10 +6,12 @@ import { createMemoryDb } from '../../lib/db/memoryDb';
 import type { Db } from '../../lib/db/types';
 import { seedDemoEvent } from '../../lib/domain/seed';
 import type { Team } from '../../lib/domain/types';
+import type { ScoreEntry } from '../../lib/domain/types';
 import { hashPin, markUnlocked } from '../auth/pin';
 import {
   bestThisRound,
   feudGamePath,
+  readBoard,
   feudPracticeSubmissionsPath,
   feudSubmissionPath,
 } from './feudData';
@@ -374,5 +376,75 @@ describe('T37 fun fact and top teams as a stage instead of the board (#102 revie
     await screen.findByTestId('feud-main-button');
     await screen.findByText('Name another fake thing');
     expect(screen.queryByTestId('feud-results-toggle')).toBeNull();
+  });
+});
+
+describe('T48 Reveal all the rest (restored regression)', () => {
+  async function lockedWithTwoRevealed() {
+    await unlock();
+    await openQuestion(db, EVENT, Q1, db.now());
+    await submit(Q1, teamIds[0], ['Fake answer 3']);
+    await lockQuestion(db, EVENT, db.now());
+    const view = renderHost();
+    const user = userEvent.setup();
+    // Reveal two answers one by one, in mixed order.
+    await user.click(await screen.findByTestId('feud-reveal-btn-7'));
+    await screen.findByTestId('feud-revealed-7');
+    await new Promise((r) => setTimeout(r, 350));
+    await user.click(screen.getByTestId('feud-reveal-btn-2'));
+    await screen.findByTestId('feud-revealed-2');
+    expect(readBoard((await publicState()).board)).toHaveLength(2);
+    expect(await db.get(base + '/scoreLog')).toBeNull();
+    await new Promise((r) => setTimeout(r, 350));
+    return { view, user };
+  }
+
+  async function expectRevealedOnce() {
+    await waitFor(async () => expect(readBoard((await publicState()).board)).toHaveLength(10));
+    await waitFor(() => expect(screen.queryByTestId('feud-reveal-all')).toBeNull());
+    const state = await publicState();
+    expect(state.status).toEqual({ status: 'revealed', state: 'open' });
+    expect(state.questionId).toBe(Q1);
+    const log = (await db.get<Record<string, ScoreEntry>>(base + '/scoreLog')) ?? {};
+    expect(Object.keys(log)).toHaveLength(6);
+    expect(log['feud-' + Q1 + '-' + teamIds[0]]?.points).toBe(8);
+    return { state, log };
+  }
+
+  it('"Reveal all the rest" reveals the remaining answers, and a second tap right after does no harm', async () => {
+    const { view } = await lockedWithTwoRevealed();
+    const revealAll = screen.getByTestId('feud-reveal-all');
+    // Two quick clicks (like a touch double-tap) reveal the rest once.
+    revealAll.click();
+    revealAll.click();
+    const { state, log } = await expectRevealedOnce();
+    // A late second tap on the same (now removed) button changes nothing.
+    revealAll.click();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(await publicState()).toEqual(state);
+    expect((await db.get<Record<string, ScoreEntry>>(base + '/scoreLog')) ?? {}).toEqual(log);
+    view.unmount();
+  });
+
+  it('a double tap on the main button "Reveal all the rest" does not also press "Next question"', async () => {
+    const { view, user } = await lockedWithTwoRevealed();
+    const main = screen.getByTestId('feud-main-button');
+    expect(main).toHaveTextContent('Reveal all the rest');
+    // Two quick clicks (like a touch double-tap). The second lands on the same button,
+    // which now reads "Next question".
+    main.click();
+    main.click();
+    const { state, log } = await expectRevealedOnce();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(await publicState()).toEqual(state);
+    expect((await db.get<Record<string, ScoreEntry>>(base + '/scoreLog')) ?? {}).toEqual(log);
+
+    // After the double-tap protection ends, Next question works normally (no countdown).
+    await new Promise((r) => setTimeout(r, 800));
+    await user.click(screen.getByTestId('feud-main-button'));
+    await waitFor(async () => expect((await publicState()).questionId).toBe(Q2));
+    expect((await publicState()).status).toEqual({ status: 'shown', state: 'open' });
+    expect((await db.get<Record<string, ScoreEntry>>(base + '/scoreLog')) ?? {}).toEqual(log);
+    view.unmount();
   });
 });

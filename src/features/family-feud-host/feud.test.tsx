@@ -583,3 +583,46 @@ describe('Family Feud blocking review fixes', () => {
     expect(await screen.findByTestId('feud-row-result-3')).toHaveTextContent('Fake winter · #4 · 7 pt');
   });
 });
+
+describe('T48 overlapping final reveals on one device (restored regression)', () => {
+  it('a second final reveal while one is still in progress on this device does not write points twice', async () => {
+    await openQuestion(db, EVENT, Q1, 1000);
+    await submit(Q1, teamIds[0], ['Fake apple']);
+    await lockQuestion(db, EVENT, 1800);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let gated = true;
+    let scoreWrites = 0;
+    const slow: Db = {
+      get: (path) => db.get(path),
+      set: (path, value) => db.set(path, value),
+      update: (path, values) => db.update(path, values),
+      subscribe: (path, listener) => db.subscribe(path, listener),
+      runTransaction: async (path, updater) => {
+        if (path === base + '/scoreLog') {
+          scoreWrites += 1;
+          if (gated) await gate;
+        }
+        return db.runTransaction(path, updater);
+      },
+      subscribeConnection: (listener) => db.subscribeConnection(listener),
+      now: () => db.now(),
+      push: (path, value) => db.push(path, value),
+    };
+    const first = revealQuestion(slow, EVENT, 2000);
+    // Wait until the first run is inside the score log write.
+    await waitFor(() => expect(scoreWrites).toBe(1));
+    const second = revealQuestion(slow, EVENT, 2000);
+    await new Promise((r) => setTimeout(r, 50));
+    gated = false;
+    release();
+    const [r1, r2] = await Promise.all([first, second]);
+    expect(r1.ok || r2.ok).toBe(true);
+    const mine = Object.keys(await log()).filter((id) => id.includes(teamIds[0]));
+    expect(mine).toEqual(['feud-' + Q1 + '-' + teamIds[0]]);
+    expect(activeFeud(await log())).toHaveLength(30);
+    expect((await log())['feud-' + Q1 + '-' + teamIds[0]].points).toBe(10);
+  });
+});

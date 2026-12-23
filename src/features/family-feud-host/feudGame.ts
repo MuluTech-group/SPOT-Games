@@ -505,7 +505,6 @@ async function revealRanks(
   const state = normalizeGameState(raw as Partial<FeudGameState> | null);
   const eff = effectivePhase(state, now);
   const closedEarly =
-    !practice &&
     state.status === 'closed' &&
     Boolean(state.questionId) &&
     state.opensAt !== null;
@@ -566,7 +565,7 @@ async function revealRanks(
     const c = (current ?? {}) as Record<string, unknown>;
     const s = normalizeGameState(c as Partial<FeudGameState>);
     const sEff = effectivePhase(s, now);
-    const sClosedEarly = !practice && s.status === 'closed' && s.questionId === q.id && s.opensAt !== null;
+    const sClosedEarly = s.status === 'closed' && s.questionId === q.id && s.opensAt !== null;
     if (s.questionId !== q.id || (sEff !== 'locked' && !sClosedEarly)) return undefined;
     const curBoard = readBoard(c.board);
     const curSet = new Set(curBoard.map((e) => e.rank));
@@ -794,7 +793,7 @@ export async function pressMainButton(
   const eff = effectivePhase(state, now);
   if (!stepMatches(state, now, expected)) return STALE_STEP;
   if (eff === 'closed') {
-    const closedEarly = !isPractice(raw) && Boolean(state.questionId) && state.opensAt !== null;
+    const closedEarly = Boolean(state.questionId) && state.opensAt !== null;
     if (closedEarly) return revealAllRemaining(db, eventId, now, expected);
     return startGame(db, eventId, now, expected);
   }
@@ -954,6 +953,17 @@ export async function startPractice(db: Db, eventId: string, now: number = db.no
   const eff = effectivePhase(state, now);
   if (eff === 'countdown' || eff === 'shown' || eff === 'open' || eff === 'locked') {
     return { ok: false, message: 'Finish the current question first.' };
+  }
+  // A practice question closed (Close game on /host) after answers started and before its reveal
+  // still needs its reveal; starting practice again would erase the saved practice answers.
+  if (
+    isPractice(raw) &&
+    state.status === 'closed' &&
+    state.questionId !== null &&
+    state.opensAt !== null &&
+    readBoard(raw?.board).length < PRACTICE_FEUD_QUESTION.answers.length
+  ) {
+    return { ok: false, message: 'Reveal the practice answers first.' };
   }
   await db.set(feudPracticeSubmissionsPath(eventId), null);
   const returnId = isPractice(raw)
