@@ -1,0 +1,157 @@
+import { useParams } from 'react-router-dom';
+import type { Db } from '../../lib/db/types';
+import { db as appDb, EVENT_ID } from '../../lib/db';
+import type { Guest, ScoreEntry, Settings, Team } from '../../lib/domain/types';
+import GameArea from './GameArea';
+import { useDbValue, useOnline } from './useDbValue';
+import {
+  activityLabel,
+  findTeamByCode,
+  readableTextColor,
+  teamColor,
+  teamMembers,
+  teamScoreHistory,
+  teamStanding,
+  type GuestMap,
+  type ScoreLogMap,
+  type TeamMap,
+} from './teamPageData';
+import './team-page.css';
+
+export const TEAM_NOT_FOUND_MESSAGE = 'Team not found - ask check-in';
+
+export interface TeamPageProps {
+  /** Database to use (defaults to the app-wide db). */
+  db?: Db;
+  eventId?: string;
+}
+
+function formatTime(at: number): string {
+  if (!Number.isFinite(at)) return '';
+  return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+function formatPoints(points: number): string {
+  return points > 0 ? '+' + points : String(points);
+}
+
+/** Public leader page /t/:code. No login; the code in the link identifies the team. */
+export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPageProps) {
+  const { code } = useParams<{ code: string }>();
+  const base = 'events/' + eventId;
+  const teams = useDbValue<Record<string, Team>>(db, base + '/teams');
+  const guests = useDbValue<Record<string, Guest>>(db, base + '/guests');
+  const scoreLog = useDbValue<Record<string, ScoreEntry>>(db, base + '/scoreLog');
+  const settings = useDbValue<Settings>(db, base + '/settings');
+  const online = useOnline(db);
+
+  const offlineBadge = online ? null : (
+    <span className="team-offline-badge" role="status" data-testid="offline-badge">
+      offline
+    </span>
+  );
+
+  if (!teams.loaded) {
+    return (
+      <section className="page team-page">
+        <h1>Team page</h1>
+        <p className="muted">Loading…</p>
+      </section>
+    );
+  }
+
+  const team = findTeamByCode(teams.value as TeamMap, code);
+  if (!team) {
+    return (
+      <section className="page team-page team-not-found">
+        <h1>Team page</h1>
+        {offlineBadge}
+        <p role="alert" className="team-not-found-message">
+          {TEAM_NOT_FOUND_MESSAGE}
+        </p>
+      </section>
+    );
+  }
+
+  const members = teamMembers(guests.value as GuestMap, team);
+  const standing = teamStanding(teams.value as TeamMap, scoreLog.value, team.id);
+  const history = teamScoreHistory(scoreLog.value as ScoreLogMap, team.id, 10);
+  const color = teamColor(settings.value?.teamColors, team.color);
+  const bannerBg = color?.hex ?? '#0f6b4f';
+  const bannerFg = readableTextColor(bannerBg);
+
+  return (
+    <section className="page team-page">
+      <header
+        className="team-banner"
+        style={{ backgroundColor: bannerBg, color: bannerFg }}
+        data-testid="team-banner"
+        data-color={team.color}
+      >
+        <div className="team-banner-top">
+          <p className="team-banner-label">Your team</p>
+          {offlineBadge}
+        </div>
+        <h1 className="team-name">{team.name}</h1>
+        {color ? <p className="team-color-name">{color.name}</p> : null}
+      </header>
+
+      <div className="team-stats">
+        <div className="team-stat">
+          <span className="team-stat-label">Score</span>
+          <span className="team-stat-value" data-testid="team-score" aria-live="polite">
+            {standing.total}
+          </span>
+        </div>
+        <div className="team-stat">
+          <span className="team-stat-label">Rank</span>
+          <span className="team-stat-value" data-testid="team-rank" aria-live="polite">
+            {standing.rank} <small>of {standing.teamCount}</small>
+          </span>
+        </div>
+      </div>
+
+      <section className="team-section" aria-labelledby="team-members-title">
+        <h2 id="team-members-title">Team members</h2>
+        {members.length === 0 ? (
+          <p className="muted">No members yet.</p>
+        ) : (
+          <ul className="team-members">
+            {members.map((m) => (
+              <li key={m.id}>
+                <span className="team-member-name">{m.fullName}</span>
+                {m.isLeader ? <span className="team-leader-tag">Leader</span> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <GameArea team={team} eventId={eventId} db={db} />
+
+      <section className="team-section" aria-labelledby="team-history-title">
+        <h2 id="team-history-title">Score history</h2>
+        {history.length === 0 ? (
+          <p className="muted">No score entries yet.</p>
+        ) : (
+          <ol className="team-history">
+            {history.map((e) => (
+              <li key={e.id} className={e.undone ? 'is-undone' : undefined}>
+                <span className={'team-history-points' + (e.points < 0 ? ' is-negative' : '')}>
+                  {formatPoints(e.points)}
+                </span>
+                <span className="team-history-activity">
+                  {activityLabel(settings.value?.scoring, e)}
+                  {e.undone ? <span className="team-history-undone"> (undone)</span> : null}
+                </span>
+                <time className="team-history-time" dateTime={new Date(e.at).toISOString()}>
+                  {formatTime(e.at)}
+                </time>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+    </section>
+  );
+}

@@ -1,0 +1,225 @@
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import type { Db } from '../../lib/db/types';
+import { db as appDb, EVENT_ID } from '../../lib/db';
+import {
+  MIN_PIN_LENGTH,
+  WRONG_PIN_DELAY_MS,
+  hashPin,
+  isUnlockedFor,
+  isValidPin,
+  markUnlocked,
+  verifyPin,
+} from './pin';
+import { settingsPath, useSettings } from './settingsStore';
+import type { Settings } from '../../lib/domain/types';
+import './auth.css';
+
+export interface PinGateProps {
+  /** Title of the page behind the gate, shown as the page heading while locked. */
+  title: string;
+  children: ReactNode;
+  /** Database to use (defaults to the app-wide db). */
+  db?: Db;
+  eventId?: string;
+}
+
+/**
+ * Staff PIN gate. Renders its children only after the shared staff PIN was
+ * entered in this browser session. On first run (no PIN set) it asks staff to
+ * set one. The unlocked state is kept in sessionStorage, so it lasts for the
+ * browser session and ends when the tab is closed or the PIN changes.
+ */
+export function PinGate({ title, children, db = appDb, eventId = EVENT_ID }: PinGateProps) {
+  const { settings, loading, error } = useSettings(db, eventId);
+  const [unlockedHash, setUnlockedHash] = useState<string | null>(null);
+
+  if (loading && !settings) {
+    return (
+      <section className="page pin-gate">
+        <h1>{title}</h1>
+        <p className="muted">Loading…</p>
+      </section>
+    );
+  }
+
+  if (!settings) {
+    return (
+      <section className="page pin-gate">
+        <h1>{title}</h1>
+        <p role="alert" className="pin-error">
+          Could not load settings{error ? ': ' + error : ''}.
+        </p>
+      </section>
+    );
+  }
+
+  const hash = settings.staffPinHash;
+  const unlocked = hash !== '' && (unlockedHash === hash || isUnlockedFor(hash));
+
+  if (unlocked) return <>{children}</>;
+
+  return (
+    <section className="page pin-gate">
+      <h1>{title}</h1>
+      {hash === '' ? (
+        <SetPinForm
+          db={db}
+          eventId={eventId}
+          onUnlocked={(h) => {
+            markUnlocked(h);
+            setUnlockedHash(h);
+          }}
+        />
+      ) : (
+        <EnterPinForm
+          storedHash={hash}
+          onUnlocked={() => {
+            markUnlocked(hash);
+            setUnlockedHash(hash);
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function EnterPinForm({ storedHash, onUnlocked }: { storedHash: string; onUnlocked: () => void }) {
+  const id = useId();
+  const [pin, setPin] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (waiting || checking) return;
+    setChecking(true);
+    const ok = await verifyPin(pin, storedHash);
+    setChecking(false);
+    if (ok) {
+      onUnlocked();
+      return;
+    }
+    setPin('');
+    setMessage('Wrong PIN. Try again.');
+    setWaiting(true);
+    timer.current = setTimeout(() => {
+      setWaiting(false);
+      inputRef.current?.focus();
+    }, WRONG_PIN_DELAY_MS);
+  }
+
+  return (
+    <form className="pin-form" onSubmit={onSubmit} aria-labelledby={id + '-label'}>
+      <h2 id={id + '-label'}>Staff PIN</h2>
+      <p className="muted">Enter the staff PIN to continue.</p>
+      <label htmlFor={id + '-pin'}>PIN</label>
+      <input
+        ref={inputRef}
+        id={id + '-pin'}
+        type="password"
+        inputMode="numeric"
+        autoComplete="off"
+        pattern="[0-9]*"
+        value={pin}
+        disabled={waiting}
+        onChange={(e) => setPin(e.target.value)}
+        autoFocus
+      />
+      {message ? (
+        <p role="alert" className="pin-error">
+          {message}
+        </p>
+      ) : null}
+      {waiting ? <p className="muted">Please wait a second before trying again.</p> : null}
+      <button type="submit" className="btn btn-primary" disabled={waiting || checking || pin.length === 0}>
+        Unlock
+      </button>
+    </form>
+  );
+}
+
+function SetPinForm({ db, eventId, onUnlocked }: { db: Db; eventId: string; onUnlocked: (hash: string) => void }) {
+  const id = useId();
+  const [pin, setPin] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (saving) return;
+    if (!isValidPin(pin)) {
+      setMessage('The PIN must be at least ' + MIN_PIN_LENGTH + ' digits.');
+      return;
+    }
+    if (pin !== confirm) {
+      setMessage('The two PINs do not match.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const hash = await hashPin(pin);
+      // Only set the PIN if nobody else set one in the meantime.
+      const result = await db.runTransaction<Partial<Settings>>(settingsPath(eventId), (current) => {
+        if (current && typeof current.staffPinHash === 'string' && current.staffPinHash !== '') return undefined;
+        return { ...(current ?? {}), staffPinHash: hash };
+      });
+      if (!result.committed) {
+        setMessage('A staff PIN was just set on another device. Enter it to continue.');
+        return;
+      }
+      onUnlocked(hash);
+    } catch (err) {
+      setMessage('Could not save the PIN: ' + (err instanceof Error ? err.message : String(err)));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form className="pin-form" onSubmit={onSubmit} aria-labelledby={id + '-label'}>
+      <h2 id={id + '-label'}>Set the staff PIN</h2>
+      <p className="muted">
+        No staff PIN is set yet. Choose one with at least {MIN_PIN_LENGTH} digits. Staff will use it on every device.
+      </p>
+      <label htmlFor={id + '-pin'}>New PIN</label>
+      <input
+        id={id + '-pin'}
+        type="password"
+        inputMode="numeric"
+        autoComplete="off"
+        pattern="[0-9]*"
+        value={pin}
+        onChange={(e) => setPin(e.target.value)}
+        autoFocus
+      />
+      <label htmlFor={id + '-confirm'}>Confirm PIN</label>
+      <input
+        id={id + '-confirm'}
+        type="password"
+        inputMode="numeric"
+        autoComplete="off"
+        pattern="[0-9]*"
+        value={confirm}
+        onChange={(e) => setConfirm(e.target.value)}
+      />
+      {message ? (
+        <p role="alert" className="pin-error">
+          {message}
+        </p>
+      ) : null}
+      <button type="submit" className="btn btn-primary" disabled={saving}>
+        Save PIN
+      </button>
+    </form>
+  );
+}
+
+export default PinGate;
