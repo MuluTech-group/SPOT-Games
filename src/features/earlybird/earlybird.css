@@ -1,0 +1,94 @@
+/* Early-bird page (mobile first, 360px). */
+.earlybird-section {
+  background: #fff;
+  border: 1px solid #e6dcc3;
+  border-radius: 10px;
+  padding: 0.75rem 1rem 1rem;
+  margin-bottom: 1rem;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.earlybird-section h2 {
+  margin: 0.25rem 0;
+}
+
+.earlybird-page input,
+.earlybird-page select {
+  font: inherit;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid #b8ad92;
+  border-radius: 8px;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+}
+
+.earlybird-page label {
+  font-weight: 600;
+  margin-top: 0.3rem;
+}
+
+.earlybird-page .btn {
+  justify-self: start;
+}
+
+.earlybird-error {
+  color: var(--color-crimson);
+  font-weight: 600;
+}
+
+.earlybird-status {
+  color: var(--color-emerald-dark);
+  font-weight: 600;
+}
+
+.earlybird-preview {
+  overflow-x: auto;
+}
+
+.earlybird-preview table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.5rem 0;
+}
+
+.earlybird-preview th,
+.earlybird-preview td {
+  text-align: left;
+  padding: 0.35rem 0.4rem;
+  border-bottom: 1px solid #e6dcc3;
+}
+
+.earlybird-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.earlybird-log {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.earlybird-log-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  border-bottom: 1px solid #efe7d3;
+  padding-bottom: 0.3rem;
+}
+
+.earlybird-log-row.is-undone {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+
+.earlybird-tag {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
