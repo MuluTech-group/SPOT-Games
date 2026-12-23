@@ -285,6 +285,12 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Expected: The early-bird points are saved as score log entries with who and when, and each can be undone.
     - Result: PASS / FAIL
 
+## 21b. Ready for tonight (`/host/ready`)
+
+69. Open `/host/ready` (staff PIN), read the "Before guests arrive" and "During the event" checks, then press "Check again".
+    - Expected: each check shows a clear status and the page shows a summary and a "Last checked" time. Pressing "Check again" refreshes the checks. "Back to Host" returns to `/host`. Nothing on this page changes scores or event data.
+    - Result: PASS / FAIL
+
 ## 22. Full rehearsal of the night
 
 Run this once, in order, on the target site with made-up names only. Mark each step on its own line. It is one pass from check-in to winners.
@@ -316,6 +322,7 @@ Every route in `src/routes.tsx` and the items that test it. When a route is adde
 | `/score/settings` | 2, 18, 30 |
 | `/earlybird` | 68 |
 | `/host` | 2, 3, 65 |
+| `/host/ready` | 69 |
 | `/host/rehearsal` | 57-59 |
 | `/host/verse` | 34-36 |
 | `/host/emoji` | 29-33 |

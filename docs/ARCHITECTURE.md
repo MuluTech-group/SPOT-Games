@@ -81,6 +81,7 @@ The first team of a color is the color name (Blue), the next is Blue-2, then Blu
 | `/score/settings` | Score settings | Staff PIN |
 | `/earlybird` | Early bird | Staff PIN |
 | `/host` | Host | Staff PIN |
+| `/host/ready` | Ready for tonight check page | Staff PIN |
 | `/host/rehearsal` | Rehearsal mode (dev and test only) | Staff PIN |
 | `/host/verse` | Scrambled verse host | Staff PIN |
 | `/host/emoji` | Emoji game host | Staff PIN |
