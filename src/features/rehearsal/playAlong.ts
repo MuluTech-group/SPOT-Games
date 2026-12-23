@@ -26,10 +26,12 @@ import {
   type FeudSubmission,
 } from '../family-feud-host/feudData';
 import {
+  flattenSubmissions,
   listSubmissions,
   verseContentPath,
   verseStatusPath,
   verseSubmissionsPath,
+  verseTeamSubmissionsPath,
   type SubmissionMap,
   type VerseContent,
   type VerseSubmission,
@@ -188,15 +190,19 @@ async function submitVerseForRound(
 ): Promise<void> {
   if ((await db.get<unknown>(verseStatusPath(eventId))) !== 'open') return;
   const id = VERSE_ID_PREFIX + round + '-' + Math.random().toString(36).slice(2, 10);
-  await db.runTransaction<Record<string, VerseSubmission>>(verseSubmissionsPath(eventId), (current) => {
-    const map = current && typeof current === 'object' ? current : {};
-    const mine = Object.entries(map).filter(([, s]) => s && s.teamId === teamId);
-    if (mine.some(([, s]) => s.status === 'pending' || s.status === 'approved')) return undefined;
-    if (mine.some(([sid]) => verseRoundOf(sid) === round)) return undefined;
-    return {
-      ...map,
-      [id]: { teamId, reference: sub.reference, text: sub.text, at: db.now(), status: 'pending', awardedPoints: 0 },
-    };
+  // Same as submitVerse: check this team's own submissions, then one plain write at
+  // submissions/verse/{teamId}/{id}.
+  const teamPath = verseTeamSubmissionsPath(teamId, eventId);
+  const mine = Object.entries(flattenSubmissions(await db.get<unknown>(teamPath)));
+  if (mine.some(([, s]) => s.status === 'pending' || s.status === 'approved')) return;
+  if (mine.some(([sid]) => verseRoundOf(sid) === round)) return;
+  await db.set<VerseSubmission>(teamPath + '/' + id, {
+    teamId,
+    reference: sub.reference,
+    text: sub.text,
+    at: db.now(),
+    status: 'pending',
+    awardedPoints: 0,
   });
 }
 
@@ -298,7 +304,7 @@ export class PlayAlong {
     }
     if (verseStatus === 'open') {
       const round = verseRoundKey(this.db, e);
-      const subs = (await this.db.get<Record<string, VerseSubmission>>(verseSubmissionsPath(e))) ?? {};
+      const subs = flattenSubmissions(await this.db.get<unknown>(verseSubmissionsPath(e)));
       const answered = new Set<string>();
       for (const [sid, s] of Object.entries(subs)) {
         if (!s) continue;

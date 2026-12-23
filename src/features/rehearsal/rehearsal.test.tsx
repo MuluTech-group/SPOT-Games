@@ -6,6 +6,7 @@ import { createMemoryDb } from '../../lib/db/memoryDb';
 import { EVENT_ID } from '../../lib/db/event';
 import type { Db } from '../../lib/db/types';
 import { seedDemoEvent } from '../../lib/domain/seed';
+import { computeTotals } from '../../lib/domain/score';
 import { hashPin, markUnlocked } from '../auth/pin';
 import type { Guest, ScoreEntry, Team } from '../../lib/domain/types';
 import { FAKE_EMOJI_QUESTIONS } from '../emoji-host/emojiData';
@@ -19,7 +20,10 @@ import {
 } from '../family-feud-host/feudGame';
 import {
   FAKE_VERSE,
+  approveSubmission,
   listSubmissions,
+  verseTeamSubmissionsPath,
+  type VerseSubmission,
   rejectSubmission,
   saveVerseContent,
   setVerseStatus,
@@ -290,6 +294,38 @@ describe('play along with 30 pretend teams', () => {
     await sleep(400);
     subs = listSubmissions(await db.get<SubmissionMap>(verseSubmissionsPath(EVENT)));
     expect(subs).toHaveLength(30);
+  });
+
+  it('lets the host approve a pretend team verse and gives that team its points', async () => {
+    const ids = await setupThirty();
+    const user = userEvent.setup();
+    await setVerseStatus(db, 'open', EVENT);
+    await user.click(screen.getByTestId('rehearsal-play-along'));
+    await waitFor(
+      () => expect(screen.getByTestId('rehearsal-line-verse')).toHaveTextContent('30 of 30 teams answered'),
+      { timeout: 10000 },
+    );
+    await user.click(screen.getByTestId('rehearsal-play-along'));
+
+    const subs = listSubmissions(await db.get<SubmissionMap>(verseSubmissionsPath(EVENT)));
+    expect(subs).toHaveLength(30);
+    const sub = subs[0];
+    expect(ids).toContain(sub.teamId);
+    // Stored per team: submissions/verse/{teamId}/{submissionId}.
+    const stored = await db.get<VerseSubmission>(verseTeamSubmissionsPath(sub.teamId, EVENT) + '/' + sub.id);
+    expect(stored).toMatchObject({ teamId: sub.teamId, status: 'pending' });
+
+    const before = computeTotals((await db.get<Record<string, ScoreEntry>>(base + '/scoreLog')) ?? {})[sub.teamId] ?? 0;
+    const result = await approveSubmission(db, sub.id, 10, EVENT);
+    expect(result.ok).toBe(true);
+
+    const after = await db.get<VerseSubmission>(verseTeamSubmissionsPath(sub.teamId, EVENT) + '/' + sub.id);
+    expect(after).toMatchObject({ status: 'approved', awardedPoints: 10 });
+    const log = (await db.get<Record<string, ScoreEntry>>(base + '/scoreLog')) ?? {};
+    const mine = Object.values(log).filter((e) => e.teamId === sub.teamId && e.activityId.startsWith('verse-'));
+    expect(mine).toHaveLength(1);
+    expect(mine[0].points).toBe(10);
+    expect(computeTotals(log)[sub.teamId]).toBe(before + 10);
   });
 });
 
