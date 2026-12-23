@@ -1,0 +1,163 @@
+import { useId, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { DEFAULT_MAX_SUGGESTIONS, DEFAULT_MIN_LETTERS, suggest, typedLength } from '../lib/domain/suggest';
+
+/**
+ * Text box with suggestions under it (T19).
+ * Suggestions appear after `minLetters` typed letters. Tapping one (or choosing
+ * it with the arrow keys and Enter) fills the box and closes the list.
+ * Free typing is always allowed and never blocked.
+ * `words` must be a broad word list, never a question's answers.
+ */
+export interface SuggestInputProps {
+  value: string;
+  onChange: (value: string) => void;
+  words: readonly string[];
+  /** Letters needed before suggestions appear. Default 2. */
+  minLetters?: number;
+  disabled?: boolean;
+  id?: string;
+  placeholder?: string;
+  /** Accessible name for the text box. */
+  ariaLabel?: string;
+  /** Maximum number of suggestions. Default 4. */
+  maxSuggestions?: number;
+}
+
+const wrapStyle: CSSProperties = { position: 'relative', width: '100%', maxWidth: '100%' };
+
+const inputStyle: CSSProperties = {
+  width: '100%',
+  minHeight: 44,
+  fontSize: 16, // 16px stops phones from zooming in on focus
+  padding: '0.5rem 0.75rem',
+  border: '1px solid #c9c2b2',
+  borderRadius: 10,
+  boxSizing: 'border-box',
+};
+
+const listStyle: CSSProperties = {
+  listStyle: 'none',
+  margin: '0.25rem 0 0',
+  padding: 0,
+  border: '1px solid #c9c2b2',
+  borderRadius: 10,
+  background: '#fff',
+  overflow: 'hidden',
+};
+
+const optionStyle: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  width: '100%',
+  minHeight: 44,
+  padding: '0.5rem 0.75rem',
+  border: 'none',
+  borderBottom: '1px solid #eee7d8',
+  background: 'transparent',
+  fontSize: 16,
+  textAlign: 'left',
+  cursor: 'pointer',
+  boxSizing: 'border-box',
+};
+
+export function SuggestInput({
+  value,
+  onChange,
+  words,
+  minLetters = DEFAULT_MIN_LETTERS,
+  disabled = false,
+  id,
+  placeholder,
+  ariaLabel,
+  maxSuggestions = DEFAULT_MAX_SUGGESTIONS,
+}: SuggestInputProps) {
+  const autoId = useId();
+  const inputId = id ?? `suggest-${autoId}`;
+  const listId = `${inputId}-list`;
+  // The text for which the list was closed (after a pick or Escape).
+  const [closedFor, setClosedFor] = useState<string | null>(null);
+  const [active, setActive] = useState(-1);
+
+  const enough = typedLength(value) >= minLetters;
+  const suggestions = !disabled && enough && closedFor !== value ? suggest(value, words, maxSuggestions) : [];
+  const open = suggestions.length > 0;
+  const activeIndex = active < suggestions.length ? active : -1;
+
+  function pick(word: string) {
+    onChange(word);
+    setClosedFor(word);
+    setActive(-1);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (!open) return;
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setActive((activeIndex + 1) % suggestions.length);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setActive(activeIndex <= 0 ? suggestions.length - 1 : activeIndex - 1);
+    } else if (event.key === 'Enter') {
+      if (activeIndex >= 0) {
+        event.preventDefault();
+        pick(suggestions[activeIndex]);
+      }
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      setClosedFor(value);
+      setActive(-1);
+    }
+  }
+
+  return (
+    <div style={wrapStyle} className="suggest-input">
+      <input
+        id={inputId}
+        type="text"
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={open && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
+        aria-label={ariaLabel}
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="off"
+        spellCheck={false}
+        value={value}
+        placeholder={placeholder}
+        disabled={disabled}
+        style={inputStyle}
+        onChange={(event) => {
+          setClosedFor(null);
+          setActive(-1);
+          onChange(event.target.value);
+        }}
+        onKeyDown={onKeyDown}
+      />
+      {open && (
+        <ul id={listId} role="listbox" aria-label="Suggestions" style={listStyle}>
+          {suggestions.map((word, index) => (
+            <li
+              key={word}
+              id={`${listId}-${index}`}
+              role="option"
+              aria-selected={index === activeIndex}
+              style={{
+                ...optionStyle,
+                background: index === activeIndex ? '#f1eadb' : 'transparent',
+                borderBottom: index === suggestions.length - 1 ? 'none' : optionStyle.borderBottom,
+              }}
+              // Keep focus in the text box so the phone keyboard stays open.
+              onPointerDown={(event) => event.preventDefault()}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => pick(word)}
+            >
+              {word}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
