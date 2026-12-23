@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { computeTotals, rank } from './score';
+import { createMemoryDb } from '../db/memoryDb';
+import { addScore, computeTotals, rank, scoreLogPath, undoScore } from './score';
 import type { ScoreEntry } from './types';
 
 function entry(teamId: string, points: number, extra: Partial<ScoreEntry> = {}): ScoreEntry {
@@ -76,6 +77,19 @@ describe('rank', () => {
     ]);
   });
 
+  it('handles negative totals and ties cleanly', () => {
+    const ranked = rank([
+      { teamId: 't1', name: 'Yellow', total: -2 },
+      { teamId: 't2', name: 'Blue', total: -2 },
+      { teamId: 't3', name: 'Red', total: 0 },
+    ]);
+    expect(ranked.map((t) => [t.name, t.rank, t.total])).toEqual([
+      ['Red', 1, 0],
+      ['Blue', 2, -2],
+      ['Yellow', 2, -2],
+    ]);
+  });
+
   it('does not mutate the input', () => {
     const input = [
       { teamId: 't1', name: 'Blue', total: 1 },
@@ -83,5 +97,153 @@ describe('rank', () => {
     ];
     rank(input);
     expect(input[0].teamId).toBe('t1');
+  });
+});
+
+describe('addScore and undoScore', () => {
+  it('writes an entry with role, time and reason and updates computed totals', async () => {
+    const db = createMemoryDb();
+    const res = await addScore(db, {
+      teamId: 'team-1',
+      points: 3,
+      categoryId: 'games',
+      activityId: 'emoji-hard',
+      reason: 'Solved round 2',
+      byRole: 'staff',
+      at: 1_700_000_000_000,
+      eventId: 'test-evt',
+    });
+
+    expect(res.entry).toEqual({
+      teamId: 'team-1',
+      points: 3,
+      categoryId: 'games',
+      activityId: 'emoji-hard',
+      reason: 'Solved round 2',
+      at: 1_700_000_000_000,
+      byRole: 'staff',
+      undone: false,
+      undoOf: null,
+    });
+
+    const log = await db.get<Record<string, ScoreEntry>>(scoreLogPath('test-evt'));
+    expect(log?.[res.id]).toEqual(res.entry);
+    expect(computeTotals(log)).toEqual({ 'team-1': 3 });
+  });
+
+  it('supports negative points and ties across teams', async () => {
+    const db = createMemoryDb();
+    await addScore(db, {
+      teamId: 'team-a',
+      points: 5,
+      categoryId: 'games',
+      activityId: 'emoji-extreme',
+      eventId: 'test-evt',
+    });
+    await addScore(db, {
+      teamId: 'team-a',
+      points: -2,
+      categoryId: 'games',
+      activityId: 'verse-wrong-order',
+      eventId: 'test-evt',
+    });
+    await addScore(db, {
+      teamId: 'team-b',
+      points: 3,
+      categoryId: 'games',
+      activityId: 'emoji-hard',
+      eventId: 'test-evt',
+    });
+
+    const log = await db.get<Record<string, ScoreEntry>>(scoreLogPath('test-evt'));
+    const totals = computeTotals(log);
+    expect(totals).toEqual({ 'team-a': 3, 'team-b': 3 });
+    const ranked = rank([
+      { teamId: 'team-a', name: 'Red', total: totals['team-a'] ?? 0 },
+      { teamId: 'team-b', name: 'Blue', total: totals['team-b'] ?? 0 },
+    ]);
+    expect(ranked.map((r) => [r.name, r.rank])).toEqual([
+      ['Blue', 1],
+      ['Red', 1],
+    ]);
+  });
+
+  it('requires a non-empty reason for manual adjustments', async () => {
+    const db = createMemoryDb();
+    await expect(
+      addScore(db, {
+        teamId: 'team-1',
+        points: 4,
+        categoryId: 'bonus',
+        activityId: 'manual',
+        reason: '   ',
+        eventId: 'test-evt',
+      }),
+    ).rejects.toThrow(/reason is required/i);
+
+    const ok = await addScore(db, {
+      teamId: 'team-1',
+      points: -3,
+      categoryId: 'bonus',
+      activityId: 'manual',
+      reason: 'Correction for duplicate entry',
+      eventId: 'test-evt',
+    });
+    expect(ok.entry.points).toBe(-3);
+    expect(ok.entry.reason).toBe('Correction for duplicate entry');
+  });
+
+  it('undoScore restores previous total, keeps both entries, and blocks undoing twice', async () => {
+    const db = createMemoryDb();
+    const first = await addScore(db, {
+      teamId: 'team-1',
+      points: 2,
+      categoryId: 'gathering',
+      activityId: 'icebreaker',
+      reason: 'Icebreaker',
+      at: 1000,
+      eventId: 'test-evt',
+    });
+    const second = await addScore(db, {
+      teamId: 'team-1',
+      points: 5,
+      categoryId: 'games',
+      activityId: 'emoji-extreme',
+      reason: 'Round 4',
+      at: 2000,
+      eventId: 'test-evt',
+    });
+
+    let log = await db.get<Record<string, ScoreEntry>>(scoreLogPath('test-evt'));
+    expect(computeTotals(log)).toEqual({ 'team-1': 7 });
+
+    const undone = await undoScore(db, second.id, {
+      byRole: 'host',
+      at: 3000,
+      eventId: 'test-evt',
+    });
+
+    expect(undone.undoneId).toBe(second.id);
+    expect(undone.entry.undoOf).toBe(second.id);
+    expect(undone.entry.undone).toBe(true);
+    expect(undone.entry.byRole).toBe('host');
+    expect(undone.entry.at).toBe(3000);
+    expect(undone.entry.reason).toBe('Undo: Round 4');
+
+    log = await db.get<Record<string, ScoreEntry>>(scoreLogPath('test-evt'));
+    expect(Object.keys(log ?? {})).toHaveLength(3);
+    expect(log?.[first.id].undone).toBe(false);
+    expect(log?.[second.id].undone).toBe(true);
+    expect(log?.[undone.id].undoOf).toBe(second.id);
+    expect(computeTotals(log)).toEqual({ 'team-1': 2 });
+
+    // Undoing the same entry a second time is blocked.
+    await expect(undoScore(db, second.id, { eventId: 'test-evt' })).rejects.toThrow(/already been undone/i);
+
+    // Undoing the audit undo entry itself is blocked.
+    await expect(undoScore(db, undone.id, { eventId: 'test-evt' })).rejects.toThrow(/cannot undo an undo entry/i);
+
+    // Unknown entry id is rejected.
+    await expect(undoScore(db, 'missing-id', { eventId: 'test-evt' })).rejects.toThrow(/not found/i);
   });
 });
