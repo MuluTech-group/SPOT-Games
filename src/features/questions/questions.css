@@ -147,3 +147,11 @@
     flex: 0 0 auto;
   }
 }
+
+.qb-warning {
+  margin: 0.5rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #b45309;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { createMemoryDb } from '../../lib/db/memoryDb';
@@ -7,7 +7,7 @@ import type { Db } from '../../lib/db/types';
 import { seedDemoEvent } from '../../lib/domain/seed';
 import { hashPin, markUnlocked } from '../auth/pin';
 import { FAKE_EMOJI_QUESTIONS, playOrder, readStoredContent, type EmojiQuestion } from '../emoji-host/emojiData';
-import { FAKE_VERSE } from '../verse-panel/verseData';
+import { FAKE_VERSE, saveVerseContent } from '../verse-panel/verseData';
 import QuestionBoardPage from './index';
 import {
   exportEmoji,
@@ -233,7 +233,7 @@ describe('scrambled verse tab', () => {
 
     await user.click(screen.getByRole('button', { name: 'Move up: verse 2' }));
     await screen.findByText('Order saved.');
-    expect(readVerseList(await db.get(base + '/content/verse')).map((q) => q.reference)).toEqual(['Fake 2:2', 'Fake 1:1']);
+    expect(readVerseList(await db.get(base + '/content/verse'), await db.get(base + '/content/verseQuestions')).map((q) => q.reference)).toEqual(['Fake 2:2', 'Fake 1:1']);
 
     await user.click(screen.getByRole('button', { name: 'Duplicate: verse 1' }));
     await screen.findByText('Verse duplicated.');
@@ -294,10 +294,134 @@ describe('scrambled verse tab', () => {
     const exported = (screen.getByLabelText('Exported JSON') as HTMLTextAreaElement).value;
     expect(JSON.parse(exported)).toEqual(data);
     expect(parseVerseImport(exported).questions).toEqual(data);
-    expect(JSON.parse(exportVerses(readVerseList(await db.get(base + '/content/verse'))))).toEqual(data);
+    expect(JSON.parse(exportVerses(readVerseList(await db.get(base + '/content/verse'), await db.get(base + '/content/verseQuestions'))))).toEqual(data);
 
     const single = parseVerseImport(JSON.stringify(FAKE_VERSE));
     expect(single.ok).toBe(true);
     expect(single.questions[0]).toMatchObject({ ...FAKE_VERSE, ready: true });
+  });
+});
+
+describe('review fixes (PR #60)', () => {
+  const verses = (rows: [string, string, string, boolean][]) =>
+    rows.map(([id, reference, text, ready]) => ({ id, reference, text, ready }));
+
+  async function importVerseList(user: ReturnType<typeof userEvent.setup>, data: unknown) {
+    await user.click(screen.getByLabelText('Paste JSON to import (replaces the list)'));
+    await user.paste(JSON.stringify(data));
+    await user.click(screen.getByRole('button', { name: 'Check' }));
+    await user.click(screen.getByRole('button', { name: 'Import' }));
+    await screen.findByText(/Imported \d+ verse/);
+  }
+
+  it('keeps the board verses when a verse is saved on /host/verse, and content/verse stays { reference, text }', async () => {
+    const user = userEvent.setup();
+    renderBoard();
+    await openVerseTab(user);
+    const data = verses([
+      ['v1', 'Fake 1:1', 'lorem ipsum', true],
+      ['v2', 'Fake 2:2', 'dolor sit amet', false],
+      ['v3', 'Fake 3:3', 'consectetur', false],
+    ]);
+    await importVerseList(user, data);
+    expect(await db.get(base + '/content/verse')).toEqual({ reference: 'Fake 1:1', text: 'lorem ipsum' });
+
+    // the existing save on the host page replaces content/verse
+    await saveVerseContent(db, { reference: 'Fake 7:7', text: 'fake saved verse' }, EVENT);
+    await waitFor(() => expect(screen.getAllByTestId('qb-verse-item')).toHaveLength(4));
+    const items = screen.getAllByTestId('qb-verse-item');
+    expect(items.map((el) => el.getAttribute('data-id'))).toEqual(['v1', 'v2', 'v3', expect.any(String)]);
+    const saved = items[3];
+    expect(within(saved).getByRole('switch')).toBeChecked();
+    expect(within(items[0]).getByRole('switch')).not.toBeChecked();
+
+    // a later board change keeps all four and writes content/verse in the unchanged format
+    await user.click(screen.getByRole('button', { name: 'Move up: verse 3' }));
+    await screen.findByText('Order saved.');
+    expect(await screen.findAllByTestId('qb-verse-item')).toHaveLength(4);
+    expect(Object.keys((await db.get<Record<string, unknown>>(base + '/content/verse')) ?? {}).sort()).toEqual(['reference', 'text']);
+    expect(await db.get(base + '/content/verse')).toEqual({ reference: 'Fake 7:7', text: 'fake saved verse' });
+  });
+
+  it('still reads a verse list saved inside content/verse by the earlier version', async () => {
+    await db.set(base + '/content/verse', {
+      reference: 'Fake 2:2',
+      text: 'dolor sit amet',
+      questions: verses([
+        ['v1', 'Fake 1:1', 'lorem ipsum', false],
+        ['v2', 'Fake 2:2', 'dolor sit amet', true],
+      ]),
+    });
+    const user = userEvent.setup();
+    renderBoard();
+    await openVerseTab(user);
+    expect(await screen.findAllByTestId('qb-verse-item')).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: 'Move up: verse 2' }));
+    await screen.findByText('Order saved.');
+    expect(await db.get(base + '/content/verse')).toEqual({ reference: 'Fake 2:2', text: 'dolor sit amet' });
+    expect(await db.get(base + '/content/verseQuestions')).toHaveLength(2);
+  });
+
+  it('makes the next verse Ready when the Ready verse is deleted, so the game keeps a verse', async () => {
+    const user = userEvent.setup();
+    renderBoard();
+    await openVerseTab(user);
+    await importVerseList(
+      user,
+      verses([
+        ['v1', 'Fake 1:1', 'lorem ipsum', true],
+        ['v2', 'Fake 2:2', 'dolor sit amet', false],
+      ]),
+    );
+    await user.click(screen.getByRole('button', { name: 'Delete: verse 1' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm delete' }));
+    await screen.findByText('Verse deleted.');
+    const items = await screen.findAllByTestId('qb-verse-item');
+    expect(items).toHaveLength(1);
+    expect(within(items[0]).getByRole('switch')).toBeChecked();
+    expect(await db.get(base + '/content/verse')).toEqual({ reference: 'Fake 2:2', text: 'dolor sit amet' });
+    expect(screen.queryByTestId('qb-verse-none-ready')).toBeNull();
+  });
+
+  it('warns staff when no verse is Ready', async () => {
+    const user = userEvent.setup();
+    renderBoard();
+    await openVerseTab(user);
+    await importVerseList(
+      user,
+      verses([
+        ['v1', 'Fake 1:1', 'lorem ipsum', true],
+        ['v2', 'Fake 2:2', 'dolor sit amet', false],
+      ]),
+    );
+    expect(screen.queryByTestId('qb-verse-none-ready')).toBeNull();
+    await user.click(screen.getByRole('switch', { name: 'Ready: verse 1' }));
+    await screen.findByText('No verse is ready.');
+    expect(await screen.findByTestId('qb-verse-none-ready')).toHaveTextContent('No verse is Ready');
+    await user.click(screen.getByRole('switch', { name: 'Ready: verse 2' }));
+    await screen.findByText('This verse is now the one the game uses.');
+    expect(screen.queryByTestId('qb-verse-none-ready')).toBeNull();
+  });
+
+  it('exports emoji options in the array shape they were imported in', async () => {
+    const user = userEvent.setup();
+    renderBoard();
+    const data = [
+      { id: 'fake-a', level: 'easy', emojis: '1', options: ['Fake A', 'Fake B', 'Fake C', 'Fake D'], answer: 'A', reference: 'Fake 1:1', selected: true },
+      { id: 'fake-b', level: 'hard', emojis: '2', options: { A: 'Fake A', B: 'Fake B', C: 'Fake C', D: 'Fake D' }, answer: 'B', reference: 'Fake 1:2', selected: false },
+    ];
+    const text = JSON.stringify(data, null, 2);
+    await user.click(screen.getByLabelText('Paste JSON to import (replaces the list)'));
+    await user.paste(text);
+    await user.click(screen.getByRole('button', { name: 'Check' }));
+    await user.click(screen.getByRole('button', { name: 'Import' }));
+    await screen.findByText('Imported 2 question(s).');
+    // stored as the A-D object the emoji game reads by letter
+    const stored = await db.get<{ options: unknown }[]>(base + '/content/emoji');
+    expect(stored?.[0].options).toEqual({ A: 'Fake A', B: 'Fake B', C: 'Fake C', D: 'Fake D' });
+    await user.click(screen.getByRole('button', { name: 'Export' }));
+    const exported = (screen.getByLabelText('Exported JSON') as HTMLTextAreaElement).value;
+    expect(exported).toBe(text);
+    expect(exported).not.toContain('optionsArray');
   });
 });

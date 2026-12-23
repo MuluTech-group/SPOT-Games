@@ -184,9 +184,21 @@ export function moveEmojiQuestion(db: Db, eventId: string, id: string, delta: nu
   );
 }
 
-/** Export keeps every stored field, in play order. */
+/**
+ * Export keeps every stored field, in play order. A question imported with "options" as an
+ * array is exported with "options" as that array again; the internal marker is not exported.
+ */
 export function exportEmoji(list: readonly EmojiQuestion[]): string {
-  return JSON.stringify(list, null, 2);
+  return JSON.stringify(
+    list.map((q) => {
+      const { optionsArray, ...rest } = q as EmojiQuestion & { optionsArray?: boolean };
+      if (optionsArray !== true || !rest.options || Array.isArray(rest.options)) return rest;
+      const o = rest.options as Record<Choice, string>;
+      return { ...rest, options: CHOICES.map((c) => o[c] ?? '') };
+    }),
+    null,
+    2,
+  );
 }
 
 export interface EmojiImport {
@@ -204,7 +216,14 @@ export function parseEmojiImport(text: string): EmojiImport {
     parsed = (parsed as { questions: unknown }).questions;
   }
   const rawList = toList<Record<string, unknown>>(parsed);
-  const questions = result.questions.map((q, i) => ({ ...(rawList[i] ?? {}), ...q, id: q.id }));
+  const questions = result.questions.map((q, i) => {
+    const raw = rawList[i] ?? {};
+    const merged = { ...raw, ...q, id: q.id } as EmojiQuestion & { optionsArray?: boolean };
+    // Remember that "options" came in as an array, so export can give back the same shape.
+    // It stays stored as the A-D object, because the emoji game reads options by letter.
+    if (Array.isArray((raw as { options?: unknown }).options)) merged.optionsArray = true;
+    return merged;
+  });
   return { ok: true, questions, errors: [] };
 }
 
@@ -228,9 +247,9 @@ export async function importEmoji(db: Db, eventId: string, questions: EmojiQuest
 
 /**
  * One verse in the board's list. The scrambled verse game plays ONE verse, stored at
- * content/verse as { reference, text }. The board keeps its list of verses in an extra
- * "questions" field next to those two fields; the game ignores it and always reads the
- * Ready verse from reference/text.
+ * content/verse as { reference, text }. The board keeps its list of verses in a separate
+ * node, content/verseQuestions, so content/verse keeps its format; the game always reads
+ * the Ready verse from reference/text.
  */
 export interface VerseQuestion {
   id: string;
@@ -241,8 +260,13 @@ export interface VerseQuestion {
 
 export const LIVE_VERSE_MESSAGE = 'The scrambled verse game is open. Close it before changing the verse.';
 
+/**
+ * The board's verse list lives in its own node, content/verseQuestions, so content/verse
+ * stays exactly { reference, text } as the host page writes it. Saving a verse on
+ * /host/verse replaces content/verse and can no longer delete the board's other verses.
+ */
 export function verseListPath(eventId: string): string {
-  return eventPath('content/verse', eventId);
+  return eventPath('content/verseQuestions', eventId);
 }
 
 function cleanVerse(v: Partial<VerseContent> | null | undefined): VerseContent | null {
@@ -252,15 +276,8 @@ function cleanVerse(v: Partial<VerseContent> | null | undefined): VerseContent |
   return reference && text ? { reference, text } : null;
 }
 
-/** Reads the verse list. A verse imported on the host page (no list yet) shows as one Ready verse. */
-export function readVerseList(raw: unknown): VerseQuestion[] {
-  if (!raw || typeof raw !== 'object') return [];
-  const obj = raw as { reference?: unknown; text?: unknown; questions?: unknown };
-  const active = cleanVerse(obj as VerseContent);
-  if (obj.questions === undefined || obj.questions === null) {
-    return active ? [{ id: 'v1', reference: active.reference, text: active.text, ready: true }] : [];
-  }
-  const list = toList<Record<string, unknown>>(obj.questions)
+function toVerseItems(stored: unknown): VerseQuestion[] {
+  return toList<Record<string, unknown>>(stored)
     .filter((q) => q && typeof q === 'object')
     .map((q, i) => ({
       id: typeof q.id === 'string' && q.id ? q.id : 'v' + (i + 1),
@@ -268,7 +285,25 @@ export function readVerseList(raw: unknown): VerseQuestion[] {
       text: typeof q.text === 'string' ? q.text : '',
       ready: q.ready === true,
     }));
-  // The host page may have imported a different verse since: show it as the Ready one.
+}
+
+/**
+ * Reads the verse list. "storedList" is content/verseQuestions; "raw" is content/verse.
+ * With no stored list, a verse imported on the host page shows as one Ready verse, and a
+ * list saved by an earlier version of the board inside content/verse ("questions") is still read.
+ */
+export function readVerseList(raw: unknown, storedList?: unknown): VerseQuestion[] {
+  const obj = raw && typeof raw === 'object' ? (raw as { reference?: unknown; text?: unknown; questions?: unknown }) : null;
+  const active = cleanVerse(obj as VerseContent | null);
+  let list: VerseQuestion[];
+  if (storedList !== undefined && storedList !== null) {
+    list = toVerseItems(storedList);
+  } else if (obj && obj.questions !== undefined && obj.questions !== null) {
+    list = toVerseItems(obj.questions);
+  } else {
+    return active ? [{ id: 'v1', reference: active.reference, text: active.text, ready: true }] : [];
+  }
+  // The host page may have saved a different verse since: show it as the Ready one.
   const ready = list.find((q) => q.ready);
   if (active && (!ready || ready.reference !== active.reference || ready.text !== active.text)) {
     const match = list.find((q) => q.reference === active.reference && q.text === active.text);
@@ -292,22 +327,25 @@ async function verseIsOpen(db: Db, eventId: string): Promise<boolean> {
 }
 
 async function readVerses(db: Db, eventId: string): Promise<VerseQuestion[]> {
-  return readVerseList(await db.get<unknown>(verseContentPath(eventId)));
+  const [raw, storedList] = await Promise.all([
+    db.get<unknown>(verseContentPath(eventId)),
+    db.get<unknown>(verseListPath(eventId)),
+  ]);
+  return readVerseList(raw, storedList);
 }
 
-/** Writes the list and mirrors the Ready verse into { reference, text } for the game. */
+/**
+ * Writes the list to content/verseQuestions and mirrors the Ready verse into content/verse
+ * as exactly { reference, text }, the shape saveVerseContent writes. One multi-path update,
+ * so the game and the list change together.
+ */
 async function writeVerses(db: Db, eventId: string, list: VerseQuestion[]): Promise<void> {
   const ready = list.find((q) => q.ready);
-  if (list.length === 0) {
-    await db.set(verseContentPath(eventId), null);
-    return;
-  }
-  // Same shape saveVerseContent writes ({ reference, text }), plus the board's list.
-  // One write, so the game never sees the list missing.
-  await db.set(verseContentPath(eventId), {
-    reference: ready ? ready.reference : '',
-    text: ready ? ready.text : '',
-    questions: list.map((q) => ({ id: q.id, reference: q.reference, text: q.text, ready: q.ready })),
+  await db.update(eventPath('', eventId), {
+    'content/verseQuestions':
+      list.length === 0 ? null : list.map((q) => ({ id: q.id, reference: q.reference, text: q.text, ready: q.ready })),
+    'content/verse':
+      list.length === 0 ? null : { reference: ready ? ready.reference : '', text: ready ? ready.text : '' },
   });
 }
 
@@ -381,11 +419,23 @@ export function duplicateVerseQuestion(db: Db, eventId: string, id: string): Pro
   );
 }
 
+/**
+ * Deletes a verse. If it was the Ready verse and others remain, the next verse in the
+ * list (or the previous one, if it was last) becomes Ready, so the game is never left
+ * with an empty verse while verses remain.
+ */
 export function deleteVerseQuestion(db: Db, eventId: string, id: string): Promise<Result> {
   return changeVerses(
     db,
     eventId,
-    (list) => (list.some((q) => q.id === id) ? list.filter((q) => q.id !== id) : 'This verse no longer exists.'),
+    (list) => {
+      const index = list.findIndex((q) => q.id === id);
+      if (index < 0) return 'This verse no longer exists.';
+      const rest = list.filter((q) => q.id !== id);
+      if (!list[index].ready || rest.length === 0 || rest.some((q) => q.ready)) return rest;
+      const nextIndex = Math.min(index, rest.length - 1);
+      return rest.map((q, i) => (i === nextIndex ? { ...q, ready: true } : q));
+    },
     'Verse deleted.',
   );
 }

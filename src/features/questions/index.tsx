@@ -33,6 +33,7 @@ import {
   parseVerseImport,
   readEmojiList,
   readVerseList,
+  verseListPath,
   saveEmojiQuestion,
   saveVerseQuestion,
   setEmojiReady,
@@ -489,8 +490,9 @@ function EmojiForm({
 
 function VerseTab({ db, eventId }: TabProps) {
   const raw = useDbValue<unknown>(db, verseContentPath(eventId));
+  const storedList = useDbValue<unknown>(db, verseListPath(eventId));
   const status = useDbValue<unknown>(db, verseStatusPath(eventId));
-  const list = readVerseList(raw.value);
+  const list = readVerseList(raw.value, storedList.value);
   const open = status.value === 'open';
   const { run, view } = useMessages();
 
@@ -551,6 +553,11 @@ function VerseTab({ db, eventId }: TabProps) {
       ) : null}
 
       {raw.loaded && list.length === 0 ? <p className="muted">No verses yet.</p> : null}
+      {list.length > 0 && !list.some((q) => q.ready) ? (
+        <p className="qb-warning" role="alert" data-testid="qb-verse-none-ready">
+          No verse is Ready, so the game has no verse. Switch one verse to Ready.
+        </p>
+      ) : null}
       <ol className="qb-list" data-testid="qb-verse-list">
         {list.map((q, index) => {
           const live = open && q.ready;
