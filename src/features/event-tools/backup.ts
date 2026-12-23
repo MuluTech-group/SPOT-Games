@@ -106,7 +106,7 @@ const NOT_A_BACKUP = 'This is not a SPOT Games backup. Nothing was changed.';
 const DAMAGED = 'This backup file is damaged. Nothing was changed.';
 
 function looksDamaged(data: Record<string, unknown>): boolean {
-  for (const key of ['teams', 'guests', 'scoreLog', 'settings', 'games', 'submissions', 'content']) {
+  for (const key of ['teams', 'guests', 'scoreLog', 'settings', 'games', 'submissions', 'content', 'leadership']) {
     const v = data[key];
     if (v !== undefined && v !== null && !isObject(v)) return true;
   }

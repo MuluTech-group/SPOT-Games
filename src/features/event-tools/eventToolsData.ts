@@ -12,6 +12,7 @@ export const ARCHIVE_KEYS = [
   'removedTeams',
   'display',
   'submissions',
+  'leadership',
 ] as const;
 
 export interface ArchiveCounts {
