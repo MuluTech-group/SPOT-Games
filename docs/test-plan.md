@@ -17,7 +17,7 @@ Numbered checklist the tester runs on the **target environment** before approvin
 ## 1. Smoke
 
 1. Open `/` on the target site.
-   - Expected: the home page loads with the "SPOT Games" heading and links to the other pages. There is no "DEMO MODE - data not saved" banner on the target site (the target site must use a non-production Firebase project; the dev site also uses the non-production Firebase project with `VITE_EVENT_ID=dev`).
+   - Expected: the home page loads with the "SPOT Games" heading and links to the other pages. There is no "DEMO MODE - data not saved" banner on the target site (the target site must use a non-production Firebase project, and dev and test may share the same one; the dev site also uses the non-production Firebase project with `VITE_EVENT_ID=dev`).
    - Result: PASS / FAIL
 2. Open each route directly by typing its address: `/`, `/checkin`, `/score`, `/score/settings`, `/host`, `/settings`, `/board`, and `/t/<code>` for a team created during check-in.
    - Expected: every route loads its page (no blank page, no Netlify 404). An unknown address shows the app's "not found" page.
