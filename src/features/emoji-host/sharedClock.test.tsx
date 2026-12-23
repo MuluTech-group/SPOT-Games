@@ -9,7 +9,7 @@ import { FAKE_EMOJI_QUESTIONS, type EmojiAnswer, type EmojiGameState } from './e
 import { openQuestion, submitAnswer } from './emojiGame';
 import EmojiHostPage from './index';
 import EmojiPanel from '../emoji-panel';
-import { submitVerse, type VerseSubmission } from '../verse-panel/verseData';
+import { flattenSubmissions, submitVerse } from '../verse-panel/verseData';
 
 // T20: shared server clock. Fake data only.
 const EVENT = 'clock-test';
@@ -128,7 +128,7 @@ describe('T20 shared clock', () => {
     setPhoneClock(SERVER, TWO_MIN); // fast phone
     const r = await submitVerse(db, { teamId: teamIds[0], reference: 'Fake 1:1', text: 'fake verse text', eventId: EVENT });
     expect(r.ok).toBe(true);
-    const subs = (await db.get<Record<string, VerseSubmission>>(base + '/games/verse/submissions')) ?? {};
+    const subs = flattenSubmissions(await db.get<unknown>(base + '/submissions/verse'));
     expect(Object.values(subs).map((s) => s.at)).toEqual([SERVER]);
   });
 });

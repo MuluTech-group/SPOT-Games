@@ -40,6 +40,7 @@ import {
   setVerseReady,
   type Result,
 } from './questionsData';
+import { FeudTab } from './FeudTab';
 import './questions.css';
 
 export interface QuestionBoardPageProps {
@@ -62,7 +63,7 @@ interface TabDef {
 const QUESTION_TABS: readonly TabDef[] = [
   { id: 'emoji', label: 'Emoji', Component: EmojiTab },
   { id: 'verse', label: 'Scrambled verse', Component: VerseTab },
-  { id: 'feud', label: 'Family Feud', Component: ComingSoonTab },
+  { id: 'feud', label: 'Family Feud', Component: FeudTab },
 ];
 
 /** Question board (/host/questions), behind the staff PIN. */
@@ -107,13 +108,6 @@ function QuestionBoard({ db, eventId }: TabProps) {
   );
 }
 
-function ComingSoonTab() {
-  return (
-    <p className="muted" data-testid="qb-coming-soon">
-      Coming soon.
-    </p>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Shared pieces

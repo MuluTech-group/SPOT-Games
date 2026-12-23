@@ -69,3 +69,40 @@ If `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_DATABASE_URL` or `VITE_FIREBASE_PROJE
 
 - The site loads and does not show the "DEMO MODE - data not saved" banner.
 - Data entered on one environment's site does not appear on another environment's site.
+
+## Staff sign-in and strict database rules (T18)
+
+The rules in `database.rules.json` let only staff read `content` and change scores, teams,
+settings and game state. Staff means signed in to the shared staff account with email and
+password (not anonymous). Leaders and the board stay anonymous.
+
+Until the owner does the steps below, leave `VITE_STAFF_EMAIL` empty. The PIN gate then works
+as before, so this change is safe to deploy before anything changes in Firebase.
+
+The rules are NOT published automatically by a deploy. The owner publishes them by hand.
+
+### Turn it on (once per Firebase project)
+
+1. In the Firebase console, open Authentication > Sign-in method and turn on Email/Password.
+2. In Authentication > Users, add the one shared staff user with an email address and a password
+   of at least 6 characters. The password is the staff PIN. Do not write the email or password in the repo.
+3. In the Netlify site for that environment, set `VITE_STAFF_EMAIL` to the staff user's email.
+   Dev and test share one Firebase project, so they use the same staff user.
+4. Redeploy that Netlify site so the build picks up `VITE_STAFF_EMAIL` (Vite reads it at build time).
+   Check that a staff page asks for the PIN and unlocks with the staff password, and that
+   "Lock this device" signs out.
+5. Publish the rules: in the Firebase console open Realtime Database > Rules, paste the contents of
+   `database.rules.json`, and click Publish. Do this only after step 4 works, because with the new
+   rules a staff page that is still anonymous cannot change scores, teams or settings.
+6. Check on a leader phone and on the board that check-in results, scores and games still show.
+
+### Go back
+
+1. In Realtime Database > Rules, publish the previous rules (read and write under `/events` when
+   `auth != null`), or use the rules history in the console.
+2. Remove `VITE_STAFF_EMAIL` from the Netlify site and redeploy it. The PIN gate works as before.
+3. Optional: turn off Email/Password in Authentication > Sign-in method.
+
+Note: verse submissions now live under `submissions/verse/{teamId}` instead of
+`games/verse/submissions`. Submissions saved at the old place before this change are not shown
+after it; finish or archive an event before switching.
