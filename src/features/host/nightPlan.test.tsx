@@ -60,24 +60,24 @@ describe('Night plan pure helpers', () => {
     const start = normalizeNightPlan(null);
     expect(start.map((s) => s.name)).toEqual([
       'Check-in',
+      'Scrambled verse',
       'Emoji puzzles',
       'Family Feud',
-      'Scrambled verse',
       'Winners',
     ]);
 
     const s1 = startNightPlanStep(start, 'checkin');
     expect(s1.filter((s) => s.status === 'now').map((s) => s.id)).toEqual(['checkin']);
 
-    // Done marks Check-in done and moves Emoji puzzles to now
+    // Done marks Check-in done and moves Scrambled verse to now
     const s2 = doneNightPlanStep(s1, 'checkin');
     expect(s2.find((s) => s.id === 'checkin')?.status).toBe('done');
-    expect(s2.filter((s) => s.status === 'now').map((s) => s.id)).toEqual(['emoji']);
+    expect(s2.filter((s) => s.status === 'now').map((s) => s.id)).toEqual(['verse']);
 
-    // Going back to Check-in sets Check-in to now and clears Emoji puzzles from now
+    // Going back to Check-in sets Check-in to now and clears Scrambled verse from now
     const s3 = startNightPlanStep(s2, 'checkin');
     expect(s3.filter((s) => s.status === 'now').map((s) => s.id)).toEqual(['checkin']);
-    expect(s3.find((s) => s.id === 'emoji')?.status).toBe('not-started');
+    expect(s3.find((s) => s.id === 'verse')?.status).toBe('not-started');
   });
 
   it('supports adding, renaming, editing time, reordering, and removing steps', () => {
@@ -89,7 +89,7 @@ describe('Night plan pure helpers', () => {
     expect(steps.at(-1)).toMatchObject({ id: 'break', name: 'Snack break', plannedTime: '8:45 PM' });
 
     steps = moveNightPlanStep(steps, 'break', -1);
-    expect(steps.map((s) => s.id)).toEqual(['checkin', 'emoji', 'family-feud', 'verse', 'break', 'winners']);
+    expect(steps.map((s) => s.id)).toEqual(['checkin', 'verse', 'emoji', 'family-feud', 'break', 'winners']);
 
     steps = removeNightPlanStep(steps, 'break');
     expect(steps.find((s) => s.id === 'break')).toBeUndefined();
@@ -122,7 +122,7 @@ describe('Night plan on /host', () => {
       expect(within(device2).getByTestId('night-plan-current-name')).toHaveTextContent('Check-in');
     });
 
-    // Device 1 clicks Start on Check-in, then Done -> advances to Emoji puzzles
+    // Device 1 clicks Start on Check-in, then Done -> advances to Scrambled verse
     const d1Focus = within(device1).getByTestId('night-plan-focus');
     await user.click(within(d1Focus).getByRole('button', { name: 'Start' }));
 
@@ -134,9 +134,9 @@ describe('Night plan on /host', () => {
 
     // Device 2 updates automatically without reload
     await waitFor(() => {
-      expect(within(device2).getByTestId('night-plan-current-name')).toHaveTextContent('Emoji puzzles');
+      expect(within(device2).getByTestId('night-plan-current-name')).toHaveTextContent('Scrambled verse');
       expect(within(device2).getByTestId('night-plan-step-checkin')).toHaveAttribute('data-status', 'done');
-      expect(within(device2).getByTestId('night-plan-step-emoji')).toHaveAttribute('data-status', 'now');
+      expect(within(device2).getByTestId('night-plan-step-verse')).toHaveAttribute('data-status', 'now');
     });
 
     // Buttons do not open or close any games
@@ -160,7 +160,7 @@ describe('Night plan on /host', () => {
 
     await waitFor(async () => {
       const saved = normalizeNightPlan(await db.get(nightPlanPath(EVENT)));
-      expect(saved.map((s) => s.id)).toEqual(['checkin', 'family-feud', 'emoji', 'verse', 'winners']);
+      expect(saved.map((s) => s.id)).toEqual(['checkin', 'verse', 'family-feud', 'emoji', 'winners']);
     });
 
     // Rename Check-in and set planned time
@@ -251,12 +251,12 @@ describe('Night plan changes from two hosts (transactions)', () => {
     await applyNightPlanActionDb(db, EVENT, { type: 'start', stepId: 'checkin', fromStatus: 'not-started' });
     // Host A goes offline and taps Done on Check-in (sent later).
     const lateDoneFromA: NightPlanAction = { type: 'done', stepId: 'checkin' };
-    // Host B taps Done on Check-in, Emoji puzzles and Family Feud.
+    // Host B taps Done on Check-in, Scrambled verse and Emoji puzzles.
     await applyNightPlanActionDb(db, EVENT, { type: 'done', stepId: 'checkin' });
+    await applyNightPlanActionDb(db, EVENT, { type: 'done', stepId: 'verse' });
     await applyNightPlanActionDb(db, EVENT, { type: 'done', stepId: 'emoji' });
-    await applyNightPlanActionDb(db, EVENT, { type: 'done', stepId: 'family-feud' });
     const before = normalizeNightPlan(await db.get(P));
-    expect(statuses(before)).toEqual(['checkin:done', 'emoji:done', 'family-feud:done', 'verse:now', 'winners:not-started']);
+    expect(statuses(before)).toEqual(['checkin:done', 'verse:done', 'emoji:done', 'family-feud:now', 'winners:not-started']);
     // Host A reconnects and its Done arrives.
     await applyNightPlanActionDb(db, EVENT, lateDoneFromA);
     expect(statuses(normalizeNightPlan(await db.get(P)))).toEqual(statuses(before));
@@ -278,20 +278,20 @@ describe('Night plan changes from two hosts (transactions)', () => {
     await applyNightPlanActionDb(db, EVENT, { type: 'back', stepId: 'checkin' });
     expect(statuses(normalizeNightPlan(await db.get(P)))).toEqual([
       'checkin:done',
-      'emoji:now',
+      'verse:now',
+      'emoji:not-started',
       'family-feud:not-started',
-      'verse:not-started',
       'winners:not-started',
     ]);
-    // A saw Emoji puzzles as "not started" and taps Start while offline; B already finished it.
-    await applyNightPlanActionDb(db, EVENT, { type: 'done', stepId: 'emoji' });
-    await applyNightPlanActionDb(db, EVENT, { type: 'start', stepId: 'emoji', fromStatus: 'not-started' });
-    expect(normalizeNightPlan(await db.get(P)).find((s) => s.id === 'family-feud')?.status).toBe('now');
+    // A saw Scrambled verse as "not started" and taps Start while offline; B already finished it.
+    await applyNightPlanActionDb(db, EVENT, { type: 'done', stepId: 'verse' });
+    await applyNightPlanActionDb(db, EVENT, { type: 'start', stepId: 'verse', fromStatus: 'not-started' });
+    expect(normalizeNightPlan(await db.get(P)).find((s) => s.id === 'emoji')?.status).toBe('now');
     // Going back on purpose still works: Start on a step that is done on this page.
     await applyNightPlanActionDb(db, EVENT, { type: 'start', stepId: 'checkin', fromStatus: 'done' });
     const now = normalizeNightPlan(await db.get(P));
     expect(now.find((s) => s.id === 'checkin')?.status).toBe('now');
-    expect(now.find((s) => s.id === 'family-feud')?.status).toBe('not-started');
+    expect(now.find((s) => s.id === 'emoji')?.status).toBe('not-started');
   });
 
   it('editing the time keeps a rename another host saved while the edit form was open', async () => {
@@ -338,35 +338,35 @@ describe('Night plan changes from two hosts (transactions)', () => {
     ]);
     let s = normalizeNightPlan(await db.get(P));
     expect(s.find((x) => x.id === 'checkin')?.status).toBe('done');
-    expect(s.find((x) => x.id === 'emoji')?.status).toBe('now');
+    expect(s.find((x) => x.id === 'verse')?.status).toBe('now');
     expect(s.find((x) => x.id === 'winners')?.name).toBe('Winners!');
 
     await Promise.all([
       applyNightPlanActionDb(db, EVENT, { type: 'add', step: { id: 'photos', name: 'Photo booth' } }),
-      applyNightPlanActionDb(db, EVENT, { type: 'done', stepId: 'emoji' }),
+      applyNightPlanActionDb(db, EVENT, { type: 'done', stepId: 'verse' }),
     ]);
     s = normalizeNightPlan(await db.get(P));
-    expect(s.find((x) => x.id === 'emoji')?.status).toBe('done');
-    expect(s.find((x) => x.id === 'family-feud')?.status).toBe('now');
+    expect(s.find((x) => x.id === 'verse')?.status).toBe('done');
+    expect(s.find((x) => x.id === 'emoji')?.status).toBe('now');
     expect(s.map((x) => x.id)).toContain('photos');
 
     await Promise.all([
       applyNightPlanActionDb(db, EVENT, { type: 'move', stepId: 'winners', direction: -1 }),
-      applyNightPlanActionDb(db, EVENT, { type: 'start', stepId: 'verse', fromStatus: 'not-started' }),
+      applyNightPlanActionDb(db, EVENT, { type: 'start', stepId: 'family-feud', fromStatus: 'not-started' }),
     ]);
     s = normalizeNightPlan(await db.get(P));
-    expect(s.find((x) => x.id === 'verse')?.status).toBe('now');
-    expect(s.find((x) => x.id === 'family-feud')?.status).toBe('not-started');
-    expect(s.map((x) => x.id)).toEqual(['checkin', 'emoji', 'family-feud', 'winners', 'verse', 'photos']);
+    expect(s.find((x) => x.id === 'family-feud')?.status).toBe('now');
+    expect(s.find((x) => x.id === 'emoji')?.status).toBe('not-started');
+    expect(s.map((x) => x.id)).toEqual(['checkin', 'verse', 'emoji', 'winners', 'family-feud', 'photos']);
 
     await Promise.all([
       applyNightPlanActionDb(db, EVENT, { type: 'remove', stepId: 'photos' }),
-      applyNightPlanActionDb(db, EVENT, { type: 'done', stepId: 'verse' }),
+      applyNightPlanActionDb(db, EVENT, { type: 'done', stepId: 'family-feud' }),
     ]);
     s = normalizeNightPlan(await db.get(P));
-    expect(s.map((x) => x.id)).toEqual(['checkin', 'emoji', 'family-feud', 'winners', 'verse']);
-    expect(s.find((x) => x.id === 'verse')?.status).toBe('done');
-    expect(s.some((x) => x.status === 'now')).toBe(false); // verse was the last step left
+    expect(s.map((x) => x.id)).toEqual(['checkin', 'verse', 'emoji', 'winners', 'family-feud']);
+    expect(s.find((x) => x.id === 'family-feud')?.status).toBe('done');
+    expect(s.some((x) => x.status === 'now')).toBe(false); // family-feud was the last step left
   });
 
   it('accepts only the app page paths', () => {
@@ -406,5 +406,34 @@ describe('Night plan changes from two hosts (transactions)', () => {
     expect(normalizeNightPlan(await db.get(P))).toEqual([]);
     // A plan that was never saved still shows the default steps.
     expect(normalizeNightPlan(null)).toHaveLength(5);
+  });
+
+  it('a saved plan keeps its own order while a new event uses the slide order', async () => {
+    const db = await unlockedDb();
+    // New event (nothing saved) uses the slide order: Check-in, Scrambled verse, Emoji puzzles, Family Feud, Winners
+    expect(normalizeNightPlan(await db.get(P)).map((s) => s.name)).toEqual([
+      'Check-in',
+      'Scrambled verse',
+      'Emoji puzzles',
+      'Family Feud',
+      'Winners',
+    ]);
+
+    // Existing event with a previously saved order keeps its own order unchanged
+    const previousOrder: NightPlanStep[] = [
+      { id: 'checkin', name: 'Check-in', status: 'done', path: '/checkin' },
+      { id: 'emoji', name: 'Emoji puzzles', status: 'now', path: '/host/emoji' },
+      { id: 'family-feud', name: 'Family Feud', status: 'not-started', path: '/host/family-feud' },
+      { id: 'verse', name: 'Scrambled verse', status: 'not-started', path: '/host/verse' },
+      { id: 'winners', name: 'Winners', status: 'not-started', path: '/host/winners' },
+    ];
+    await saveNightPlan(db, EVENT, previousOrder);
+    expect(normalizeNightPlan(await db.get(P)).map((s) => s.name)).toEqual([
+      'Check-in',
+      'Emoji puzzles',
+      'Family Feud',
+      'Scrambled verse',
+      'Winners',
+    ]);
   });
 });

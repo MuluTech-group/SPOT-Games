@@ -32,7 +32,10 @@ describe('T43 screen fit', () => {
     expect(emojis).not.toContain('white-space: nowrap');
     expect(rule(css, '.emoji-screen-emoji-row')).not.toContain('nowrap');
     expect(rule(css, '.emoji-screen-emojis-two')).toContain('font-size: min(11vh, calc(90vw / (var(--emoji-count) * 1.35)))');
-    expect(rule(css, '.emoji-screen-options')).toMatch(/font-size: min\([^)]*vh[^)]*\)/);
+    const opts = rule(css, '.emoji-screen-options');
+    expect(opts).toContain('font-size: min(3.3vw, 4.3vh)');
+    expect(opts).toContain('max-width: none');
+    expect(rule(css, '.emoji-screen-answer')).toContain('font-size: min(3.6vw, 4.6vh)');
     expect(rule(css, '.emoji-screen')).toContain('position: fixed');
   });
 
