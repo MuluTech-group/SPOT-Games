@@ -54,6 +54,9 @@ export interface FeudDraft {
   wordList: string;
   answers: AnswerDraft[];
   offBoard: string;
+  /** Optional fun fact and its source (T37). */
+  fact: string;
+  source: string;
 }
 
 export function splitList(text: string): string[] {
@@ -91,6 +94,8 @@ export function blankFeudDraft(existing: readonly FeudContentQuestion[], rankPoi
     wordList: '',
     answers: Array.from({ length: START_ROWS }, (_, i) => blankAnswer(i, rankPoints)),
     offBoard: '',
+    fact: '',
+    source: '',
   };
 }
 
@@ -107,6 +112,8 @@ export function draftFromQuestion(q: FeudContentQuestion, rankPoints: readonly n
       points: String(typeof a.points === 'number' ? a.points : (rankPoints[i] ?? 0)),
     })),
     offBoard: q.offBoard.join(', '),
+    fact: q.fact ?? '',
+    source: q.source ?? '',
   };
 }
 
@@ -130,6 +137,8 @@ export function questionFromDraft(d: FeudDraft, order: number): FeudContentQuest
         };
       }),
     offBoard: splitList(d.offBoard),
+    ...((d.fact ?? '').trim() ? { fact: d.fact.trim() } : {}),
+    ...((d.source ?? '').trim() ? { source: d.source.trim() } : {}),
   };
 }
 
@@ -279,6 +288,8 @@ function storedQuestion(q: FeudContentQuestion): Record<string, unknown> {
     wordList: q.wordList,
     answers: q.answers.map((a) => ({ text: a.text, aliases: a.aliases, ...(a.points !== undefined ? { points: a.points } : {}) })),
     offBoard: q.offBoard,
+    ...(q.fact ? { fact: q.fact } : {}),
+    ...(q.source ? { source: q.source } : {}),
   };
 }
 
@@ -439,6 +450,8 @@ export function exportFeud(questions: readonly FeudContentQuestion[], lists: Wor
         wordList: q.wordList,
         answers: q.answers.map((a) => ({ text: a.text, aliases: [...a.aliases], ...(a.points !== undefined ? { points: a.points } : {}) })),
         offBoard: [...q.offBoard],
+        ...(q.fact ? { fact: q.fact } : {}),
+        ...(q.source ? { source: q.source } : {}),
       })),
       wordLists,
     },
@@ -525,6 +538,8 @@ export function parseFeudImport(text: string, options: { allowNoQuestions?: bool
       wordList: typeof q.wordList === 'string' && q.wordList.trim() ? q.wordList.trim() : null,
       answers,
       offBoard: stringList(q.offBoard),
+      ...(typeof q.fact === 'string' && q.fact.trim() ? { fact: q.fact.trim() } : {}),
+      ...(typeof q.source === 'string' && q.source.trim() ? { source: q.source.trim() } : {}),
     });
   });
 

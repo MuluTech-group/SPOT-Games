@@ -10,6 +10,14 @@ import type { Team } from '../../lib/domain/types';
 import {
   PRACTICE_FEUD_QUESTION,
   PRACTICE_LABEL,
+  bestThisRound,
+  readBoard,
+  readOneByOneChoice,
+  readPracticeBoard,
+  resultTotal,
+  saveOneByOneChoice,
+  scoresHidden,
+  type RoundTeam,
   feudContentPath,
   feudGamePath,
   isPractice,
@@ -27,6 +35,9 @@ import {
 import {
   countAs,
   groupNotMatched,
+  revealNextAnswer,
+  revealProgress,
+  setResultsShown,
   mainButtonLabel,
   pressMainButton,
   scoreIfDue,
@@ -79,6 +90,28 @@ function useSubmissions(db: Db, eventId: string, questionId: string | null) {
 /** After a main-button step finishes, taps are ignored for this long, so a quick second tap cannot hit the next step. */
 export const MAIN_BUTTON_COOLDOWN_MS = 700;
 
+/** After a one-by-one reveal tap finishes, ignore taps for this long so a double tap cannot reveal two answers. */
+export const REVEAL_BUTTON_COOLDOWN_MS = 400;
+
+/**
+ * After "Reveal next" or "Show all" is tapped, changes to "Reveal one by one" are ignored for this long:
+ * those buttons disappear once every answer is shown, so the second tap of a double tap can land on the checkbox.
+ */
+export const ONE_BY_ONE_IGNORE_MS = 600;
+
+/** Teams with a saved result for the current question; empty while scores are hidden. */
+function revealedRoundTeams(
+  teams: Record<string, Team>,
+  subs: Record<string, FeudSubmission>,
+  hideScores: boolean,
+): RoundTeam[] {
+  if (hideScores) return [];
+  return Object.entries(teams).flatMap(([teamId, t]) => {
+    const points = resultTotal(subs[teamId]);
+    return points === null ? [] : [{ teamId, name: t?.name ?? teamId, points }];
+  });
+}
+
 function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const { state, list, current: realCurrent } = useGame(db, eventId);
   const rawGame = useValue<Record<string, unknown>>(db, feudGamePath(eventId));
@@ -86,16 +119,24 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const current = practice ? PRACTICE_FEUD_QUESTION : realCurrent;
   const teams = useValue<Record<string, Team>>(db, eventPath('teams', eventId)) ?? {};
   const subs = useSubmissions(db, eventId, state.questionId);
+  const display = useValue<unknown>(db, eventPath('display', eventId));
   const now = useNow(db, 250);
   const [message, setMessage] = useState<string | null>(null);
   const [mainBusy, setMainBusy] = useState(false);
   const mainInFlight = useRef(false);
   const mainCooldownUntil = useRef(0);
   const mainTimer = useRef<number | null>(null);
+  const [revealBusy, setRevealBusy] = useState(false);
+  const revealInFlight = useRef(false);
+  const revealCooldownUntil = useRef(0);
+  const revealTimer = useRef<number | null>(null);
+  const revealStepTappedAt = useRef(Number.NEGATIVE_INFINITY);
+  const [oneByOne, setOneByOne] = useState<boolean>(() => readOneByOneChoice());
 
   useEffect(
     () => () => {
       if (mainTimer.current !== null) window.clearTimeout(mainTimer.current);
+      if (revealTimer.current !== null) window.clearTimeout(revealTimer.current);
     },
     [],
   );
@@ -111,7 +152,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
     mainInFlight.current = true;
     setMainBusy(true);
     const expected = { status: state.status, questionId: state.questionId };
-    pressMainButton(db, eventId, expected)
+    pressMainButton(db, eventId, expected, { oneByOne })
       .then((r) => setMessage(r.message))
       .catch(() => setMessage('Could not save. Check the connection and try again.'))
       .finally(() => {
@@ -122,6 +163,25 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
           mainTimer.current = null;
           setMainBusy(false);
         }, MAIN_BUTTON_COOLDOWN_MS);
+      });
+  };
+
+  const tapRevealStep = (showAll: boolean) => {
+    revealStepTappedAt.current = Date.now();
+    if (revealInFlight.current || Date.now() < revealCooldownUntil.current) return;
+    revealInFlight.current = true;
+    setRevealBusy(true);
+    revealNextAnswer(db, eventId, showAll)
+      .then((r) => setMessage(r.message))
+      .catch(() => setMessage('Could not save. Check the connection and try again.'))
+      .finally(() => {
+        revealInFlight.current = false;
+        revealCooldownUntil.current = Date.now() + REVEAL_BUTTON_COOLDOWN_MS;
+        if (revealTimer.current !== null) window.clearTimeout(revealTimer.current);
+        revealTimer.current = window.setTimeout(() => {
+          revealTimer.current = null;
+          setRevealBusy(false);
+        }, REVEAL_BUTTON_COOLDOWN_MS);
       });
   };
 
@@ -149,6 +209,18 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   // A practice question closed before its reveal (for example with Close game on /host,
   // which writes only status 'closed' and keeps opensAt). Starting practice again here
   // would clear the unrevealed practice answers, so hide Start practice.
+  // One by one: answers of the revealed board that are not shown yet.
+  const progress =
+    state.status === 'revealed' && current ? revealProgress(rawGame, current.answers.length, practice) : { shown: 0, total: 0 };
+  const pendingReveal = state.status === 'revealed' && progress.shown < progress.total;
+  // T37 stage: the fun fact and "Best this round" replace the board on the projector when the host asks.
+  const resultsShown = rawGame?.resultsShown === true;
+  const hostBest = bestThisRound(revealedRoundTeams(teams, subs, scoresHidden(display)));
+  const hasResults =
+    state.status === 'revealed' &&
+    !practice &&
+    current !== null &&
+    Boolean(current.fact || current.source || hostBest.length > 0);
   const practiceClosedUnrevealed =
     practice && state.status === 'closed' && state.questionId !== null && state.opensAt !== null;
 
@@ -201,6 +273,58 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
           >
             {label}
           </button>
+          {pendingReveal ? (
+            <div className="feud-buttons feud-reveal-steps" data-testid="feud-reveal-steps">
+              <button
+                type="button"
+                className="btn"
+                data-testid="feud-reveal-next"
+                onClick={() => tapRevealStep(false)}
+                disabled={revealBusy}
+                aria-busy={revealBusy}
+              >
+                Reveal next ({progress.shown} of {progress.total} shown)
+              </button>
+              <button
+                type="button"
+                className="btn"
+                data-testid="feud-show-all"
+                onClick={() => tapRevealStep(true)}
+                disabled={revealBusy}
+                aria-busy={revealBusy}
+              >
+                Show all
+              </button>
+            </div>
+          ) : null}
+          {hasResults && !pendingReveal ? (
+            <button
+              type="button"
+              className="btn feud-results-toggle"
+              data-testid="feud-results-toggle"
+              aria-pressed={resultsShown}
+              onClick={() => run(setResultsShown(db, eventId, !resultsShown))}
+            >
+              {resultsShown ? 'Show the board on the projector' : 'Show fun fact and top teams'}
+            </button>
+          ) : null}
+          <label className="feud-one-by-one">
+            <input
+              type="checkbox"
+              data-testid="feud-one-by-one"
+              checked={oneByOne}
+              onChange={(e) => {
+                if (Date.now() - revealStepTappedAt.current < ONE_BY_ONE_IGNORE_MS) {
+                  // Stray second tap of a double tap: keep the choice and put the checkbox back.
+                  e.target.checked = oneByOne;
+                  return;
+                }
+                setOneByOne(e.target.checked);
+                saveOneByOneChoice(e.target.checked);
+              }}
+            />
+            Reveal one by one
+          </label>
           {state.status !== 'open' && state.status !== 'locked' && !practiceClosedUnrevealed ? (
             <div className="feud-buttons">
               <button type="button" className="btn" data-testid="feud-start-practice" onClick={() => run(startPractice(db, eventId))}>
@@ -300,19 +424,46 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
   const rawGame = useValue<Record<string, unknown>>(db, feudGamePath(eventId));
   const practice = isPractice(rawGame);
   const current = practice ? PRACTICE_FEUD_QUESTION : realCurrent;
+  const display = useValue<unknown>(db, eventPath('display', eventId));
+  const teams = useValue<Record<string, Team>>(db, eventPath('teams', eventId)) ?? {};
+  const subs =
+    useValue<Record<string, FeudSubmission>>(
+      db,
+      state.questionId && !practice ? feudSubmissionsPath(eventId, state.questionId) : feudSubmissionsPath(eventId, '_none'),
+    ) ?? {};
   const now = useNow(db, 250);
   const left = secondsLeft(state.endsAt, now);
   const revealed = state.status === 'revealed';
   const visible = state.questionId !== null && state.status !== 'closed';
-  // The practice board is only copied to the public state at the reveal.
-  const board = rawGame?.practiceBoard;
-  const answers = practice
-    ? revealed && Array.isArray(board)
-      ? board.map((t) => ({ text: String(t) }))
-      : PRACTICE_FEUD_QUESTION.answers.map(() => ({ text: '' }))
-    : (current?.answers ?? []);
+  // Answers come only from the public state, which gets them at the reveal (T37).
+  // One by one: an answer not shown yet is not in the public state, so its slot shows the number only.
+  const shownText = new Map<number, string>();
+  if (revealed) {
+    if (practice) {
+      const pb = readPracticeBoard(rawGame?.practiceBoard);
+      if (pb) pb.forEach((t, i) => t && shownText.set(i + 1, t));
+      else PRACTICE_FEUD_QUESTION.answers.forEach((a, i) => shownText.set(i + 1, a.text));
+    } else if (rawGame && rawGame.board !== undefined && rawGame.board !== null) {
+      for (const e of readBoard(rawGame.board)) shownText.set(e.rank, e.text);
+    } else {
+      // A board revealed before this version has no public copy: show it from the question.
+      (current?.answers ?? []).forEach((a, i) => shownText.set(i + 1, a.text));
+    }
+  }
+  const count = practice ? PRACTICE_FEUD_QUESTION.answers.length : (current?.answers.length ?? state.boxCount);
   // Reveal from the last rank up to number 1.
-  const fromBottom = answers.map((a, i) => ({ ...a, rank: i + 1 })).reverse();
+  const fromBottom = Array.from({ length: count }, (_, i) => ({ rank: i + 1, text: shownText.get(i + 1) ?? '' })).reverse();
+  const fact = revealed && !practice && typeof rawGame?.fact === 'string' ? rawGame.fact : '';
+  const source = revealed && !practice && typeof rawGame?.source === 'string' ? rawGame.source : '';
+  const hideScores = scoresHidden(display);
+  const roundTeams: RoundTeam[] = Object.entries(teams).flatMap(([teamId, t]) => {
+    const points = resultTotal(subs[teamId]);
+    return points === null ? [] : [{ teamId, name: t?.name ?? teamId, points }];
+  });
+  const best = revealed && !practice && !hideScores ? bestThisRound(roundTeams) : [];
+  // After the reveal the projector shows the board only. The fun fact and top teams come
+  // after the board, as their own stage INSTEAD of the board, when the host shows them (#102 review).
+  const resultsStage = revealed && !practice && rawGame?.resultsShown === true && Boolean(fact || source || best.length > 0);
 
   return (
     <section className="feud-screen" data-testid="feud-screen">
@@ -328,17 +479,43 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
             <p className="feud-screen-timer" data-testid="feud-screen-timer">{left === 0 ? "Time's up" : left}</p>
           ) : null}
           {state.status === 'locked' ? <p className="feud-screen-timer">Answers locked</p> : null}
-          {revealed ? (
+          {resultsStage ? (
+            <div className="feud-results-stage" data-testid="feud-results-stage">
+              {fact || source ? (
+                <div className="feud-results-stage-fact" data-testid="feud-screen-fact">
+                  {fact ? <p className="feud-results-stage-fact-text">{fact}</p> : null}
+                  {source ? (
+                    <p className="feud-results-stage-source" data-testid="feud-screen-source">
+                      {source}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+              {best.length > 0 ? (
+                <div className="feud-results-stage-best" data-testid="feud-screen-best">
+                  <h2>Best this round</h2>
+                  <ol>
+                    {best.map((t) => (
+                      <li key={t.teamId}>
+                        <strong>{t.place}.</strong> {t.name}{' '}
+                        <span className="feud-results-stage-points">{t.points}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ) : null}
+            </div>
+          ) : revealed ? (
             <ol className="feud-screen-board" data-testid="feud-screen-board">
               {fromBottom.map((a) => (
-                <li key={a.rank}>
+                <li key={a.rank} data-shown={a.text ? 'true' : 'false'}>
                   <strong>{a.rank}</strong> {a.text}
                 </li>
               ))}
             </ol>
           ) : (
             <ol className="feud-screen-board" aria-label="Hidden answers">
-              {answers.map((_, i) => (
+              {Array.from({ length: count }, (_, i) => (
                 <li key={i}>{i + 1}</li>
               ))}
             </ol>

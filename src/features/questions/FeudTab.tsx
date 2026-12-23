@@ -467,6 +467,11 @@ function FeudForm({
       <label htmlFor="qb-feud-offboard">Not on the board (look-alikes, comma separated)</label>
       <textarea id="qb-feud-offboard" rows={2} value={d.offBoard} onChange={(e) => set({ offBoard: e.target.value })} />
 
+      <label htmlFor="qb-feud-fact">Fun fact (optional, shown on the projector after the reveal)</label>
+      <textarea id="qb-feud-fact" rows={2} value={d.fact ?? ''} onChange={(e) => set({ fact: e.target.value })} />
+      <label htmlFor="qb-feud-source">Fact source (optional, small print)</label>
+      <input id="qb-feud-source" value={d.source ?? ''} autoComplete="off" onChange={(e) => set({ source: e.target.value })} />
+
       {errors.length ? (
         <ul role="alert" className="qb-error">
           {errors.map((e) => (

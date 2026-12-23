@@ -22,12 +22,15 @@ import {
   normalizeGameState,
   playOrder,
   readBoxes,
+  readBoard,
+  readPracticeBoard,
   readRankPoints,
   readStoredQuestions,
   scoreEntryId,
   scoringDueAt,
   storedStatus,
   feudContentPath,
+  type FeudBoardEntry,
   type FeudContentQuestion,
   type FeudGameState,
   type FeudResultRow,
@@ -103,6 +106,7 @@ export async function openQuestion(
       opensAt: now,
       endsAt: now + seconds * 1000,
       lockedAt: null,
+      ...CLEARED_REVEAL,
     };
   });
   if (!tx.committed || stale) return { ok: false, message: 'Finish the current question first.' };
@@ -342,19 +346,37 @@ async function scoreIfDueOnce(db: Db, eventId: string, now: number): Promise<Sco
 }
 
 /** Reveals the board. Scores first if scoring has not happened yet. */
-export async function revealQuestion(db: Db, eventId: string, now: number = db.now(), expected?: ExpectedStep): Promise<ActionResult> {
+/** Options of the reveal (T37). */
+export interface RevealOptions {
+  /** Copy only the last rank to the public state; the host then shows the others one per tap. */
+  oneByOne?: boolean;
+}
+
+/** Public reveal fields, cleared whenever the game leaves the revealed step. */
+const CLEARED_REVEAL = { board: null, fact: null, source: null, resultsShown: null } as const;
+
+export async function revealQuestion(
+  db: Db,
+  eventId: string,
+  now: number = db.now(),
+  expected?: ExpectedStep,
+  options: RevealOptions = {},
+): Promise<ActionResult> {
   if (isPractice(await db.get<unknown>(feudGamePath(eventId)))) {
     const ps = await readState(db, eventId);
     if (ps.status !== 'open' && ps.status !== 'locked') return { ok: false, message: 'Open a question first.' };
     if (!stepMatches(ps, expected)) return STALE_STEP;
     await scorePractice(db, eventId, now);
+    const texts = PRACTICE_FEUD_QUESTION.answers.map((a) => a.text);
     const ptx = await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
       const s = normalizeGameState(current as Partial<FeudGameState> | null);
       if (s.questionId !== PRACTICE_ID || (s.status !== 'open' && s.status !== 'locked')) return undefined;
       return {
         ...(current ?? {}),
         status: { ...REVEALED_STATUS },
-        practiceBoard: PRACTICE_FEUD_QUESTION.answers.map((a) => a.text),
+        ...CLEARED_REVEAL,
+        // One by one: only the last rank is shown first; the others stay '' in the public state.
+        practiceBoard: options.oneByOne ? texts.map((t, i) => (i === texts.length - 1 ? t : '')) : texts,
       };
     });
     return ptx.committed ? { ok: true, message: 'Practice board revealed. No points.' } : STALE_STEP;
@@ -366,13 +388,105 @@ export async function revealQuestion(db: Db, eventId: string, now: number = db.n
   if (!stepMatches(state, expected)) return STALE_STEP;
   await scoreQuestion(db, eventId, now);
   const questionId = state.questionId;
+  const q = readStoredQuestions(await db.get<unknown>(feudContentPath(eventId))).find((x) => x.id === questionId);
+  const answers = q?.answers ?? [];
+  const shown: FeudBoardEntry[] = answers
+    .map((a, i) => ({ rank: i + 1, text: a.text }))
+    .filter((e) => !options.oneByOne || e.rank === answers.length);
   const tx = await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
     const s = normalizeGameState(current as Partial<FeudGameState> | null);
     // Scoring may have turned "open" into "locked"; anything else means another step already ran.
     if (s.questionId !== questionId || (s.status !== 'open' && s.status !== 'locked')) return undefined;
-    return { ...(current ?? {}), status: { ...REVEALED_STATUS } };
+    return {
+      ...(current ?? {}),
+      status: { ...REVEALED_STATUS },
+      board: shown.length ? shown : null,
+      fact: q?.fact ? q.fact : null,
+      source: q?.source ? q.source : null,
+    };
   });
-  return tx.committed ? { ok: true, message: 'Board revealed.' } : STALE_STEP;
+  if (!tx.committed) return STALE_STEP;
+  return {
+    ok: true,
+    message: options.oneByOne && answers.length > 1 ? 'Board revealed from the last rank. Tap "Reveal next" for the next answer.' : 'Board revealed.',
+  };
+}
+
+/**
+ * T37 projector stage (owner review on #102): after the reveal the projector shows the board only.
+ * The host then shows the fun fact and "Best this round" instead of the board, and can go back.
+ * "resultsShown" in the public state is true while that stage is on. Only a revealed board can switch.
+ */
+export async function setResultsShown(db: Db, eventId: string, show: boolean): Promise<ActionResult> {
+  const raw = await db.get<Record<string, unknown>>(feudGamePath(eventId));
+  if (isPractice(raw)) return { ok: false, message: 'Practice has no fun fact or team results.' };
+  const tx = await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
+    const c = (current ?? {}) as Record<string, unknown>;
+    const s = normalizeGameState(c as Partial<FeudGameState>);
+    if (s.status !== 'revealed' || !s.questionId || s.questionId === PRACTICE_ID) return undefined;
+    return { ...c, resultsShown: show ? true : null };
+  });
+  if (!tx.committed) return { ok: false, message: 'Reveal the board first.' };
+  return { ok: true, message: show ? 'The projector shows the fun fact and top teams.' : 'The projector shows the board.' };
+}
+
+/** Ranks not shown yet on a revealed board, from the last rank up to 1. */
+function hiddenRanks(total: number, shown: ReadonlySet<number>): number[] {
+  const out: number[] = [];
+  for (let r = total; r >= 1; r--) if (!shown.has(r)) out.push(r);
+  return out;
+}
+
+/**
+ * One by one (T37): shows the next answer above the ones already shown (last rank first).
+ * With all = true ("Show all"), shows every remaining answer.
+ */
+export async function revealNextAnswer(db: Db, eventId: string, all = false): Promise<ActionResult> {
+  const raw = await db.get<Record<string, unknown>>(feudGamePath(eventId));
+  const practice = isPractice(raw);
+  const state = normalizeGameState(raw as Partial<FeudGameState> | null);
+  if (state.status !== 'revealed' || !state.questionId) return { ok: false, message: 'Reveal the board first.' };
+  const q = practice ? null : readStoredQuestions(await db.get<unknown>(feudContentPath(eventId))).find((x) => x.id === state.questionId);
+  if (!practice && !q) return { ok: false, message: 'The current question was not found.' };
+  let changed = false;
+  const tx = await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
+    changed = false;
+    const c = (current ?? {}) as Record<string, unknown>;
+    const s = normalizeGameState(c as Partial<FeudGameState>);
+    if (s.status !== 'revealed' || s.questionId !== state.questionId) return undefined;
+    if (practice) {
+      const texts = PRACTICE_FEUD_QUESTION.answers.map((a) => a.text);
+      const board = readPracticeBoard(c.practiceBoard) ?? texts.map(() => '');
+      const shown = new Set(texts.map((_, i) => i + 1).filter((r) => (board[r - 1] ?? '') !== ''));
+      const hidden = hiddenRanks(texts.length, shown);
+      if (hidden.length === 0) return undefined;
+      const add = all ? hidden : hidden.slice(0, 1);
+      const next = texts.map((t, i) => ((board[i] ?? '') !== '' || add.includes(i + 1) ? t : ''));
+      changed = true;
+      return { ...c, practiceBoard: next };
+    }
+    const answers = q!.answers;
+    const board = readBoard(c.board);
+    const shown = new Set(board.map((e) => e.rank));
+    const hidden = hiddenRanks(answers.length, shown);
+    if (hidden.length === 0) return undefined;
+    const add = all ? hidden : hidden.slice(0, 1);
+    const next = [...board, ...add.map((r) => ({ rank: r, text: answers[r - 1].text }))].sort((a, b) => a.rank - b.rank);
+    changed = true;
+    return { ...c, board: next };
+  });
+  if (!tx.committed || !changed) return { ok: false, message: 'Every answer is already shown.' };
+  return { ok: true, message: all ? 'All answers shown.' : 'Next answer shown.' };
+}
+
+/** How many answers of the revealed board are shown, and how many there are. */
+export function revealProgress(raw: unknown, answerCount: number, practice: boolean): { shown: number; total: number } {
+  const c = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  if (practice) {
+    const board = readPracticeBoard(c.practiceBoard) ?? [];
+    return { shown: board.filter((t) => t !== '').length, total: answerCount };
+  }
+  return { shown: readBoard(c.board).filter((e) => e.rank <= answerCount).length, total: answerCount };
 }
 
 /** Moves to the next question in play order (closed, not yet open). */
@@ -394,11 +508,13 @@ export async function nextQuestion(db: Db, eventId: string, expected?: ExpectedS
   const index = state.questionId ? list.findIndex((q) => q.id === state.questionId) : -1;
   const next = list[index + 1];
   if (!next) {
-    if (!(await guardedUpdate({ status: 'closed' }))) return STALE_STEP;
+    if (!(await guardedUpdate({ status: 'closed', ...CLEARED_REVEAL, practiceBoard: null }))) return STALE_STEP;
     return { ok: false, message: 'That was the last question.' };
   }
   const moved = await guardedUpdate({
     status: 'closed',
+    ...CLEARED_REVEAL,
+    practiceBoard: null,
     ...publicFields(next),
     opensAt: null,
     endsAt: null,
@@ -418,7 +534,7 @@ export async function selectQuestion(db: Db, eventId: string, questionId: string
     if (!pq) return { ok: false, message: 'That question is not ready.' };
     await db.update(feudGamePath(eventId), {
       status: 'closed', ...publicFields(pq), opensAt: null, endsAt: null, lockedAt: null,
-      practice: null, practiceReturnId: null, practiceBoard: null,
+      practice: null, practiceReturnId: null, practiceBoard: null, ...CLEARED_REVEAL,
     });
     return { ok: true, message: 'Question selected. Press Open.' };
   }
@@ -426,7 +542,7 @@ export async function selectQuestion(db: Db, eventId: string, questionId: string
   if (state.status === 'open' || state.status === 'locked') return { ok: false, message: 'Reveal the current question first.' };
   const q = (await readQuestions(db, eventId)).find((x) => x.id === questionId);
   if (!q) return { ok: false, message: 'That question is not ready.' };
-  await db.update(feudGamePath(eventId), { status: 'closed', ...publicFields(q), opensAt: null, endsAt: null, lockedAt: null });
+  await db.update(feudGamePath(eventId), { status: 'closed', ...publicFields(q), opensAt: null, endsAt: null, lockedAt: null, ...CLEARED_REVEAL });
   return { ok: true, message: 'Question selected. Press Open.' };
 }
 
@@ -446,7 +562,7 @@ export async function allQuestionsPlayed(db: Db, eventId: string): Promise<boole
   return list.length > 0 && list[list.length - 1].id === state.questionId;
 }
 
-export async function pressMainButton(db: Db, eventId: string, expected?: ExpectedStep): Promise<ActionResult> {
+export async function pressMainButton(db: Db, eventId: string, expected?: ExpectedStep, options: RevealOptions = {}): Promise<ActionResult> {
   const state = await readState(db, eventId);
   if (!stepMatches(state, expected)) return STALE_STEP;
   if (await allQuestionsPlayed(db, eventId)) {
@@ -454,7 +570,7 @@ export async function pressMainButton(db: Db, eventId: string, expected?: Expect
   }
   const label = mainButtonLabel(state.status);
   if (label === 'Lock') return lockQuestion(db, eventId, db.now(), expected);
-  if (label === 'Reveal') return revealQuestion(db, eventId, db.now(), expected);
+  if (label === 'Reveal') return revealQuestion(db, eventId, db.now(), expected, options);
   if (label === 'Next') return nextQuestion(db, eventId, expected);
   return openQuestion(db, eventId, undefined, db.now(), expected);
 }
@@ -577,6 +693,7 @@ export async function startPractice(db: Db, eventId: string, now: number = db.no
     practiceRound: now,
     practiceReturnId: returnId,
     practiceBoard: null,
+    ...CLEARED_REVEAL,
   });
   return { ok: true, message: 'Practice opened for ' + seconds + ' seconds. No points.' };
 }
@@ -648,6 +765,7 @@ async function afterPracticeValues(db: Db, eventId: string): Promise<{ values: R
       practice: null,
       practiceReturnId: null,
       practiceBoard: null,
+      ...CLEARED_REVEAL,
     },
   };
 }
