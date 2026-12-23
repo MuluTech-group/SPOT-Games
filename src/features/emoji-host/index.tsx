@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useNow } from '../../lib/db/useNow';
+import { layoutEmojis } from './emojiLayout';
 import { useSearchParams } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
 import { NightPlanBackLink } from '../host/NightPlanBackLink';
@@ -307,6 +308,29 @@ function ImportBox({ db, eventId, onSaved }: { db: Db; eventId: string; onSaved:
   );
 }
 
+/**
+ * The emoji row of the projector view. Its size follows the number of emojis
+ * (--emoji-count), and rows of more than 8 emojis are shown on two lines.
+ */
+function EmojiRow({ emojis }: { emojis: string }) {
+  const layout = layoutEmojis(emojis);
+  return (
+    <p
+      className={'emoji-screen-emojis' + (layout.rows.length > 1 ? ' emoji-screen-emojis-two' : '')}
+      data-testid="emoji-screen-emojis"
+      style={{ '--emoji-count': layout.count } as CSSProperties}
+    >
+      {layout.rows.length > 1 ? (
+        layout.rows.map((row, i) => (
+          <span key={i} className="emoji-screen-emoji-row">{row}</span>
+        ))
+      ) : (
+        layout.rows[0]
+      )}
+    </p>
+  );
+}
+
 /** Projector view of the emoji game (also used by the big screen, /screen). */
 export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string }) {
   const { state, current: realCurrent } = useGame(db, eventId);
@@ -330,7 +354,7 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
       {!visible ? <p className="emoji-screen-wait">Get ready…</p> : null}
       {visible && current ? (
         <>
-          <p className="emoji-screen-emojis" data-testid="emoji-screen-emojis">{current.emojis}</p>
+          <EmojiRow emojis={current.emojis} />
           {state.status === 'open' ? (
             <p className="emoji-screen-timer" data-testid="emoji-screen-timer">
               {state.endsAt !== null && now >= state.endsAt ? "Time's up" : left}

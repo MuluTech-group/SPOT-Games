@@ -24,11 +24,14 @@ describe('T43 screen fit', () => {
     expect(read('src/styles/index.css')).toContain('--color-text:');
   });
 
-  it('sizes the emoji projector view by width and height and keeps the emojis on one line', () => {
+  it('sizes the emoji projector row by the emoji count and does not rely on nowrap', () => {
     const css = read('src/features/emoji-host/emoji-host.css');
     const emojis = rule(css, '.emoji-screen-emojis');
-    expect(emojis).toMatch(/font-size: min\([^)]*vw[^)]*vh[^)]*\)/);
-    expect(emojis).toContain('white-space: nowrap');
+    expect(emojis).toContain('--emoji-count');
+    expect(emojis).toContain('font-size: min(22vh, calc(90vw / (var(--emoji-count) * 1.35)))');
+    expect(emojis).not.toContain('white-space: nowrap');
+    expect(rule(css, '.emoji-screen-emoji-row')).not.toContain('nowrap');
+    expect(rule(css, '.emoji-screen-emojis-two')).toContain('font-size: min(11vh, calc(90vw / (var(--emoji-count) * 1.35)))');
     expect(rule(css, '.emoji-screen-options')).toMatch(/font-size: min\([^)]*vh[^)]*\)/);
     expect(rule(css, '.emoji-screen')).toContain('position: fixed');
   });
