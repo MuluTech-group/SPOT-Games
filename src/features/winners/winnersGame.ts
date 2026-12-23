@@ -47,8 +47,10 @@ async function boardHidden(db: Db, eventId: string): Promise<boolean> {
 export async function prepare(db: Db, eventId: string, now: number = db.now()): Promise<ActionResult> {
   const existing = await readFrozen(db, eventId);
   const step = await readStep(db, eventId);
+  const teamCount = Object.keys((await db.get<Record<string, Team>>(eventPath('teams', eventId))) ?? {}).length;
+  if (teamCount === 0) return { ok: false, message: 'There are no teams yet.' };
+  // Teams with 0 points are left out of the results; with no scores at all the screen shows "No scores yet".
   const teams = await readLiveResults(db, eventId);
-  if (teams.length === 0) return { ok: false, message: 'There are no teams yet.' };
   const previous = existing && step !== 'idle' ? existing.previousBoardHidden : await boardHidden(db, eventId);
   const frozen: FrozenResults = { preparedAt: now, teams, previousBoardHidden: previous };
   await db.set(winnersFrozenPath(eventId), frozen);

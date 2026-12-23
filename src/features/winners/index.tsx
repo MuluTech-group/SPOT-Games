@@ -84,7 +84,7 @@ function WinnersHost({ db, eventId }: { db: Db; eventId: string }) {
 
       <section className="winners-card" aria-labelledby="winners-preview-title">
         <h2 id="winners-preview-title">Preview: top 3 {started ? '(frozen)' : '(live)'}</h2>
-        {preview.length === 0 ? <p className="muted">No teams yet.</p> : null}
+        {preview.length === 0 ? <p className="muted">No scores yet.</p> : null}
         <ol className="winners-preview" data-testid="winners-preview">
           {preview.map((t) => (
             <li key={t.teamId}>
@@ -105,7 +105,7 @@ function WinnersHost({ db, eventId }: { db: Db; eventId: string }) {
 
       <div className="winners-buttons">
         {!started ? (
-          <button type="button" className="btn btn-primary" onClick={() => run(prepare(db, eventId))} disabled={live.length === 0}>
+          <button type="button" className="btn btn-primary" onClick={() => run(prepare(db, eventId))}>
             Prepare
           </button>
         ) : (
@@ -152,17 +152,25 @@ function Confetti() {
 
 function PlaceBlock({ place, teams, big }: { place: number; teams: WinnerTeam[]; big?: boolean }) {
   return (
-    <div className={'winners-place' + (big ? ' winners-place-big' : '')} data-testid={'winners-place-' + place}>
+    <div
+      className={'winners-place winners-place-' + place + (big ? ' winners-place-big' : '')}
+      data-testid={'winners-place-' + place}
+      data-teams={teams.length}
+    >
       <h2>{placeName(place)}</h2>
       <div className="winners-place-teams">
         {teams.map((t) => (
           <div key={t.teamId} className="winners-team" style={{ borderColor: t.colorHex || undefined }}>
-            <p className="winners-team-name">
+            <p className="winners-team-name" title={t.name}>
               <span className="winners-swatch" style={{ backgroundColor: t.colorHex || undefined }} aria-hidden="true" />
-              {t.name}
+              <span className="winners-team-text">{t.name}</span>
             </p>
             <p className="winners-team-points">{t.points} points</p>
-            {t.members.length ? <p className="winners-team-members">{t.members.join(', ')}</p> : null}
+            {t.members.length ? (
+              <p className="winners-team-members" title={t.members.join(', ')}>
+                {t.members.join(', ')}
+              </p>
+            ) : null}
           </div>
         ))}
       </div>
@@ -174,39 +182,47 @@ function PlaceBlock({ place, teams, big }: { place: number; teams: WinnerTeam[];
 export function WinnersScreen({ db = appDb, eventId = EVENT_ID }: PageProps) {
   const pub = normalizePublic(useValue<Partial<WinnersPublicState>>(db, winnersPublicPath(eventId)));
   const firstShown = pub.places.some((p) => p.place === 1);
-  const latest = pub.places.length ? pub.places[pub.places.length - 1] : null;
+  // Latest revealed place is shown big; earlier places stay on screen, smaller.
+  const ordered = [...pub.places].reverse();
+  const top10 = pub.step === 'top10' && pub.top10 ? pub.top10 : null;
+  const noScores =
+    (pub.step === 'top10' && top10 !== null && top10.length === 0) ||
+    ((pub.step === 'third' || pub.step === 'second' || pub.step === 'first') && pub.places.length === 0);
 
   return (
-    <section className="winners-screen" data-testid="winners-screen">
+    <section className="winners-screen" data-testid="winners-screen" data-step={pub.step}>
       {firstShown ? <Confetti /> : null}
       {pub.step === 'idle' ? <p className="winners-wait">Winners coming soon…</p> : null}
       {pub.step === 'prepared' ? <p className="winners-wait">And the winners are…</p> : null}
-      {pub.step === 'top10' && pub.top10 ? (
-        <>
+      {noScores ? (
+        <p className="winners-wait" data-testid="winners-empty">
+          No scores yet
+        </p>
+      ) : null}
+      {top10 && top10.length > 0 ? (
+        <div className="winners-top10-wrap">
           <h1>Top 10</h1>
           <ol className="winners-top10" data-testid="winners-top10">
-            {pub.top10.map((t) => (
+            {top10.map((t) => (
               <li key={t.teamId}>
                 <strong>{t.rank}</strong>
                 <span className="winners-swatch" style={{ backgroundColor: t.colorHex || undefined }} aria-hidden="true" />
-                <span>{t.name}</span>
-                <span>{t.points}</span>
+                <span className="winners-top10-name" title={t.name}>
+                  {t.name}
+                </span>
+                <span className="winners-top10-points">{t.points}</span>
               </li>
             ))}
           </ol>
-        </>
-      ) : (
-        <>
-          {latest ? <PlaceBlock place={latest.place} teams={latest.teams} big /> : null}
-          {pub.places.length > 1 ? (
-            <div className="winners-earlier">
-              {pub.places.slice(0, -1).map((p) => (
-                <PlaceBlock key={p.place} place={p.place} teams={p.teams} />
-              ))}
-            </div>
-          ) : null}
-        </>
-      )}
+        </div>
+      ) : null}
+      {!top10 && ordered.length > 0 ? (
+        <div className={'winners-podium winners-podium-' + ordered.length} data-count={ordered.length}>
+          {ordered.map((p, i) => (
+            <PlaceBlock key={p.place} place={p.place} teams={p.teams} big={i === 0} />
+          ))}
+        </div>
+      ) : null}
     </section>
   );
 }

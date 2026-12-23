@@ -6,7 +6,15 @@ import { seedDemoEvent } from '../../lib/domain/seed';
 import type { ScoreEntry, Team } from '../../lib/domain/types';
 import { endCeremony, goBack, prepare, showNext } from './winnersGame';
 import { WinnersScreen } from './index';
-import { normalizePublic, winnersPublicPath, type WinnersPublicState } from './winnersData';
+import {
+  buildResults,
+  normalizeFrozen,
+  normalizePublic,
+  publicStateFor,
+  winnersPublicPath,
+  type WinnerTeam,
+  type WinnersPublicState,
+} from './winnersData';
 
 const EVENT = 'winners-test';
 const base = 'events/' + EVENT;
@@ -180,5 +188,114 @@ describe('winners ceremony steps', () => {
     await showNext(db, EVENT);
     expect(await screen.findByTestId('winners-place-1')).toHaveTextContent(n[teamIds[0]]);
     expect(await screen.findByTestId('winners-confetti')).toBeInTheDocument();
+  });
+});
+
+/** Builds frozen results for 30 teams with the given points (missing = 0). */
+function frozenFor(points: number[]) {
+  const teams: Record<string, Team> = {};
+  const log: Record<string, ScoreEntry> = {};
+  for (let i = 0; i < 30; i++) {
+    const id = 'team' + String(i).padStart(2, '0');
+    teams[id] = { name: 'Team ' + String(i).padStart(2, '0') } as Team;
+    if ((points[i] ?? 0) !== 0) {
+      log['e' + i] = {
+        teamId: id,
+        points: points[i],
+        categoryId: 'games',
+        activityId: 'family-feud',
+        reason: 'Demo',
+        at: i,
+        byRole: 'staff',
+        undone: false,
+        undoOf: null,
+      };
+    }
+  }
+  return { preparedAt: 1, teams: buildResults(teams, {}, log, []), previousBoardHidden: false };
+}
+
+describe('winners top 10 and zero-point teams', () => {
+  it('leaves out teams with 0 points: 5 scoring teams + 25 at 0 gives a top 10 of 5', () => {
+    const frozen = frozenFor([50, 50, 30, 20, 10]);
+    expect(frozen.teams).toHaveLength(5);
+    const top = publicStateFor('top10', frozen);
+    expect(top.top10).toHaveLength(5);
+    expect(top.top10?.every((t) => t.points > 0)).toBe(true);
+    expect(top.top10?.map((t) => t.points)).toEqual([50, 50, 30, 20, 10]);
+    const third = publicStateFor('third', frozen);
+    expect(third.places.flatMap((p) => p.teams).every((t) => t.points > 0)).toBe(true);
+  });
+
+  it('shows no winners when all 30 teams have 0 points', () => {
+    const frozen = frozenFor([]);
+    expect(frozen.teams).toEqual([]);
+    for (const step of ['third', 'second', 'first', 'top10'] as const) {
+      expect(publicStateFor(step, frozen).places).toEqual([]);
+    }
+    expect(publicStateFor('top10', frozen).top10).toEqual([]);
+  });
+
+  it('caps the top 10 at 10 teams when more than 10 scoring teams tie', () => {
+    const frozen = frozenFor(Array.from({ length: 15 }, () => 10));
+    expect(frozen.teams).toHaveLength(15);
+    expect(publicStateFor('top10', frozen).top10).toHaveLength(10);
+  });
+
+  it('caps the top 10 at 10 when a tie straddles rank 10', () => {
+    const frozen = frozenFor([90, 80, 70, 60, 50, 40, 30, 20, 10, 5, 5, 5, 5]);
+    const top = publicStateFor('top10', frozen).top10 ?? [];
+    expect(top).toHaveLength(10);
+    expect(top[0].points).toBe(90);
+  });
+
+  it('drops zero-point teams from results frozen or published before they were excluded', () => {
+    const zero = (i: number, rank: number): WinnerTeam => ({
+      teamId: 'z' + i,
+      name: 'Zero ' + i,
+      colorName: '',
+      colorHex: '',
+      points: 0,
+      rank,
+      members: [],
+    });
+    const scored = (i: number, points: number, rank: number): WinnerTeam => ({ ...zero(i, rank), teamId: 's' + i, name: 'Scored ' + i, points });
+    const old = [scored(1, 50, 1), scored(2, 50, 1), scored(3, 30, 3), scored(4, 20, 4), scored(5, 10, 5)];
+    const zeros = Array.from({ length: 25 }, (_, i) => zero(i, 6));
+    const frozen = normalizeFrozen({ preparedAt: 1, teams: [...old, ...zeros], previousBoardHidden: false });
+    expect(frozen?.teams).toHaveLength(5);
+    const allZero = normalizeFrozen({ preparedAt: 1, teams: zeros.map((z) => ({ ...z, rank: 1 })), previousBoardHidden: false });
+    expect(allZero?.teams).toEqual([]);
+    const pub = normalizePublic({
+      step: 'top10',
+      places: [{ place: 1, teams: zeros.map((z) => ({ ...z, rank: 1 })) }],
+      top10: [...old, ...zeros],
+    });
+    expect(pub.places).toEqual([]);
+    expect(pub.top10).toHaveLength(5);
+  });
+
+  it('the ceremony with 5 scoring teams and 25 at 0 never lists zero-point teams, and shows No scores yet with none', async () => {
+    db = createMemoryDb();
+    await seedDemoEvent(db, { teams: 30, eventId: EVENT });
+    teamIds = Object.keys((await db.get<Record<string, unknown>>(base + '/teams')) ?? {}).sort();
+    await setTotals([50, 50, 30, 20, 10]);
+    await prepare(db, EVENT, 1000);
+    for (let i = 0; i < 4; i++) await showNext(db, EVENT);
+    const s = await pub();
+    expect(s.step).toBe('top10');
+    expect(s.top10).toHaveLength(5);
+
+    await endCeremony(db, EVENT);
+    await setTotals([]);
+    await prepare(db, EVENT, 2000);
+    await showNext(db, EVENT);
+    const none = await pub();
+    expect(none.step).toBe('top10');
+    expect(none.places).toEqual([]);
+    expect(none.top10).toEqual([]);
+    render(<WinnersScreen db={db} eventId={EVENT} />);
+    expect(await screen.findByTestId('winners-empty')).toHaveTextContent('No scores yet');
+    expect(screen.queryByTestId('winners-top10')).toBeNull();
   });
 });

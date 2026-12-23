@@ -61,7 +61,8 @@ export function buildResults(
     total: totals[teamId] ?? 0,
   }));
   const guestList = Object.values(guests ?? {}).filter(Boolean);
-  return rank(list).map((r) => {
+  // Teams with no points are not winners: they never appear on the podium or in the top 10.
+  return rank(list.filter((t) => t.total > 0)).map((r) => {
     const team = teams?.[r.teamId];
     const color = (colors ?? []).find((c) => c.id === team?.color);
     return {
@@ -83,19 +84,43 @@ export function normalizeFrozen(raw: Partial<FrozenResults> | null | undefined):
   if (!raw || typeof raw !== 'object' || typeof raw.preparedAt !== 'number') return null;
   return {
     preparedAt: raw.preparedAt,
-    teams: toList<WinnerTeam>(raw.teams).map((t) => ({ ...t, members: toList<string>(t.members) })),
+    // Drop teams with 0 (or fewer) points, e.g. results frozen before they were excluded.
+    teams: scoringTeams(toList<WinnerTeam>(raw.teams).map((t) => ({ ...t, members: toList<string>(t.members) }))),
     previousBoardHidden: raw.previousBoardHidden === true,
   };
 }
 
 export function normalizePublic(raw: Partial<WinnersPublicState> | null | undefined): WinnersPublicState {
   const step = raw && STEP_ORDER.includes(raw.step as WinnersStep) ? (raw.step as WinnersStep) : 'idle';
-  const places = toList<{ place: number; teams: unknown }>(raw?.places).map((p) => ({
-    place: p.place,
-    teams: toList<WinnerTeam>(p.teams).map((t) => ({ ...t, members: toList<string>(t.members) })),
-  }));
-  const top10 = raw?.top10 ? toList<WinnerTeam>(raw.top10).map((t) => ({ ...t, members: toList<string>(t.members) })) : null;
+  const places = toList<{ place: number; teams: unknown }>(raw?.places)
+    .map((p) => ({
+      place: p.place,
+      teams: scoringTeams(toList<WinnerTeam>(p.teams).map((t) => ({ ...t, members: toList<string>(t.members) }))),
+    }))
+    .filter((p) => p.teams.length > 0);
+  const top10 = raw?.top10
+    ? topTenTeams(scoringTeams(toList<WinnerTeam>(raw.top10).map((t) => ({ ...t, members: toList<string>(t.members) }))))
+    : null;
   return { step, places, top10 };
+}
+
+/** Most teams the Top 10 list ever shows. */
+export const TOP_TEN_LIMIT = 10;
+
+/** Teams that scored points. Teams with 0 or fewer points are never winners. */
+export function scoringTeams(teams: readonly WinnerTeam[]): WinnerTeam[] {
+  return teams.filter((t) => (Number(t.points) || 0) > 0);
+}
+
+/**
+ * Top 10: scoring teams ranked 10 or better, capped at 10 teams so a large tie
+ * (for example many teams tied at rank 6) can never overflow the list.
+ * Input order (rank, then name) is kept.
+ */
+export function topTenTeams(teams: readonly WinnerTeam[]): WinnerTeam[] {
+  return scoringTeams(teams)
+    .filter((t) => t.rank <= TOP_TEN_LIMIT)
+    .slice(0, TOP_TEN_LIMIT);
 }
 
 /** The places that exist among the top 3, from 3rd down to 1st (ties share a place). */
@@ -150,7 +175,7 @@ export function publicStateFor(step: WinnersStep, frozen: FrozenResults | null):
   return {
     step,
     places: revealedPlaces(step, frozen.teams).map((place) => ({ place, teams: teamsAtPlace(frozen.teams, place) })),
-    top10: step === 'top10' ? frozen.teams.filter((t) => t.rank <= 10) : null,
+    top10: step === 'top10' ? topTenTeams(frozen.teams) : null,
   };
 }
 
