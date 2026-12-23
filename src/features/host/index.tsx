@@ -185,6 +185,10 @@ function HostContent({
         </p>
       </section>
 
+      <p>
+        <Link to="/host/winners">Winners reveal</Link>
+      </p>
+
       <DisplayControls
         db={db}
         eventId={eventId}
