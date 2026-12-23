@@ -302,3 +302,25 @@
     page-break-inside: avoid;
   }
 }
+
+/* Check-in corrections (T23). */
+.checkin-rename {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.checkin-rename input {
+  flex: 1 1 10rem;
+  min-height: 40px;
+  max-width: 100%;
+}
+.checkin-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+.checkin-guest-actions {
+  flex-wrap: wrap;
+}
