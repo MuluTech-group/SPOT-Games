@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import EarlyBirdPage from './index';
@@ -211,6 +211,46 @@ describe('early-bird page', () => {
     await user.click(within(list).getByRole('button', { name: /Undo 2 points for Blue/ }));
     await screen.findByText('Entry undone.');
     expect(computeTotals(await log())['team-a'] ?? 0).toBe(0);
+  });
+
+  it.each([0, 50, 150])('writes only one entry when Add points is double-tapped %i ms apart', async (gap) => {
+    const user = userEvent.setup();
+    await setupGuests();
+    open();
+    await screen.findByRole('button', { name: 'Calculate early-bird points' });
+    await user.selectOptions(screen.getByLabelText('Team'), 'team-a');
+    await user.selectOptions(screen.getByLabelText('Activity'), 'gratitude-wall');
+    await waitFor(() => expect(screen.getByLabelText('Points')).toHaveValue('2'));
+    const button = screen.getByRole('button', { name: 'Add points' });
+    // Two taps in the same tick, before React can re-render with busy.
+    await act(async () => {
+      fireEvent.click(button);
+      fireEvent.click(button);
+    });
+    await screen.findByText(/Added 2 points to Blue/);
+    // A tap after the first write has resolved, with the form still filled in.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, gap));
+    });
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    const pageEntries = async () => Object.values(await log()).filter((e) => e.reason?.startsWith('Early-bird page'));
+    expect(await pageEntries()).toHaveLength(1);
+    expect(computeTotals(await log())['team-a']).toBe(2);
+    // Feedback stays visible, and the team is reset until staff pick one again.
+    expect(screen.getByText(/Added 2 points to Blue/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Team')).toHaveValue('');
+
+    // Picking the team again re-arms the form.
+    await user.selectOptions(screen.getByLabelText('Team'), 'team-a');
+    await user.click(button);
+    await waitFor(async () => {
+      expect(await pageEntries()).toHaveLength(2);
+    });
   });
 
   it('saves the cutoff and points per guest through the Db', async () => {

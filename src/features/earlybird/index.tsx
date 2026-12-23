@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { PinGate } from '../auth/PinGate';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
@@ -129,10 +129,27 @@ function EarlyBirdContent({ db, eventId }: { db: Db; eventId: string }) {
   const teamName = (tid: string) => teams[tid]?.name ?? tid;
   const activityName = (aid: string) => scoring.categories.flatMap((c) => c.activities).find((a) => a.id === aid)?.name ?? aid;
 
+  // Synchronous submit lock: busy is state, so it cannot stop a second tap that
+  // lands before the next render. After a successful add the team is reset, so a
+  // later tap cannot repeat the same entry until staff pick a team again.
+  const addLock = useRef(false);
+
   async function onAddPoints() {
+    if (addLock.current) return;
+    addLock.current = true;
+    try {
+      await addPointsOnce();
+    } finally {
+      addLock.current = false;
+    }
+  }
+
+  async function addPointsOnce() {
+    // No team selected (e.g. a repeat tap after a successful add reset the team):
+    // show the hint but keep the feedback about what was just added.
+    if (!teamId) return setError('Pick a team.');
     setError(null);
     setStatus(null);
-    if (!teamId) return setError('Pick a team.');
     if (!activityId) return setError('Pick an activity.');
     const points = Number(pointsText);
     if (pointsText.trim() === '' || !Number.isFinite(points)) return setError('Enter the points as a number.');
@@ -142,6 +159,8 @@ function EarlyBirdContent({ db, eventId }: { db: Db; eventId: string }) {
       setStatus('Added ' + points + ' points to ' + teamName(teamId) + ' (' + activityName(activityId) + ').');
       setPointsTouched(false);
       setPointsText(defaultPoints);
+      // Re-arm only when staff pick a team again, so a repeat tap cannot duplicate.
+      setTeamId('');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
