@@ -291,9 +291,12 @@ export function levelScoring(scoring: ScoringSettings | null | undefined, level:
   const activityName = 'Emoji puzzle ' + level;
   const wanted = normalizeName(activityName);
   const activities = toList<{ id: string; name: string; points: number }>(games?.activities);
-  // A name match (hand-added activity) wins over the built-in id.
+  // A name match wins over the built-in id. When the built-in activity has the same name,
+  // the hand-added one (any id other than the built-in) is the one staff set on purpose.
+  const nameMatches = activities.filter((a) => typeof a.name === 'string' && normalizeName(a.name) === wanted);
   const activity =
-    activities.find((a) => typeof a.name === 'string' && normalizeName(a.name) === wanted) ??
+    nameMatches.find((a) => a.id !== 'emoji-' + level) ??
+    nameMatches[0] ??
     activities.find((a) => a.id === 'emoji-' + level) ??
     activities.find((a) => a.id === 'emoji-puzzle-' + level);
   return {

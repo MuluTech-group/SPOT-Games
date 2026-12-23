@@ -143,6 +143,26 @@ describe('activities added by hand on Score settings', () => {
   });
 });
 
+describe('hand-added activity next to the built-in one', () => {
+  it('wins for all six levels, with any case or spaces', () => {
+    (['easy', 'medium', 'hard', 'extreme', 'riddle', 'orthodox'] as const).forEach((level, i) => {
+      const s = {
+        categories: [
+          {
+            id: 'games',
+            name: 'Games',
+            activities: [
+              { id: 'emoji-' + level, name: 'Emoji puzzle ' + level, points: 3 },
+              { id: 'emoji-puzzle-' + level, name: '  EMOJI  puzzle ' + level.toUpperCase(), points: 9 + i },
+            ],
+          },
+        ],
+      } as never;
+      expect(levelScoring(s, level).points).toBe(9 + i);
+    });
+  });
+});
+
 describe('riddle and orthodox levels', () => {
   const six = () =>
     ['easy', 'medium', 'hard', 'extreme', 'riddle', 'orthodox'].map((level, i) => ({

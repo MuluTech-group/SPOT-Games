@@ -2,9 +2,8 @@ import { useState, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Db } from '../../lib/db/types';
 import { db as appDb } from '../../lib/db';
-import { EVENT_ID } from '../../lib/db/event';
+import { EVENT_ID, eventPath } from '../../lib/db/event';
 import { PinGate } from '../auth/PinGate';
-import { eventPath } from '../../lib/db/event';
 import { useDbValue } from '../team-page/useDbValue';
 import {
   CHOICES,
