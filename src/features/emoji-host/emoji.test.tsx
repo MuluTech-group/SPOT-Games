@@ -155,7 +155,7 @@ describe('scoring on reveal', () => {
 
   it('does not count a late answer', async () => {
     await openQuestion(db, EVENT, 'fake-1', 1000); // ends at 21000
-    await db.set(base + '/games/emoji/answers/fake-1/' + teamIds[0], { choice: 'A', at: 25000 });
+    await db.set(base + '/submissions/emoji/fake-1/' + teamIds[0], { choice: 'A', at: 25000 });
     await revealQuestion(db, EVENT, 30000);
     expect(Object.values(await log())).toHaveLength(0);
   });
@@ -166,13 +166,13 @@ describe('lock-in rules', () => {
     await openQuestion(db, EVENT, 'fake-1', 1000);
     expect(await submitAnswer(db, EVENT, 'fake-1', teamIds[0], 'C', () => 2000)).toBe('saved');
     expect(await submitAnswer(db, EVENT, 'fake-1', teamIds[0], 'A', () => 3000)).toBe('already-answered');
-    expect(await db.get(base + '/games/emoji/answers/fake-1/' + teamIds[0])).toEqual({ choice: 'C', at: 2000 });
+    expect(await db.get(base + '/submissions/emoji/fake-1/' + teamIds[0])).toEqual({ choice: 'C', at: 2000 });
   });
 
   it('rejects answers after the timer ends', async () => {
     await openQuestion(db, EVENT, 'fake-1', 1000);
     expect(await submitAnswer(db, EVENT, 'fake-1', teamIds[0], 'A', () => 21001)).toBe('late');
-    expect(await db.get(base + '/games/emoji/answers/fake-1/' + teamIds[0])).toBeNull();
+    expect(await db.get(base + '/submissions/emoji/fake-1/' + teamIds[0])).toBeNull();
   });
 
   it('rejects answers when the question is locked or not current', async () => {
@@ -214,7 +214,7 @@ describe('leader panel', () => {
     expect(await screen.findByText('Answer locked in')).toBeInTheDocument();
     expect(within(group).getAllByRole('button').every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
     await user.click(buttons[1]);
-    expect(await db.get<{ choice: string }>(base + '/games/emoji/answers/fake-1/' + teamIds[0])).toMatchObject({ choice: 'A' });
+    expect(await db.get<{ choice: string }>(base + '/submissions/emoji/fake-1/' + teamIds[0])).toMatchObject({ choice: 'A' });
 
     await act(async () => {
       await revealQuestion(db, EVENT);
