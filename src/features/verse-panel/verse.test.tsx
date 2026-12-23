@@ -17,6 +17,7 @@ import {
   referencesMatch,
   rejectSubmission,
   submitVerse,
+  flattenSubmissions,
   undoPenalty,
   versePoints,
   type VerseSubmission,
@@ -38,7 +39,7 @@ async function log(): Promise<Log> {
   return (await db.get<Log>(base + '/scoreLog')) ?? {};
 }
 async function subs(): Promise<Subs> {
-  return (await db.get<Subs>(base + '/games/verse/submissions')) ?? {};
+  return flattenSubmissions(await db.get<unknown>(base + '/submissions/verse')) as Subs;
 }
 
 let teamA: { id: string; team: Team };

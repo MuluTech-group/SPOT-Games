@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { db as appDb, EVENT_ID } from '../../lib/db';
 import type { Db } from '../../lib/db/types';
 import type { Settings, TeamColor } from '../../lib/domain/types';
-import { PinGate } from '../auth/PinGate';
+import { OWNER_CHANGES_PIN_MESSAGE, PinGate } from '../auth/PinGate';
+import { isStaffMode } from '../../lib/db/staffAuth';
 import { MIN_PIN_LENGTH, hashPin, isValidPin, markUnlocked, verifyPin } from '../auth/pin';
 import { normalizeSettings, settingsPath, useSettings, useTeams } from '../auth/settingsStore';
 import {
@@ -53,7 +54,14 @@ function SettingsContent({ db, eventId }: { db: Db; eventId: string }) {
       </p>
       <TeamColorsSection db={db} eventId={eventId} settings={settings} teams={teams} />
       <TeamSizeSection db={db} eventId={eventId} settings={settings} />
-      <ChangePinSection db={db} eventId={eventId} />
+      {isStaffMode() ? (
+        <section className="settings-section" aria-labelledby="staff-pin-owner-title">
+          <h2 id="staff-pin-owner-title">Staff PIN</h2>
+          <p className="muted">{OWNER_CHANGES_PIN_MESSAGE}</p>
+        </section>
+      ) : (
+        <ChangePinSection db={db} eventId={eventId} />
+      )}
     </section>
   );
 }
