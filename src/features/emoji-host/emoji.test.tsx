@@ -400,9 +400,10 @@ describe('host page', () => {
     expect(await screen.findByLabelText('PIN')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Import content' })).not.toBeInTheDocument();
     await unlockWithPin();
-    expect(await screen.findByRole('heading', { name: 'Emoji puzzles' })).toBeInTheDocument();
+    // The PIN page shows the same heading, so wait for content that exists only behind the PIN.
+    const box = await screen.findByLabelText('Questions JSON');
+    expect(screen.getByRole('heading', { name: 'Emoji puzzles' })).toBeInTheDocument();
 
-    const box = screen.getByLabelText('Questions JSON');
     await user.click(box);
     await user.paste(JSON.stringify([{ id: 'bad', level: 'easy', emojis: '', options: { A: 'a', B: 'b', C: 'c' }, answer: 'Z' }]));
     await user.click(screen.getByRole('button', { name: 'Check' }));
