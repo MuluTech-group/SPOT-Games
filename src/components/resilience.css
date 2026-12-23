@@ -1,0 +1,47 @@
+/* T31: Error boundary, slow-connection, and offline panel messages (mobile-first, 360px). */
+
+.error-boundary-fallback {
+  background: var(--color-surface, #ffffff);
+  border: 2px solid var(--color-crimson, #9f1239);
+  border-radius: var(--radius, 10px);
+  padding: 1rem;
+  margin: 0.75rem 0;
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}
+
+.error-boundary-message {
+  margin: 0;
+  font-weight: 700;
+  color: var(--color-crimson, #9f1239);
+}
+
+.error-boundary-reload {
+  min-height: 44px;
+  min-width: 120px;
+}
+
+.slow-connection-message,
+.slow-connection-banner {
+  background: #fef3c7;
+  color: #5c3a00;
+  border: 1px solid var(--color-gold, #c9a227);
+  border-radius: var(--radius, 10px);
+  padding: 0.65rem 0.85rem;
+  font-weight: 600;
+  margin: 0.5rem 0;
+}
+
+.game-panel-offline {
+  background: #fef3c7;
+  color: #5c3a00;
+  border: 1px solid var(--color-gold, #c9a227);
+  border-left: 4px solid var(--color-crimson, #9f1239);
+  border-radius: var(--radius, 10px);
+  padding: 0.65rem 0.85rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
