@@ -96,6 +96,8 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const timeUp = state.status === 'open' && state.endsAt !== null && now >= state.endsAt;
   const showAnswer = state.status === 'revealed';
   const answeredIds = Object.keys(answers);
+  // An open or locked question must be revealed (scored) before the host moves on.
+  const mustReveal = state.status === 'open' || state.status === 'locked';
 
   return (
     <section className="page emoji-host">
@@ -130,7 +132,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
           <p className="muted">No question selected.</p>
         )}
         <div className="emoji-buttons">
-          <button type="button" onClick={() => run(openQuestion(db, eventId))} disabled={list.length === 0 || state.status === 'open'}>
+          <button type="button" onClick={() => run(openQuestion(db, eventId))} disabled={list.length === 0 || mustReveal}>
             Open
           </button>
           <button type="button" onClick={() => run(lockQuestion(db, eventId))} disabled={state.status !== 'open'}>
@@ -143,7 +145,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
           >
             Reveal
           </button>
-          <button type="button" onClick={() => run(nextQuestion(db, eventId))} disabled={list.length === 0}>
+          <button type="button" onClick={() => run(nextQuestion(db, eventId))} disabled={list.length === 0 || mustReveal}>
             Next
           </button>
         </div>
@@ -161,8 +163,8 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
               <li key={teamId}>
                 {teams[teamId]?.name ?? teamId}: {a.choice}
                 {!inTime ? ' (late, not counted)' : ''}
-                {showAnswer ? (correct && inTime ? ' · correct' : ' · wrong') : ''}
-                {showAnswer && current ? ' · ' + teamQuestionPoints(log, current.id, teamId) + ' pt' : ''}
+                {showAnswer && inTime ? (correct ? ' · correct' : ' · wrong') : ''}
+                {showAnswer && inTime && current ? ' · ' + teamQuestionPoints(log, current.id, teamId) + ' pt' : ''}
               </li>
             );
           })}
@@ -175,7 +177,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
         <ol className="emoji-list">
           {list.map((q, i) => (
             <li key={q.id} className={q.id === state.currentQuestionId ? 'emoji-selected' : ''}>
-              <button type="button" onClick={() => run(selectQuestion(db, eventId, q.id))} disabled={state.status === 'open'}>
+              <button type="button" onClick={() => run(selectQuestion(db, eventId, q.id))} disabled={mustReveal}>
                 {i + 1}. {q.emojis} <span className="muted">({q.level})</span>
               </button>
             </li>
