@@ -27,34 +27,67 @@ export interface EmojiQuestion {
   selected: boolean;
 }
 
-export type EmojiStatus = 'closed' | 'open' | 'locked' | 'revealed';
+export type EmojiStatus = 'closed' | 'countdown' | 'shown' | 'open' | 'locked' | 'revealed';
+
+/** Length of the game-start countdown in milliseconds (5, 4, 3, 2, 1). */
+export const COUNTDOWN_MS = 5000;
+
+/** Warning shown on every host page so nobody shares it on the projector. */
+export const HOST_PROJECTOR_WARNING = 'Do not share this page on the projector. Share /screen.';
 
 /**
  * Value stored at games/emoji/status. The team page game area only shows a panel
- * while the game counts as open, and leaders must still see "locked" and the
- * result after reveal, so locked and revealed are stored as objects that the
- * game area treats as open. Readers use {@link phaseOf}.
+ * while the game counts as open, and leaders must still see the countdown,
+ * "Look at the big screen", "locked" and the result after reveal, so those
+ * phases are stored as objects that the game area treats as open. Readers use {@link phaseOf}.
  */
 export type StoredEmojiStatus =
   | 'closed'
   | 'open'
+  | { status: 'countdown'; state: 'open' }
+  | { status: 'shown'; state: 'open' }
   | { status: 'locked'; state: 'open' }
   | { status: 'revealed'; state: 'open' };
 
+export const COUNTDOWN_STATUS = { status: 'countdown', state: 'open' } as const;
+export const SHOWN_STATUS = { status: 'shown', state: 'open' } as const;
 export const LOCKED_STATUS = { status: 'locked', state: 'open' } as const;
 export const REVEALED_STATUS = { status: 'revealed', state: 'open' } as const;
 
 /** Reads the game phase from a stored status value (string or object). */
 export function phaseOf(raw: unknown): EmojiStatus {
   const v = raw && typeof raw === 'object' ? (raw as { status?: unknown }).status : raw;
-  return v === 'open' || v === 'locked' || v === 'revealed' ? v : 'closed';
+  return v === 'countdown' || v === 'shown' || v === 'open' || v === 'locked' || v === 'revealed' ? v : 'closed';
 }
 
 /** Stored status value for a phase. */
 export function storedStatus(phase: EmojiStatus): StoredEmojiStatus {
+  if (phase === 'countdown') return { ...COUNTDOWN_STATUS };
+  if (phase === 'shown') return { ...SHOWN_STATUS };
   if (phase === 'locked') return { ...LOCKED_STATUS };
   if (phase === 'revealed') return { ...REVEALED_STATUS };
   return phase;
+}
+
+/**
+ * Effective step at time `now` on the shared clock:
+ * - countdown becomes 'shown' once countdownEndsAt is reached
+ * - open becomes 'locked' once endsAt is reached (even if the host page was asleep)
+ */
+export function effectivePhase(state: EmojiGameState, now: number): EmojiStatus {
+  if (state.status === 'countdown' && state.countdownEndsAt !== null && now >= state.countdownEndsAt) {
+    return 'shown';
+  }
+  if (state.status === 'open' && state.endsAt !== null && now >= state.endsAt) {
+    return 'locked';
+  }
+  return state.status;
+}
+
+/** Countdown number (5, 4, 3, 2, 1) during step 1, or 0 once finished. */
+export function countdownSecondsLeft(countdownEndsAt: number | null, now: number): number {
+  if (countdownEndsAt === null) return 0;
+  return Math.max(0, Math.ceil((countdownEndsAt - now) / 1000));
 }
 
 /**
@@ -75,8 +108,10 @@ export interface PublicEmojiQuestion {
 export interface EmojiGameState {
   status: EmojiStatus;
   currentQuestionId: string | null;
+  countdownEndsAt: number | null;
   opensAt: number | null;
   endsAt: number | null;
+  lockedAt: number | null;
   question?: PublicEmojiQuestion | null;
 }
 
@@ -103,8 +138,10 @@ export const emojiRevealedPath = (eventId: string, questionId: string) =>
 export const CLOSED_STATE: EmojiGameState = {
   status: 'closed',
   currentQuestionId: null,
+  countdownEndsAt: null,
   opensAt: null,
   endsAt: null,
+  lockedAt: null,
 };
 
 /** Public part of a question (no answer, no reference). */
@@ -133,13 +170,24 @@ export function readPublicQuestion(raw: unknown, questionId: string | null): Pub
 }
 
 /** Normalizes a stored game state. */
-export function normalizeGameState(raw: { status?: unknown; currentQuestionId?: unknown; opensAt?: unknown; endsAt?: unknown } | null | undefined): EmojiGameState {
+export function normalizeGameState(
+  raw: {
+    status?: unknown;
+    currentQuestionId?: unknown;
+    countdownEndsAt?: unknown;
+    opensAt?: unknown;
+    endsAt?: unknown;
+    lockedAt?: unknown;
+  } | null | undefined,
+): EmojiGameState {
   if (!raw || typeof raw !== 'object') return { ...CLOSED_STATE };
   return {
     status: phaseOf(raw.status),
     currentQuestionId: typeof raw.currentQuestionId === 'string' ? raw.currentQuestionId : null,
+    countdownEndsAt: typeof raw.countdownEndsAt === 'number' ? raw.countdownEndsAt : null,
     opensAt: typeof raw.opensAt === 'number' ? raw.opensAt : null,
     endsAt: typeof raw.endsAt === 'number' ? raw.endsAt : null,
+    lockedAt: typeof raw.lockedAt === 'number' ? raw.lockedAt : null,
   };
 }
 

@@ -77,8 +77,9 @@ describe('T21 leader panel never reads content/', () => {
     await act(async () => {
       await lockQuestion(db, EVENT);
     });
-    expect(await screen.findByText('Answer locked in')).toBeInTheDocument();
+    expect(await screen.findByTestId('emoji-panel-locked')).toHaveTextContent('Answers locked. Watch the big screen.');
     await act(async () => {
+      await lockQuestion(db, EVENT);
       await revealQuestion(db, EVENT);
     });
     await screen.findByTestId('emoji-panel-result');
@@ -128,6 +129,7 @@ describe('T21 public game state', () => {
 
   it('gets the answer and the reference on reveal', async () => {
     await openQuestion(db, EVENT, 'fake-1');
+    await lockQuestion(db, EVENT);
     await revealQuestion(db, EVENT);
     const state = await publicState();
     expect(state.question).toMatchObject({ id: 'fake-1', answer: 'A', reference: 'Fake 1:1' });
@@ -135,6 +137,7 @@ describe('T21 public game state', () => {
 
   it('drops the previous answer and reference when the next question is opened', async () => {
     await openQuestion(db, EVENT, 'fake-1');
+    await lockQuestion(db, EVENT);
     await revealQuestion(db, EVENT);
     await nextQuestion(db, EVENT);
     await openQuestion(db, EVENT, 'fake-2');
@@ -150,6 +153,7 @@ describe('T21 public game state', () => {
     await screen.findByRole('group', { name: 'Answers' });
     expect(screen.queryByTestId('emoji-panel-result')).not.toBeInTheDocument();
     await act(async () => {
+      await lockQuestion(db, EVENT);
       await revealQuestion(db, EVENT);
     });
     const result = await screen.findByTestId('emoji-panel-result');

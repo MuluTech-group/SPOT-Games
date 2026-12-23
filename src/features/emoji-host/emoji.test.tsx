@@ -246,6 +246,7 @@ describe('scoring on reveal', () => {
     await openQuestion(db, EVENT, 'fake-1', 1000);
     await submitAnswer(db, EVENT, 'fake-1', teamIds[0], 'A', () => 2000);
     await revealQuestion(db, EVENT, 30000);
+    await db.update(base + '/games/emoji', { status: { status: 'locked', state: 'open' } });
     const second = await revealQuestion(db, EVENT, 31000);
     expect(second.alreadyScored).toBe(true);
     expect(Object.values(await log())).toHaveLength(1);
@@ -326,6 +327,7 @@ describe('leader panel', () => {
     expect(await db.get<{ choice: string }>(base + '/submissions/emoji/fake-1/' + teamIds[0])).toMatchObject({ choice: 'A' });
 
     await act(async () => {
+      await lockQuestion(db, EVENT);
       await revealQuestion(db, EVENT);
     });
     const result = await screen.findByTestId('emoji-panel-result');
@@ -349,13 +351,19 @@ describe('leader panel', () => {
     await act(async () => {
       await lockQuestion(appDb, EVENT_ID);
     });
-    expect(await screen.findByText('Answers are locked.')).toBeInTheDocument();
+    expect(await screen.findByText('Answers locked. Watch the big screen.')).toBeInTheDocument();
     await act(async () => {
       await revealQuestion(appDb, EVENT_ID);
     });
     expect(await screen.findByTestId('emoji-panel-result')).toBeInTheDocument();
+    // Next question stays on Step 2 ("Look at the big screen") with no countdown
     await act(async () => {
       await nextQuestion(appDb, EVENT_ID);
+    });
+    expect(await screen.findByTestId('emoji-panel-look')).toHaveTextContent('Look at the big screen');
+    // Closing hides the panel
+    await act(async () => {
+      await appDb.update(appBase + '/games/emoji', { status: 'closed' });
     });
     await screen.findByText('No game is open right now.');
     expect(screen.queryByTestId('emoji-panel')).not.toBeInTheDocument();
@@ -419,7 +427,7 @@ describe('host page', () => {
     expect(await db.get(base + '/content/emoji')).toHaveLength(4);
   });
 
-  it('runs Open, Lock, Reveal and Next, and the projector view follows', async () => {
+  it('runs Start game, Start answers, End time early, Reveal answer, and the projector view follows', async () => {
     const user = userEvent.setup();
     await setPin();
     await unlockSession();
@@ -429,11 +437,14 @@ describe('host page', () => {
       </MemoryRouter>,
     );
     await screen.findByRole('heading', { name: 'Emoji puzzles' });
-    await user.click(screen.getByRole('button', { name: 'Open' }));
-    await screen.findByText('Question opened for 20 seconds.');
-    expect(screen.getByTestId('emoji-status')).toHaveTextContent('open');
+    expect(screen.getByTestId('host-projector-warning')).toHaveTextContent('Do not share this page on the projector. Share /screen.');
+    await user.click(screen.getByRole('button', { name: 'Start game' }));
+    await screen.findByText('Game starting: 5 second countdown.');
+    expect(screen.getByTestId('emoji-status')).toHaveTextContent('countdown');
     host.unmount();
 
+    // Advance past countdown into Step 2 (shown) and Step 3 (open)
+    await openQuestion(db, EVENT, 'fake-1');
     render(
       <MemoryRouter initialEntries={['/host/emoji?view=screen']}>
         <EmojiHostPage db={db} eventId={EVENT} />
@@ -444,7 +455,7 @@ describe('host page', () => {
     await act(async () => {
       await lockQuestion(db, EVENT);
     });
-    expect(await screen.findByText('Answers locked')).toBeInTheDocument();
+    expect(await screen.findByTestId('emoji-screen-time-up')).toHaveTextContent("Time's up");
     await act(async () => {
       await revealQuestion(db, EVENT);
     });

@@ -3,21 +3,24 @@ import { eventPath } from '../../lib/db/event';
 import { scoreLogPath } from '../../lib/domain/score';
 import type { ScoreEntry, ScoringSettings, TimerSettings } from '../../lib/domain/types';
 import {
+  COUNTDOWN_MS,
+  COUNTDOWN_STATUS,
   LOCKED_STATUS,
+  PRACTICE_EMOJI_QUESTION,
+  PRACTICE_ID,
   REVEALED_STATUS,
+  SHOWN_STATUS,
+  effectivePhase,
   emojiAnswerPath,
   emojiAnswersPath,
   emojiContentPath,
   emojiGamePath,
-  emojiRevealedPath,
-  PRACTICE_EMOJI_QUESTION,
-  PRACTICE_ID,
   emojiPracticeAnswersPath,
+  emojiRevealedPath,
   emojiTimerSeconds,
   hasQuestionEntries,
-  isPractice,
-  phaseOf,
   isAnswerInTime,
+  isPractice,
   levelScoring,
   normalizeGameState,
   playOrder,
@@ -28,11 +31,29 @@ import {
   type EmojiAnswer,
   type EmojiGameState,
   type EmojiQuestion,
+  type EmojiStatus,
 } from './emojiData';
 
 export interface ActionResult {
   ok: boolean;
   message: string;
+}
+
+/**
+ * The step the main host button was showing when tapped: effective phase and question id.
+ * When given, the action only runs if the game is still on that step (checked inside a
+ * transaction on games/emoji), so double taps and two host devices cannot skip a step.
+ */
+export interface ExpectedStep {
+  status: EmojiStatus;
+  questionId: string | null;
+}
+
+const STALE_STEP: ActionResult = { ok: false, message: 'The game already moved on. Check the status and tap again.' };
+
+function stepMatches(state: EmojiGameState, now: number, expected: ExpectedStep | undefined): boolean {
+  if (!expected) return true;
+  return effectivePhase(state, now) === expected.status && state.currentQuestionId === expected.questionId;
 }
 
 async function readState(db: Db, eventId: string): Promise<EmojiGameState> {
@@ -71,63 +92,168 @@ export async function saveEmojiContent(db: Db, eventId: string, questions: Emoji
   await db.set(emojiContentPath(eventId), questions);
 }
 
-/**
- * Opens a question for answers. Without questionId, opens the current question,
- * or the first selected question when none is current. The timer length is read
- * from settings at this moment, so settings changes apply from the next open.
- */
-export async function openQuestion(
-  db: Db,
-  eventId: string,
-  questionId?: string,
-  now: number = db.now(),
-): Promise<ActionResult> {
-  const list = await readPlayList(db, eventId);
-  const rawBefore = await db.get<Record<string, unknown>>(emojiGamePath(eventId));
-  if (isPractice(rawBefore)) {
-    // After practice, Open goes to the first unplayed real question.
-    if (!(phaseOf(rawBefore?.status) === 'open' || phaseOf(rawBefore?.status) === 'locked')) {
-      return openAfterPractice(db, eventId, now);
-    }
-  }
-  if (isPractice(rawBefore) && (phaseOf(rawBefore?.status) === 'open' || phaseOf(rawBefore?.status) === 'locked')) {
-    return reopenPractice(db, eventId, now);
-  }
-  if (list.length === 0) return { ok: false, message: 'No questions imported yet.' };
-  const state = await readState(db, eventId);
-  const id = questionId ?? state.currentQuestionId ?? list[0].id;
-  if (!list.some((q) => q.id === id)) return { ok: false, message: 'That question is not in the play list.' };
-  if (id !== state.currentQuestionId && (await blocksMovingOn(db, eventId, state))) {
-    return { ok: false, message: REVEAL_FIRST_MESSAGE };
-  }
-  const timers = await db.get<TimerSettings>(eventPath('settings/timers', eventId));
-  const seconds = emojiTimerSeconds(timers);
-  // Reopening the same question that was opened, not revealed and already has
-  // answers keeps the original opensAt, so earlier answers still count. Only the
-  // end moves, so teams without an answer can still send one.
-  const reopenSame =
-    id === state.currentQuestionId &&
-    state.opensAt !== null &&
-    (await hasAnswers(db, eventId, id)) &&
-    !(await isRevealed(db, eventId, id));
-  const opensAt = reopenSame && state.opensAt !== null ? state.opensAt : now;
-  const next: EmojiGameState = { status: 'open', currentQuestionId: id, opensAt, endsAt: now + seconds * 1000 };
-  const question = list.find((q) => q.id === id)!;
-  // Publish only the public part (whole object replaced, so an answer or
-  // reference from an earlier reveal is removed).
-  await db.update(emojiGamePath(eventId), { ...next, question: publicQuestion(question) });
-  return { ok: true, message: 'Question opened for ' + seconds + ' seconds.' };
+/** Raw revealed flags: games/emoji/revealed/{questionId} = true. */
+async function revealedFlags(db: Db, eventId: string): Promise<Record<string, unknown>> {
+  return (await db.get<Record<string, unknown>>(eventPath('games/emoji/revealed', eventId))) ?? {};
 }
 
-/** Stops answers early. */
-export async function lockQuestion(db: Db, eventId: string): Promise<ActionResult> {
-  const tx = await db.runTransaction<Record<string, unknown>>(emojiGamePath(eventId), (current) => {
-    const state = normalizeGameState(current as Partial<EmojiGameState> | null);
-    if (state.status !== 'open') return undefined;
-    return { ...(current ?? {}), ...state, status: { ...LOCKED_STATUS } };
-  });
-  return tx.committed ? { ok: true, message: 'Answers locked.' } : { ok: false, message: 'The question is not open.' };
+/** A real question counts as played once it was revealed, or once it has score entries. */
+function playedIn(revealed: Record<string, unknown>, log: Record<string, ScoreEntry>, id: string): boolean {
+  return revealed[id] === true || hasQuestionEntries(log, id);
 }
+
+/** The first question in play order that was not played, or null. */
+export async function firstUnplayedQuestionId(db: Db, eventId: string): Promise<string | null> {
+  const list = await readPlayList(db, eventId);
+  const revealed = await revealedFlags(db, eventId);
+  const log = (await db.get<Record<string, ScoreEntry>>(scoreLogPath(eventId))) ?? {};
+  return list.find((q) => !playedIn(revealed, log, q.id))?.id ?? null;
+}
+
+/**
+ * Step 1: Starts the emoji game with a 5-second countdown.
+ * Continues with the first unplayed question (or the selected unplayed question).
+ * Never writes question text or choices to the public game node yet.
+ */
+export async function startGame(
+  db: Db,
+  eventId: string,
+  now: number = db.now(),
+  expected?: ExpectedStep,
+): Promise<ActionResult> {
+  const list = await readPlayList(db, eventId);
+  if (list.length === 0) return { ok: false, message: 'No questions imported yet.' };
+  const rawBefore = await db.get<Record<string, unknown>>(emojiGamePath(eventId));
+  const state = normalizeGameState(rawBefore as Partial<EmojiGameState> | null);
+  const eff = effectivePhase(state, now);
+  if (eff !== 'closed' && !(isPractice(rawBefore) && eff === 'revealed')) {
+    return { ok: false, message: 'Finish the current question first.' };
+  }
+  if (!isPractice(rawBefore) && (await blocksMovingOn(db, eventId, state))) {
+    return { ok: false, message: REVEAL_FIRST_MESSAGE };
+  }
+  if (!stepMatches(state, now, expected)) return STALE_STEP;
+
+  const revealed = await revealedFlags(db, eventId);
+  const log = (await db.get<Record<string, ScoreEntry>>(scoreLogPath(eventId))) ?? {};
+  const selectedOk =
+    !isPractice(rawBefore) &&
+    state.currentQuestionId !== null &&
+    list.some((q) => q.id === state.currentQuestionId) &&
+    !playedIn(revealed, log, state.currentQuestionId);
+  const id = selectedOk ? state.currentQuestionId! : (list.find((q) => !playedIn(revealed, log, q.id))?.id ?? null);
+  if (!id) return { ok: false, message: 'All questions have been played.' };
+
+  let stale = false;
+  const tx = await db.runTransaction<Record<string, unknown>>(emojiGamePath(eventId), (current) => {
+    stale = false;
+    const c = (current ?? {}) as Record<string, unknown>;
+    const s = normalizeGameState(c as Partial<EmojiGameState>);
+    const curEff = effectivePhase(s, now);
+    if ((curEff !== 'closed' && !(isPractice(c) && curEff === 'revealed')) || !stepMatches(s, now, expected)) {
+      stale = true;
+      return undefined;
+    }
+    return {
+      ...c,
+      status: { ...COUNTDOWN_STATUS },
+      currentQuestionId: id,
+      countdownEndsAt: now + COUNTDOWN_MS,
+      opensAt: null,
+      endsAt: null,
+      lockedAt: null,
+      question: null,
+      practice: null,
+      practiceReturnId: null,
+    };
+  });
+  if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not start the game.' };
+  return { ok: true, message: 'Game starting: 5 second countdown.' };
+}
+
+/**
+ * Step 2 -> Step 3: Starts answers for the current shown question (real or practice).
+ * Publishes the public question (emojis + A-D options, no answer) so phones unlock.
+ */
+export async function startAnswers(
+  db: Db,
+  eventId: string,
+  now: number = db.now(),
+  expected?: ExpectedStep,
+): Promise<ActionResult> {
+  const raw = await db.get<Record<string, unknown>>(emojiGamePath(eventId));
+  const practice = isPractice(raw);
+  const state = normalizeGameState(raw as Partial<EmojiGameState> | null);
+  if (!stepMatches(state, now, expected)) return STALE_STEP;
+  if (effectivePhase(state, now) !== 'shown') {
+    return { ok: false, message: 'Wait for the question to be shown first.' };
+  }
+  const question = practice
+    ? PRACTICE_EMOJI_QUESTION
+    : (await readPlayList(db, eventId)).find((q) => q.id === state.currentQuestionId);
+  if (!question) return { ok: false, message: 'The current question was not found.' };
+
+  const timers = await db.get<TimerSettings>(eventPath('settings/timers', eventId));
+  const seconds = emojiTimerSeconds(timers);
+
+  let stale = false;
+  const tx = await db.runTransaction<Record<string, unknown>>(emojiGamePath(eventId), (current) => {
+    stale = false;
+    const c = (current ?? {}) as Record<string, unknown>;
+    const s = normalizeGameState(c as Partial<EmojiGameState>);
+    if (effectivePhase(s, now) !== 'shown' || s.currentQuestionId !== question.id || !stepMatches(s, now, expected)) {
+      stale = true;
+      return undefined;
+    }
+    return {
+      ...c,
+      status: 'open',
+      currentQuestionId: question.id,
+      countdownEndsAt: null,
+      opensAt: now,
+      endsAt: now + seconds * 1000,
+      lockedAt: null,
+      question: publicQuestion(question),
+    };
+  });
+  if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not start answers.' };
+  return {
+    ok: true,
+    message: (practice ? 'Practice answers' : 'Answers') + ' open for ' + seconds + ' seconds.',
+  };
+}
+
+/**
+ * Step 3 -> Step 4: Ends answering time early and locks phones immediately.
+ */
+export async function endTimeEarly(
+  db: Db,
+  eventId: string,
+  now: number = db.now(),
+  expected?: ExpectedStep,
+): Promise<ActionResult> {
+  let stale = false;
+  const tx = await db.runTransaction<Record<string, unknown>>(emojiGamePath(eventId), (current) => {
+    stale = false;
+    const c = (current ?? {}) as Record<string, unknown>;
+    const s = normalizeGameState(c as Partial<EmojiGameState>);
+    if (s.status !== 'open' || !stepMatches(s, now, expected)) {
+      stale = true;
+      return undefined;
+    }
+    return {
+      ...c,
+      status: { ...LOCKED_STATUS },
+      lockedAt: now,
+      endsAt: s.endsAt !== null ? Math.min(s.endsAt, now) : now,
+    };
+  });
+  if (!tx.committed) return stale && expected ? STALE_STEP : { ok: false, message: 'Answers are not open.' };
+  return { ok: true, message: 'Time ended early. Answers locked.' };
+}
+
+/** Alias kept for callers that used lockQuestion. */
+export const lockQuestion = endTimeEarly;
 
 let keyCounter = 0;
 /** Chronologically sortable key in the Firebase push id format. */
@@ -151,25 +277,40 @@ export interface RevealResult extends ActionResult {
 }
 
 /**
- * Reveals the current question and scores every team whose in-time answer is correct.
+ * Step 4 -> Step 5: Reveals the current question and scores every team whose in-time answer is correct.
+ * Only allowed once phones are locked (after 0:00 or End time early), or if closed early from /host.
  * Scoring runs in one transaction on the score log and is skipped when any entry for
- * this question already exists, so revealing twice never double-scores.
+ * this question already exists, so revealing twice or from two host pages never double-scores.
  */
-export async function revealQuestion(db: Db, eventId: string, now: number = db.now()): Promise<RevealResult> {
+export async function revealQuestion(
+  db: Db,
+  eventId: string,
+  now: number = db.now(),
+  expected?: ExpectedStep,
+): Promise<RevealResult> {
   const rawState = await db.get<Record<string, unknown>>(emojiGamePath(eventId));
-  if (isPractice(rawState)) return revealPractice(db, eventId);
-  const state = await readState(db, eventId);
+  if (isPractice(rawState)) return revealPractice(db, eventId, now, expected);
+  const state = normalizeGameState(rawState as Partial<EmojiGameState> | null);
+  const eff = effectivePhase(state, now);
   const questionId = state.currentQuestionId;
   // A question closed early (for example with Close game on /host) can still be
-  // revealed while it was opened and not revealed yet. It scores with the
-  // original opensAt and endsAt, which closing does not change.
+  // revealed while it was opened and not revealed yet.
   const closedEarly =
     !!questionId &&
     state.status === 'closed' &&
     state.opensAt !== null &&
     !(await isRevealed(db, eventId, questionId));
-  if (!questionId || (state.status === 'closed' && !closedEarly)) {
-    return { ok: false, message: 'Open a question first.', scoredTeamIds: [], alreadyScored: false };
+  if (!questionId || (eff !== 'locked' && !closedEarly)) {
+    const msg =
+      eff === 'open'
+        ? 'Wait for time to end or press End time early first.'
+        : eff === 'revealed'
+          ? 'Already revealed.'
+          : 'No locked question to reveal.';
+    return { ok: false, message: msg, scoredTeamIds: [], alreadyScored: false };
+  }
+  if (!stepMatches(state, now, expected)) {
+    return { ...STALE_STEP, scoredTeamIds: [], alreadyScored: false };
   }
   const questions = readStoredContent(await db.get<unknown>(emojiContentPath(eventId)));
   const question = questions.find((q) => q.id === questionId);
@@ -213,9 +354,15 @@ export async function revealQuestion(db: Db, eventId: string, now: number = db.n
   });
 
   // Reveal: now the leaders may see the answer and the reference.
-  await db.update(emojiGamePath(eventId), {
-    status: { ...REVEALED_STATUS },
-    question: { ...publicQuestion(question), answer: question.answer, reference: question.reference ?? '' },
+  await db.runTransaction<Record<string, unknown>>(emojiGamePath(eventId), (current) => {
+    const c = (current ?? {}) as Record<string, unknown>;
+    const s = normalizeGameState(c as Partial<EmojiGameState>);
+    if (s.currentQuestionId !== questionId) return undefined;
+    return {
+      ...c,
+      status: { ...REVEALED_STATUS },
+      question: { ...publicQuestion(question), answer: question.answer, reference: question.reference ?? '' },
+    };
   });
   await db.set(emojiRevealedPath(eventId, questionId), true);
   const scored = tx.committed ? correctTeamIds : [];
@@ -229,42 +376,169 @@ export async function revealQuestion(db: Db, eventId: string, now: number = db.n
   };
 }
 
-/** Moves to the next selected question (closed, not yet open). */
-export async function nextQuestion(db: Db, eventId: string): Promise<ActionResult> {
-  if (isPractice(await db.get<unknown>(emojiGamePath(eventId)))) return endPractice(db, eventId);
+/**
+ * Step 5 -> Step 2 (or End game after the last question):
+ * Moves directly to the next question in step 2 ("shown"), with NO countdown and NO public question leaked.
+ */
+export async function nextQuestion(
+  db: Db,
+  eventId: string,
+  now: number = db.now(),
+  expected?: ExpectedStep,
+): Promise<ActionResult> {
+  if (isPractice(await db.get<unknown>(emojiGamePath(eventId)))) return endPractice(db, eventId, now);
   const list = await readPlayList(db, eventId);
   if (list.length === 0) return { ok: false, message: 'No questions imported yet.' };
   const state = await readState(db, eventId);
-  if (await blocksMovingOn(db, eventId, state)) return { ok: false, message: REVEAL_FIRST_MESSAGE };
+  const eff = effectivePhase(state, now);
+  if (eff !== 'revealed') return { ok: false, message: REVEAL_FIRST_MESSAGE };
+  if (!stepMatches(state, now, expected)) return STALE_STEP;
   const index = state.currentQuestionId ? list.findIndex((q) => q.id === state.currentQuestionId) : -1;
   if (index >= list.length - 1 && state.currentQuestionId) {
-    await db.update(emojiGamePath(eventId), { status: 'closed' });
-    return { ok: false, message: 'That was the last question.' };
+    return endGame(db, eventId, now, expected);
   }
   const next = list[index + 1];
-  await db.update(emojiGamePath(eventId), { status: 'closed', currentQuestionId: next.id, opensAt: null, endsAt: null });
-  return { ok: true, message: 'Next question ready. Press Open.' };
+  let stale = false;
+  const tx = await db.runTransaction<Record<string, unknown>>(emojiGamePath(eventId), (current) => {
+    stale = false;
+    const c = (current ?? {}) as Record<string, unknown>;
+    const s = normalizeGameState(c as Partial<EmojiGameState>);
+    if (effectivePhase(s, now) !== 'revealed' || !stepMatches(s, now, expected)) {
+      stale = true;
+      return undefined;
+    }
+    return {
+      ...c,
+      status: { ...SHOWN_STATUS },
+      currentQuestionId: next.id,
+      countdownEndsAt: null,
+      opensAt: null,
+      endsAt: null,
+      lockedAt: null,
+      question: null,
+    };
+  });
+  if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not move to the next question.' };
+  return { ok: true, message: 'Next question shown on the big screen. Press Start answers.' };
 }
 
-/** Selects a question from the play list (closed). */
-export async function selectQuestion(db: Db, eventId: string, questionId: string): Promise<ActionResult> {
-  if (isPractice(await db.get<unknown>(emojiGamePath(eventId)))) {
-    const raw = await db.get<Record<string, unknown>>(emojiGamePath(eventId));
-    const ph = phaseOf(raw?.status);
-    if (ph === 'open' || ph === 'locked') return { ok: false, message: REVEAL_FIRST_MESSAGE };
-  }
+/** Ends the game and returns the big screen to the leaderboard. */
+export async function endGame(
+  db: Db,
+  eventId: string,
+  now: number = db.now(),
+  expected?: ExpectedStep,
+): Promise<ActionResult> {
   const state = await readState(db, eventId);
-  if (isPractice(await db.get<unknown>(emojiGamePath(eventId)))) {
+  if (await blocksMovingOn(db, eventId, state)) return { ok: false, message: REVEAL_FIRST_MESSAGE };
+  let stale = false;
+  const tx = await db.runTransaction<Record<string, unknown>>(emojiGamePath(eventId), (current) => {
+    stale = false;
+    const c = (current ?? {}) as Record<string, unknown>;
+    const s = normalizeGameState(c as Partial<EmojiGameState>);
+    if (!stepMatches(s, now, expected)) {
+      stale = true;
+      return undefined;
+    }
+    return {
+      ...c,
+      status: 'closed',
+      countdownEndsAt: null,
+      opensAt: null,
+      endsAt: null,
+      lockedAt: null,
+      question: null,
+    };
+  });
+  if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not end the game.' };
+  return { ok: true, message: 'Game ended. Big screen returned to the leaderboard.' };
+}
+
+/** Selects a question from the play list while closed (or revealed). */
+export async function selectQuestion(
+  db: Db,
+  eventId: string,
+  questionId: string,
+  now: number = db.now(),
+): Promise<ActionResult> {
+  const raw = await db.get<Record<string, unknown>>(emojiGamePath(eventId));
+  const state = normalizeGameState(raw as Partial<EmojiGameState> | null);
+  const eff = effectivePhase(state, now);
+  if (eff === 'countdown' || eff === 'shown' || eff === 'open' || eff === 'locked') {
+    return { ok: false, message: REVEAL_FIRST_MESSAGE };
+  }
+  if (isPractice(raw)) {
     await db.update(emojiGamePath(eventId), {
-      status: 'closed', currentQuestionId: questionId, opensAt: null, endsAt: null, practice: null, question: null,
+      status: 'closed',
+      currentQuestionId: questionId,
+      countdownEndsAt: null,
+      opensAt: null,
+      endsAt: null,
+      lockedAt: null,
+      practice: null,
+      practiceReturnId: null,
+      question: null,
     });
-    return { ok: true, message: 'Question selected. Press Open.' };
+    return { ok: true, message: 'Question selected. Press Start game.' };
   }
   if (questionId !== state.currentQuestionId && (await blocksMovingOn(db, eventId, state))) {
     return { ok: false, message: REVEAL_FIRST_MESSAGE };
   }
-  await db.update(emojiGamePath(eventId), { status: 'closed', currentQuestionId: questionId, opensAt: null, endsAt: null });
-  return { ok: true, message: 'Question selected. Press Open.' };
+  await db.update(emojiGamePath(eventId), {
+    status: 'closed',
+    currentQuestionId: questionId,
+    countdownEndsAt: null,
+    opensAt: null,
+    endsAt: null,
+    lockedAt: null,
+    question: null,
+  });
+  return { ok: true, message: 'Question selected. Press Start game.' };
+}
+
+/** Label of the one large host button for the current step. */
+export function mainButtonLabel(
+  phase: EmojiStatus,
+  isLastQuestion: boolean,
+  practice: boolean,
+  closedEarly: boolean,
+): string {
+  if (phase === 'closed') return closedEarly ? 'Reveal answer' : 'Start game';
+  if (phase === 'countdown') return 'Starting…';
+  if (phase === 'shown') return 'Start answers';
+  if (phase === 'open') return 'End time early';
+  if (phase === 'locked') return 'Reveal answer';
+  if (practice) return 'End practice';
+  return isLastQuestion ? 'End game' : 'Next question';
+}
+
+/** Runs the action for the one large host button, guarded by ExpectedStep. */
+export async function pressMainButton(
+  db: Db,
+  eventId: string,
+  now: number = db.now(),
+  expected?: ExpectedStep,
+): Promise<ActionResult> {
+  const raw = await db.get<Record<string, unknown>>(emojiGamePath(eventId));
+  const state = normalizeGameState(raw as Partial<EmojiGameState> | null);
+  const eff = effectivePhase(state, now);
+  if (expected && (eff !== expected.status || state.currentQuestionId !== expected.questionId)) {
+    return STALE_STEP;
+  }
+  if (eff === 'closed') {
+    const closedEarly =
+      !isPractice(raw) &&
+      !!state.currentQuestionId &&
+      state.opensAt !== null &&
+      !(await isRevealed(db, eventId, state.currentQuestionId));
+    if (closedEarly) return revealQuestion(db, eventId, now, expected);
+    return startGame(db, eventId, now, expected);
+  }
+  if (eff === 'countdown') return { ok: false, message: 'Countdown in progress.' };
+  if (eff === 'shown') return startAnswers(db, eventId, now, expected);
+  if (eff === 'open') return endTimeEarly(db, eventId, now, expected);
+  if (eff === 'locked') return revealQuestion(db, eventId, now, expected);
+  return nextQuestion(db, eventId, now, expected);
 }
 
 export type SubmitResult = 'saved' | 'already-answered' | 'not-open' | 'late';
@@ -304,36 +578,19 @@ export async function submitAnswer(
 }
 
 // ---------------------------------------------------------------------------
-// Practice question (T33)
+// Practice question (T33) — uses the exact same step-by-step flow, without points.
 // ---------------------------------------------------------------------------
 
-/** Raw revealed flags: games/emoji/revealed/{questionId} = true. */
-async function revealedFlags(db: Db, eventId: string): Promise<Record<string, unknown>> {
-  return (await db.get<Record<string, unknown>>(eventPath('games/emoji/revealed', eventId))) ?? {};
-}
-
-/** A real question counts as played once it was revealed, or once it has score entries. */
-function playedIn(revealed: Record<string, unknown>, log: Record<string, ScoreEntry>, id: string): boolean {
-  return revealed[id] === true || hasQuestionEntries(log, id);
-}
-
-/** The first question in play order that was not played, or null. */
-export async function firstUnplayedQuestionId(db: Db, eventId: string): Promise<string | null> {
-  const list = await readPlayList(db, eventId);
-  const revealed = await revealedFlags(db, eventId);
-  const log = (await db.get<Record<string, ScoreEntry>>(scoreLogPath(eventId))) ?? {};
-  return list.find((q) => !playedIn(revealed, log, q.id))?.id ?? null;
-}
-
 /**
- * Start practice: opens the built-in practice question while no question is open.
+ * Start practice: starts the built-in practice question with the 5-second countdown.
  * Practice answers from an earlier practice round are cleared first, so every
  * practice round starts empty. Real questions, revealed flags and scores are untouched.
  */
 export async function startPractice(db: Db, eventId: string, now: number = db.now()): Promise<ActionResult> {
   const raw = await db.get<Record<string, unknown>>(emojiGamePath(eventId));
   const state = normalizeGameState(raw as Partial<EmojiGameState> | null);
-  if (state.status === 'open' || state.status === 'locked') {
+  const eff = effectivePhase(state, now);
+  if (eff === 'countdown' || eff === 'shown' || eff === 'open' || eff === 'locked') {
     return { ok: false, message: 'Finish the current question first.' };
   }
   if (!isPractice(raw) && (await blocksMovingOn(db, eventId, state))) {
@@ -343,41 +600,43 @@ export async function startPractice(db: Db, eventId: string, now: number = db.no
   const returnId = isPractice(raw)
     ? (typeof raw?.practiceReturnId === 'string' ? raw.practiceReturnId : null)
     : state.currentQuestionId;
-  const seconds = emojiTimerSeconds(await db.get<TimerSettings>(eventPath('settings/timers', eventId)));
   await db.update(emojiGamePath(eventId), {
-    status: 'open',
+    status: { ...COUNTDOWN_STATUS },
     currentQuestionId: PRACTICE_ID,
-    opensAt: now,
-    endsAt: now + seconds * 1000,
+    countdownEndsAt: now + COUNTDOWN_MS,
+    opensAt: null,
+    endsAt: null,
+    lockedAt: null,
     practice: true,
     practiceRound: now,
     practiceReturnId: returnId,
-    question: publicQuestion(PRACTICE_EMOJI_QUESTION),
+    question: null,
   });
-  return { ok: true, message: 'Practice opened for ' + seconds + ' seconds. No points.' };
-}
-
-async function reopenPractice(db: Db, eventId: string, now: number): Promise<ActionResult> {
-  const raw = await db.get<Record<string, unknown>>(emojiGamePath(eventId));
-  const state = normalizeGameState(raw as Partial<EmojiGameState> | null);
-  if (state.status !== 'open') return { ok: false, message: 'The practice question is locked. Press Reveal.' };
-  const seconds = emojiTimerSeconds(await db.get<TimerSettings>(eventPath('settings/timers', eventId)));
-  await db.update(emojiGamePath(eventId), { endsAt: now + seconds * 1000 });
-  return { ok: true, message: 'Practice opened for ' + seconds + ' seconds. No points.' };
+  return { ok: true, message: 'Practice starting: 5 second countdown. No points.' };
 }
 
 /** Reveals the practice question. Never writes to the score log or to the revealed flags. */
-async function revealPractice(db: Db, eventId: string): Promise<RevealResult> {
+async function revealPractice(
+  db: Db,
+  eventId: string,
+  now: number,
+  expected?: ExpectedStep,
+): Promise<RevealResult> {
   const raw = await db.get<Record<string, unknown>>(emojiGamePath(eventId));
   const state = normalizeGameState(raw as Partial<EmojiGameState> | null);
+  const eff = effectivePhase(state, now);
   const closedEarly = state.status === 'closed' && state.opensAt !== null;
-  if (state.status !== 'open' && state.status !== 'locked' && !closedEarly) {
-    return {
-      ok: false,
-      message: state.status === 'revealed' ? 'Practice already revealed. Press Next.' : 'Open a question first.',
-      scoredTeamIds: [],
-      alreadyScored: false,
-    };
+  if (eff !== 'locked' && !closedEarly) {
+    const msg =
+      eff === 'open'
+        ? 'Wait for time to end or press End time early first.'
+        : eff === 'revealed'
+          ? 'Practice already revealed. Press End practice.'
+          : 'No locked practice question to reveal.';
+    return { ok: false, message: msg, scoredTeamIds: [], alreadyScored: false };
+  }
+  if (!stepMatches(state, now, expected)) {
+    return { ...STALE_STEP, scoredTeamIds: [], alreadyScored: false };
   }
   await db.update(emojiGamePath(eventId), {
     status: { ...REVEALED_STATUS },
@@ -406,7 +665,6 @@ async function afterPracticeValues(db: Db, eventId: string): Promise<Record<stri
   const raw = await db.get<Record<string, unknown>>(emojiGamePath(eventId));
   let current: string | null = target;
   if (current === null) {
-    // Every real question was played: go back to the question that was current before practice, if any.
     const list = await readPlayList(db, eventId);
     const before = raw?.practiceReturnId;
     current = typeof before === 'string' && list.some((q) => q.id === before) ? before : (list[list.length - 1]?.id ?? null);
@@ -414,27 +672,84 @@ async function afterPracticeValues(db: Db, eventId: string): Promise<Record<stri
   return {
     status: 'closed',
     currentQuestionId: current,
+    countdownEndsAt: null,
     opensAt: null,
     endsAt: null,
+    lockedAt: null,
     practice: null,
     practiceReturnId: null,
     question: null,
   };
 }
 
-/** Next after practice: back to the first unplayed real question (closed, press Open). */
-export async function endPractice(db: Db, eventId: string): Promise<ActionResult> {
+/** End practice: back to the first unplayed real question (closed, press Start game). */
+export async function endPractice(db: Db, eventId: string, now: number = db.now()): Promise<ActionResult> {
   const raw = await db.get<Record<string, unknown>>(emojiGamePath(eventId));
-  const ph = phaseOf(raw?.status);
-  if (ph === 'open' || ph === 'locked') return { ok: false, message: REVEAL_FIRST_MESSAGE };
+  const state = normalizeGameState(raw as Partial<EmojiGameState> | null);
+  const eff = effectivePhase(state, now);
+  if (eff === 'countdown' || eff === 'shown' || eff === 'open' || eff === 'locked') {
+    return { ok: false, message: REVEAL_FIRST_MESSAGE };
+  }
   await db.update(emojiGamePath(eventId), await afterPracticeValues(db, eventId));
-  return { ok: true, message: 'Practice finished. The first unplayed question is ready. Press Open.' };
+  return { ok: true, message: 'Practice finished. Press Start game when ready.' };
 }
 
-/** Open while practice is revealed (or closed after practice): opens the first unplayed real question. */
-async function openAfterPractice(db: Db, eventId: string, now: number): Promise<ActionResult> {
-  await db.update(emojiGamePath(eventId), await afterPracticeValues(db, eventId));
-  const target = await firstUnplayedQuestionId(db, eventId);
-  if (target === null) return { ok: false, message: 'Practice finished. No unplayed question left.' };
-  return openQuestion(db, eventId, target, now);
+/**
+ * Opens a question directly into Step 3 (answering). Kept for existing tests and
+ * helpers; the host UI runs Step 1 -> Step 2 -> Step 3 via startGame / startAnswers.
+ */
+export async function openQuestion(
+  db: Db,
+  eventId: string,
+  questionId?: string,
+  now: number = db.now(),
+): Promise<ActionResult> {
+  const list = await readPlayList(db, eventId);
+  const rawBefore = await db.get<Record<string, unknown>>(emojiGamePath(eventId));
+  if (isPractice(rawBefore)) {
+    const ph = effectivePhase(normalizeGameState(rawBefore as Partial<EmojiGameState>), now);
+    if (ph === 'shown') return startAnswers(db, eventId, now);
+    if (ph !== 'open' && ph !== 'locked') {
+      await db.update(emojiGamePath(eventId), await afterPracticeValues(db, eventId));
+      const target = await firstUnplayedQuestionId(db, eventId);
+      if (target === null) return { ok: false, message: 'Practice finished. No unplayed question left.' };
+      return openQuestion(db, eventId, target, now);
+    }
+    const timers = await db.get<TimerSettings>(eventPath('settings/timers', eventId));
+    const seconds = emojiTimerSeconds(timers);
+    await db.update(emojiGamePath(eventId), {
+      status: 'open',
+      endsAt: now + seconds * 1000,
+      lockedAt: null,
+      countdownEndsAt: null,
+      question: publicQuestion(PRACTICE_EMOJI_QUESTION),
+    });
+    return { ok: true, message: 'Practice opened for ' + seconds + ' seconds. No points.' };
+  }
+  if (list.length === 0) return { ok: false, message: 'No questions imported yet.' };
+  const state = await readState(db, eventId);
+  const id = questionId ?? state.currentQuestionId ?? list[0].id;
+  if (!list.some((q) => q.id === id)) return { ok: false, message: 'That question is not in the play list.' };
+  if (id !== state.currentQuestionId && (await blocksMovingOn(db, eventId, state))) {
+    return { ok: false, message: REVEAL_FIRST_MESSAGE };
+  }
+  const timers = await db.get<TimerSettings>(eventPath('settings/timers', eventId));
+  const seconds = emojiTimerSeconds(timers);
+  const reopenSame =
+    id === state.currentQuestionId &&
+    state.opensAt !== null &&
+    (await hasAnswers(db, eventId, id)) &&
+    !(await isRevealed(db, eventId, id));
+  const opensAt = reopenSame && state.opensAt !== null ? state.opensAt : now;
+  const question = list.find((q) => q.id === id)!;
+  await db.update(emojiGamePath(eventId), {
+    status: 'open',
+    currentQuestionId: id,
+    countdownEndsAt: null,
+    opensAt,
+    endsAt: now + seconds * 1000,
+    lockedAt: null,
+    question: publicQuestion(question),
+  });
+  return { ok: true, message: 'Question opened for ' + seconds + ' seconds.' };
 }
