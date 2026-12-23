@@ -16,6 +16,7 @@ import {
   levelScoring,
   normalizeGameState,
   playOrder,
+  publicQuestion,
   questionMarker,
   readStoredContent,
   type Choice,
@@ -96,7 +97,10 @@ export async function openQuestion(
     !(await isRevealed(db, eventId, id));
   const opensAt = reopenSame && state.opensAt !== null ? state.opensAt : now;
   const next: EmojiGameState = { status: 'open', currentQuestionId: id, opensAt, endsAt: now + seconds * 1000 };
-  await db.update(emojiGamePath(eventId), { ...next });
+  const question = list.find((q) => q.id === id)!;
+  // Publish only the public part (whole object replaced, so an answer or
+  // reference from an earlier reveal is removed).
+  await db.update(emojiGamePath(eventId), { ...next, question: publicQuestion(question) });
   return { ok: true, message: 'Question opened for ' + seconds + ' seconds.' };
 }
 
@@ -191,7 +195,11 @@ export async function revealQuestion(db: Db, eventId: string, now: number = db.n
     return next;
   });
 
-  await db.update(emojiGamePath(eventId), { status: { ...REVEALED_STATUS } });
+  // Reveal: now the leaders may see the answer and the reference.
+  await db.update(emojiGamePath(eventId), {
+    status: { ...REVEALED_STATUS },
+    question: { ...publicQuestion(question), answer: question.answer, reference: question.reference ?? '' },
+  });
   await db.set(emojiRevealedPath(eventId, questionId), true);
   const scored = tx.committed ? correctTeamIds : [];
   return {

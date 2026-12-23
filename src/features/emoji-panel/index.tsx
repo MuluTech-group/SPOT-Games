@@ -8,15 +8,15 @@ import type { ScoreEntry } from '../../lib/domain/types';
 import {
   CHOICES,
   emojiAnswerPath,
-  emojiContentPath,
+  readPublicQuestion,
   emojiGamePath,
   normalizeGameState,
-  readStoredContent,
   secondsLeft,
   teamQuestionPoints,
   type Choice,
   type EmojiAnswer,
   type EmojiGameState,
+  type PublicEmojiQuestion,
 } from '../emoji-host/emojiData';
 import { submitAnswer, type SubmitResult } from '../emoji-host/emojiGame';
 import '../emoji-host/emoji-host.css';
@@ -45,12 +45,14 @@ function useValue<T>(db: Db, path: string): { value: T | null; loaded: boolean }
 export default function EmojiPanel({ team, eventId, db = appDb }: EmojiPanelProps) {
   const game = useValue<Partial<EmojiGameState>>(db, emojiGamePath(eventId));
   const state = normalizeGameState(game.value);
-  const content = useValue<unknown>(db, emojiContentPath(eventId));
   const questionId = state.currentQuestionId;
-  const question = questionId ? readStoredContent(content.value).find((q) => q.id === questionId) ?? null : null;
+  // Only the public question in games/emoji (never content/emoji): no answer or
+  // reference until the host reveals.
+  const question: PublicEmojiQuestion | null = readPublicQuestion(game.value, questionId);
+  // Only this team's own answer, stored outside games/emoji.
   const answer = useValue<EmojiAnswer>(
     db,
-    questionId ? emojiAnswerPath(eventId, questionId, team.id) : eventPath('games/emoji/answers/_none/_none', eventId),
+    questionId ? emojiAnswerPath(eventId, questionId, team.id) : eventPath('submissions/emoji/_none/_none', eventId),
   );
   const log = useValue<Record<string, ScoreEntry>>(db, eventPath('scoreLog', eventId));
   const now = useNow(db, 500);
@@ -110,7 +112,7 @@ export default function EmojiPanel({ team, eventId, db = appDb }: EmojiPanelProp
           {state.status === 'revealed' ? (
             <div data-testid="emoji-panel-result">
               <p>
-                Answer: <strong>{question.answer}</strong>. {question.options?.[question.answer]}
+                Answer: <strong>{question.answer}</strong>. {question.answer ? question.options?.[question.answer] : null}
               </p>
               {mine ? (
                 mine.choice === question.answer ? (

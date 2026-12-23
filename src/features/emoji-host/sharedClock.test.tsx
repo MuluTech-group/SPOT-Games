@@ -88,7 +88,7 @@ describe('T20 shared clock', () => {
       expect(await screen.findByText('Answer locked in')).toBeInTheDocument();
       view.unmount();
     }
-    const answers = (await db.get<Record<string, EmojiAnswer>>(base + '/games/emoji/answers/fake-1')) ?? {};
+    const answers = (await db.get<Record<string, EmojiAnswer>>(base + '/submissions/emoji/fake-1')) ?? {};
     expect(Object.keys(answers).sort()).toEqual([teamIds[0], teamIds[1]].sort());
     for (const a of Object.values(answers)) {
       expect(a.at).toBe(SERVER + 10_000);
@@ -113,14 +113,14 @@ describe('T20 shared clock', () => {
       expect(buttons.every((b) => b.disabled)).toBe(true);
       view.unmount();
     }
-    expect(await db.get(base + '/games/emoji/answers/fake-1')).toBeNull();
+    expect(await db.get(base + '/submissions/emoji/fake-1')).toBeNull();
 
     // Even if an answer is sent directly (e.g. from a stale screen), it is refused on both phones.
     for (const [i, phone] of PHONES.entries()) {
       setPhoneClock(SERVER + 21_000, phone.offset);
       expect(await submitAnswer(db, EVENT, 'fake-1', teamIds[i], 'A')).toBe('late');
     }
-    expect(await db.get(base + '/games/emoji/answers/fake-1')).toBeNull();
+    expect(await db.get(base + '/submissions/emoji/fake-1')).toBeNull();
   });
 
   it('verse submission time uses the shared clock', async () => {

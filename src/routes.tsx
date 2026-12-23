@@ -14,6 +14,7 @@ import EmojiHostPage from './features/emoji-host';
 import EarlyBirdPage from './features/earlybird';
 import VerseHostPage from './features/verse-host';
 import QuestionBoardPage from './features/questions';
+import FamilyFeudHostPage from './features/family-feud-host';
 
 /** All app routes, registered once. */
 export function AppRoutes() {
@@ -30,6 +31,7 @@ export function AppRoutes() {
       <Route path="/host/questions" element={<QuestionBoardPage />} />
       <Route path="/host/winners" element={<WinnersHostPage />} />
       <Route path="/winners" element={<WinnersScreen />} />
+      <Route path="/host/family-feud" element={<FamilyFeudHostPage />} />
       <Route path="/settings" element={<SettingsPage />} />
       <Route path="/settings/event" element={<EventToolsPage />} />
       <Route path="/board" element={<BoardPage />} />
