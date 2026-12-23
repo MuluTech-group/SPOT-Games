@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, isDemoMode } from '../../lib/db';
 import { EVENT_ID, eventPath } from '../../lib/db/event';
@@ -8,7 +8,10 @@ import type { ScoreEntry, ScoringSettings, Team } from '../../lib/domain/types';
 import {
   FAKE_VERSE,
   applyPenalty,
+  arrivalPlaces,
   approveSubmission,
+  compareVerseText,
+  formatArrivalPlace,
   listSubmissions,
   parseContentJson,
   penaltyEntries,
@@ -17,6 +20,7 @@ import {
   saveVerseContent,
   setVerseStatus,
   suggestedPoints,
+  undoApproval,
   undoPenalty,
   verseContentPath,
   versePoints,
@@ -35,6 +39,13 @@ export interface VerseHostPageProps {
 function formatTime(at: number): string {
   if (!Number.isFinite(at)) return '';
   return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function formatApproveLabel(rawPoints: string): string {
+  const trimmed = rawPoints.trim();
+  const n = Number(trimmed);
+  if (trimmed === '' || !Number.isFinite(n)) return 'Approve';
+  return `Approve, ${n} ${Math.abs(n) === 1 ? 'point' : 'points'}`;
 }
 
 /** Host page for the scrambled verse game, behind the staff PIN. */
@@ -60,6 +71,7 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
   const pending = list.filter((s) => s.status === 'pending');
   const reviewed = list.filter((s) => s.status !== 'pending').reverse();
   const suggested = suggestedPoints(subs.value, points);
+  const places = arrivalPlaces(subs.value);
   const teamName = (id: string) => teams.value?.[id]?.name ?? id;
 
   const [message, setMessage] = useState<string | null>(null);
@@ -105,13 +117,20 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
         {!content.value ? <p className="muted">No content imported yet, so references cannot be checked.</p> : null}
         {pending.length === 0 ? <p className="muted">No submissions waiting.</p> : null}
         <ol className="verse-queue" data-testid="verse-queue">
-          {pending.map((s) => {
+          {pending.map((s, idx) => {
             const value = edits[s.id] ?? String(suggested);
             const match = content.value ? referencesMatch(s.reference, content.value.reference) : null;
+            const comparison = content.value ? compareVerseText(s.text, content.value.text) : null;
+            const place = formatArrivalPlace(places[s.id] ?? idx + 1);
             return (
               <li key={s.id} className="verse-submission" data-testid="verse-submission">
                 <div className="verse-submission-head">
-                  <strong>{teamName(s.teamId)}</strong>
+                  <span className="verse-submission-title">
+                    <span className="verse-place" data-testid="verse-place">
+                      {place}
+                    </span>{' '}
+                    <strong>{teamName(s.teamId)}</strong>
+                  </span>
                   <time dateTime={new Date(s.at).toISOString()}>{formatTime(s.at)}</time>
                 </div>
                 <p className="verse-typed-ref">
@@ -122,9 +141,44 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
                     </span>
                   )}
                 </p>
+                {comparison ? (
+                  <p
+                    className={
+                      comparison.kind === 'exact'
+                        ? 'verse-comparison verse-match'
+                        : comparison.kind === 'reordered'
+                          ? 'verse-comparison verse-reordered'
+                          : 'verse-comparison verse-nomatch'
+                    }
+                    data-testid="verse-comparison"
+                  >
+                    {comparison.label}
+                  </p>
+                ) : null}
                 <p className="verse-typed-text" data-testid="typed-text">
-                  {s.text}
+                  {comparison
+                    ? comparison.tokens.map((tok, i) => (
+                        <Fragment key={i}>
+                          {i > 0 ? ' ' : null}
+                          {tok.state === 'ok' ? (
+                            tok.raw
+                          ) : (
+                            <mark
+                              className={tok.state === 'extra' ? 'verse-word-extra' : 'verse-word-moved'}
+                              data-word-state={tok.state}
+                            >
+                              {tok.raw}
+                            </mark>
+                          )}
+                        </Fragment>
+                      ))
+                    : s.text}
                 </p>
+                {comparison && comparison.missingWords.length > 0 ? (
+                  <p className="muted verse-missing" data-testid="verse-missing-words">
+                    Missing: {comparison.missingWords.join(', ')}
+                  </p>
+                ) : null}
                 <div className="verse-actions">
                   <label>
                     Points
@@ -147,7 +201,7 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
                       })
                     }
                   >
-                    Approve
+                    {formatApproveLabel(value)}
                   </button>
                   <button type="button" className="btn" onClick={() => run(() => rejectSubmission(db, s.id, eventId))}>
                     Reject
@@ -169,22 +223,36 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
       {reviewed.length > 0 ? (
         <section className="verse-host-section" aria-labelledby="verse-reviewed-title">
           <h2 id="verse-reviewed-title">Reviewed</h2>
-          <ul className="verse-reviewed">
-            {reviewed.map((s) => (
-              <li key={s.id}>
-                <strong>{teamName(s.teamId)}</strong> - {s.status}
-                {s.status === 'approved' ? ' (' + s.awardedPoints + ' points)' : ''}
-                {s.status === 'approved' ? null : (
-                  <button
-                    type="button"
-                    className="btn verse-inline-btn"
-                    onClick={() => run(() => applyPenalty(db, s.teamId, points.penalty, eventId))}
-                  >
-                    Wrong order ({points.penalty})
-                  </button>
-                )}
-              </li>
-            ))}
+          <ul className="verse-reviewed" data-testid="verse-reviewed">
+            {reviewed.map((s) => {
+              const scoreEntry = s.scoreEntryId ? log.value?.[s.scoreEntryId] : null;
+              const isUndone = Boolean(scoreEntry?.undone);
+              return (
+                <li key={s.id} className={isUndone ? 'is-undone' : undefined}>
+                  <strong>{teamName(s.teamId)}</strong> - {s.status}
+                  {s.status === 'approved' ? ' (' + s.awardedPoints + ' points)' : ''}
+                  {isUndone ? ' (undone)' : ''}
+                  {s.status === 'approved' && s.scoreEntryId && !isUndone ? (
+                    <button
+                      type="button"
+                      className="btn verse-inline-btn"
+                      onClick={() => run(() => undoApproval(db, s.scoreEntryId!, eventId))}
+                    >
+                      Undo
+                    </button>
+                  ) : null}
+                  {s.status === 'approved' ? null : (
+                    <button
+                      type="button"
+                      className="btn verse-inline-btn"
+                      onClick={() => run(() => applyPenalty(db, s.teamId, points.penalty, eventId))}
+                    >
+                      Wrong order ({points.penalty})
+                    </button>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </section>
       ) : null}
