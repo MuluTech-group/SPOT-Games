@@ -23,6 +23,24 @@ import { isBoardHidden, useLeaderPresence, useScreenWakeLock } from './leaderPre
 
 export const TEAM_NOT_FOUND_MESSAGE = 'Team not found - ask check-in';
 export const RANK_HIDDEN_MESSAGE = 'Rank hidden until the winners are announced';
+export const LEADER_TIP_STORAGE_KEY = 'spot-games:leader-tip-dismissed';
+export const LEADER_TIP_MESSAGE = 'Keep this page open. Games appear here.';
+
+function isLeaderTipDismissed(): boolean {
+  try {
+    return window.localStorage.getItem(LEADER_TIP_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveLeaderTipDismissed(): void {
+  try {
+    window.localStorage.setItem(LEADER_TIP_STORAGE_KEY, '1');
+  } catch {
+    // Ignore storage errors; component state still hides the tip for this session.
+  }
+}
 
 export interface TeamPageProps {
   /** Database to use (defaults to the app-wide db). */
@@ -50,7 +68,12 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
   const display = useDbValue<unknown>(db, base + '/display');
   const online = useOnline(db);
   const [gameOpen, setGameOpen] = useState(false);
+  const [tipDismissed, setTipDismissed] = useState<boolean>(() => isLeaderTipDismissed());
   const onAnyOpenChange = useCallback((open: boolean) => setGameOpen(open), []);
+  const dismissTip = () => {
+    saveLeaderTipDismissed();
+    setTipDismissed(true);
+  };
 
   // Presence and the wake lock only apply to a real team page.
   const loadedTeamId = teams.loaded ? (findTeamByCode(teams.value as TeamMap, code)?.id ?? null) : null;
@@ -110,6 +133,14 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
         </div>
         <h1 className="team-name">{team.name}</h1>
         {color ? <p className="team-color-name">{color.name}</p> : null}
+        {!tipDismissed ? (
+          <aside className="team-tip" role="note" data-testid="leader-tip">
+            <p>{LEADER_TIP_MESSAGE}</p>
+            <button type="button" className="btn-small" onClick={dismissTip}>
+              Got it
+            </button>
+          </aside>
+        ) : null}
       </header>
 
       <div className="team-stats">
