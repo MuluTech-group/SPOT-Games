@@ -79,4 +79,15 @@ describe('memoryDb', () => {
     db.setOnline(false);
     expect(listener).toHaveBeenLastCalledWith(false);
   });
+
+  it('now() is Date.now() plus the offset set by tests (T20)', () => {
+    const db = createMemoryDb();
+    const before = Date.now();
+    expect(db.now()).toBeGreaterThanOrEqual(before);
+    db.setTimeOffset(-120_000);
+    expect(db.now()).toBeGreaterThanOrEqual(before - 120_000);
+    expect(db.now()).toBeLessThanOrEqual(Date.now() - 120_000);
+    db.setTimeOffset(120_000);
+    expect(db.now()).toBeGreaterThanOrEqual(before + 120_000);
+  });
 });
