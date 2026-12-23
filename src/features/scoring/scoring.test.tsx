@@ -149,7 +149,9 @@ describe('score page', () => {
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(async () => expect(Object.keys(await log())).toHaveLength(1));
     const [entry] = Object.values(await log());
-    expect(entry).toMatchObject({ teamId: await teamIdByName('Blue'), points: 3, activityId: 'emoji-hard', byRole: 'staff', undone: false, undoOf: null });
+    expect(entry).toMatchObject({ teamId: await teamIdByName('Blue'), points: 3, activityId: 'emoji-hard', byRole: 'staff', undone: false });
+    // Firebase does not store null, so undoOf: null is not kept; a missing undoOf means the same.
+    expect(entry.undoOf ?? null).toBeNull();
     expect(entry.at).toBeGreaterThan(0);
     expect(entry.reason).toBeTruthy();
     expect(computeTotals(await log())[await teamIdByName('Blue')]).toBe(3);

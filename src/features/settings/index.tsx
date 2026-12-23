@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { db as appDb, EVENT_ID } from '../../lib/db';
 import type { Db } from '../../lib/db/types';
 import type { Settings, TeamColor } from '../../lib/domain/types';
@@ -47,6 +48,9 @@ function SettingsContent({ db, eventId }: { db: Db; eventId: string }) {
   return (
     <section className="page settings-page">
       <h1>Settings</h1>
+      <p>
+        <Link to="/settings/event">Event tools: name, start fresh, archive</Link>
+      </p>
       <TeamColorsSection db={db} eventId={eventId} settings={settings} teams={teams} />
       <TeamSizeSection db={db} eventId={eventId} settings={settings} />
       <ChangePinSection db={db} eventId={eventId} />

@@ -52,6 +52,8 @@ export interface Settings {
   teamSize: number;
   scoring: ScoringSettings;
   timers: TimerSettings;
+  /** Family Feud points by rank (index 0 is rank 1). Default 10, 9, ... 1. */
+  feudRankPoints?: number[];
 }
 
 /** /events/{eventId}/teams/{teamId} */

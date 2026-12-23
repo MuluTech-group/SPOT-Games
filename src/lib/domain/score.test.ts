@@ -127,7 +127,11 @@ describe('addScore and undoScore', () => {
     });
 
     const log = await db.get<Record<string, ScoreEntry>>(scoreLogPath('test-evt'));
-    expect(log?.[res.id]).toEqual(res.entry);
+    // Firebase does not store null, so undoOf: null is not kept; a missing undoOf means the same.
+    const { undoOf, ...storedFields } = res.entry;
+    expect(undoOf).toBeNull();
+    expect(log?.[res.id]).toEqual(storedFields);
+    expect(log?.[res.id]?.undoOf ?? null).toBeNull();
     expect(computeTotals(log)).toEqual({ 'team-1': 3 });
   });
 

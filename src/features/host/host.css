@@ -28,7 +28,7 @@
 
 .host-page .btn {
   justify-self: start;
-  min-height: 2.5rem;
+  min-height: 44px;
 }
 
 .host-error {
@@ -191,4 +191,21 @@
     grid-template-columns: auto 6rem auto;
     align-items: center;
   }
+}
+
+.host-leaders-connected {
+  margin: 0.5rem 0 0;
+  font-weight: 600;
+}
+
+.host-leader-connected {
+  font-weight: 600;
+  color: var(--color-emerald-dark);
+}
+
+.host-leader-page {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.78rem;
+  font-weight: 400;
 }

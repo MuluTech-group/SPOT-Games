@@ -9,12 +9,14 @@ import {
   emojiAnswersPath,
   emojiContentPath,
   emojiGamePath,
+  emojiRevealedPath,
   emojiTimerSeconds,
   hasQuestionEntries,
   isAnswerInTime,
   levelScoring,
   normalizeGameState,
   playOrder,
+  publicQuestion,
   questionMarker,
   readStoredContent,
   type Choice,
@@ -30,6 +32,29 @@ export interface ActionResult {
 
 async function readState(db: Db, eventId: string): Promise<EmojiGameState> {
   return normalizeGameState(await db.get<Partial<EmojiGameState>>(emojiGamePath(eventId)));
+}
+
+/** Message shown when the host tries to leave a question whose answers were not revealed. */
+export const REVEAL_FIRST_MESSAGE = 'Reveal this question first';
+
+async function isRevealed(db: Db, eventId: string, questionId: string): Promise<boolean> {
+  return (await db.get<unknown>(emojiRevealedPath(eventId, questionId))) === true;
+}
+
+async function hasAnswers(db: Db, eventId: string, questionId: string): Promise<boolean> {
+  const answers = await db.get<Record<string, EmojiAnswer>>(emojiAnswersPath(eventId, questionId));
+  return !!answers && Object.values(answers).some((a) => a != null);
+}
+
+/**
+ * True when the current question was opened, has answers and was not revealed yet.
+ * Moving on from it would lose the points those answers earned.
+ */
+async function blocksMovingOn(db: Db, eventId: string, state: EmojiGameState): Promise<boolean> {
+  const id = state.currentQuestionId;
+  if (!id || state.opensAt === null) return false;
+  if (!(await hasAnswers(db, eventId, id))) return false;
+  return !(await isRevealed(db, eventId, id));
 }
 
 async function readPlayList(db: Db, eventId: string): Promise<EmojiQuestion[]> {
@@ -57,10 +82,25 @@ export async function openQuestion(
   const state = await readState(db, eventId);
   const id = questionId ?? state.currentQuestionId ?? list[0].id;
   if (!list.some((q) => q.id === id)) return { ok: false, message: 'That question is not in the play list.' };
+  if (id !== state.currentQuestionId && (await blocksMovingOn(db, eventId, state))) {
+    return { ok: false, message: REVEAL_FIRST_MESSAGE };
+  }
   const timers = await db.get<TimerSettings>(eventPath('settings/timers', eventId));
   const seconds = emojiTimerSeconds(timers);
-  const next: EmojiGameState = { status: 'open', currentQuestionId: id, opensAt: now, endsAt: now + seconds * 1000 };
-  await db.update(emojiGamePath(eventId), { ...next });
+  // Reopening the same question that was opened, not revealed and already has
+  // answers keeps the original opensAt, so earlier answers still count. Only the
+  // end moves, so teams without an answer can still send one.
+  const reopenSame =
+    id === state.currentQuestionId &&
+    state.opensAt !== null &&
+    (await hasAnswers(db, eventId, id)) &&
+    !(await isRevealed(db, eventId, id));
+  const opensAt = reopenSame && state.opensAt !== null ? state.opensAt : now;
+  const next: EmojiGameState = { status: 'open', currentQuestionId: id, opensAt, endsAt: now + seconds * 1000 };
+  const question = list.find((q) => q.id === id)!;
+  // Publish only the public part (whole object replaced, so an answer or
+  // reference from an earlier reveal is removed).
+  await db.update(emojiGamePath(eventId), { ...next, question: publicQuestion(question) });
   return { ok: true, message: 'Question opened for ' + seconds + ' seconds.' };
 }
 
@@ -103,7 +143,15 @@ export interface RevealResult extends ActionResult {
 export async function revealQuestion(db: Db, eventId: string, now: number = db.now()): Promise<RevealResult> {
   const state = await readState(db, eventId);
   const questionId = state.currentQuestionId;
-  if (!questionId || state.status === 'closed') {
+  // A question closed early (for example with Close game on /host) can still be
+  // revealed while it was opened and not revealed yet. It scores with the
+  // original opensAt and endsAt, which closing does not change.
+  const closedEarly =
+    !!questionId &&
+    state.status === 'closed' &&
+    state.opensAt !== null &&
+    !(await isRevealed(db, eventId, questionId));
+  if (!questionId || (state.status === 'closed' && !closedEarly)) {
     return { ok: false, message: 'Open a question first.', scoredTeamIds: [], alreadyScored: false };
   }
   const questions = readStoredContent(await db.get<unknown>(emojiContentPath(eventId)));
@@ -147,7 +195,12 @@ export async function revealQuestion(db: Db, eventId: string, now: number = db.n
     return next;
   });
 
-  await db.update(emojiGamePath(eventId), { status: { ...REVEALED_STATUS } });
+  // Reveal: now the leaders may see the answer and the reference.
+  await db.update(emojiGamePath(eventId), {
+    status: { ...REVEALED_STATUS },
+    question: { ...publicQuestion(question), answer: question.answer, reference: question.reference ?? '' },
+  });
+  await db.set(emojiRevealedPath(eventId, questionId), true);
   const scored = tx.committed ? correctTeamIds : [];
   return {
     ok: true,
@@ -164,6 +217,7 @@ export async function nextQuestion(db: Db, eventId: string): Promise<ActionResul
   const list = await readPlayList(db, eventId);
   if (list.length === 0) return { ok: false, message: 'No questions imported yet.' };
   const state = await readState(db, eventId);
+  if (await blocksMovingOn(db, eventId, state)) return { ok: false, message: REVEAL_FIRST_MESSAGE };
   const index = state.currentQuestionId ? list.findIndex((q) => q.id === state.currentQuestionId) : -1;
   if (index >= list.length - 1 && state.currentQuestionId) {
     await db.update(emojiGamePath(eventId), { status: 'closed' });
@@ -176,6 +230,10 @@ export async function nextQuestion(db: Db, eventId: string): Promise<ActionResul
 
 /** Selects a question from the play list (closed). */
 export async function selectQuestion(db: Db, eventId: string, questionId: string): Promise<ActionResult> {
+  const state = await readState(db, eventId);
+  if (questionId !== state.currentQuestionId && (await blocksMovingOn(db, eventId, state))) {
+    return { ok: false, message: REVEAL_FIRST_MESSAGE };
+  }
   await db.update(emojiGamePath(eventId), { status: 'closed', currentQuestionId: questionId, opensAt: null, endsAt: null });
   return { ok: true, message: 'Question selected. Press Open.' };
 }

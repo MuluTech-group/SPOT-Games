@@ -49,15 +49,30 @@ export function storedStatus(phase: EmojiStatus): StoredEmojiStatus {
   return phase;
 }
 
+/**
+ * Public part of the open question, stored at games/emoji/question. Leaders
+ * receive only this, never content/emoji. answer and reference are added only
+ * when the question is revealed.
+ */
+export interface PublicEmojiQuestion {
+  id: string;
+  emojis: string;
+  level: EmojiLevel;
+  options: Record<Choice, string>;
+  answer?: Choice;
+  reference?: string;
+}
+
 /** /events/{eventId}/games/emoji */
 export interface EmojiGameState {
   status: EmojiStatus;
   currentQuestionId: string | null;
   opensAt: number | null;
   endsAt: number | null;
+  question?: PublicEmojiQuestion | null;
 }
 
-/** /events/{eventId}/games/emoji/answers/{questionId}/{teamId} */
+/** /events/{eventId}/submissions/emoji/{questionId}/{teamId} */
 export interface EmojiAnswer {
   choice: Choice;
   at: number;
@@ -68,10 +83,14 @@ export const DEFAULT_EMOJI_TIMER_SECONDS = 20;
 
 export const emojiContentPath = (eventId: string) => eventPath('content/emoji', eventId);
 export const emojiGamePath = (eventId: string) => eventPath('games/emoji', eventId);
+/** Team answers live outside games/emoji, so the game state leaders subscribe to holds no answers. */
 export const emojiAnswersPath = (eventId: string, questionId: string) =>
-  eventPath('games/emoji/answers/' + questionId, eventId);
+  eventPath('submissions/emoji/' + questionId, eventId);
 export const emojiAnswerPath = (eventId: string, questionId: string, teamId: string) =>
   emojiAnswersPath(eventId, questionId) + '/' + teamId;
+/** games/emoji/revealed/{questionId}: true once that question was revealed (scored). */
+export const emojiRevealedPath = (eventId: string, questionId: string) =>
+  eventPath('games/emoji/revealed/' + questionId, eventId);
 
 export const CLOSED_STATE: EmojiGameState = {
   status: 'closed',
@@ -79,6 +98,31 @@ export const CLOSED_STATE: EmojiGameState = {
   opensAt: null,
   endsAt: null,
 };
+
+/** Public part of a question (no answer, no reference). */
+export function publicQuestion(q: EmojiQuestion): PublicEmojiQuestion {
+  const options = { A: '', B: '', C: '', D: '' } as Record<Choice, string>;
+  for (const c of CHOICES) options[c] = typeof q.options?.[c] === 'string' ? q.options[c] : '';
+  return { id: q.id, emojis: typeof q.emojis === 'string' ? q.emojis : '', level: q.level, options };
+}
+
+/** Reads the public question from a stored game state, or null. */
+export function readPublicQuestion(raw: unknown, questionId: string | null): PublicEmojiQuestion | null {
+  if (!raw || typeof raw !== 'object' || !questionId) return null;
+  const q = (raw as { question?: unknown }).question;
+  if (!q || typeof q !== 'object') return null;
+  const p = q as Partial<PublicEmojiQuestion>;
+  if (p.id !== questionId) return null;
+  const out: PublicEmojiQuestion = {
+    id: questionId,
+    emojis: typeof p.emojis === 'string' ? p.emojis : '',
+    level: p.level ?? 'easy',
+    options: (p.options ?? {}) as Record<Choice, string>,
+  };
+  if (isChoice(p.answer)) out.answer = p.answer;
+  if (typeof p.reference === 'string') out.reference = p.reference;
+  return out;
+}
 
 /** Normalizes a stored game state. */
 export function normalizeGameState(raw: { status?: unknown; currentQuestionId?: unknown; opensAt?: unknown; endsAt?: unknown } | null | undefined): EmojiGameState {

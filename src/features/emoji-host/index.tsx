@@ -12,6 +12,7 @@ import {
   emojiAnswersPath,
   emojiContentPath,
   emojiGamePath,
+  emojiRevealedPath,
   emojiTimerSeconds,
   isAnswerInTime,
   normalizeGameState,
@@ -25,6 +26,7 @@ import {
   type EmojiQuestion,
 } from './emojiData';
 import {
+  REVEAL_FIRST_MESSAGE,
   lockQuestion,
   nextQuestion,
   openQuestion,
@@ -60,21 +62,25 @@ function useGame(db: Db, eventId: string) {
   const rawState = useValue<Partial<EmojiGameState>>(db, emojiGamePath(eventId));
   const rawContent = useValue<unknown>(db, emojiContentPath(eventId));
   const state = normalizeGameState(rawState);
+  const revealedFlag = useValue<unknown>(
+    db,
+    state.currentQuestionId ? emojiRevealedPath(eventId, state.currentQuestionId) : eventPath('games/emoji/revealed/_none', eventId),
+  );
   const questions = useMemo(() => readStoredContent(rawContent), [rawContent]);
   const list = useMemo(() => playOrder(questions), [questions]);
   const current = state.currentQuestionId ? questions.find((q) => q.id === state.currentQuestionId) ?? null : null;
-  return { state, questions, list, current };
+  return { state, questions, list, current, revealed: revealedFlag === true };
 }
 
 function HostView({ db, eventId }: { db: Db; eventId: string }) {
-  const { state, questions, list, current } = useGame(db, eventId);
+  const { state, questions, list, current, revealed } = useGame(db, eventId);
   const teams = useValue<Record<string, Team>>(db, eventPath('teams', eventId)) ?? {};
   const log = useValue<Record<string, ScoreEntry>>(db, eventPath('scoreLog', eventId));
   const timers = useValue<TimerSettings>(db, eventPath('settings/timers', eventId));
   const answers =
     useValue<Record<string, EmojiAnswer>>(
       db,
-      state.currentQuestionId ? emojiAnswersPath(eventId, state.currentQuestionId) : eventPath('games/emoji/answers/_none', eventId),
+      state.currentQuestionId ? emojiAnswersPath(eventId, state.currentQuestionId) : eventPath('submissions/emoji/_none', eventId),
     ) ?? {};
   const now = useNow(db, 250);
   const [message, setMessage] = useState<string | null>(null);
@@ -89,6 +95,14 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const answeredIds = Object.keys(answers);
   // An open or locked question must be revealed (scored) before the host moves on.
   const mustReveal = state.status === 'open' || state.status === 'locked';
+  // The current question was opened, not revealed, and the game was closed early
+  // (for example with Close game on /host). Reveal stays available.
+  const closedUnrevealed =
+    state.status === 'closed' && !!state.currentQuestionId && state.opensAt !== null && !revealed;
+  // Answers exist for the current question that were not revealed yet.
+  const unrevealedAnswers = (!!state.currentQuestionId && state.opensAt !== null && !revealed && answeredIds.length > 0) &&
+    (mustReveal || closedUnrevealed);
+  const canReveal = mustReveal || closedUnrevealed;
 
   return (
     <section className="page emoji-host">
@@ -132,13 +146,21 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
           <button
             type="button"
             onClick={() => run(revealQuestion(db, eventId))}
-            disabled={state.status !== 'open' && state.status !== 'locked'}
+            disabled={!canReveal}
           >
             Reveal
           </button>
-          <button type="button" onClick={() => run(nextQuestion(db, eventId))} disabled={list.length === 0 || mustReveal}>
+          <button type="button" onClick={() => run(nextQuestion(db, eventId))} disabled={list.length === 0 || mustReveal || unrevealedAnswers}>
             Next
           </button>
+          {unrevealedAnswers ? (
+            <p role="status" className="emoji-reveal-first" data-testid="emoji-reveal-first">
+              {REVEAL_FIRST_MESSAGE}
+            </p>
+          ) : null}
+          {closedUnrevealed ? (
+            <p className="muted">This question was closed before it was revealed. Press Reveal to score it.</p>
+          ) : null}
         </div>
       </section>
 
@@ -168,7 +190,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
         <ol className="emoji-list">
           {list.map((q, i) => (
             <li key={q.id} className={q.id === state.currentQuestionId ? 'emoji-selected' : ''}>
-              <button type="button" onClick={() => run(selectQuestion(db, eventId, q.id))} disabled={mustReveal}>
+              <button type="button" onClick={() => run(selectQuestion(db, eventId, q.id))} disabled={mustReveal || unrevealedAnswers}>
                 {i + 1}. {q.emojis} <span className="muted">({q.level})</span>
               </button>
             </li>

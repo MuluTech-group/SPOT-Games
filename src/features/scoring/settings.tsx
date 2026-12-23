@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
 import type { Db } from '../../lib/db/types';
@@ -19,6 +19,7 @@ import {
   useTimerSettings,
   type EditResult,
 } from './scoringData';
+import { DEFAULT_FEUD_RANK_POINTS, feudRankPointsPath, readRankPoints } from '../family-feud-host/feudData';
 import './scoring.css';
 
 interface PageProps {
@@ -50,6 +51,7 @@ function ScoreSettings({ db, eventId }: { db: Db; eventId: string }) {
       {!loaded ? <p className="muted">Loading…</p> : null}
       <ScoringSection db={db} eventId={eventId} scoring={scoring} />
       <TimersSection db={db} eventId={eventId} />
+      <FeudPointsSection db={db} eventId={eventId} />
     </section>
   );
 }
@@ -228,6 +230,72 @@ function ActivityRow({
         </button>
       </form>
     </li>
+  );
+}
+
+function FeudPointsSection({ db, eventId }: { db: Db; eventId: string }) {
+  const id = useId();
+  const path = feudRankPointsPath(eventId);
+  const [stored, setStored] = useState<unknown>(null);
+  const points = readRankPoints(stored);
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => db.subscribe<unknown>(path, (v) => setStored(v)), [db, path]);
+  const values = draft ?? points.map(String);
+
+  async function onSave(event: FormEvent) {
+    event.preventDefault();
+    const parsed = values.map((v) => Number(v.trim()));
+    if (parsed.some((n, i) => values[i].trim() === '' || !Number.isFinite(n) || n < 0)) {
+      setError('Enter every rank as a number, 0 or more.');
+      return;
+    }
+    try {
+      await db.set(path, parsed);
+      setDraft(null);
+      setError(null);
+      setSaved(true);
+    } catch (e) {
+      setError(errText(e));
+    }
+  }
+
+  return (
+    <section className="scoring-section" aria-labelledby={id + '-title'}>
+      <h2 id={id + '-title'}>Family Feud points by rank</h2>
+      <p className="muted">
+        Points for each survey answer by its rank (default {DEFAULT_FEUD_RANK_POINTS.join(', ')}), times the question
+        multiplier. The Family Feud timer is in the Timers list above.
+      </p>
+      {error ? (
+        <p role="alert" className="scoring-error">
+          {error}
+        </p>
+      ) : null}
+      {saved && !draft ? <p role="status">Saved.</p> : null}
+      <form className="scoring-inline-form" onSubmit={onSave}>
+        {values.map((v, i) => (
+          <label key={i}>
+            Rank {i + 1}
+            <input
+              className="scoring-points-input"
+              inputMode="decimal"
+              aria-label={'Family Feud points for rank ' + (i + 1)}
+              value={v}
+              onChange={(e) => {
+                const next = values.map((x, j) => (j === i ? e.target.value : x));
+                setDraft(next);
+                setSaved(false);
+              }}
+            />
+          </label>
+        ))}
+        <button type="submit" className="btn" disabled={draft === null}>
+          Save Family Feud points
+        </button>
+      </form>
+    </section>
   );
 }
 

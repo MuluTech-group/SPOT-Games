@@ -178,3 +178,10 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* T27: on narrow phones the activity name gets its own line so it is readable. */
+@media (max-width: 480px) {
+  .scoring-inline-form input:not(.scoring-points-input) {
+    flex-basis: 100%;
+  }
+}
