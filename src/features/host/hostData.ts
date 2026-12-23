@@ -306,3 +306,25 @@ export function downloadTextFile(filename: string, text: string, type = 'text/cs
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+// ---------- Leader page presence ----------
+
+/** A leader page counts as connected when its presence was written within this time. */
+export const LEADER_CONNECTED_MS = 90_000;
+
+/** Presence map at /events/{eventId}/presence: teamId -> time written by the leader page. */
+export type PresenceMap = Record<string, unknown> | null | undefined;
+
+/** True when the team's leader page wrote its presence within the last 90 seconds. */
+export function isLeaderConnected(presence: PresenceMap, teamId: string, now: number): boolean {
+  const raw = presence?.[teamId];
+  if (raw === null || raw === undefined || raw === '') return false;
+  const seen = typeof raw === 'object' ? Number((raw as Record<string, unknown>).at) : Number(raw);
+  if (!Number.isFinite(seen) || seen <= 0) return false;
+  return now - seen <= LEADER_CONNECTED_MS;
+}
+
+/** How many of the given teams have a connected leader page. */
+export function countConnectedLeaders(teamIds: readonly string[], presence: PresenceMap, now: number): number {
+  return teamIds.filter((id) => isLeaderConnected(presence, id, now)).length;
+}
