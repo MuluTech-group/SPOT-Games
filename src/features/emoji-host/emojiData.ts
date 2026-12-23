@@ -277,6 +277,11 @@ export interface LevelScoring {
   activityName: string;
 }
 
+/** Lower case with extra spaces removed, so names compare the same however they were typed. */
+function normalizeName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
 /** Points for a level from scoring settings (category Games, activity "Emoji puzzle <level>"). */
 export function levelScoring(scoring: ScoringSettings | null | undefined, level: EmojiLevel): LevelScoring {
   const categories = toList<{ id: string; name: string; activities: unknown }>(scoring?.categories);
@@ -284,10 +289,13 @@ export function levelScoring(scoring: ScoringSettings | null | undefined, level:
     categories.find((c) => typeof c.name === 'string' && c.name.trim().toLowerCase() === 'games') ??
     categories.find((c) => c.id === 'games');
   const activityName = 'Emoji puzzle ' + level;
+  const wanted = normalizeName(activityName);
   const activities = toList<{ id: string; name: string; points: number }>(games?.activities);
+  // A name match (hand-added activity) wins over the built-in id.
   const activity =
-    activities.find((a) => typeof a.name === 'string' && a.name.trim().toLowerCase() === activityName) ??
-    activities.find((a) => a.id === 'emoji-' + level);
+    activities.find((a) => typeof a.name === 'string' && normalizeName(a.name) === wanted) ??
+    activities.find((a) => a.id === 'emoji-' + level) ??
+    activities.find((a) => a.id === 'emoji-puzzle-' + level);
   return {
     categoryId: games?.id ?? 'games',
     activityId: activity?.id ?? 'emoji-' + level,

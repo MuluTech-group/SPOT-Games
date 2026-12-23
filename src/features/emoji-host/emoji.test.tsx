@@ -107,6 +107,42 @@ describe('settings lookups', () => {
   });
 });
 
+describe('activities added by hand on Score settings', () => {
+  const levels = ['easy', 'medium', 'hard', 'extreme', 'riddle', 'orthodox'] as const;
+  const withActivity = (name: string, id: string, points: number) =>
+    ({ categories: [{ id: 'games', name: 'Games', activities: [{ id, name, points }] }] }) as never;
+
+  it('gives its own points for all six levels', () => {
+    levels.forEach((level, i) => {
+      const s = withActivity('Emoji puzzle ' + level, 'custom-' + i, 40 + i);
+      expect(levelScoring(s, level).points).toBe(40 + i);
+    });
+  });
+
+  it('matches names with other upper and lower case or extra spaces', () => {
+    expect(levelScoring(withActivity('  EMOJI   Puzzle  RIDDLE ', 'x', 5), 'riddle').points).toBe(5);
+  });
+
+  it('accepts the id Score settings gives an added activity', () => {
+    expect(levelScoring(withActivity('Other', 'emoji-puzzle-riddle', 7), 'riddle').points).toBe(7);
+  });
+
+  it('lets the name match win over the built-in id', () => {
+    const s = {
+      categories: [
+        { id: 'games', name: 'Games', activities: [{ id: 'emoji-riddle', name: 'Built in', points: 3 }, { id: 'z', name: 'Emoji puzzle riddle', points: 9 }] },
+      ],
+    } as never;
+    expect(levelScoring(s, 'riddle').points).toBe(9);
+  });
+
+  it('keeps the default points without any activity', () => {
+    expect(levelScoring(null, 'riddle').points).toBe(3);
+    expect(levelScoring(null, 'orthodox').points).toBe(3);
+    expect(levelScoring(null, 'easy').points).toBe(0);
+  });
+});
+
 describe('riddle and orthodox levels', () => {
   const six = () =>
     ['easy', 'medium', 'hard', 'extreme', 'riddle', 'orthodox'].map((level, i) => ({
