@@ -1,10 +1,13 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import type { Db } from '../../lib/db/types';
 import { db as appDb } from '../../lib/db';
 import type { GamePanelProps } from '../team-page/GameArea';
 import { useDbValue } from '../team-page/useDbValue';
 import {
+  clearVerseDraft,
   latestSubmissionForTeam,
+  loadVerseDraft,
+  saveVerseDraft,
   submitVerse,
   verseTeamSubmissionsPath,
   type SubmissionMap,
@@ -23,15 +26,36 @@ function formatPoints(points: number): string {
 }
 
 /** Leader panel for the scrambled verse game. Shown on the team page while the game is open. */
-export default function VersePanel({ team, eventId, db = appDb }: VersePanelProps) {
+export default function VersePanel(props: VersePanelProps) {
+  return <VersePanelInner key={props.eventId + ':' + props.team.id} {...props} />;
+}
+
+function VersePanelInner({ team, eventId, db = appDb }: VersePanelProps) {
   const subs = useDbValue<SubmissionMap>(db, verseTeamSubmissionsPath(team.id, eventId));
-  const [reference, setReference] = useState('');
-  const [text, setText] = useState('');
+  const [reference, setReference] = useState(() => loadVerseDraft(team.id, eventId).reference);
+  const [text, setText] = useState(() => loadVerseDraft(team.id, eventId).text);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const latest = latestSubmissionForTeam(subs.value, team.id);
   const canSubmit = !latest || latest.status === 'rejected';
+
+  // Clear the saved draft on the phone once this team's submission is approved.
+  useEffect(() => {
+    if (latest?.status === 'approved') {
+      clearVerseDraft(team.id, eventId);
+    }
+  }, [latest?.status, team.id, eventId]);
+
+  function onReferenceChange(next: string) {
+    setReference(next);
+    saveVerseDraft(team.id, { reference: next, text }, eventId);
+  }
+
+  function onTextChange(next: string) {
+    setText(next);
+    saveVerseDraft(team.id, { reference, text: next }, eventId);
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -41,10 +65,6 @@ export default function VersePanel({ team, eventId, db = appDb }: VersePanelProp
     try {
       const result = await submitVerse(db, { teamId: team.id, reference, text, eventId });
       if (!result.ok) setError(result.error);
-      else {
-        setReference('');
-        setText('');
-      }
     } catch (err) {
       setError('Could not submit: ' + (err instanceof Error ? err.message : String(err)));
     } finally {
@@ -82,14 +102,14 @@ export default function VersePanel({ team, eventId, db = appDb }: VersePanelProp
             type="text"
             autoComplete="off"
             value={reference}
-            onChange={(e) => setReference(e.target.value)}
+            onChange={(e) => onReferenceChange(e.target.value)}
           />
           <label htmlFor={'verse-text-' + team.id}>Verse in order</label>
           <textarea
             id={'verse-text-' + team.id}
             rows={4}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => onTextChange(e.target.value)}
           />
           {error ? (
             <p role="alert" className="verse-error">

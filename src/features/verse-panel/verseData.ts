@@ -464,3 +464,225 @@ export function penaltyEntries(log: Record<string, ScoreEntry> | null | undefine
     .map(([id, e]) => ({ ...e, id }))
     .sort((a, b) => b.at - a.at || b.id.localeCompare(a.id));
 }
+
+// ---------------------------------------------------------------------------
+// Draft persistence (leader phone, per team)
+// ---------------------------------------------------------------------------
+
+export interface VerseDraft {
+  reference: string;
+  text: string;
+}
+
+/** Storage key for one team's in-progress verse draft. Scoped per event and team. */
+export function verseDraftKey(teamId: string, eventId: string = EVENT_ID): string {
+  return `spot-games:verse-draft:${eventId}:${teamId}`;
+}
+
+export function loadVerseDraft(teamId: string, eventId: string = EVENT_ID): VerseDraft {
+  try {
+    const raw = localStorage.getItem(verseDraftKey(teamId, eventId));
+    if (!raw) return { reference: '', text: '' };
+    const parsed = JSON.parse(raw) as Partial<VerseDraft>;
+    return {
+      reference: typeof parsed?.reference === 'string' ? parsed.reference : '',
+      text: typeof parsed?.text === 'string' ? parsed.text : '',
+    };
+  } catch {
+    return { reference: '', text: '' };
+  }
+}
+
+export function saveVerseDraft(teamId: string, draft: VerseDraft, eventId: string = EVENT_ID): void {
+  try {
+    const key = verseDraftKey(teamId, eventId);
+    if (!draft.reference && !draft.text) {
+      localStorage.removeItem(key);
+    } else {
+      localStorage.setItem(key, JSON.stringify({ reference: draft.reference, text: draft.text }));
+    }
+  } catch {
+    // Storage full or unavailable; keep working in memory.
+  }
+}
+
+export function clearVerseDraft(teamId: string, eventId: string = EVENT_ID): void {
+  try {
+    localStorage.removeItem(verseDraftKey(teamId, eventId));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Host review helpers (comparison and arrival place)
+// ---------------------------------------------------------------------------
+
+/** Formats a 1-based queue position as "1st in", "2nd in", "3rd in", "4th in", etc. */
+export function formatArrivalPlace(position: number): string {
+  const n = Math.max(1, Math.floor(position));
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th in`;
+  switch (n % 10) {
+    case 1:
+      return `${n}st in`;
+    case 2:
+      return `${n}nd in`;
+    case 3:
+      return `${n}rd in`;
+    default:
+      return `${n}th in`;
+  }
+}
+
+export type VerseComparisonKind = 'exact' | 'reordered' | 'different';
+export type VerseWordState = 'ok' | 'moved' | 'extra';
+
+export interface VerseComparisonToken {
+  raw: string;
+  state: VerseWordState;
+}
+
+export interface VerseComparison {
+  kind: VerseComparisonKind;
+  label: string;
+  missingCount: number;
+  extraCount: number;
+  missingWords: string[];
+  extraWords: string[];
+  tokens: VerseComparisonToken[];
+}
+
+function normalizeWords(s: string): string[] {
+  const norm = normalizeText(s);
+  return norm ? norm.split(' ') : [];
+}
+
+/**
+ * Compares a submitted verse text against the saved target verse.
+ * Ignores case, punctuation and extra spaces. Pure helper for the host review UI.
+ */
+export function compareVerseText(submitted: string, target: string): VerseComparison {
+  const subWords = normalizeWords(submitted);
+  const targetWords = normalizeWords(target);
+  const rawTokens = submitted.trim() ? submitted.trim().split(/\s+/) : [];
+
+  const isExact =
+    subWords.length === targetWords.length && subWords.every((w, i) => w === targetWords[i]);
+
+  if (isExact) {
+    return {
+      kind: 'exact',
+      label: 'Exact match',
+      missingCount: 0,
+      extraCount: 0,
+      missingWords: [],
+      extraWords: [],
+      tokens: rawTokens.map((raw) => ({ raw, state: 'ok' })),
+    };
+  }
+
+  // Multiset counts for missing and extra words.
+  const subCounts = new Map<string, number>();
+  for (const w of subWords) subCounts.set(w, (subCounts.get(w) ?? 0) + 1);
+  const targetCounts = new Map<string, number>();
+  for (const w of targetWords) targetCounts.set(w, (targetCounts.get(w) ?? 0) + 1);
+
+  const missingWords: string[] = [];
+  const remSub = new Map(subCounts);
+  for (const w of targetWords) {
+    const have = remSub.get(w) ?? 0;
+    if (have > 0) remSub.set(w, have - 1);
+    else missingWords.push(w);
+  }
+
+  const extraWords: string[] = [];
+  const remTarget = new Map(targetCounts);
+  for (const w of subWords) {
+    const need = remTarget.get(w) ?? 0;
+    if (need > 0) remTarget.set(w, need - 1);
+    else extraWords.push(w);
+  }
+
+  const missingCount = missingWords.length;
+  const extraCount = extraWords.length;
+  const kind: VerseComparisonKind = missingCount === 0 && extraCount === 0 ? 'reordered' : 'different';
+  const label =
+    kind === 'reordered'
+      ? 'Same words, different order'
+      : `Different words: ${missingCount} missing, ${extraCount} extra`;
+
+  // Compute LCS of subWords and targetWords so words in the right relative order stay unmarked.
+  const m = subWords.length;
+  const n = targetWords.length;
+  const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      if (subWords[i] === targetWords[j]) {
+        dp[i][j] = dp[i + 1][j + 1] + 1;
+      } else {
+        dp[i][j] = dp[i + 1][j] >= dp[i][j + 1] ? dp[i + 1][j] : dp[i][j + 1];
+      }
+    }
+  }
+  const inLcs = new Set<number>();
+  let i = 0;
+  let j = 0;
+  while (i < m && j < n) {
+    if (subWords[i] === targetWords[j]) {
+      inLcs.add(i);
+      i++;
+      j++;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      i++;
+    } else {
+      j++;
+    }
+  }
+
+  // Reserve target word counts for LCS matches, then classify remaining submitted words as moved vs extra.
+  const available = new Map(targetCounts);
+  for (const idx of inLcs) {
+    const w = subWords[idx];
+    available.set(w, (available.get(w) ?? 0) - 1);
+  }
+  const wordStates: VerseWordState[] = subWords.map((w, idx) => {
+    if (inLcs.has(idx)) return 'ok';
+    const left = available.get(w) ?? 0;
+    if (left > 0) {
+      available.set(w, left - 1);
+      return 'moved';
+    }
+    return 'extra';
+  });
+
+  // Map normalized word states back onto the original display tokens.
+  let cursor = 0;
+  const tokens: VerseComparisonToken[] = rawTokens.map((raw) => {
+    const count = normalizeWords(raw).length;
+    if (count === 0) return { raw, state: 'ok' };
+    let state: VerseWordState = 'ok';
+    for (let k = 0; k < count && cursor + k < wordStates.length; k++) {
+      const ws = wordStates[cursor + k];
+      if (ws === 'extra') state = 'extra';
+      else if (ws === 'moved' && state !== 'extra') state = 'moved';
+    }
+    cursor += count;
+    return { raw, state };
+  });
+
+  return {
+    kind,
+    label,
+    missingCount,
+    extraCount,
+    missingWords,
+    extraWords,
+    tokens,
+  };
+}
+
+/** Undoes an approval score entry (marks it undone and adds the audit entry). */
+export async function undoApproval(db: Db, scoreEntryId: string, eventId: string = EVENT_ID): Promise<void> {
+  await undoScore(db, scoreEntryId, { byRole: 'host', eventId });
+}
