@@ -66,6 +66,17 @@ describe('start fresh', () => {
     expect(r.counts.guests).toBe(Object.keys(before.guests as object).length);
   });
 
+  it('archives game answers (submissions) and clears them on start fresh', async () => {
+    expect(ARCHIVE_KEYS).toContain('submissions');
+    const submissions = {
+      'family-feud': { 'fake-feud-1': { 'team-01': { boxes: ['Fake apple'], updatedAt: 1 } } },
+    };
+    await db.set(base + '/submissions', submissions);
+    const r = await startFresh(db, EVENT, 9000);
+    expect(await db.get('events/' + r.archiveEventId + '/submissions')).toEqual(submissions);
+    expect(await db.get(base + '/submissions')).toBeNull();
+  });
+
   it('a failed write leaves the data unchanged', async () => {
     const before = await db.get(base);
     const failing: Db = {
