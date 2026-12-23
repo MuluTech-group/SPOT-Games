@@ -72,6 +72,9 @@ export const emojiAnswersPath = (eventId: string, questionId: string) =>
   eventPath('games/emoji/answers/' + questionId, eventId);
 export const emojiAnswerPath = (eventId: string, questionId: string, teamId: string) =>
   emojiAnswersPath(eventId, questionId) + '/' + teamId;
+/** games/emoji/revealed/{questionId}: true once that question was revealed (scored). */
+export const emojiRevealedPath = (eventId: string, questionId: string) =>
+  eventPath('games/emoji/revealed/' + questionId, eventId);
 
 export const CLOSED_STATE: EmojiGameState = {
   status: 'closed',
