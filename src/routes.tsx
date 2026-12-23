@@ -8,6 +8,7 @@ import SettingsPage from './features/settings';
 import BoardPage from './features/board';
 import TeamPage from './features/team-page';
 import NotFoundPage from './features/not-found';
+import EventToolsPage from './features/event-tools';
 import EmojiHostPage from './features/emoji-host';
 import EarlyBirdPage from './features/earlybird';
 import VerseHostPage from './features/verse-host';
@@ -25,6 +26,7 @@ export function AppRoutes() {
       <Route path="/host/verse" element={<VerseHostPage />} />
       <Route path="/host/emoji" element={<EmojiHostPage />} />
       <Route path="/settings" element={<SettingsPage />} />
+      <Route path="/settings/event" element={<EventToolsPage />} />
       <Route path="/board" element={<BoardPage />} />
       <Route path="/t/:code" element={<TeamPage />} />
       <Route path="*" element={<NotFoundPage />} />
