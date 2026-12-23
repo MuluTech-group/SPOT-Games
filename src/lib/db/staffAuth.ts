@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { db, isDemoMode } from './index';
 import type { FirebaseDb } from './firebaseDb';
+import { eventPath } from './event';
 
 type Env = Record<string, string | boolean | undefined>;
 
@@ -34,11 +35,28 @@ export function isStaffSignedIn(): boolean {
   return firebaseDb()?.isStaffSignedIn() ?? false;
 }
 
+/**
+ * Removes the old staff PIN hash from settings. Anyone signed in (even anonymously)
+ * can read settings, so the hash must not stay there once staff sign-in is on.
+ * Does nothing when there is no hash. Never throws.
+ */
+export async function removeStoredPinHash(): Promise<void> {
+  try {
+    const path = eventPath('settings/staffPinHash');
+    const stored = await db.get<unknown>(path);
+    if (stored === null || stored === undefined || stored === '') return;
+    await db.set<null>(path, null);
+  } catch {
+    // Not fatal: the next staff sign-in tries again.
+  }
+}
+
 /** Signs in to the staff account with the typed PIN as the password. */
 export async function signInStaff(pin: string): Promise<void> {
   const fdb = firebaseDb();
   if (!fdb) throw new Error('Staff sign-in is not available.');
   await fdb.signInStaff(STAFF_EMAIL, pin);
+  await removeStoredPinHash();
 }
 
 /** Signs out the staff account and returns this device to an anonymous visitor. */
