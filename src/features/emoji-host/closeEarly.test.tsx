@@ -126,8 +126,8 @@ describe('#56 closing an emoji question early', () => {
     );
     await screen.findByRole('heading', { name: 'Emoji puzzles' });
     expect(await screen.findByTestId('emoji-reveal-first')).toHaveTextContent('Reveal this question first');
-    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
-    const reveal = screen.getByRole('button', { name: 'Reveal' });
+    expect(screen.queryByRole('button', { name: 'Next question' })).toBeNull();
+    const reveal = screen.getByRole('button', { name: 'Reveal answer' });
     expect(reveal).toBeEnabled();
     await user.click(reveal);
     await screen.findByText(/Revealed\. 1 team/);

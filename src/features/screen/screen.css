@@ -122,3 +122,16 @@ body:has(.screen-root) {
   opacity: 0.9;
   pointer-events: none;
 }
+
+.screen-verse-countdown-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5vh;
+}
+.screen-verse-countdown {
+  margin: 0;
+  font-size: min(28vw, 42vh);
+  font-weight: 900;
+  line-height: 1;
+}

@@ -8,6 +8,8 @@ import { useWordList } from '../../lib/domain/wordLists';
 import {
   PRACTICE_LABEL,
   boxesLocked,
+  countdownSecondsLeft,
+  effectivePhase,
   feudGamePath,
   isPractice,
   practiceRoundOf,
@@ -71,7 +73,8 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
   const questionId = state.questionId;
   const subPath = questionId ? feudSubmissionPath(eventId, questionId, team.id) : feudSubmissionPath(eventId, '_none', '_none');
   const sub = useValue<FeudSubmission>(db, subPath);
-  const now = useNow(db, 500);
+  const now = useNow(db, 250);
+  const phase = effectivePhase(state, now);
   const wordListId = state.wordList;
   const words = useWordList(db, eventId, wordListId ?? '_none').words;
 
@@ -199,23 +202,39 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
 
   if (!game.loaded) return <p className="muted">Loading…</p>;
 
-  const result = effectiveSub?.result ?? null;
+  const result = phase === 'revealed' ? (effectiveSub?.result ?? null) : null;
   const rows: FeudResultRow[] = result ? toList<FeudResultRow>(result.rows) : [];
   // Until this team's boxes are loaded, show empty boxes so another team's answers never appear or get typed over.
   const showingThisTeam = loadedFor !== null && loadedFor === loadKey;
   const values = showingThisTeam && boxes ? boxes : Array.from({ length: boxCount }, () => '');
 
   return (
-    <div className="game-panel feud-panel" data-testid="feud-panel">
+    <div className="game-panel feud-panel" data-testid="feud-panel" data-phase={phase}>
       <h3>Family Feud</h3>
-      {practice && questionId && state.status !== 'closed' ? (
+      {practice && questionId && phase !== 'closed' ? (
         <p className="feud-practice-label" data-testid="feud-panel-practice"><strong>{PRACTICE_LABEL}</strong></p>
       ) : null}
-      {state.status === 'closed' || !questionId ? <p>Waiting for the next question…</p> : null}
-      {questionId && state.status !== 'closed' ? (
+      {phase === 'closed' || !questionId ? <p>Waiting for the next question…</p> : null}
+      {phase === 'countdown' ? (
+        <div className="feud-panel-countdown" data-testid="feud-panel-countdown">
+          <p>Family Feud is starting. Get ready!</p>
+          <p className="feud-panel-countdown-num" data-testid="feud-panel-countdown-num">
+            {countdownSecondsLeft(state.countdownEndsAt, now)}
+          </p>
+        </div>
+      ) : null}
+      {phase === 'shown' ? (
+        <p className="feud-panel-look" data-testid="feud-panel-look">Look at the big screen</p>
+      ) : null}
+      {phase === 'locked' ? (
+        <div data-testid="feud-panel-locked">
+          <p role="status">Answers locked. Watch the big screen.</p>
+        </div>
+      ) : null}
+      {questionId && (phase === 'open' || phase === 'revealed') ? (
         <>
           <p className="feud-question" data-testid="feud-question">{state.questionText}</p>
-          {state.status === 'open' && !locked ? (
+          {phase === 'open' && !locked ? (
             <p className="feud-timer" data-testid="feud-timer">{secondsLeft(state.endsAt, now)} s</p>
           ) : null}
           <p className="muted">Order doesn't matter</p>
@@ -260,7 +279,7 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
               );
             })}
           </ol>
-          {locked && !result ? <p role="status">Time's up. Your saved answers are being scored.</p> : null}
+          {phase === 'revealed' && !result ? <p role="status">Loading your results…</p> : null}
           {!locked ? <p className="muted" role="status">Your answers save automatically.</p> : null}
           {result ? (
             <p className="feud-total" data-testid="feud-total" role="status">

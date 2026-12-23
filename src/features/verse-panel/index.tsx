@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Db } from '../../lib/db/types';
 import { db as appDb } from '../../lib/db';
+import { useNow } from '../../lib/db/useNow';
 import type { GamePanelProps } from '../team-page/GameArea';
 import { useDbValue } from '../team-page/useDbValue';
 import {
@@ -9,6 +10,9 @@ import {
   loadVerseDraft,
   saveVerseDraft,
   submitVerse,
+  verseCountdownSecondsLeft,
+  versePhaseOf,
+  verseStatusPath,
   verseTeamSubmissionsPath,
   type SubmissionMap,
 } from './verseData';
@@ -31,7 +35,10 @@ export default function VersePanel(props: VersePanelProps) {
 }
 
 function VersePanelInner({ team, eventId, db = appDb }: VersePanelProps) {
+  const status = useDbValue<unknown>(db, verseStatusPath(eventId));
   const subs = useDbValue<SubmissionMap>(db, verseTeamSubmissionsPath(team.id, eventId));
+  const now = useNow(db, 250);
+  const phase = versePhaseOf(status.value, now);
   const [reference, setReference] = useState(() => loadVerseDraft(team.id, eventId).reference);
   const [text, setText] = useState(() => loadVerseDraft(team.id, eventId).text);
   const [error, setError] = useState<string | null>(null);
@@ -72,8 +79,22 @@ function VersePanelInner({ team, eventId, db = appDb }: VersePanelProps) {
     }
   }
 
+  if (phase === 'countdown') {
+    return (
+      <div className="game-panel verse-panel" data-testid="verse-panel" data-phase="countdown">
+        <h3>Scrambled verse</h3>
+        <div className="verse-panel-countdown" data-testid="verse-panel-countdown">
+          <p>Scrambled verse is starting. Get ready!</p>
+          <p className="verse-panel-countdown-num" data-testid="verse-panel-countdown-num">
+            {verseCountdownSecondsLeft(status.value, now)}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="game-panel verse-panel" data-testid="verse-panel">
+    <div className="game-panel verse-panel" data-testid="verse-panel" data-phase={phase}>
       <h3>Scrambled verse</h3>
 
       {latest?.status === 'pending' ? (

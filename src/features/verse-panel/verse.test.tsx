@@ -242,8 +242,9 @@ describe('host page', () => {
     await user.click(screen.getByRole('button', { name: 'Save content' }));
     await waitFor(async () => expect(await db.get(base + '/content/verse')).toEqual(FAKE_VERSE));
 
-    await user.click(screen.getByRole('button', { name: 'Open game' }));
-    await waitFor(async () => expect(await db.get(base + '/games/verse/status')).toBe('open'));
+    await user.click(screen.getByRole('button', { name: 'Start game' }));
+    await waitFor(async () => expect(await db.get(base + '/games/verse/status')).toMatchObject({ status: 'countdown', state: 'open' }));
+    await db.set(base + '/games/verse/status', 'open');
 
     await submitVerse(db, { teamId: teamB.id, reference: 'fake 1 1', text: 'first typed text', at: 1000, eventId: EVENT_ID });
     await submitVerse(db, { teamId: teamA.id, reference: 'Fake 9:9', text: 'second typed text', at: 2000, eventId: EVENT_ID });

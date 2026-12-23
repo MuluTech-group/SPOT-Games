@@ -98,19 +98,12 @@ describe('T20 shared clock', () => {
 
   it('an answer sent after the end is still rejected on both phones', async () => {
     await openQuestion(db, EVENT, 'fake-1');
-    const user = userEvent.setup();
     // 1 s after the end on the server. The slow phone's own clock still reads before the end.
     for (const [i, phone] of PHONES.entries()) {
       setPhoneClock(SERVER + 21_000, phone.offset);
       const view = render(<EmojiPanel team={team(i)} eventId={EVENT} db={db} />);
-      const group = await screen.findByRole('group', { name: 'Answers' });
-      const buttons = within(group).getAllByRole('button') as HTMLButtonElement[];
-      if (!buttons[0].disabled) {
-        await act(async () => {
-          await user.click(buttons[0]);
-        });
-      }
-      expect(buttons.every((b) => b.disabled)).toBe(true);
+      expect(await screen.findByTestId('emoji-panel-locked')).toHaveTextContent('Answers locked. Watch the big screen.');
+      expect(screen.queryByRole('group', { name: 'Answers' })).toBeNull();
       view.unmount();
     }
     expect(await db.get(base + '/submissions/emoji/fake-1')).toBeNull();

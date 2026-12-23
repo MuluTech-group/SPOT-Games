@@ -39,3 +39,14 @@
   color: #b91c1c;
   margin: 0;
 }
+
+.verse-panel-countdown {
+  text-align: center;
+  padding: 12px 0;
+}
+.verse-panel-countdown-num {
+  font-size: 4rem;
+  font-weight: 800;
+  line-height: 1;
+  margin: 8px 0;
+}
