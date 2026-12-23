@@ -37,6 +37,7 @@ import {
   type TeamMap,
 } from './hostData';
 import { NightPlanCard } from './NightPlanCard';
+import { AutoBackupSwitch } from '../event-tools/AutoBackupSwitch';
 import './host.css';
 
 export interface HostPageProps {
@@ -228,6 +229,8 @@ function HostContent({
           Export
         </button>
       </section>
+
+      <AutoBackupSwitch db={db} eventId={eventId} />
     </section>
   );
 }
