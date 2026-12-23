@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useNow } from '../../lib/db/useNow';
 import { layoutEmojis } from './emojiLayout';
+import { BigTimer } from '../../components/BigTimer';
 import { useSearchParams } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
 import { NightPlanBackLink } from '../host/NightPlanBackLink';
@@ -14,6 +15,7 @@ import {
   PRACTICE_EMOJI_QUESTION,
   PRACTICE_LABEL,
   emojiAnswersPath,
+  emojiPracticeAnswersPath,
   isPractice,
   emojiContentPath,
   emojiGamePath,
@@ -340,8 +342,16 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
   const current: Pick<EmojiQuestion, 'emojis' | 'options' | 'answer' | 'reference'> | null = practice
     ? PRACTICE_EMOJI_QUESTION
     : realCurrent;
-  const now = useNow(db, 250);
-  const left = secondsLeft(state.endsAt, now);
+  const teams = useValue<Record<string, Team>>(db, eventPath('teams', eventId)) ?? {};
+  const answers =
+    useValue<Record<string, EmojiAnswer>>(
+      db,
+      practice
+        ? emojiPracticeAnswersPath(eventId)
+        : state.currentQuestionId
+          ? emojiAnswersPath(eventId, state.currentQuestionId)
+          : eventPath('submissions/emoji/_none', eventId),
+    ) ?? {};
   const revealed = state.status === 'revealed';
   const visible = current && state.status !== 'closed';
 
@@ -356,9 +366,14 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
         <>
           <EmojiRow emojis={current.emojis} />
           {state.status === 'open' ? (
-            <p className="emoji-screen-timer" data-testid="emoji-screen-timer">
-              {state.endsAt !== null && now >= state.endsAt ? "Time's up" : left}
-            </p>
+            <BigTimer
+              db={db}
+              opensAt={state.opensAt}
+              endsAt={state.endsAt}
+              running={state.status === 'open'}
+              answered={Object.keys(teams).filter((id) => id in answers).length}
+              totalTeams={Object.keys(teams).length}
+            />
           ) : null}
           {state.status === 'locked' ? <p className="emoji-screen-timer">Answers locked</p> : null}
           <ol className="emoji-screen-options">

@@ -6,6 +6,7 @@ import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
 import { useNow } from '../../lib/db/useNow';
+import { BigTimer } from '../../components/BigTimer';
 import type { Team } from '../../lib/domain/types';
 import {
   PRACTICE_FEUD_QUESTION,
@@ -22,6 +23,7 @@ import {
   feudGamePath,
   isPractice,
   feudSubmissionsPath,
+  feudPracticeSubmissionsPath,
   normalizeGameState,
   playOrder,
   readStoredQuestions,
@@ -431,8 +433,18 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
       db,
       state.questionId && !practice ? feudSubmissionsPath(eventId, state.questionId) : feudSubmissionsPath(eventId, '_none'),
     ) ?? {};
-  const now = useNow(db, 250);
-  const left = secondsLeft(state.endsAt, now);
+  const answerSubs =
+    useValue<Record<string, FeudSubmission>>(
+      db,
+      practice
+        ? feudPracticeSubmissionsPath(eventId)
+        : state.questionId
+          ? feudSubmissionsPath(eventId, state.questionId)
+          : feudSubmissionsPath(eventId, '_none'),
+    ) ?? {};
+  const answeredTeams = Object.keys(answerSubs).filter((id) =>
+    toList<unknown>(answerSubs[id]?.boxes).some((b) => typeof b === 'string' && b.trim() !== ''),
+  );
   const revealed = state.status === 'revealed';
   const visible = state.questionId !== null && state.status !== 'closed';
   // Answers come only from the public state, which gets them at the reveal (T37).
@@ -476,7 +488,14 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
         <>
           <p className="feud-screen-question" data-testid="feud-screen-question">{state.questionText}</p>
           {state.status === 'open' ? (
-            <p className="feud-screen-timer" data-testid="feud-screen-timer">{left === 0 ? "Time's up" : left}</p>
+            <BigTimer
+              db={db}
+              opensAt={state.opensAt}
+              endsAt={state.endsAt}
+              running={state.status === 'open'}
+              answered={answeredTeams.filter((id) => id in teams).length}
+              totalTeams={Object.keys(teams).length}
+            />
           ) : null}
           {state.status === 'locked' ? <p className="feud-screen-timer">Answers locked</p> : null}
           {resultsStage ? (
