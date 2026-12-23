@@ -3,7 +3,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { createMemoryDb } from '../../lib/db/memoryDb';
-import type { Db } from '../../lib/db/types';
+import type { Db, DbListener } from '../../lib/db/types';
 import { db as appDb, EVENT_ID as APP_EVENT_ID } from '../../lib/db';
 import { seedDemoEvent } from '../../lib/domain/seed';
 import { undoScore } from '../../lib/domain/score';
@@ -17,11 +17,14 @@ import {
   lockQuestion,
   nextQuestion,
   openQuestion,
+  pressMainButton,
+  selectQuestion,
   revealQuestion,
   scoreIfDue,
   scoreQuestion,
 } from './feudGame';
 import FamilyFeudHostPage from './index';
+import FamilyFeudPanel from '../family-feud-panel';
 
 const EVENT = 'feud-test';
 const base = 'events/' + EVENT;
@@ -173,7 +176,8 @@ describe('Family Feud scoring', () => {
     await submit(Q1, teamIds[0], ['Fake apple']);
     await scoreQuestion(db, EVENT, 2000);
     const full = (await db.get<Record<string, unknown>>(feudGamePath(EVENT))) ?? {};
-    const pub = Object.fromEntries(Object.entries(full).filter(([k]) => k !== 'submissions'));
+    expect(full).not.toHaveProperty('submissions');
+    const pub = full;
     const text = JSON.stringify(pub);
     for (const secret of ['Fake apple', 'apple fake', 'Fake banana', 'Fake kiwi', 'aliases', 'answers']) {
       expect(text).not.toContain(secret);
@@ -257,5 +261,139 @@ describe('Family Feud leader panel', () => {
     expect(screen.getByTestId('feud-row-result-0')).toHaveTextContent('Fake cherry · #3 · 8 pt');
     expect(screen.getByTestId('feud-row-result-1')).toHaveTextContent('Fake apple · #1 · 10 pt');
     expect(screen.getByTestId('feud-total')).toHaveTextContent('18');
+  });
+});
+
+describe('Family Feud review fixes', () => {
+  it('stores submissions outside the public game node', async () => {
+    expect(feudSubmissionPath(EVENT, Q1, 'team-a')).toBe(base + '/submissions/family-feud/' + Q1 + '/team-a');
+    await openQuestion(db, EVENT, Q1, 1000);
+    await submit(Q1, teamIds[0], ['Fake apple']);
+    await scoreQuestion(db, EVENT, 2000);
+    expect(await db.get(feudGamePath(EVENT) + '/submissions')).toBeNull();
+    const stored = await db.get<Record<string, Record<string, { boxes: string[] }>>>(base + '/submissions/family-feud');
+    expect(stored?.[Q1]?.[teamIds[0]]?.boxes?.[0]).toBe('Fake apple');
+  });
+
+  it('skips a new automatic scoring run while one is still in progress on this device', async () => {
+    await openQuestion(db, EVENT, Q1, 1000);
+    await submit(Q1, teamIds[0], ['Fake apple']);
+    const due = 1000 + 90_000 + 3000;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let reads = 0;
+    const slow: Db = {
+      get: async <T,>(path: string) => {
+        if (path === feudGamePath(EVENT)) {
+          reads += 1;
+          await gate;
+        }
+        return db.get<T>(path);
+      },
+      set: (path, value) => db.set(path, value),
+      update: (path, values) => db.update(path, values),
+      subscribe: (path, listener) => db.subscribe(path, listener),
+      runTransaction: (path, updater) => db.runTransaction(path, updater),
+      subscribeConnection: (listener) => db.subscribeConnection(listener),
+      now: () => db.now(),
+      push: (path, value) => db.push(path, value),
+    };
+    const first = scoreIfDue(slow, EVENT, due);
+    await Promise.resolve();
+    const second = await scoreIfDue(slow, EVENT, due);
+    expect(second).toBeNull();
+    expect(reads).toBe(1);
+    release();
+    const r = await first;
+    expect(r?.ok).toBe(true);
+    expect(activeFeud(await log())).toHaveLength(30);
+    // After the run finished, a later call works again (and finds everything scored).
+    expect(await scoreIfDue(slow, EVENT, due)).toBeNull();
+  });
+
+  it('shows "All questions played" after the last question until staff pick one from the list', async () => {
+    markUnlocked(await hashPin('2468'));
+    await db.update(base + '/settings', { staffPinHash: await hashPin('2468') });
+    for (const q of [Q1, Q2]) {
+      await openQuestion(db, EVENT, q, 1000);
+      await lockQuestion(db, EVENT, 2000);
+      await revealQuestion(db, EVENT, 3000);
+      await nextQuestion(db, EVENT);
+    }
+    render(
+      <MemoryRouter initialEntries={['/host/family-feud']}>
+        <FamilyFeudHostPage db={db} eventId={EVENT} />
+      </MemoryRouter>,
+    );
+    const button = await screen.findByTestId('feud-main-button');
+    await waitFor(() => expect(button).toHaveTextContent('All questions played'));
+    expect(button).toBeDisabled();
+    const again = await pressMainButton(db, EVENT);
+    expect(again.ok).toBe(false);
+    expect((await db.get<{ status: string }>(feudGamePath(EVENT)))?.status).toBe('closed');
+
+    await selectQuestion(db, EVENT, Q2);
+    await waitFor(() => expect(button).toHaveTextContent('Open'));
+    expect(button).toBeEnabled();
+  });
+});
+
+describe('Family Feud leader panel subscriptions', () => {
+  it('never subscribes to a path that contains another team submission', async () => {
+    await appDb.set('events', null);
+    await seedDemoEvent(appDb, { teams: 3, eventId: APP_EVENT_ID });
+    const appBase = 'events/' + APP_EVENT_ID;
+    const ids = Object.keys((await appDb.get<Record<string, unknown>>(appBase + '/teams')) ?? {}).sort();
+    await appDb.set(appBase + '/content/feud', FAKE_FEUD_QUESTIONS);
+    const paths: string[] = [];
+    const spy: Db = {
+      get: (path) => appDb.get(path),
+      set: (path, value) => appDb.set(path, value),
+      update: (path, values) => appDb.update(path, values),
+      push: (path, value) => appDb.push(path, value),
+      subscribe: <T,>(path: string, listener: DbListener<T>) => {
+        paths.push(path);
+        return appDb.subscribe(path, listener);
+      },
+      runTransaction: (path, updater) => appDb.runTransaction(path, updater),
+      subscribeConnection: (listener) => appDb.subscribeConnection(listener),
+      now: () => appDb.now(),
+    };
+    const team = (await appDb.get<Team>(appBase + '/teams/' + ids[0])) as Team;
+    const view = render(<FamilyFeudPanel team={{ ...team, id: ids[0] }} eventId={APP_EVENT_ID} db={spy} />);
+    for (const q of [Q1, Q2]) {
+      await act(async () => {
+        await openQuestion(appDb, APP_EVENT_ID, q, appDb.now());
+      });
+      await screen.findByTestId('feud-panel');
+      await act(async () => {
+        await appDb.set(feudSubmissionPath(APP_EVENT_ID, q, ids[1]), { boxes: ['Fake other team answer'], updatedAt: appDb.now() });
+        await lockQuestion(appDb, APP_EVENT_ID);
+        await revealQuestion(appDb, APP_EVENT_ID);
+        await nextQuestion(appDb, APP_EVENT_ID);
+      });
+    }
+    view.unmount();
+    expect(paths.length).toBeGreaterThan(0);
+    const segments = (p: string) => p.split('/').filter(Boolean);
+    const isAncestorOrSame = (a: string, b: string) => {
+      const x = segments(a);
+      const y = segments(b);
+      return x.length <= y.length && x.every((part, i) => part === y[i]);
+    };
+    const others = ids.filter((id) => id !== ids[0]);
+    for (const q of [Q1, Q2]) {
+      for (const other of others) {
+        const otherPath = feudSubmissionPath(APP_EVENT_ID, q, other);
+        for (const p of paths) {
+          expect(isAncestorOrSame(p, otherPath), p + ' contains ' + otherPath).toBe(false);
+        }
+      }
+    }
+    // It does read the public state and its own submission.
+    expect(paths).toContain(feudGamePath(APP_EVENT_ID));
+    expect(paths).toContain(feudSubmissionPath(APP_EVENT_ID, Q1, ids[0]));
   });
 });

@@ -66,7 +66,7 @@ function useSubmissions(db: Db, eventId: string, questionId: string | null) {
   return (
     useValue<Record<string, FeudSubmission>>(
       db,
-      questionId ? feudSubmissionsPath(eventId, questionId) : feudGamePath(eventId) + '/submissions/_none',
+      questionId ? feudSubmissionsPath(eventId, questionId) : feudSubmissionsPath(eventId, '_none'),
     ) ?? {}
   );
 }
@@ -94,7 +94,11 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
     const boxes = toList<unknown>(subs[id]?.boxes);
     return boxes.some((b) => typeof b === 'string' && b.trim() !== '');
   }).length;
-  const label = mainButtonLabel(state.status);
+  const index = state.questionId ? list.findIndex((q) => q.id === state.questionId) : -1;
+  // After Next on the last question, the state is closed with that question still selected and its times kept.
+  const allPlayed =
+    state.status === 'closed' && list.length > 0 && index === list.length - 1 && state.opensAt !== null;
+  const label = allPlayed ? 'All questions played' : mainButtonLabel(state.status);
   const busy = state.status === 'open' || state.status === 'locked';
   const left = secondsLeft(state.endsAt, now);
   const scored = state.status === 'locked' || state.status === 'revealed';
@@ -140,7 +144,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
             className="btn btn-primary feud-main-button"
             data-testid="feud-main-button"
             onClick={() => run(pressMainButton(db, eventId))}
-            disabled={list.length === 0}
+            disabled={list.length === 0 || allPlayed}
           >
             {label}
           </button>

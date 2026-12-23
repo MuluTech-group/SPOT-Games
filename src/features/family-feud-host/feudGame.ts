@@ -241,8 +241,29 @@ export async function scoreQuestion(db: Db, eventId: string, now: number = db.no
   return { ok: true, message: 'Scored ' + scored.length + ' team(s)' + (written === 0 ? ' (already scored).' : '.'), scoredTeams: scored.length };
 }
 
-/** Scores automatically when the time (plus grace) is over. Called by the host page. */
+/**
+ * Runs still in progress on this device, per database and event. The host page calls
+ * scoreIfDue on every 250 ms tick, and on slow Wi-Fi one run can take longer than that.
+ */
+const scoreIfDueRunning = new WeakMap<Db, Set<string>>();
+
+/** Scores automatically when the time (plus grace) is over. Called by the host page. Skips a new run while one is still in progress on this device. */
 export async function scoreIfDue(db: Db, eventId: string, now: number = db.now()): Promise<ScoreResult | null> {
+  let running = scoreIfDueRunning.get(db);
+  if (!running) {
+    running = new Set<string>();
+    scoreIfDueRunning.set(db, running);
+  }
+  if (running.has(eventId)) return null;
+  running.add(eventId);
+  try {
+    return await scoreIfDueOnce(db, eventId, now);
+  } finally {
+    running.delete(eventId);
+  }
+}
+
+async function scoreIfDueOnce(db: Db, eventId: string, now: number): Promise<ScoreResult | null> {
   const state = await readState(db, eventId);
   const due = scoringDueAt(state);
   if (due === null || now < due || !state.questionId) return null;
@@ -311,8 +332,19 @@ export function mainButtonLabel(status: FeudGameState['status']): 'Open' | 'Lock
   return 'Open';
 }
 
+/** True when the last question in play order was played and Next was pressed: closed, last question still selected, its times kept. */
+export async function allQuestionsPlayed(db: Db, eventId: string): Promise<boolean> {
+  const state = await readState(db, eventId);
+  if (state.status !== 'closed' || !state.questionId || state.opensAt === null) return false;
+  const list = await readQuestions(db, eventId);
+  return list.length > 0 && list[list.length - 1].id === state.questionId;
+}
+
 export async function pressMainButton(db: Db, eventId: string): Promise<ActionResult> {
   const state = await readState(db, eventId);
+  if (await allQuestionsPlayed(db, eventId)) {
+    return { ok: false, message: 'All questions played. Pick a question from the list to play it again.' };
+  }
   const label = mainButtonLabel(state.status);
   if (label === 'Lock') return lockQuestion(db, eventId);
   if (label === 'Reveal') return revealQuestion(db, eventId);

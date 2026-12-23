@@ -71,7 +71,7 @@ export interface FeudResultRow {
   points: number;
 }
 
-/** /events/{eventId}/games/family-feud/submissions/{questionId}/{teamId} */
+/** /events/{eventId}/submissions/family-feud/{questionId}/{teamId}. Outside the public game node, so a leader phone never downloads other teams' answers. */
 export interface FeudSubmission {
   boxes: string[];
   updatedAt: number;
@@ -82,7 +82,7 @@ export const feudContentPath = (eventId: string) => eventPath('content/feud', ev
 export const feudQuestionPath = (eventId: string, questionId: string) => feudContentPath(eventId) + '/' + questionId;
 export const feudGamePath = (eventId: string) => eventPath('games/' + FEUD_GAME_ID, eventId);
 export const feudSubmissionsPath = (eventId: string, questionId: string) =>
-  feudGamePath(eventId) + '/submissions/' + questionId;
+  eventPath('submissions/' + FEUD_GAME_ID, eventId) + '/' + questionId;
 export const feudSubmissionPath = (eventId: string, questionId: string, teamId: string) =>
   feudSubmissionsPath(eventId, questionId) + '/' + teamId;
 export const feudRankPointsPath = (eventId: string) => eventPath('settings/feudRankPoints', eventId);
