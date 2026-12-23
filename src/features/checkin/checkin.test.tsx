@@ -1,0 +1,222 @@
+/// <reference types="node" />
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { AppRoutes } from '../../routes';
+import { db } from '../../lib/db';
+import { EVENT_ID } from '../../lib/db/event';
+import { defaultSettings } from '../../lib/domain/seed';
+import type { Guest, Team } from '../../lib/domain/types';
+import { hashPin, markUnlocked } from '../auth/pin';
+
+const base = 'events/' + EVENT_ID;
+
+async function unlock() {
+  const hash = await hashPin('2468');
+  await db.update(base + '/settings', { staffPinHash: hash });
+  markUnlocked(hash);
+}
+
+function open() {
+  return render(
+    <MemoryRouter initialEntries={['/checkin']}>
+      <AppRoutes />
+    </MemoryRouter>,
+  );
+}
+
+async function teams(): Promise<Record<string, Team>> {
+  return (await db.get<Record<string, Team>>(base + '/teams')) ?? {};
+}
+
+async function guests(): Promise<Record<string, Guest>> {
+  return (await db.get<Record<string, Guest>>(base + '/guests')) ?? {};
+}
+
+function membersOf(gs: Record<string, Guest>, teamId: string) {
+  return Object.values(gs).filter((g) => g.teamId === teamId);
+}
+
+async function ready() {
+  await screen.findByRole('heading', { level: 1, name: 'Check-in' });
+  await screen.findByRole('button', { name: 'Check in' });
+}
+
+async function addOne(user: ReturnType<typeof userEvent.setup>, name: string) {
+  const before = Object.keys(await guests()).length;
+  const input = screen.getByLabelText('Full name');
+  await user.clear(input);
+  await user.type(input, name);
+  await user.click(screen.getByRole('button', { name: 'Check in' }));
+  await waitFor(async () => expect(Object.keys(await guests()).length).toBe(before + 1));
+}
+
+beforeEach(async () => {
+  sessionStorage.clear();
+  await db.set('events', null);
+  await db.set(base + '/settings', { ...defaultSettings(), teamSize: 10 });
+  await unlock();
+});
+
+describe('check-in page', () => {
+  it('is behind the staff PIN', async () => {
+    sessionStorage.clear();
+    open();
+    expect(await screen.findByRole('button', { name: 'Unlock' })).toBeInTheDocument();
+  });
+
+  it('adding 12 people one at a time fills teams of 10 in arrival order, then opens the next team', async () => {
+    const user = userEvent.setup();
+    open();
+    await ready();
+    for (let i = 1; i <= 12; i++) await addOne(user, 'Guest Number ' + i);
+
+    const ts = await teams();
+    const gs = await guests();
+    const ordered = Object.entries(ts).sort(([, a], [, b]) => a.createdAt - b.createdAt);
+    expect(ordered).toHaveLength(2);
+    expect(membersOf(gs, ordered[0][0])).toHaveLength(10);
+    expect(membersOf(gs, ordered[1][0])).toHaveLength(2);
+    const firstTen = Object.values(gs)
+      .sort((a, b) => a.checkedInAt - b.checkedInAt)
+      .slice(0, 10);
+    expect(firstTen.every((g) => g.teamId === ordered[0][0])).toBe(true);
+    await waitFor(() => expect(screen.getByTestId('count-guests')).toHaveTextContent('12'));
+    expect(screen.getByTestId('count-teams')).toHaveTextContent('2');
+  });
+
+  it('a group of 5 arriving when the open team has 6 goes to a new team, both teams then open (6 and 5)', async () => {
+    const user = userEvent.setup();
+    open();
+    await ready();
+    for (let i = 1; i <= 6; i++) await addOne(user, 'Early Guest ' + i);
+    expect(Object.keys(await teams())).toHaveLength(1);
+
+    for (let i = 2; i <= 5; i++) await user.click(screen.getByRole('button', { name: 'Add another' }));
+    await user.type(screen.getByLabelText('Full name'), 'Group Member 1');
+    for (let i = 2; i <= 5; i++) await user.type(screen.getByLabelText('Full name ' + i), 'Group Member ' + i);
+    expect(screen.getByTestId('suggestion')).toHaveTextContent('Suggested: new team');
+    await user.click(screen.getByRole('button', { name: 'Check in' }));
+    await waitFor(async () => expect(Object.keys(await guests()).length).toBe(11));
+
+    const ts = await teams();
+    const gs = await guests();
+    const sizes = Object.keys(ts)
+      .map((id) => membersOf(gs, id).length)
+      .sort((a, b) => a - b);
+    expect(sizes).toEqual([5, 6]);
+    const groupTeams = new Set(Object.values(gs).filter((g) => g.fullName.startsWith('Group Member')).map((g) => g.teamId));
+    expect(groupTeams.size).toBe(1);
+    await waitFor(() => expect(screen.getByTestId('count-open')).toHaveTextContent('2'));
+  });
+
+  it('creating Blue twice gives Blue then Blue-2', async () => {
+    const user = userEvent.setup();
+    open();
+    await ready();
+    await user.click(screen.getByRole('radio', { name: 'Blue' }));
+    await user.click(screen.getByRole('button', { name: 'Create new team in this color' }));
+    await waitFor(async () => expect(Object.keys(await teams()).length).toBe(1));
+    await user.click(screen.getByRole('button', { name: 'Create new team in this color' }));
+    await waitFor(async () => expect(Object.keys(await teams()).length).toBe(2));
+    const names = Object.values(await teams()).map((t) => t.name).sort();
+    expect(names).toEqual(['Blue', 'Blue-2']);
+  });
+
+  it('moving a guest and swapping the leader update the team list immediately on a second device', async () => {
+    const user = userEvent.setup();
+    const first = open();
+    await ready();
+    await addOne(user, 'Alice Leader');
+    await addOne(user, 'Bob Member');
+    await user.click(screen.getByRole('radio', { name: 'Blue' }));
+    await user.click(screen.getByRole('button', { name: 'Create new team in this color' }));
+    await waitFor(async () => expect(Object.keys(await teams()).length).toBe(2));
+    first.unmount();
+
+    const a = open();
+    await ready();
+    open();
+    const lists = () => screen.getAllByTestId('team-list');
+    await waitFor(() => expect(lists()).toHaveLength(2));
+
+    const gs = await guests();
+    const bobId = Object.entries(gs).find(([, g]) => g.fullName === 'Bob Member')![0];
+    const aliceId = Object.entries(gs).find(([, g]) => g.fullName === 'Alice Leader')![0];
+    const aliceTeam = gs[aliceId].teamId;
+    const blueId = Object.entries(await teams()).find(([, t]) => t.name === 'Blue')![0];
+
+    const rowA = (id: string) => within(a.container).getByTestId('guest-' + id);
+    await user.click(within(rowA(aliceId)).getByRole('button', { name: 'Make leader' }));
+    await waitFor(async () => expect((await teams())[aliceTeam].leaderGuestId).toBe(aliceId));
+    await user.click(within(rowA(bobId)).getByRole('button', { name: 'Make leader' }));
+    await waitFor(async () => expect((await teams())[aliceTeam].leaderGuestId).toBe(bobId));
+    await waitFor(() => {
+      for (const list of lists()) expect(within(list).getByText(/Leader: Bob Member/)).toBeInTheDocument();
+    });
+
+    await user.selectOptions(within(rowA(bobId)).getByLabelText('Move Bob Member to team'), blueId);
+    await user.click(within(rowA(bobId)).getByRole('button', { name: 'Move' }));
+    await waitFor(async () => expect((await guests())[bobId].teamId).toBe(blueId));
+    await waitFor(() => {
+      const second = lists()[1];
+      expect(within(second).getByTestId('team-Blue')).toHaveTextContent('Bob Member');
+    });
+  });
+
+  it('shows the team QR once the team has a leader; the QR encodes {origin}/t/{code}; Print card prints one card', async () => {
+    const user = userEvent.setup();
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
+    open();
+    await ready();
+    await user.click(screen.getByLabelText('Team leader'));
+    await addOne(user, 'Carol Leader');
+
+    const panel = await screen.findByTestId('qr-panel');
+    const ts = Object.values(await teams());
+    expect(ts).toHaveLength(1);
+    const link = window.location.origin + '/t/' + ts[0].code;
+    const svg = within(panel).getByRole('img');
+    expect(svg).toHaveAttribute('data-qr-value', link);
+    expect(within(panel).getByRole('link', { name: link })).toHaveAttribute('href', link);
+    expect(within(panel).getByTestId('team-code')).toHaveTextContent(ts[0].code);
+
+    await user.click(within(panel).getByRole('button', { name: 'Print card' }));
+    await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(1));
+    expect(document.querySelectorAll('.print-card')).toHaveLength(1);
+    printSpy.mockRestore();
+  });
+
+  it('print styles take the rest of the page out of the print layout so only the one card prints', () => {
+    // vitest runs with css: false, so read the stylesheet from disk (path relative to the project root).
+    const checkinCss = readFileSync('src/features/checkin/checkin.css', 'utf8');
+    const start = checkinCss.indexOf('@media print');
+    expect(start).toBeGreaterThanOrEqual(0);
+    const printCss = checkinCss.slice(start);
+    // visibility: hidden keeps layout space (many pages) and position: fixed repeats the card on every page.
+    expect(printCss).not.toMatch(/visibility:\s*hidden/);
+    expect(printCss).not.toMatch(/position:\s*(fixed|absolute)/);
+    // Content that is not the card and does not contain the card is removed with display: none.
+    expect(printCss).toMatch(/:not\(:has\(\.print-card\)\)[^{]*\{[^}]*display:\s*none/);
+  });
+
+  it('warns about a possible duplicate name', async () => {
+    const user = userEvent.setup();
+    open();
+    await ready();
+    await addOne(user, 'Dana Same');
+    await user.type(screen.getByLabelText('Full name'), 'dana  same');
+    expect(await screen.findByText(/Possible duplicate/)).toBeInTheDocument();
+  });
+
+  it('has no score controls', async () => {
+    open();
+    await ready();
+    expect(screen.queryByText(/score|points|undo/i)).not.toBeInTheDocument();
+    for (const b of screen.getAllByRole('button')) {
+      expect(b.textContent ?? '').not.toMatch(/score|point|undo/i);
+    }
+  });
+});
