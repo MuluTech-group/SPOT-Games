@@ -370,6 +370,9 @@ function GameRow({
   }
 
   const label = phase === 'locked' ? 'Open (locked)' : phase === 'revealed' ? 'Open (revealed)' : open ? 'Open' : 'Closed';
+  // Closing an emoji or Family Feud question from here while it is open or locked
+  // would make it impossible to reveal, and teams would lose their points.
+  const revealFirst = (game.id === 'emoji' || game.id === 'family-feud') && (phase === 'open' || phase === 'locked');
 
   return (
     <li className="host-game" data-testid={'host-game-' + game.id} data-available={available}>
@@ -389,6 +392,10 @@ function GameRow({
         <div className="host-game-actions">
           {game.id === 'emoji' && !open ? (
             <span className="muted">Open questions from the host page so the timer starts.</span>
+          ) : revealFirst ? (
+            <span className="muted" data-testid={'host-game-reveal-first-' + game.id}>
+              Reveal the question first <Link to={game.hostPath}>{game.hostPath}</Link>
+            </span>
           ) : (
             <button type="button" className="btn" disabled={busy} onClick={toggle}>
               {open ? 'Close game' : 'Open game'}
