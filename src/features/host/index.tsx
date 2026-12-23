@@ -386,9 +386,13 @@ function GameRow({
       </div>
       {available ? (
         <div className="host-game-actions">
-          <button type="button" className="btn" disabled={busy} onClick={toggle}>
-            {open ? 'Close game' : 'Open game'}
-          </button>
+          {game.id === 'emoji' && !open ? (
+            <span className="muted">Open questions from the host page so the timer starts.</span>
+          ) : (
+            <button type="button" className="btn" disabled={busy} onClick={toggle}>
+              {open ? 'Close game' : 'Open game'}
+            </button>
+          )}
           <Link to={game.hostPath}>Open host page</Link>
         </div>
       ) : null}
