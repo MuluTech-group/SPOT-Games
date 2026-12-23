@@ -12,6 +12,9 @@ import { hashPin, markUnlocked } from '../auth/pin';
 import {
   FAKE_VERSE,
   applyPenalty,
+  arrivalPlaces,
+  suggestedPoints,
+  undoApproval,
   approveSubmission,
   compareVerseText,
   formatArrivalPlace,
@@ -429,7 +432,74 @@ describe('host fast review UI', () => {
     expect(computeTotals(await log())[teamB.id]).toBe(10);
 
     await user.click(within(reviewed).getByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(reviewed).toHaveTextContent('(undone)'));
+    // Undo reverses the approval: the points come off and the submission is waiting again.
+    await waitFor(async () => expect(Object.values(await subs())[0].status).toBe('pending'));
+    await waitFor(() => expect(within(queue).getAllByTestId('verse-submission')).toHaveLength(2));
     expect(computeTotals(await log())[teamB.id] ?? 0).toBe(0);
+  });
+
+  it('undoing approvals puts the submissions back to pending, and the next approval gets first-place points', async () => {
+    const teams = Object.keys((await db.get<Record<string, Team>>(base + '/teams')) ?? {});
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const r = await submitVerse(db, { teamId: teams[i], reference: 'Fake 1:1', text: 'lorem ipsum dolor sit amet', at: 1000 + i, eventId: EVENT_ID });
+      ids.push((r as { id: string }).id);
+    }
+    const first = (await approveSubmission(db, ids[0], 10, EVENT_ID)) as { ok: true; scoreEntryId: string };
+    const second = (await approveSubmission(db, ids[1], 5, EVENT_ID)) as { ok: true; scoreEntryId: string };
+    expect(first.ok && second.ok).toBe(true);
+
+    await undoApproval(db, first.scoreEntryId, EVENT_ID);
+    await undoApproval(db, second.scoreEntryId, EVENT_ID);
+
+    const s = await subs();
+    for (const id of [ids[0], ids[1]]) {
+      expect(s[id].status).toBe('pending');
+      expect(s[id].awardedPoints).toBe(0);
+      expect(s[id].scoreEntryId ?? null).toBeNull();
+    }
+    const totals = computeTotals(await log());
+    expect(totals[teams[0]] ?? 0).toBe(0);
+    expect(totals[teams[1]] ?? 0).toBe(0);
+
+    // Both teams can be approved again, and the next approval pays first-place points.
+    const points = versePoints(await db.get(base + '/settings/scoring'));
+    expect(suggestedPoints((await db.get(base + '/submissions/verse')) as never, points)).toBe(points.first);
+    const again = (await approveSubmission(db, ids[1], points.first, EVENT_ID)) as { ok: boolean; scoreEntryId: string };
+    expect(again.ok).toBe(true);
+    expect((await log())[again.scoreEntryId].activityId).toBe('verse-first');
+    expect((await subs())[ids[1]]).toMatchObject({ status: 'approved', awardedPoints: points.first });
+    expect((await approveSubmission(db, ids[0], points.second, EVENT_ID)).ok).toBe(true);
+
+    // Undoing an old score entry does not touch a later approval.
+    await expect(undoApproval(db, first.scoreEntryId, EVENT_ID)).rejects.toThrow();
+    expect((await subs())[ids[0]].status).toBe('approved');
+  });
+
+  it('keeps each submission real arrival place across all submissions of the round after reviews', async () => {
+    await unlock();
+    const user = userEvent.setup();
+    const teams = Object.keys((await db.get<Record<string, Team>>(base + '/teams')) ?? {});
+    for (let i = 0; i < 3; i++) {
+      await submitVerse(db, { teamId: teams[i], reference: 'Fake 1:1', text: 'lorem ipsum dolor sit amet', at: 1000 + i, eventId: EVENT_ID });
+    }
+    renderAt('/host/verse');
+    const queue = await screen.findByTestId('verse-queue');
+    await waitFor(() => expect(within(queue).getAllByTestId('verse-submission')).toHaveLength(3));
+
+    await user.click(within(within(queue).getAllByTestId('verse-submission')[0]).getByRole('button', { name: /^Approve/ }));
+    await waitFor(() => expect(within(queue).getAllByTestId('verse-submission')).toHaveLength(2));
+    let items = within(queue).getAllByTestId('verse-submission');
+    expect(within(items[0]).getByTestId('verse-place')).toHaveTextContent('2nd in');
+    expect(within(items[1]).getByTestId('verse-place')).toHaveTextContent('3rd in');
+
+    await user.click(within(items[0]).getByRole('button', { name: 'Reject' }));
+    await waitFor(() => expect(within(queue).getAllByTestId('verse-submission')).toHaveLength(1));
+    items = within(queue).getAllByTestId('verse-submission');
+    expect(within(items[0]).getByTestId('verse-place')).toHaveTextContent('3rd in');
+
+    const all = await subs();
+    const places = Object.values(arrivalPlaces(all as never)).sort();
+    expect(places).toEqual([1, 2, 3]);
   });
 });

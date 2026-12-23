@@ -682,7 +682,39 @@ export function compareVerseText(submitted: string, target: string): VerseCompar
   };
 }
 
-/** Undoes an approval score entry (marks it undone and adds the audit entry). */
+/**
+ * Undoes an approval: marks the score entry undone (with its audit entry) and puts the
+ * submission back to pending, clearing its awarded points and score entry link, so the
+ * host can review it again and it no longer counts as an approved submission.
+ */
 export async function undoApproval(db: Db, scoreEntryId: string, eventId: string = EVENT_ID): Promise<void> {
   await undoScore(db, scoreEntryId, { byRole: 'host', eventId });
+
+  const all = await db.get<unknown>(verseSubmissionsPath(eventId));
+  const found = Object.entries(flattenSubmissions(all)).find(([, s]) => s.scoreEntryId === scoreEntryId);
+  if (!found) return;
+  const [submissionId, sub] = found;
+  const teamId = findTeamOf(all, submissionId) ?? sub.teamId;
+  await db.runTransaction<VerseSubmission>(
+    verseTeamSubmissionsPath(teamId, eventId) + '/' + submissionId,
+    (current) => {
+      // Only revert the approval this score entry belongs to (a later re-approval has a new entry).
+      if (!current || current.status !== 'approved' || current.scoreEntryId !== scoreEntryId) return undefined;
+      const { scoreEntryId: _link, ...rest } = current;
+      void _link;
+      return { ...rest, status: 'pending', awardedPoints: 0 };
+    },
+  );
+}
+
+/**
+ * Arrival place (1-based) of each submission among all submissions of the round,
+ * ordered by the time it was sent. Reviewing a submission does not change the others' places.
+ */
+export function arrivalPlaces(map: SubmissionMap): Record<string, number> {
+  const out: Record<string, number> = {};
+  listSubmissions(map).forEach((s, index) => {
+    out[s.id] = index + 1;
+  });
+  return out;
 }

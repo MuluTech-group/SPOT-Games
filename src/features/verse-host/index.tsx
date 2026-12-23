@@ -8,6 +8,7 @@ import type { ScoreEntry, ScoringSettings, Team } from '../../lib/domain/types';
 import {
   FAKE_VERSE,
   applyPenalty,
+  arrivalPlaces,
   approveSubmission,
   compareVerseText,
   formatArrivalPlace,
@@ -70,6 +71,7 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
   const pending = list.filter((s) => s.status === 'pending');
   const reviewed = list.filter((s) => s.status !== 'pending').reverse();
   const suggested = suggestedPoints(subs.value, points);
+  const places = arrivalPlaces(subs.value);
   const teamName = (id: string) => teams.value?.[id]?.name ?? id;
 
   const [message, setMessage] = useState<string | null>(null);
@@ -119,7 +121,7 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
             const value = edits[s.id] ?? String(suggested);
             const match = content.value ? referencesMatch(s.reference, content.value.reference) : null;
             const comparison = content.value ? compareVerseText(s.text, content.value.text) : null;
-            const place = formatArrivalPlace(idx + 1);
+            const place = formatArrivalPlace(places[s.id] ?? idx + 1);
             return (
               <li key={s.id} className="verse-submission" data-testid="verse-submission">
                 <div className="verse-submission-head">
