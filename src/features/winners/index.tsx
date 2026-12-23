@@ -226,7 +226,7 @@ export function WinnersScreen({ db = appDb, eventId = EVENT_ID }: PageProps) {
           ))}
         </div>
       ) : null}
-      <ProjectorBrand tone="dark" saintPaul={pub.step === 'idle' || pub.step === 'prepared' || pub.step === 'top10'} />
+      <ProjectorBrand tone="dark" />
     </section>
   );
 }

@@ -18,20 +18,9 @@ import {
 } from './screenData';
 import { useDisplayWakeLock } from './useWakeLock';
 import { BigScreenBrandScope, BrandChrome } from '../../components/brand/ProjectorBrand';
-import { BrandLogo, SaintPaulIcon } from '../../components/brand/BrandLogo';
-import { normalizePublic } from '../winners/winnersData';
+import { BrandLogo } from '../../components/brand/BrandLogo';
 import type { Settings } from '../../lib/domain/types';
 import './screen.css';
-
-function isHiddenFlag(value: unknown): boolean {
-  return value === true || value === 'true' || value === 1 || value === '1';
-}
-
-/** Saint Paul on the winners view before the first reveal (idle, prepared) and at the end (top 10). */
-function winnersShowSaintPaul(raw: unknown): boolean {
-  const step = normalizePublic(raw as Parameters<typeof normalizePublic>[0]).step;
-  return step === 'idle' || step === 'prepared' || step === 'top10';
-}
 
 export interface ScreenPageProps {
   db?: Db;
@@ -59,7 +48,6 @@ function WelcomeScreen({ db, eventId }: { db: Db; eventId: string }) {
           {eventName}
         </p>
       ) : null}
-      <SaintPaulIcon className="saint-paul-welcome" />
     </section>
   );
 }
@@ -70,7 +58,6 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
   const feud = useDbValue<unknown>(db, eventPath('games/family-feud/status', eventId));
   const verse = useDbValue<unknown>(db, eventPath('games/verse/status', eventId));
   const winners = useDbValue<unknown>(db, eventPath('games/winners', eventId));
-  const display = useDbValue<{ boardHidden?: unknown }>(db, eventPath('display', eventId));
   const online = useOnline(db);
   useDisplayWakeLock(true);
 
@@ -107,14 +94,7 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
       </div>
       </BigScreenBrandScope>
       {view !== null && view !== 'blank' ? (
-        <BrandChrome
-          tone={view === 'winners' ? 'dark' : 'ivory'}
-          saintPaul={
-            view === 'verse' ||
-            (view === 'leaderboard' && isHiddenFlag(display.value?.boardHidden)) ||
-            (view === 'winners' && winnersShowSaintPaul(winners.value))
-          }
-        />
+        <BrandChrome tone={view === 'winners' ? 'dark' : 'ivory'} />
       ) : null}
       {!online ? (
         <p className="screen-offline" role="status" data-testid="screen-offline">
@@ -125,7 +105,7 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
   );
 }
 
-/** Big-screen page (/screen), behind the staff PIN (asked once per browser session). Full screen, no header. */
+/** Big-screen page (/screen), behind the staff PIN (asked once per browser session). Full screen. */
 export default function ScreenPage({ db = appDb, eventId = EVENT_ID }: ScreenPageProps) {
   return (
     <div className="screen-root">

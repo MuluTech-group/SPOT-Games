@@ -133,15 +133,6 @@ h1,
   width: auto;
   opacity: 0.92;
 }
-.brand-saint-side {
-  position: absolute;
-  right: 2vw;
-  top: 50%;
-  transform: translateY(-50%);
-  height: min(62vh, 70vw);
-  width: auto;
-}
-
 /* Keep projector content clear of the bands. */
 .board-page,
 .emoji-screen,
@@ -182,24 +173,6 @@ h1,
   font-size: clamp(1.2rem, 4.5vh, 3.2rem);
   font-weight: 600;
 }
-.screen-welcome .saint-paul-welcome {
-  position: absolute;
-  right: 4vw;
-  bottom: calc(clamp(10px, 2.2vh, 24px) + 2vh);
-  height: min(58vh, 40vw);
-}
-
-/* T44 review: the large Saint Paul icon sits on the right. Keep the hidden-scores
-   message, the scrambled verse text, and the winners Top 10 clear of it. */
-.board-page.is-hidden-mode:has(.brand-saint-side),
-.screen-page[data-view='leaderboard']:has(.brand-saint-side) .board-page.is-hidden-mode,
-.screen-page[data-view='verse']:has(.brand-saint-side) .screen-verse,
-.winners-screen[data-step='top10']:has(.brand-saint-side),
-.screen-page[data-view='winners']:has(.brand-saint-side) .winners-screen[data-step='top10'] {
-  padding-right: calc(5vw + 0.58 * min(62vh, 70vw)) !important;
-  box-sizing: border-box;
-}
-
 .board-page.is-hidden-mode .board-hidden-message,
 .screen-verse-title,
 .screen-verse-message {
