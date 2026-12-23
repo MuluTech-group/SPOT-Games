@@ -119,7 +119,7 @@ interface Scored {
 }
 
 function toMatchQuestion(q: FeudContentQuestion): FeudQuestion {
-  return { answers: q.answers.map((a) => ({ text: a.text, aliases: a.aliases })), offBoard: q.offBoard };
+  return { answers: q.answers.map((a) => ({ text: a.text, aliases: a.aliases, ...(a.points !== undefined ? { points: a.points } : {}) })), offBoard: q.offBoard };
 }
 
 /** Scores every team for the question from the saved submissions. Pure. */

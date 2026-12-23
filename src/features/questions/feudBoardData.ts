@@ -152,7 +152,7 @@ export function validateFeudQuestion(q: FeudContentQuestion, others: readonly { 
 // ---------------------------------------------------------------------------
 
 function toMatch(q: Pick<FeudContentQuestion, 'answers' | 'offBoard'>): FeudQuestion {
-  return { answers: q.answers.map((a) => ({ text: a.text, aliases: a.aliases })), offBoard: q.offBoard };
+  return { answers: q.answers.map((a) => ({ text: a.text, aliases: a.aliases, ...(a.points !== undefined ? { points: a.points } : {}) })), offBoard: q.offBoard };
 }
 
 /** Warnings shown when saving (they do not block saving). */
@@ -295,6 +295,19 @@ export interface SaveFeudOptions {
   confirmed?: ReadonlySet<string>;
 }
 
+/** Leaves out an answer's own points when they equal the points-by-rank setting, so a later change to the setting still reaches it. */
+export function withoutDefaultPoints(q: FeudContentQuestion, rankPoints: readonly number[]): FeudContentQuestion {
+  return {
+    ...q,
+    answers: q.answers.map((a, i) => {
+      if (a.points === undefined || a.points !== (rankPoints[i] ?? 0)) return a;
+      const { points: _unused, ...rest } = a;
+      void _unused;
+      return rest;
+    }),
+  };
+}
+
 /** Adds or replaces one question, adding the chosen word list's other words to "Not on the board". */
 export async function saveFeudQuestion(
   db: Db,
@@ -307,10 +320,11 @@ export async function saveFeudQuestion(
   const others = list.filter((q) => q.id !== originalId);
   const errors = validateFeudQuestion(question, others);
   if (errors.length > 0) return { ok: false, error: errors.join(' ') };
-  let next = question;
+  const rankPoints = await readRankPointsSetting(db, eventId);
+  let next = withoutDefaultPoints(question, rankPoints);
   if (question.wordList) {
     const lists = readWordLists(await db.get<unknown>(wordListsPath(eventId)));
-    next = applyListWords(question, planListWords(question, lists[question.wordList]), options.confirmed ?? new Set());
+    next = applyListWords(next, planListWords(next, lists[question.wordList]), options.confirmed ?? new Set());
   }
   if (originalId === null) {
     const order = list.length ? Math.max(...list.map((q) => (Number.isFinite(q.order) && q.order < Number.MAX_SAFE_INTEGER ? q.order : 0))) + 1 : 1;
@@ -538,7 +552,9 @@ export function parseFeudImport(text: string, options: { allowNoQuestions?: bool
 }
 
 /** Replaces the Family Feud questions (and the word lists, when the file has them) in one step. */
-export async function importFeud(db: Db, eventId: string, data: FeudImport): Promise<Result> {
+export async function importFeud(db: Db, eventId: string, rawData: FeudImport): Promise<Result> {
+  const rankPoints = await readRankPointsSetting(db, eventId);
+  const data: FeudImport = { ...rawData, questions: rawData.questions.map((q) => withoutDefaultPoints(q, rankPoints)) };
   const live = liveFeudQuestionId(await db.get<unknown>(feudGamePath(eventId)));
   if (live !== null) {
     const current = (await readQuestions(db, eventId)).find((q) => q.id === live);
