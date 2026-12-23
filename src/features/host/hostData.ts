@@ -1,6 +1,7 @@
 import type { Db } from '../../lib/db/types';
 import { eventPath } from '../../lib/db/event';
 import { computeTotals, undoScore } from '../../lib/domain/score';
+import { effectiveLeaderId, type LeadershipMap } from '../../lib/domain/leadership';
 import type { Guest, ScoreEntry, Settings, Team, TeamColor } from '../../lib/domain/types';
 import { toArray } from '../auth/settingsStore';
 
@@ -98,6 +99,7 @@ export function buildTeamRows(
   guests: GuestMap,
   scoreLog: ScoreLogMap,
   colors: readonly TeamColor[] | null | undefined,
+  leadership?: LeadershipMap,
 ): TeamRow[] {
   const totals = computeTotals(scoreLog ?? {});
   const colorList = toArray<TeamColor>(colors);
@@ -105,8 +107,9 @@ export function buildTeamRows(
     .filter(([, t]) => t != null)
     .map(([id, team]) => {
       const members = guestsOf(guests, id);
+      const leaderId = effectiveLeaderId({ ...team, id }, leadership?.[id], guests);
       const leader =
-        (team.leaderGuestId ? guests?.[team.leaderGuestId] : undefined) ?? members.find((m) => m.guest.isLeader)?.guest;
+        (leaderId ? guests?.[leaderId] : undefined) ?? members.find((m) => m.guest.isLeader)?.guest;
       const color = colorList.find((c) => c.id === team.color);
       return {
         id,

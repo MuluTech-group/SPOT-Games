@@ -1,5 +1,6 @@
 import type { Db } from '../../lib/db/types';
 import { eventPath } from '../../lib/db/event';
+import { effectiveLeaderId, type LeadershipMap } from '../../lib/domain/leadership';
 import type { Settings, TeamColor, TimerSetting } from '../../lib/domain/types';
 import { toArray } from '../auth/settingsStore';
 import { CHOICES } from '../emoji-host/emojiData';
@@ -39,6 +40,7 @@ export interface ReadySnapshot {
   settings: Partial<Settings> | null;
   teams: TeamMap;
   guests: GuestMap;
+  leadership?: LeadershipMap;
   scoreLog: ScoreLogMap;
   submissions: unknown;
   games: Record<string, { status?: unknown } | null> | null;
@@ -92,6 +94,7 @@ export async function loadReadySnapshot(db: Db, eventId: string): Promise<ReadyS
     settings,
     teams,
     guests,
+    leadership,
     scoreLog,
     submissions,
     games,
@@ -105,6 +108,7 @@ export async function loadReadySnapshot(db: Db, eventId: string): Promise<ReadyS
       db.get<Partial<Settings>>(eventPath('settings', eventId)),
       db.get<TeamMap>(eventPath('teams', eventId)),
       db.get<GuestMap>(eventPath('guests', eventId)),
+      db.get<LeadershipMap>(eventPath('leadership', eventId)),
       db.get<ScoreLogMap>(eventPath('scoreLog', eventId)),
       db.get<unknown>(eventPath('submissions', eventId)),
       db.get<Record<string, { status?: unknown } | null>>(eventPath('games', eventId)),
@@ -119,6 +123,7 @@ export async function loadReadySnapshot(db: Db, eventId: string): Promise<ReadyS
     settings,
     teams,
     guests,
+    leadership,
     scoreLog,
     submissions,
     games,
@@ -514,7 +519,8 @@ export function checkTeamLeaders(snapshot: ReadySnapshot): ReadyCheck {
 
   let withoutLeader = 0;
   for (const [teamId, team] of teamEntries) {
-    const hasLinkedLeader = Boolean(team.leaderGuestId && guests[team.leaderGuestId] != null);
+    const leaderId = effectiveLeaderId({ ...team, id: teamId }, snapshot.leadership?.[teamId], guests);
+    const hasLinkedLeader = Boolean(leaderId && guests[leaderId] != null && guests[leaderId].teamId === teamId);
     const hasMemberLeader = Object.values(guests).some(
       (g) => g != null && g.teamId === teamId && g.isLeader === true,
     );

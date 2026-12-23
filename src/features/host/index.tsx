@@ -4,6 +4,7 @@ import { PinGate } from '../auth/PinGate';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
+import type { LeadershipMap } from '../../lib/domain/leadership';
 import type { ScoreEntry, Settings } from '../../lib/domain/types';
 import { useDbValue } from '../board/useBoard';
 import { useNow } from '../../lib/db/useNow';
@@ -76,6 +77,7 @@ function HostContent({
   const id = useId();
   const teams = useDbValue<TeamMap>(db, eventPath('teams', eventId));
   const guests = useDbValue<GuestMap>(db, eventPath('guests', eventId));
+  const leadership = useDbValue<LeadershipMap>(db, eventPath('leadership', eventId));
   const scoreLog = useDbValue<ScoreLogMap>(db, eventPath('scoreLog', eventId));
   const settings = useDbValue<Partial<Settings>>(db, eventPath('settings', eventId));
   const displayRaw = useDbValue<unknown>(db, eventPath('display', eventId));
@@ -87,8 +89,8 @@ function HostContent({
   const [status, setStatus] = useState<string | null>(null);
 
   const rows = useMemo(
-    () => buildTeamRows(teams.value, guests.value, scoreLog.value, settings.value?.teamColors),
-    [teams.value, guests.value, scoreLog.value, settings.value],
+    () => buildTeamRows(teams.value, guests.value, scoreLog.value, settings.value?.teamColors, leadership.value),
+    [teams.value, guests.value, scoreLog.value, settings.value, leadership.value],
   );
   const overview = useMemo(
     () => buildOverview(teams.value, guests.value, scoreLog.value, teamSizeOf(settings.value)),
