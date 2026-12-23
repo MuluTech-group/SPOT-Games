@@ -1,4 +1,4 @@
-/* T31: Error boundary, slow-connection, and offline panel messages (mobile-first, 360px). */
+/* T31 & T50: Error boundary, slow-connection, data-unreachable, and offline panel messages (mobile-first, 360px). */
 
 .error-boundary-fallback {
   background: var(--color-surface, #ffffff);
@@ -31,6 +31,19 @@
   padding: 0.65rem 0.85rem;
   font-weight: 600;
   margin: 0.5rem 0;
+}
+
+.data-error-banner {
+  background: #fee2e2;
+  color: #7f1d1d;
+  border: 1px solid var(--color-crimson, #9f1239);
+  border-left: 4px solid var(--color-crimson, #9f1239);
+  border-radius: var(--radius, 10px);
+  padding: 0.75rem 0.9rem;
+  font-weight: 700;
+  line-height: 1.4;
+  margin: 0.5rem 0 0.75rem;
+  overflow-wrap: anywhere;
 }
 
 .game-panel-offline {

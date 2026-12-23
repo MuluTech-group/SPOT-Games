@@ -44,7 +44,9 @@ export class MemoryDb implements Db {
   private root: Json = null;
   private listeners = new Map<string, Set<DbListener<unknown>>>();
   private connectionListeners = new Set<(online: boolean) => void>();
+  private errorListeners = new Set<(unreachable: boolean) => void>();
   private online = true;
+  private dataError = false;
   private pushCounter = 0;
   private queue: Promise<unknown> = Promise.resolve();
   private timeOffset = 0;
@@ -154,9 +156,17 @@ export class MemoryDb implements Db {
 
   subscribeConnection(listener: (online: boolean) => void): Unsubscribe {
     this.connectionListeners.add(listener);
-    listener(this.online);
+    listener(this.online && !this.dataError);
     return () => {
       this.connectionListeners.delete(listener);
+    };
+  }
+
+  subscribeError(listener: (unreachable: boolean) => void): Unsubscribe {
+    this.errorListeners.add(listener);
+    listener(this.dataError);
+    return () => {
+      this.errorListeners.delete(listener);
     };
   }
 
@@ -176,7 +186,14 @@ export class MemoryDb implements Db {
   /** Test helper: simulate going offline/online. */
   setOnline(online: boolean): void {
     this.online = online;
-    for (const listener of this.connectionListeners) listener(online);
+    for (const listener of this.connectionListeners) listener(this.online && !this.dataError);
+  }
+
+  /** Test helper: simulate database unreachable state (e.g. failed sign-in). */
+  setDataError(unreachable: boolean): void {
+    this.dataError = unreachable;
+    for (const listener of this.errorListeners) listener(unreachable);
+    for (const listener of this.connectionListeners) listener(this.online && !this.dataError);
   }
 }
 

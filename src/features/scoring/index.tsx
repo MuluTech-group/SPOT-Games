@@ -43,11 +43,14 @@ const RECENT_LIMIT = 25;
 
 function ScoreContent({ db, eventId }: { db: Db; eventId: string }) {
   const id = useId();
-  const { scoring } = useScoringSettings(db, eventId);
-  const teams = useDbValue<TeamMap>(db, eventPath('teams', eventId)).value ?? {};
-  const colorsRaw = useDbValue<TeamColor[]>(db, eventPath('settings/teamColors', eventId)).value;
-  const colors = toArray<TeamColor>(colorsRaw);
-  const log = useDbValue<ScoreLogMap>(db, scoreLogPath(eventId)).value ?? {};
+  const { scoring, loaded: scoringLoaded } = useScoringSettings(db, eventId);
+  const teamsRes = useDbValue<TeamMap>(db, eventPath('teams', eventId));
+  const colorsRes = useDbValue<TeamColor[]>(db, eventPath('settings/teamColors', eventId));
+  const logRes = useDbValue<ScoreLogMap>(db, scoreLogPath(eventId));
+  const teams = teamsRes.value ?? {};
+  const colors = toArray<TeamColor>(colorsRes.value);
+  const log = logRes.value ?? {};
+  const dataLoaded = scoringLoaded && teamsRes.loaded && colorsRes.loaded && logRes.loaded;
 
   const [query, setQuery] = useState('');
   const [teamId, setTeamId] = useState<string | null>(null);
@@ -87,6 +90,7 @@ function ScoreContent({ db, eventId }: { db: Db; eventId: string }) {
 
   function onAdd(event: FormEvent) {
     event.preventDefault();
+    if (!dataLoaded) return;
     setStatus(null);
     if (!selectedTeam || !teamId) return setError('Pick a team.');
     if (!activity || !found) return setError('Pick an activity.');
@@ -150,6 +154,7 @@ function ScoreContent({ db, eventId }: { db: Db; eventId: string }) {
   return (
     <section className="page scoring-page">
       <h1>Score</h1>
+      {!dataLoaded ? <p className="muted">Loading…</p> : null}
       <p>
         <Link to="/score/settings">Score settings</Link>
       </p>
@@ -222,7 +227,7 @@ function ScoreContent({ db, eventId }: { db: Db; eventId: string }) {
         <label htmlFor={id + '-reason'}>Reason{manual ? ' (required)' : ' (optional)'}</label>
         <input id={id + '-reason'} value={reason} onChange={(e) => setReason(e.target.value)} />
 
-        <button type="submit" className="btn btn-primary">
+        <button type="submit" className="btn btn-primary" disabled={busy || !dataLoaded}>
           Add points
         </button>
       </form>
@@ -253,6 +258,7 @@ function ScoreContent({ db, eventId }: { db: Db; eventId: string }) {
                   <button
                     type="button"
                     className="btn btn-danger"
+                    disabled={busy || !dataLoaded}
                     aria-label={'Undo ' + entry.points + ' points for ' + teamName(entry.teamId) + ' at ' + new Date(entry.at).toLocaleTimeString()}
                     onClick={() => {
                       setError(null);
