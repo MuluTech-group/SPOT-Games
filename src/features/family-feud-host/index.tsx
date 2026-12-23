@@ -89,6 +89,9 @@ function useSubmissions(db: Db, eventId: string, questionId: string | null) {
 /** After a main-button step finishes, taps are ignored for this long, so a quick second tap cannot hit the next step. */
 export const MAIN_BUTTON_COOLDOWN_MS = 700;
 
+/** After a one-by-one reveal tap finishes, ignore taps for this long so a double tap cannot reveal two answers. */
+export const REVEAL_BUTTON_COOLDOWN_MS = 400;
+
 function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const { state, list, current: realCurrent } = useGame(db, eventId);
   const rawGame = useValue<Record<string, unknown>>(db, feudGamePath(eventId));
@@ -102,11 +105,16 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const mainInFlight = useRef(false);
   const mainCooldownUntil = useRef(0);
   const mainTimer = useRef<number | null>(null);
+  const [revealBusy, setRevealBusy] = useState(false);
+  const revealInFlight = useRef(false);
+  const revealCooldownUntil = useRef(0);
+  const revealTimer = useRef<number | null>(null);
   const [oneByOne, setOneByOne] = useState<boolean>(() => readOneByOneChoice());
 
   useEffect(
     () => () => {
       if (mainTimer.current !== null) window.clearTimeout(mainTimer.current);
+      if (revealTimer.current !== null) window.clearTimeout(revealTimer.current);
     },
     [],
   );
@@ -133,6 +141,24 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
           mainTimer.current = null;
           setMainBusy(false);
         }, MAIN_BUTTON_COOLDOWN_MS);
+      });
+  };
+
+  const tapRevealStep = (showAll: boolean) => {
+    if (revealInFlight.current || Date.now() < revealCooldownUntil.current) return;
+    revealInFlight.current = true;
+    setRevealBusy(true);
+    revealNextAnswer(db, eventId, showAll)
+      .then((r) => setMessage(r.message))
+      .catch(() => setMessage('Could not save. Check the connection and try again.'))
+      .finally(() => {
+        revealInFlight.current = false;
+        revealCooldownUntil.current = Date.now() + REVEAL_BUTTON_COOLDOWN_MS;
+        if (revealTimer.current !== null) window.clearTimeout(revealTimer.current);
+        revealTimer.current = window.setTimeout(() => {
+          revealTimer.current = null;
+          setRevealBusy(false);
+        }, REVEAL_BUTTON_COOLDOWN_MS);
       });
   };
 
@@ -218,10 +244,24 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
           </button>
           {pendingReveal ? (
             <div className="feud-buttons feud-reveal-steps" data-testid="feud-reveal-steps">
-              <button type="button" className="btn" data-testid="feud-reveal-next" onClick={() => run(revealNextAnswer(db, eventId))}>
+              <button
+                type="button"
+                className="btn"
+                data-testid="feud-reveal-next"
+                onClick={() => tapRevealStep(false)}
+                disabled={revealBusy}
+                aria-busy={revealBusy}
+              >
                 Reveal next ({progress.shown} of {progress.total} shown)
               </button>
-              <button type="button" className="btn" data-testid="feud-show-all" onClick={() => run(revealNextAnswer(db, eventId, true))}>
+              <button
+                type="button"
+                className="btn"
+                data-testid="feud-show-all"
+                onClick={() => tapRevealStep(true)}
+                disabled={revealBusy}
+                aria-busy={revealBusy}
+              >
                 Show all
               </button>
             </div>
@@ -396,11 +436,11 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
               </li>
             ))}
           </ol>
-          {revealed && (fact || best.length > 0) ? (
+          {revealed && (fact || source || best.length > 0) ? (
             <div className="feud-screen-after" data-testid="feud-screen-after">
-              {fact ? (
+              {fact || source ? (
                 <div className="feud-screen-fact" data-testid="feud-screen-fact">
-                  <p className="feud-screen-fact-text">{fact}</p>
+                  {fact ? <p className="feud-screen-fact-text">{fact}</p> : null}
                   {source ? <p className="feud-screen-source" data-testid="feud-screen-source">{source}</p> : null}
                 </div>
               ) : null}

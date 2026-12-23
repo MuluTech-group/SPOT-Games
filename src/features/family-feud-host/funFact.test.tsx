@@ -121,6 +121,15 @@ describe('T37 fun fact and source', () => {
     expect(screen.getByTestId('feud-screen-source')).toHaveTextContent(SOURCE);
     expect(screen.getByText('Fake answer 10')).toBeInTheDocument();
   });
+
+  it('the projector shows the source even when the fact is empty', async () => {
+    await db.set(base + '/content/feud/' + Q2 + '/source', 'Only a source');
+    await openQuestion(db, EVENT, Q2, 1000);
+    await revealQuestion(db, EVENT, 3000);
+    renderProjector();
+    expect(await screen.findByTestId('feud-screen-source')).toHaveTextContent('Only a source');
+    expect(screen.getByTestId('feud-screen-fact').querySelector('.feud-screen-fact-text')).toBeNull();
+  });
 });
 
 describe('T37 reveal one by one', () => {
@@ -197,8 +206,13 @@ describe('T37 reveal one by one', () => {
     await user.click(screen.getByTestId('feud-main-button'));
     await waitFor(async () => expect((await publicState()).board).toHaveLength(1));
     expect(JSON.stringify(await publicState())).not.toContain('Fake answer 1"');
-    await user.click(await screen.findByTestId('feud-reveal-next'));
+    const revealNext = await screen.findByTestId('feud-reveal-next');
+    // Two quick clicks (like a touch double-tap) must reveal only one answer.
+    revealNext.click();
+    revealNext.click();
     await waitFor(async () => expect((await publicState()).board).toHaveLength(2));
+    expect((await publicState()).board).toHaveLength(2);
+    await waitFor(() => expect(screen.getByTestId('feud-show-all')).not.toBeDisabled());
     await user.click(screen.getByTestId('feud-show-all'));
     await waitFor(async () => expect((await publicState()).board).toHaveLength(10));
     await waitFor(() => expect(screen.queryByTestId('feud-reveal-steps')).toBeNull());
