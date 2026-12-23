@@ -1,0 +1,87 @@
+import { useState } from 'react';
+import { PinGate } from '../auth/PinGate';
+import type { Db } from '../../lib/db/types';
+import { db as appDb, EVENT_ID } from '../../lib/db';
+import { eventPath } from '../../lib/db/event';
+import { useDbValue, useOnline } from '../board/useBoard';
+import { BoardView } from '../board';
+import { EmojiProjectorView } from '../emoji-host';
+import { FeudProjectorView } from '../family-feud-host';
+import { WinnersScreen } from '../winners';
+import {
+  OFFLINE_BADGE_TEXT,
+  VERSE_SCREEN_MESSAGE,
+  VERSE_SCREEN_TITLE,
+  normalizeScreenMode,
+  resolveScreenView,
+  type ScreenView,
+} from './screenData';
+import { useDisplayWakeLock } from './useWakeLock';
+import './screen.css';
+
+export interface ScreenPageProps {
+  db?: Db;
+  eventId?: string;
+}
+
+function VerseScreen() {
+  return (
+    <section className="screen-verse" data-testid="screen-verse">
+      <h1 className="screen-verse-title">{VERSE_SCREEN_TITLE}</h1>
+      <p className="screen-verse-message">{VERSE_SCREEN_MESSAGE}</p>
+    </section>
+  );
+}
+
+function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
+  const mode = useDbValue<unknown>(db, eventPath('display/screen', eventId));
+  const emoji = useDbValue<unknown>(db, eventPath('games/emoji/status', eventId));
+  const feud = useDbValue<unknown>(db, eventPath('games/family-feud/status', eventId));
+  const verse = useDbValue<unknown>(db, eventPath('games/verse/status', eventId));
+  const winners = useDbValue<unknown>(db, eventPath('games/winners', eventId));
+  const online = useOnline(db);
+  useDisplayWakeLock(true);
+
+  const loaded = mode.loaded && emoji.loaded && feud.loaded && verse.loaded && winners.loaded;
+  const target = resolveScreenView(normalizeScreenMode(mode.value), {
+    emojiStatus: emoji.value,
+    feudStatus: feud.value,
+    verseStatus: verse.value,
+    winners: winners.value,
+  });
+
+  // Keep the last view while the connection is down, so the screen stays readable.
+  const [shown, setShown] = useState<ScreenView | null>(null);
+  if (loaded && (online || shown === null) && shown !== target) setShown(target);
+  const view = shown;
+
+  return (
+    <div className="screen-page" data-testid="screen-page" data-view={view ?? 'loading'} data-online={online}>
+      <div className="screen-view" data-testid="screen-view">
+        {view === null ? <p className="screen-loading muted">Loading…</p> : null}
+        {view === 'emoji' ? <EmojiProjectorView db={db} eventId={eventId} /> : null}
+        {view === 'family-feud' ? <FeudProjectorView db={db} eventId={eventId} /> : null}
+        {view === 'verse' ? <VerseScreen /> : null}
+        {view === 'winners' ? <WinnersScreen db={db} eventId={eventId} /> : null}
+        {view === 'leaderboard' ? <BoardView db={db} eventId={eventId} /> : null}
+        {view === 'blank' ? <div className="screen-blank" data-testid="screen-blank" aria-hidden="true" /> : null}
+      </div>
+      {!online ? (
+        <p className="screen-offline" role="status" data-testid="screen-offline">
+          {OFFLINE_BADGE_TEXT}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Big-screen page (/screen), behind the staff PIN (asked once per browser session). Full screen, no header. */
+export default function ScreenPage({ db = appDb, eventId = EVENT_ID }: ScreenPageProps) {
+  return (
+    <div className="screen-root">
+      <PinGate title="Big screen" db={db} eventId={eventId}>
+        <ScreenContent db={db} eventId={eventId} />
+      </PinGate>
+    </div>
+  );
+}
