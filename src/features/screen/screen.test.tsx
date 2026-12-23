@@ -337,4 +337,11 @@ describe('host control "Big screen"', () => {
     await vi.waitFor(async () => expect(await db.get(base + '/display/screen')).toBe('blank'));
     expect(await db.get(base + '/display/boardTopN')).toBe(4);
   });
+
+  it('shows the updated hidden scores message on /screen when scores are hidden', async () => {
+    await db.set(base + '/display/boardHidden', true);
+    renderScreen();
+    await viewIs('leaderboard');
+    expect(await screen.findByText('Scores are hidden until the winners are announced')).toBeInTheDocument();
+  });
 });

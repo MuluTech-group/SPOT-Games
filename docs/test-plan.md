@@ -96,7 +96,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Expected: `?top=5` shows 5 teams. With no option, the top 10 are shown.
     - Result: PASS / FAIL
 22. Open `/board?hide=1`.
-    - Expected: no scores or ranking are shown. The page shows "Scores are hidden - winners at midnight" with the SPOT title.
+    - Expected: no scores or ranking are shown. The page shows "Scores are hidden until the winners are announced" with the SPOT title.
     - Result: PASS / FAIL
 
 ## 6. Offline
