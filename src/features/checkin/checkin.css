@@ -273,22 +273,32 @@
   }
 }
 
-/* Print card: only the one team card is printed. */
+/* Print card: only the one team card is printed, on a single page.
+   Everything outside the card (and not an ancestor of it) is removed from the
+   print layout with display: none, so the hidden check-in page no longer takes
+   up space and the card is not repeated by fixed positioning on each page. */
 @media print {
-  body * {
-    visibility: hidden !important;
+  body:has(.print-card) *:not(:has(.print-card)):not(.print-card):not(.print-card *) {
+    display: none !important;
   }
 
-  .print-card,
-  .print-card * {
-    visibility: visible !important;
+  body:has(.print-card),
+  body:has(.print-card) *:has(.print-card) {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    background: #fff !important;
   }
 
-  .print-card {
-    position: fixed;
-    left: 0;
-    top: 0;
+  body:has(.print-card) .print-card {
+    position: static;
     width: 100%;
+    max-width: 100%;
+    margin: 0 auto;
     border: none;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

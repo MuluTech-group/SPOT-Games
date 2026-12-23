@@ -1,4 +1,6 @@
+/// <reference types="node" />
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -185,6 +187,19 @@ describe('check-in page', () => {
     await waitFor(() => expect(printSpy).toHaveBeenCalledTimes(1));
     expect(document.querySelectorAll('.print-card')).toHaveLength(1);
     printSpy.mockRestore();
+  });
+
+  it('print styles take the rest of the page out of the print layout so only the one card prints', () => {
+    // vitest runs with css: false, so read the stylesheet from disk (path relative to the project root).
+    const checkinCss = readFileSync('src/features/checkin/checkin.css', 'utf8');
+    const start = checkinCss.indexOf('@media print');
+    expect(start).toBeGreaterThanOrEqual(0);
+    const printCss = checkinCss.slice(start);
+    // visibility: hidden keeps layout space (many pages) and position: fixed repeats the card on every page.
+    expect(printCss).not.toMatch(/visibility:\s*hidden/);
+    expect(printCss).not.toMatch(/position:\s*(fixed|absolute)/);
+    // Content that is not the card and does not contain the card is removed with display: none.
+    expect(printCss).toMatch(/:not\(:has\(\.print-card\)\)[^{]*\{[^}]*display:\s*none/);
   });
 
   it('warns about a possible duplicate name', async () => {
