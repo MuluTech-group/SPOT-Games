@@ -145,6 +145,11 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const left = secondsLeft(state.endsAt, now);
   const scored = state.status === 'locked' || state.status === 'revealed';
   const notMatched = scored ? groupNotMatched(subs) : [];
+  // A practice question closed before its reveal (for example with Close game on /host,
+  // which writes only status 'closed' and keeps opensAt). Starting practice again here
+  // would clear the unrevealed practice answers, so hide Start practice.
+  const practiceClosedUnrevealed =
+    practice && state.status === 'closed' && state.questionId !== null && state.opensAt !== null;
 
   return (
     <section className="page feud-host">
@@ -194,7 +199,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
           >
             {label}
           </button>
-          {state.status !== 'open' && state.status !== 'locked' ? (
+          {state.status !== 'open' && state.status !== 'locked' && !practiceClosedUnrevealed ? (
             <div className="feud-buttons">
               <button type="button" className="btn" data-testid="feud-start-practice" onClick={() => run(startPractice(db, eventId))}>
                 Start practice

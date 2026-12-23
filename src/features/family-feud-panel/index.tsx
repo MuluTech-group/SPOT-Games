@@ -97,10 +97,13 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
   // following a practice restart, games/family-feud can arrive with the new practiceRound before the
   // cleared submission arrives. Ignore a stale submission from an earlier practice round so old
   // answers never leak into the new round.
+  // The check on updatedAt only applies while the new practice round is open. A practice
+  // reveal writes a result for every team, also for a team that never saved (so it has no
+  // updatedAt); once the round is no longer open, that result must still be shown.
   const stalePracticeSub =
     practice &&
     sub.value !== null &&
-    ((state.opensAt !== null && rawRemoteAt < state.opensAt) ||
+    ((state.status === 'open' && state.opensAt !== null && rawRemoteAt < state.opensAt) ||
       (state.status === 'open' && sub.value.result != null) ||
       (loadedFor !== null &&
         loadedFor !== loadKey &&

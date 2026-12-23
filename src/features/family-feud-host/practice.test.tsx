@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryDb } from '../../lib/db/memoryDb';
 import type { Db } from '../../lib/db/types';
@@ -14,7 +14,9 @@ import {
   type FeudSubmission,
 } from './feudData';
 import { endPractice, lockQuestion, nextQuestion, openQuestion, pressMainButton, revealQuestion, scoreIfDue, startPractice } from './feudGame';
-import { FeudProjectorView } from './index';
+import FamilyFeudHostPage, { FeudProjectorView } from './index';
+import { MemoryRouter } from 'react-router-dom';
+import { hashPin, markUnlocked } from '../auth/pin';
 import FamilyFeudPanel from '../family-feud-panel';
 
 const EVENT = 'feud-practice-test';
@@ -174,5 +176,93 @@ describe('Family Feud practice question', () => {
     await new Promise((r) => setTimeout(r, 650));
     const saved = await db.get<FeudSubmission>(practiceSubs + '/' + teamIds[0]);
     expect(saved?.boxes).toEqual(['', 'Fake practice one', '', '']);
+  });
+});
+
+describe('Family Feud practice review fixes', () => {
+  it('after a practice reveal, a team that typed nothing sees its practice result', async () => {
+    const t0 = db.now();
+    await startPractice(db, EVENT, t0);
+    // teamIds[0] types an answer; teamIds[1] leaves every box empty.
+    await submitPractice(teamIds[0], ['Fake practice one', '', '', '']);
+    await revealQuestion(db, EVENT, t0 + 2000);
+    const empty = await db.get<FeudSubmission>(practiceSubs + '/' + teamIds[1]);
+    expect(empty?.result).toBeTruthy();
+    expect(empty?.updatedAt).toBeUndefined();
+
+    const team = { id: teamIds[1], ...(await db.get<Team>(base + '/teams/' + teamIds[1]))! };
+    const panel = render(<FamilyFeudPanel team={team} eventId={EVENT} db={db} />);
+    expect(await screen.findByTestId('feud-total')).toHaveTextContent('Practice, no points. Team total: 0 point(s)');
+    expect(screen.queryByText("Time's up. Your saved answers are being scored.")).toBeNull();
+    panel.unmount();
+
+    // Same after a refresh (the panel mounts fresh on the revealed practice).
+    render(<FamilyFeudPanel team={team} eventId={EVENT} db={db} />);
+    expect(await screen.findByTestId('feud-total')).toHaveTextContent('Practice, no points. Team total: 0 point(s)');
+    expect(screen.queryByText("Time's up. Your saved answers are being scored.")).toBeNull();
+
+    // A team that typed still sees its result too.
+    const typed = { id: teamIds[0], ...(await db.get<Team>(base + '/teams/' + teamIds[0]))! };
+    render(<FamilyFeudPanel team={typed} eventId={EVENT} db={db} />);
+    expect((await screen.findAllByTestId('feud-total')).length).toBeGreaterThan(1);
+  });
+
+  it('an earlier practice round result left on a reconnecting phone is still ignored in the new open round', async () => {
+    const t0 = db.now();
+    await startPractice(db, EVENT, t0);
+    const team = { id: teamIds[1], ...(await db.get<Team>(base + '/teams/' + teamIds[1]))! };
+    render(<FamilyFeudPanel team={team} eventId={EVENT} db={db} />);
+    await screen.findAllByRole('textbox');
+    await revealQuestion(db, EVENT, t0 + 2000);
+    expect(await screen.findByTestId('feud-total')).toHaveTextContent('Practice, no points.');
+    const oldSub = await db.get<FeudSubmission>(practiceSubs + '/' + teamIds[1]);
+
+    // Round 2 starts; the new game state arrives before the cleared submission.
+    const g1 = await game();
+    const t1 = t0 + 10000;
+    await db.set(base + '/games/family-feud', {
+      ...g1,
+      status: 'open',
+      opensAt: t1,
+      endsAt: t1 + 90_000,
+      lockedAt: null,
+      practiceRound: Number(g1.practiceRound ?? 1) + 1,
+      practiceBoard: null,
+    });
+    await db.set(practiceSubs + '/' + teamIds[1], oldSub);
+    const boxes = await screen.findAllByRole('textbox');
+    expect(boxes[0]).toHaveValue('');
+    expect(screen.queryByTestId('feud-total')).toBeNull();
+  });
+
+  it('the Family Feud host hides Start practice when a practice question is closed before its reveal', async () => {
+    markUnlocked(await hashPin('2468'));
+    await db.update(base + '/settings', { staffPinHash: await hashPin('2468') });
+    await startPractice(db, EVENT, db.now());
+    await submitPractice(teamIds[0], ['Fake practice one', '', '', '']);
+    const host = render(
+      <MemoryRouter initialEntries={['/host/family-feud']}>
+        <FamilyFeudHostPage db={db} eventId={EVENT} />
+      </MemoryRouter>,
+    );
+    await screen.findByTestId('feud-status');
+    expect(screen.queryByTestId('feud-start-practice')).toBeNull();
+
+    // Close game on /host writes only status 'closed' and keeps opensAt.
+    await db.update(base + '/games/family-feud', { status: 'closed' });
+    await waitFor(() => expect(screen.getByTestId('feud-status')).toHaveTextContent('closed'));
+    expect(screen.queryByTestId('feud-start-practice')).toBeNull();
+    expect(await db.get(practiceSubs + '/' + teamIds[0])).toBeTruthy();
+    host.unmount();
+
+    // After the reveal, Start practice is available again.
+    await db.update(base + '/games/family-feud', { status: 'open' });
+    await revealQuestion(db, EVENT);
+    render(
+      <MemoryRouter initialEntries={['/host/family-feud']}>
+        <FamilyFeudHostPage db={db} eventId={EVENT} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByTestId('feud-start-practice')).toBeInTheDocument();
   });
 });
