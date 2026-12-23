@@ -24,6 +24,7 @@ const EarlyBirdPage = lazyWithRetry(() => import('./features/earlybird'));
 const VerseHostPage = lazyWithRetry(() => import('./features/verse-host'));
 const QuestionBoardPage = lazyWithRetry(() => import('./features/questions'));
 const FamilyFeudHostPage = lazyWithRetry(() => import('./features/family-feud-host'));
+const RehearsalPage = lazyWithRetry(() => import('./features/rehearsal'));
 const ScreenPage = lazyWithRetry(() => import('./features/screen'));
 
 /** All app routes, registered once. */
@@ -37,6 +38,7 @@ export function AppRoutes() {
         <Route path="/score/settings" element={<ScoreSettingsPage />} />
         <Route path="/earlybird" element={<EarlyBirdPage />} />
         <Route path="/host" element={<HostPage />} />
+        <Route path="/host/rehearsal" element={<RehearsalPage />} />
         <Route path="/host/verse" element={<VerseHostPage />} />
         <Route path="/host/emoji" element={<EmojiHostPage />} />
         <Route path="/host/questions" element={<QuestionBoardPage />} />

@@ -6,6 +6,13 @@
 export interface FeudAnswer {
   text: string;
   aliases: string[];
+  /** Points staff typed for this answer. When missing, the points for its rank apply. */
+  points?: number;
+}
+
+/** The one place that decides what an answer is worth: its own points, else the points for its rank. */
+export function answerPoints(answer: Pick<FeudAnswer, 'points'>, index: number, rankPoints: readonly number[]): number {
+  return typeof answer.points === 'number' && Number.isFinite(answer.points) ? answer.points : (rankPoints[index] ?? 0);
 }
 
 export interface FeudQuestion {
@@ -202,7 +209,7 @@ export function scoreTeam(
     if (idx === null) return { box, result: 'no match', rank: null, points: 0 };
     if (seen.has(idx)) return { box, result: 'duplicate', rank: idx + 1, points: 0 };
     seen.add(idx);
-    const earned = points[idx] ?? 0;
+    const earned = answerPoints(question.answers[idx], idx, points);
     total += earned;
     return { box, result: question.answers[idx].text, rank: idx + 1, points: earned };
   });
