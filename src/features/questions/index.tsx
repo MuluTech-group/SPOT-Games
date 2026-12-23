@@ -2,7 +2,7 @@ import { useState, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Db } from '../../lib/db/types';
 import { db as appDb } from '../../lib/db';
-import { EVENT_ID } from '../../lib/db/event';
+import { EVENT_ID, eventPath } from '../../lib/db/event';
 import { PinGate } from '../auth/PinGate';
 import { useDbValue } from '../team-page/useDbValue';
 import {
@@ -11,6 +11,7 @@ import {
   emojiContentPath,
   emojiGamePath,
   levelLabel,
+  levelScoring,
   type Choice,
   type EmojiLevel,
   type EmojiQuestion,
@@ -302,6 +303,7 @@ function ImportExport({
 function EmojiTab({ db, eventId }: TabProps) {
   const raw = useDbValue<unknown>(db, emojiContentPath(eventId));
   const game = useDbValue<unknown>(db, emojiGamePath(eventId));
+  const scoring = useDbValue<unknown>(db, eventPath('settings/scoring', eventId));
   const list = readEmojiList(raw.value);
   const liveId = liveEmojiQuestionId(game.value);
   const { run, view } = useMessages();
@@ -358,7 +360,7 @@ function EmojiTab({ db, eventId }: TabProps) {
               const inLevel = list.filter((q) => q.level === l);
               return (
                 <li key={l}>
-                  {levelLabel(l)}: {inLevel.filter((q) => q.selected !== false).length} of {inLevel.length} selected
+                  {levelLabel(l)}: {inLevel.filter((q) => q.selected !== false).length} of {inLevel.length} selected · {levelScoring(scoring.value as never, l).points} points
                 </li>
               );
             })}
