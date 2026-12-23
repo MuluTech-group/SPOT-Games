@@ -240,6 +240,36 @@ describe('Family Feud leader panel', () => {
     await waitFor(() => expect(screen.getByLabelText('Answer 3')).toHaveValue('Fake date'));
   });
 
+  it('reloads the saved boxes when the team changes on the same mounted panel', async () => {
+    const user = userEvent.setup();
+    await openQuestion(appDb, APP_EVENT_ID, Q1, appDb.now());
+    const count = ((await appDb.get<{ boxCount: number }>(feudGamePath(APP_EVENT_ID))) as { boxCount: number }).boxCount;
+    const yellow = Array.from({ length: count }, (_, i) => (i === 0 ? 'Fake banana' : ''));
+    const red = Array.from({ length: count }, (_, i) => (i === 3 ? 'Fake cherry' : ''));
+    await appDb.set(feudSubmissionPath(APP_EVENT_ID, Q1, ids[1]), { boxes: yellow, updatedAt: appDb.now() });
+    await appDb.set(feudSubmissionPath(APP_EVENT_ID, Q1, ids[0]), { boxes: red, updatedAt: appDb.now() });
+    const teamOf = async (id: string) => ({ ...((await appDb.get<Team>(appBase + '/teams/' + id)) as Team), id });
+    const redTeam = await teamOf(ids[0]);
+    const yellowTeam = await teamOf(ids[1]);
+    const view = render(<FamilyFeudPanel team={redTeam} eventId={APP_EVENT_ID} db={appDb} />);
+    await waitFor(() => expect(screen.getByLabelText('Answer 4')).toHaveValue('Fake cherry'));
+
+    // Go straight from Red's page to Yellow's page without unmounting the panel.
+    view.rerender(<FamilyFeudPanel team={yellowTeam} eventId={APP_EVENT_ID} db={appDb} />);
+    await waitFor(() => expect(screen.getByLabelText('Answer 1')).toHaveValue('Fake banana'));
+    expect(screen.getByLabelText('Answer 4')).toHaveValue('');
+
+    await user.type(screen.getByLabelText('Answer 2'), 'Fake date');
+    await waitFor(async () => {
+      const sub = await appDb.get<{ boxes: string[] }>(feudSubmissionPath(APP_EVENT_ID, Q1, ids[1]));
+      expect(sub?.boxes?.[1]).toBe('Fake date');
+    });
+    const yellowSub = await appDb.get<{ boxes: string[] }>(feudSubmissionPath(APP_EVENT_ID, Q1, ids[1]));
+    expect(yellowSub?.boxes).toEqual(yellow.map((b, i) => (i === 1 ? 'Fake date' : b)));
+    const redSub = await appDb.get<{ boxes: string[] }>(feudSubmissionPath(APP_EVENT_ID, Q1, ids[0]));
+    expect(redSub?.boxes).toEqual(red);
+  });
+
   it('restores text kept on the phone when the database copy is older', async () => {
     await openQuestion(appDb, APP_EVENT_ID, Q1, appDb.now());
     window.localStorage.setItem(

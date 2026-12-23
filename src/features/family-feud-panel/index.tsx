@@ -76,11 +76,15 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
   const dirty = useRef(false);
   const latest = useRef<string[]>([]);
   const saveTimer = useRef<number | null>(null);
+  /** Where the boxes on screen belong, so unsaved text is flushed to the right team if the team changes. */
+  const owner = useRef<{ path: string; key: string } | null>(null);
 
   const localKey = questionId ? localBoxesKey(eventId, questionId, team.id) : '';
 
-  // Load saved boxes once per question: the newer of the database copy and the copy on the phone.
-  const canLoad = Boolean(questionId) && sub.loaded && loadedFor !== questionId && boxCount > 0;
+  // Load saved boxes once per question and team: the newer of the database copy and the copy on the phone.
+  // Keying on the team too means going straight from one team's page to another team's page reloads the boxes.
+  const loadKey = questionId ? questionId + ':' + team.id : null;
+  const canLoad = Boolean(questionId) && sub.loaded && loadedFor !== loadKey && boxCount > 0;
   const [restoreLocal, setRestoreLocal] = useState(false);
   if (canLoad && questionId) {
     const remote = readBoxes(sub.value, boxCount);
@@ -88,14 +92,33 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
     const remoteAt = typeof sub.value?.updatedAt === 'number' ? sub.value.updatedAt : 0;
     const useLocal = local !== null && local.at > remoteAt;
     const start = Array.from({ length: boxCount }, (_, i) => (useLocal ? local?.boxes[i] ?? '' : remote[i] ?? ''));
-    setLoadedFor(questionId);
+    setLoadedFor(loadKey);
     setBoxes(start);
     setRestoreLocal(useLocal);
   }
 
+  // When a different team (or question) is shown on the same mounted panel, save any unsaved text
+  // of the previous team to that team's own submission, and drop the pending autosave so it cannot
+  // land on the new team. Runs before the new team's boxes are loaded into latest.
+  useEffect(() => {
+    if (loadedFor === null || loadKey === null || loadedFor === loadKey) return;
+    if (saveTimer.current !== null) {
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    const prev = owner.current;
+    if (dirty.current && prev) {
+      void db.update(prev.path, { boxes: latest.current, updatedAt: db.now() }).catch(() => {
+        // Offline: the previous team's copy on the phone keeps the text.
+      });
+    }
+    dirty.current = false;
+  }, [loadKey, loadedFor, db]);
+
   useEffect(() => {
     if (loadedFor === null) return;
     latest.current = boxes ?? [];
+    owner.current = { path: subPath, key: localKey };
     if (restoreLocal) dirty.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadedFor]);
@@ -115,7 +138,7 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
   };
 
   const change = (index: number, value: string) => {
-    if (locked || !boxes) return;
+    if (locked || !boxes || loadedFor !== loadKey) return;
     const next = boxes.map((b, i) => (i === index ? value : b));
     setBoxes(next);
     latest.current = next;
@@ -130,7 +153,7 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
 
   // Retry unsaved text (for example after reconnecting), and flush when the boxes lock.
   useEffect(() => {
-    if (!questionId || loadedFor !== questionId) return;
+    if (!questionId || loadedFor !== loadKey) return;
     if (locked && saveTimer.current !== null) {
       window.clearTimeout(saveTimer.current);
       saveTimer.current = null;
@@ -148,7 +171,9 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
 
   const result = sub.value?.result ?? null;
   const rows: FeudResultRow[] = result ? toList<FeudResultRow>(result.rows) : [];
-  const values = boxes ?? Array.from({ length: boxCount }, () => '');
+  // Until this team's boxes are loaded, show empty boxes so another team's answers never appear or get typed over.
+  const showingThisTeam = loadedFor !== null && loadedFor === loadKey;
+  const values = showingThisTeam && boxes ? boxes : Array.from({ length: boxCount }, () => '');
 
   return (
     <div className="game-panel feud-panel" data-testid="feud-panel">
@@ -173,6 +198,7 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
                       value={value}
                       onChange={(v: string) => change(i, v)}
                       words={words}
+                      disabled={!showingThisTeam}
                       ariaLabel={'Answer ' + (i + 1)}
                     />
                   ) : (
@@ -182,7 +208,7 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
                       autoComplete="off"
                       aria-label={'Answer ' + (i + 1)}
                       value={value}
-                      disabled={locked}
+                      disabled={locked || !showingThisTeam}
                       onChange={(e) => change(i, e.target.value)}
                     />
                   )}
