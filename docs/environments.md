@@ -8,13 +8,14 @@ This file lists variable **names** only. Never write real values here or anywher
 
 | Branch | Environment | Firebase project | Netlify site |
 | ------ | ----------- | ---------------- | ------------ |
-| `dev` | Development | Its own `dev` Firebase project | Its own `dev` Netlify site, deployed from `dev` |
-| `test` | Test / staging | Its own `test` Firebase project | Its own `test` Netlify site, deployed from `test` |
+| `dev` | Development | The shared non-production Firebase project (shared with `test`, kept apart by `VITE_EVENT_ID=dev`) | Its own `dev` Netlify site, deployed from `dev` |
+| `test` | Test / staging | The shared non-production Firebase project (shared with `dev`, kept apart by `VITE_EVENT_ID=test`) | Its own `test` Netlify site, deployed from `test` |
 | `main` | Production | Its own `main` (production) Firebase project | Its own production Netlify site, deployed from `main` |
 
 Rules:
 
-- Each environment has its OWN Firebase project and its OWN Netlify site. Never share a Firebase project or its data between environments.
+- Dev and test share one non-production Firebase project and are kept apart by `VITE_EVENT_ID` (`dev` and `test`). Production uses its own Firebase project.
+- Each environment has its OWN Netlify site.
 - Each Netlify site is linked to its branch and gets the variables of that environment's Firebase project.
 - Promotion order: `feature/*` -> PR -> `dev` -> PR -> `test` -> PR -> `main`.
 
@@ -22,11 +23,13 @@ Rules:
 
 | Environment | Branch | Firebase project | `VITE_EVENT_ID` | Site URL | Used for |
 | ----------- | ------ | ---------------- | --------------- | -------- | -------- |
-| dev | `dev` | Non-production Firebase | `dev` | (owner will fill in) | Integration of feature work; target site for the test plan on a `dev` into `test` promotion |
-| test | `test` | Non-production Firebase | `test` | (owner will fill in) | Rehearsals and QA; target site for the test plan on a `test` into `main` promotion |
+| dev | `dev` | Non-production Firebase | `dev` | https://spot-games-<branch>.netlify.app/ | Integration of feature work; target site for the test plan on a `dev` into `test` promotion |
+| test | `test` | Non-production Firebase | `test` | https://spot-games-<branch>.netlify.app/ | Rehearsals and QA; target site for the test plan on a `test` into `main` promotion |
 | production | `main` | Production Firebase | default (`nye-2026`) | (owner will fill in) | Live event |
 
 ## Environment variables
+
+Do not write the full test site address in the repo: Netlify's secret scan matches it with a Firebase setting and stops the build.
 
 Each environment needs these variables. The names are also listed in `.env.example`.
 
@@ -42,9 +45,9 @@ If `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_DATABASE_URL` or `VITE_FIREBASE_PROJE
 
 ## How the owner sets them
 
-### Firebase (once per environment)
+### Firebase
 
-1. Create one Firebase project for the environment.
+1. Create one non-production Firebase project shared by dev and test, and one separate production Firebase project for production.
 2. Enable Realtime Database.
 3. Enable Anonymous sign-in (Authentication > Sign-in method > Anonymous).
 4. Publish the rules in `database.rules.json` (Realtime Database > Rules).
