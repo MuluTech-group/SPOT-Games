@@ -1,5 +1,6 @@
 import { phaseOf as emojiPhaseOf } from '../emoji-host/emojiData';
 import { phaseOf as feudPhaseOf } from '../family-feud-host/feudData';
+import { versePhaseOf } from '../verse-panel/verseData';
 import { normalizePublic } from '../winners/winnersData';
 
 /** What the host chose for the big screen, stored at /events/{eventId}/display/screen. */
@@ -44,7 +45,7 @@ export interface AutomaticInputs {
 export function automaticView(inputs: AutomaticInputs): ScreenView {
   if (emojiPhaseOf(inputs.emojiStatus) !== 'closed') return 'emoji';
   if (feudPhaseOf(inputs.feudStatus) !== 'closed') return 'family-feud';
-  if (inputs.verseStatus === 'open') return 'verse';
+  if (versePhaseOf(inputs.verseStatus, 0) !== 'closed') return 'verse';
   if (normalizePublic(inputs.winners as Parameters<typeof normalizePublic>[0]).step !== 'idle') return 'winners';
   return 'leaderboard';
 }

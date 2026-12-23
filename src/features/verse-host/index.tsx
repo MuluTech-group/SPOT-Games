@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, isDemoMode } from '../../lib/db';
+import { useNow } from '../../lib/db/useNow';
 import { EVENT_ID, eventPath } from '../../lib/db/event';
 import { PinGate } from '../auth/PinGate';
 import { NightPlanBackLink } from '../host/NightPlanBackLink';
@@ -20,7 +21,10 @@ import {
   rejectSubmission,
   saveVerseContent,
   setVerseStatus,
+  startVerseGame,
   suggestedPoints,
+  verseCountdownSecondsLeft,
+  versePhaseOf,
   undoApproval,
   undoPenalty,
   verseContentPath,
@@ -66,7 +70,10 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
   const scoring = useDbValue<ScoringSettings>(db, eventPath('settings/scoring', eventId));
   const log = useDbValue<Record<string, ScoreEntry>>(db, eventPath('scoreLog', eventId));
 
-  const isOpen = status.value === 'open';
+  const now = useNow(db, 250);
+  const phase = versePhaseOf(status.value, now);
+  const isOpen = phase === 'open';
+  const isCountdown = phase === 'countdown';
   const points = versePoints(scoring.value);
   const list = listSubmissions(subs.value);
   const pending = list.filter((s) => s.status === 'pending');
@@ -92,6 +99,9 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
     <section className="page verse-host">
       <h1>Scrambled verse host</h1>
       <NightPlanBackLink db={db} eventId={eventId} currentPath="/host/verse" />
+      <p className="host-projector-warning" data-testid="host-projector-warning">
+        <strong>Do not share this page on the projector. Share /screen.</strong>
+      </p>
       {message ? (
         <p role="alert" className="verse-error">
           {message}
@@ -101,14 +111,21 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
       <section className="verse-host-section" aria-labelledby="verse-game-title">
         <h2 id="verse-game-title">Game</h2>
         <p>
-          Status: <strong data-testid="verse-game-status">{isOpen ? 'Open' : 'Closed'}</strong>
+          Status:{' '}
+          <strong data-testid="verse-game-status">
+            {isCountdown ? 'Starting… (' + verseCountdownSecondsLeft(status.value, now) + ' s)' : isOpen ? 'Open' : 'Closed'}
+          </strong>
         </p>
         <button
           type="button"
           className="btn btn-primary"
-          onClick={() => run(() => setVerseStatus(db, isOpen ? 'closed' : 'open', eventId))}
+          data-testid="verse-main-button"
+          disabled={isCountdown}
+          onClick={() =>
+            run(() => (isOpen ? setVerseStatus(db, 'closed', eventId) : startVerseGame(db, eventId)))
+          }
         >
-          {isOpen ? 'Close game' : 'Open game'}
+          {isCountdown ? 'Starting…' : isOpen ? 'End game' : 'Start game'}
         </button>
       </section>
 

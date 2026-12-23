@@ -6,28 +6,28 @@ import { createMemoryDb } from '../../lib/db/memoryDb';
 import type { Db } from '../../lib/db/types';
 import { seedDemoEvent } from '../../lib/domain/seed';
 import type { Team } from '../../lib/domain/types';
+import type { ScoreEntry } from '../../lib/domain/types';
 import { hashPin, markUnlocked } from '../auth/pin';
 import {
-  ONE_BY_ONE_KEY,
-  PRACTICE_FEUD_QUESTION,
   bestThisRound,
   feudGamePath,
+  readBoard,
   feudPracticeSubmissionsPath,
   feudSubmissionPath,
 } from './feudData';
 import {
-  endPractice,
   lockQuestion,
   nextQuestion,
   openQuestion,
-  revealNextAnswer,
+  revealAllRemaining,
+  revealAnswer,
   revealQuestion,
-  scoreQuestion,
   selectQuestion,
   setResultsShown,
+  startAnswers,
   startPractice,
 } from './feudGame';
-import FamilyFeudHostPage, { FeudProjectorView, ONE_BY_ONE_IGNORE_MS } from './index';
+import FamilyFeudHostPage, { FeudProjectorView } from './index';
 
 // All content below is generated fake data.
 const EVENT = 'feud-fact-test';
@@ -103,6 +103,7 @@ describe('T37 fun fact and source', () => {
 
   it('an older question without fact or source reveals without them', async () => {
     await openQuestion(db, EVENT, Q2, 1000);
+    await lockQuestion(db, EVENT, 2000);
     await revealQuestion(db, EVENT, 3000);
     const after = await publicState();
     expect(after.fact ?? null).toBeNull();
@@ -112,6 +113,7 @@ describe('T37 fun fact and source', () => {
 
   it('the next question clears the board, fact and source from the public state', async () => {
     await openQuestion(db, EVENT, Q1, 1000);
+    await lockQuestion(db, EVENT, 2000);
     await revealQuestion(db, EVENT, 3000);
     await nextQuestion(db, EVENT);
     const s = await publicState();
@@ -127,6 +129,7 @@ describe('T37 fun fact and source', () => {
     renderProjector();
     await screen.findByTestId('feud-screen-question');
     expect(screen.queryByText(FACT)).toBeNull();
+    await lockQuestion(db, EVENT, 2000);
     await revealQuestion(db, EVENT, 3000);
     // Right after the reveal the projector shows the board only: no fact below it.
     expect(await screen.findByText('Fake answer 10')).toBeInTheDocument();
@@ -143,6 +146,7 @@ describe('T37 fun fact and source', () => {
   it('the projector shows the source even when the fact is empty', async () => {
     await db.set(base + '/content/feud/' + Q2 + '/source', 'Only a source');
     await openQuestion(db, EVENT, Q2, 1000);
+    await lockQuestion(db, EVENT, 2000);
     await revealQuestion(db, EVENT, 3000);
     await setResultsShown(db, EVENT, true);
     renderProjector();
@@ -151,125 +155,69 @@ describe('T37 fun fact and source', () => {
   });
 });
 
-describe('T37 reveal one by one', () => {
-  it('with one by one, answers that are not shown yet are not in the public state; last rank first', async () => {
+describe('T48 mixed-order per-answer reveal', () => {
+  it('answers not revealed yet are not in the public state, and can be revealed in any order with team counts', async () => {
     await openQuestion(db, EVENT, Q1, 1000);
+    await submit(Q1, teamIds[0], ['Fake answer 5', 'Fake answer 2']);
+    await submit(Q1, teamIds[1], ['Fake answer 5']);
     await lockQuestion(db, EVENT, 2000);
-    await revealQuestion(db, EVENT, 3000, undefined, { oneByOne: true });
-    let text = JSON.stringify(await publicState());
-    expect(text).toContain('Fake answer 10');
-    for (let i = 1; i <= 9; i++) expect(text).not.toContain('Fake answer ' + i + '"');
-    // Fact is copied when the host presses Reveal.
-    expect((await publicState()).fact).toBe(FACT);
 
-    await revealNextAnswer(db, EVENT);
-    text = JSON.stringify(await publicState());
-    expect(text).toContain('Fake answer 9');
-    for (let i = 1; i <= 8; i++) expect(text).not.toContain('Fake answer ' + i + '"');
+    // Reveal rank 5 first, then rank 2 (mixed order)
+    expect((await revealAnswer(db, EVENT, 5, 3000)).ok).toBe(true);
+    let state = await publicState();
+    expect(JSON.stringify(state)).toContain('Fake answer 5');
+    expect(JSON.stringify(state)).not.toContain('Fake answer 1"');
+    // Points and results are NOT written before the last answer is revealed!
+    expect(await db.get(base + '/scoreLog')).toBeNull();
+    expect((await db.get<{ result?: unknown }>(feudSubmissionPath(EVENT, Q1, teamIds[0])))?.result).toBeUndefined();
+
+    expect((await revealAnswer(db, EVENT, 2, 3100)).ok).toBe(true);
+    // Cannot reveal the same rank twice
+    expect((await revealAnswer(db, EVENT, 5, 3200)).ok).toBe(false);
 
     renderProjector();
     const board = await screen.findByTestId('feud-screen-board');
-    expect(board).toHaveTextContent('Fake answer 10');
-    expect(board).not.toHaveTextContent('Fake answer 8');
+    expect(board).toHaveTextContent('Fake answer 5');
+    expect(board).toHaveTextContent('2 teams');
+    expect(board).toHaveTextContent('Fake answer 2');
+    expect(board).toHaveTextContent('1 team');
+    expect(board).not.toHaveTextContent('Fake answer 1');
     expect(board.querySelectorAll('li')).toHaveLength(10);
 
-    for (let n = 0; n < 8; n++) await revealNextAnswer(db, EVENT);
-    expect((await publicState()).board).toHaveLength(10);
-    expect((await revealNextAnswer(db, EVENT)).ok).toBe(false);
-  });
-
-  it('"Show all" shows the remaining answers', async () => {
-    await openQuestion(db, EVENT, Q1, 1000);
-    await revealQuestion(db, EVENT, 3000, undefined, { oneByOne: true });
-    expect((await revealNextAnswer(db, EVENT, true)).ok).toBe(true);
-    expect((await publicState()).board).toHaveLength(10);
-  });
-
-  it('scoring does not wait for one by one: every team is scored at the reveal', async () => {
-    await openQuestion(db, EVENT, Q1, 1000);
-    await submit(Q1, teamIds[0], ['Fake answer 3']);
-    await revealQuestion(db, EVENT, 3000, undefined, { oneByOne: true });
+    // Reveal all the rest writes points and results once
+    expect((await revealAllRemaining(db, EVENT, 3500)).ok).toBe(true);
+    state = await publicState();
+    expect(state.board).toHaveLength(10);
+    expect(state.fact).toBe(FACT);
+    await waitFor(() => expect(board).toHaveTextContent('No team'));
     const sub = await db.get<{ result?: { total: number } }>(feudSubmissionPath(EVENT, Q1, teamIds[0]));
-    expect(sub?.result?.total).toBe(8);
+    expect(sub?.result?.total).toBe(6 + 9); // rank 5 (6pt) + rank 2 (9pt)
     const log = (await db.get<Record<string, unknown>>(base + '/scoreLog')) ?? {};
     expect(Object.keys(log).length).toBeGreaterThan(0);
   });
 
-  it('practice one by one keeps unshown practice answers out of the public state', async () => {
-    await startPractice(db, EVENT, 1000);
-    await revealQuestion(db, EVENT, 3000, undefined, { oneByOne: true });
-    const texts = PRACTICE_FEUD_QUESTION.answers.map((a) => a.text);
-    let s = JSON.stringify(await publicState());
-    expect(s).toContain(texts[3]);
-    expect(s).not.toContain(texts[0]);
-    await revealNextAnswer(db, EVENT);
-    s = JSON.stringify(await publicState());
-    expect(s).toContain(texts[2]);
-    expect(s).not.toContain(texts[1]);
-    await revealNextAnswer(db, EVENT, true);
-    s = JSON.stringify(await publicState());
-    for (const t of texts) expect(s).toContain(t);
-    await endPractice(db, EVENT);
-  });
-
-  it('the host page offers the choice, remembers it on the device, and shows Reveal next and Show all', async () => {
+  it('the host page has one Reveal button per answer and Reveal all the rest, with no one-by-one checkbox', async () => {
     await unlock();
-    await openQuestion(db, EVENT, Q1, 1000);
-    await lockQuestion(db, EVENT, 2000);
-    const user = userEvent.setup();
+    await openQuestion(db, EVENT, Q1, db.now());
     const view = renderHost();
-    const box = await screen.findByTestId('feud-one-by-one');
-    expect(box).not.toBeChecked();
-    await user.click(box);
-    expect(window.localStorage.getItem(ONE_BY_ONE_KEY)).toBe('1');
-    await user.click(screen.getByTestId('feud-main-button'));
-    await waitFor(async () => expect((await publicState()).board).toHaveLength(1));
-    expect(JSON.stringify(await publicState())).not.toContain('Fake answer 1"');
-    const revealNext = await screen.findByTestId('feud-reveal-next');
-    // Two quick clicks (like a touch double-tap) must reveal only one answer.
-    revealNext.click();
-    revealNext.click();
-    await waitFor(async () => expect((await publicState()).board).toHaveLength(2));
-    expect((await publicState()).board).toHaveLength(2);
-    await waitFor(() => expect(screen.getByTestId('feud-show-all')).not.toBeDisabled());
-    await user.click(screen.getByTestId('feud-show-all'));
-    await waitFor(async () => expect((await publicState()).board).toHaveLength(10));
-    await waitFor(() => expect(screen.queryByTestId('feud-reveal-steps')).toBeNull());
-    view.unmount();
-    renderHost();
-    expect(await screen.findByTestId('feud-one-by-one')).toBeChecked();
-  });
+    await screen.findByTestId('feud-main-button');
+    // No reveal button while answers are open
+    expect(screen.queryByTestId('feud-reveal-btn-1')).toBeNull();
+    expect(screen.queryByTestId('feud-reveal-all')).toBeNull();
+    expect(screen.queryByTestId('feud-one-by-one')).toBeNull();
 
-  it('a stray tap on "Reveal one by one" right after "Show all" is ignored; a later tap toggles it', async () => {
-    await unlock();
-    await openQuestion(db, EVENT, Q1, 1000);
+    await lockQuestion(db, EVENT, db.now());
     const user = userEvent.setup();
-    renderHost();
-    const box = await screen.findByTestId('feud-one-by-one');
-    await user.click(box);
-    expect(box).toBeChecked();
-    await user.click(screen.getByTestId('feud-main-button'));
-    await waitFor(async () => expect((await publicState()).board).toHaveLength(1));
-    await revealNextAnswer(db, EVENT);
-    const showAll = await screen.findByTestId('feud-show-all');
-    showAll.click();
+    const btn3 = await screen.findByTestId('feud-reveal-btn-3');
+    await user.click(btn3);
+    await screen.findByTestId('feud-revealed-3');
+    expect(screen.queryByTestId('feud-reveal-btn-3')).toBeNull();
+
+    await new Promise((r) => setTimeout(r, 350));
+    await user.click(screen.getByTestId('feud-reveal-all'));
     await waitFor(async () => expect((await publicState()).board).toHaveLength(10));
-    await waitFor(() => expect(screen.queryByTestId('feud-reveal-steps')).toBeNull());
-
-    // Second tap of a double tap lands on the checkbox: ignored, still on and still saved as on.
-    const checkbox = screen.getByTestId('feud-one-by-one') as HTMLInputElement;
-    checkbox.click();
-    expect(checkbox).toBeChecked();
-    expect(window.localStorage.getItem(ONE_BY_ONE_KEY)).toBe('1');
-
-    // After the ignore window, the checkbox works normally again.
-    await new Promise((resolve) => setTimeout(resolve, ONE_BY_ONE_IGNORE_MS + 100));
-    await user.click(checkbox);
-    expect(checkbox).not.toBeChecked();
-    expect(window.localStorage.getItem(ONE_BY_ONE_KEY)).toBe('0');
-    await user.click(checkbox);
-    expect(checkbox).toBeChecked();
-    expect(window.localStorage.getItem(ONE_BY_ONE_KEY)).toBe('1');
+    expect(screen.queryByTestId('feud-reveal-all')).toBeNull();
+    view.unmount();
   });
 });
 
@@ -297,7 +245,7 @@ describe('T37 best this round', () => {
     await submit(Q1, teamIds[1], ['Fake answer 1']);
     await submit(Q1, teamIds[2], ['Fake answer 2']);
     await submit(Q1, teamIds[3], ['Fake answer 4']);
-    await scoreQuestion(db, EVENT, 2000);
+    await lockQuestion(db, EVENT, 2000);
     await revealQuestion(db, EVENT, 3000);
   }
 
@@ -326,7 +274,7 @@ describe('T37 best this round', () => {
   it('best this round is not shown before the reveal', async () => {
     await openQuestion(db, EVENT, Q1, 1000);
     await submit(Q1, teamIds[0], ['Fake answer 1']);
-    await scoreQuestion(db, EVENT, 2000);
+    await lockQuestion(db, EVENT, 2000);
     renderProjector();
     await screen.findByTestId('feud-screen-question');
     expect(screen.queryByTestId('feud-screen-best')).toBeNull();
@@ -334,8 +282,10 @@ describe('T37 best this round', () => {
 
   it('practice shows no "Best this round"', async () => {
     await startPractice(db, EVENT, 1000);
-    await db.set(feudPracticeSubmissionsPath(EVENT) + '/' + teamIds[0], { boxes: ['Fake practice one'], updatedAt: 1 });
-    await revealQuestion(db, EVENT, 3000);
+    await startAnswers(db, EVENT, 6000);
+    await db.set(feudPracticeSubmissionsPath(EVENT) + '/' + teamIds[0], { boxes: ['Fake practice one'], updatedAt: 6500 });
+    await lockQuestion(db, EVENT, 7000);
+    await revealQuestion(db, EVENT, 8000);
     renderProjector();
     await screen.findByText('Fake practice one');
     expect(screen.queryByTestId('feud-screen-best')).toBeNull();
@@ -347,7 +297,7 @@ describe('T37 fun fact and top teams as a stage instead of the board (#102 revie
     await openQuestion(db, EVENT, Q1, 1000);
     await submit(Q1, teamIds[0], ['Fake answer 1']);
     await submit(Q1, teamIds[1], ['Fake answer 2']);
-    await scoreQuestion(db, EVENT, 2000);
+    await lockQuestion(db, EVENT, 2000);
     await revealQuestion(db, EVENT, 3000);
   }
 
@@ -355,6 +305,7 @@ describe('T37 fun fact and top teams as a stage instead of the board (#102 revie
     await openQuestion(db, EVENT, Q1, 1000);
     expect((await setResultsShown(db, EVENT, true)).ok).toBe(false);
     expect((await publicState()).resultsShown ?? null).toBeNull();
+    await lockQuestion(db, EVENT, 2000);
     await revealQuestion(db, EVENT, 3000);
     expect((await setResultsShown(db, EVENT, true)).ok).toBe(true);
     expect((await publicState()).resultsShown).toBe(true);
@@ -368,6 +319,7 @@ describe('T37 fun fact and top teams as a stage instead of the board (#102 revie
     await nextQuestion(db, EVENT);
     expect((await publicState()).resultsShown ?? null).toBeNull();
     await openQuestion(db, EVENT, undefined, 4000);
+    await lockQuestion(db, EVENT, 5000);
     await revealQuestion(db, EVENT, 6000);
     expect((await publicState()).resultsShown ?? null).toBeNull();
     await setResultsShown(db, EVENT, true);
@@ -377,7 +329,9 @@ describe('T37 fun fact and top teams as a stage instead of the board (#102 revie
 
   it('practice cannot switch to the results stage', async () => {
     await startPractice(db, EVENT, 1000);
-    await revealQuestion(db, EVENT, 3000);
+    await startAnswers(db, EVENT, 6000);
+    await lockQuestion(db, EVENT, 7000);
+    await revealQuestion(db, EVENT, 8000);
     expect((await setResultsShown(db, EVENT, true)).ok).toBe(false);
     expect((await publicState()).resultsShown ?? null).toBeNull();
   });
@@ -390,10 +344,11 @@ describe('T37 fun fact and top teams as a stage instead of the board (#102 revie
     await screen.findByTestId('feud-main-button');
     expect(screen.queryByTestId('feud-results-toggle')).toBeNull();
 
-    await revealQuestion(db, EVENT, 3000, undefined, { oneByOne: true });
-    expect(await screen.findByTestId('feud-reveal-next')).toBeInTheDocument();
+    await lockQuestion(db, EVENT, 2000);
+    await revealAnswer(db, EVENT, 10, 2500);
+    expect(await screen.findByTestId('feud-reveal-all')).toBeInTheDocument();
     expect(screen.queryByTestId('feud-results-toggle')).toBeNull();
-    await revealNextAnswer(db, EVENT, true);
+    await revealAllRemaining(db, EVENT, 3000);
     const toggle = await screen.findByTestId('feud-results-toggle');
     expect(toggle).toHaveTextContent('Show fun fact and top teams');
 
@@ -404,7 +359,7 @@ describe('T37 fun fact and top teams as a stage instead of the board (#102 revie
     expect(await screen.findByTestId('feud-results-stage')).toHaveTextContent(FACT);
     expect(screen.queryByTestId('feud-screen-board')).toBeNull();
     const back = await screen.findByTestId('feud-results-toggle');
-    expect(back).toHaveTextContent('Show the board on the projector');
+    expect(back).toHaveTextContent('Back to board');
     await userEvent.click(back);
     await waitFor(async () => expect((await publicState()).resultsShown ?? null).toBeNull());
     expect(await screen.findByTestId('feud-screen-board')).toBeInTheDocument();
@@ -415,10 +370,81 @@ describe('T37 fun fact and top teams as a stage instead of the board (#102 revie
   it('a revealed question without a fact, a source or scored teams offers no results button', async () => {
     await unlock();
     await openQuestion(db, EVENT, Q2, 1000);
+    await lockQuestion(db, EVENT, 2000);
     await revealQuestion(db, EVENT, 3000);
     renderHost();
     await screen.findByTestId('feud-main-button');
     await screen.findByText('Name another fake thing');
     expect(screen.queryByTestId('feud-results-toggle')).toBeNull();
+  });
+});
+
+describe('T48 Reveal all the rest (restored regression)', () => {
+  async function lockedWithTwoRevealed() {
+    await unlock();
+    await openQuestion(db, EVENT, Q1, db.now());
+    await submit(Q1, teamIds[0], ['Fake answer 3']);
+    await lockQuestion(db, EVENT, db.now());
+    const view = renderHost();
+    const user = userEvent.setup();
+    // Reveal two answers one by one, in mixed order.
+    await user.click(await screen.findByTestId('feud-reveal-btn-7'));
+    await screen.findByTestId('feud-revealed-7');
+    await new Promise((r) => setTimeout(r, 350));
+    await user.click(screen.getByTestId('feud-reveal-btn-2'));
+    await screen.findByTestId('feud-revealed-2');
+    expect(readBoard((await publicState()).board)).toHaveLength(2);
+    expect(await db.get(base + '/scoreLog')).toBeNull();
+    await new Promise((r) => setTimeout(r, 350));
+    return { view, user };
+  }
+
+  async function expectRevealedOnce() {
+    await waitFor(async () => expect(readBoard((await publicState()).board)).toHaveLength(10));
+    await waitFor(() => expect(screen.queryByTestId('feud-reveal-all')).toBeNull());
+    const state = await publicState();
+    expect(state.status).toEqual({ status: 'revealed', state: 'open' });
+    expect(state.questionId).toBe(Q1);
+    const log = (await db.get<Record<string, ScoreEntry>>(base + '/scoreLog')) ?? {};
+    expect(Object.keys(log)).toHaveLength(6);
+    expect(log['feud-' + Q1 + '-' + teamIds[0]]?.points).toBe(8);
+    return { state, log };
+  }
+
+  it('"Reveal all the rest" reveals the remaining answers, and a second tap right after does no harm', async () => {
+    const { view } = await lockedWithTwoRevealed();
+    const revealAll = screen.getByTestId('feud-reveal-all');
+    // Two quick clicks (like a touch double-tap) reveal the rest once.
+    revealAll.click();
+    revealAll.click();
+    const { state, log } = await expectRevealedOnce();
+    // A late second tap on the same (now removed) button changes nothing.
+    revealAll.click();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(await publicState()).toEqual(state);
+    expect((await db.get<Record<string, ScoreEntry>>(base + '/scoreLog')) ?? {}).toEqual(log);
+    view.unmount();
+  });
+
+  it('a double tap on the main button "Reveal all the rest" does not also press "Next question"', async () => {
+    const { view, user } = await lockedWithTwoRevealed();
+    const main = screen.getByTestId('feud-main-button');
+    expect(main).toHaveTextContent('Reveal all the rest');
+    // Two quick clicks (like a touch double-tap). The second lands on the same button,
+    // which now reads "Next question".
+    main.click();
+    main.click();
+    const { state, log } = await expectRevealedOnce();
+    await new Promise((r) => setTimeout(r, 200));
+    expect(await publicState()).toEqual(state);
+    expect((await db.get<Record<string, ScoreEntry>>(base + '/scoreLog')) ?? {}).toEqual(log);
+
+    // After the double-tap protection ends, Next question works normally (no countdown).
+    await new Promise((r) => setTimeout(r, 800));
+    await user.click(screen.getByTestId('feud-main-button'));
+    await waitFor(async () => expect((await publicState()).questionId).toBe(Q2));
+    expect((await publicState()).status).toEqual({ status: 'shown', state: 'open' });
+    expect((await db.get<Record<string, ScoreEntry>>(base + '/scoreLog')) ?? {}).toEqual(log);
+    view.unmount();
   });
 });

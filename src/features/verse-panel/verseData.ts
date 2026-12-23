@@ -252,8 +252,49 @@ export async function saveVerseContent(db: Db, content: VerseContent, eventId: s
   await db.set(verseContentPath(eventId), { reference: content.reference, text: content.text });
 }
 
+/** Length of the Scrambled verse start countdown in milliseconds (5, 4, 3, 2, 1). */
+export const VERSE_COUNTDOWN_MS = 5000;
+
+export type VersePhase = 'closed' | 'countdown' | 'open';
+
+export function verseCountdownEndsAt(raw: unknown): number | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as { status?: unknown; countdownEndsAt?: unknown };
+  return r.status === 'countdown' && typeof r.countdownEndsAt === 'number' && Number.isFinite(r.countdownEndsAt)
+    ? r.countdownEndsAt
+    : null;
+}
+
+/** Effective phase of Scrambled verse at time `now` on the shared clock. */
+export function versePhaseOf(raw: unknown, now: number): VersePhase {
+  if (raw === 'open') return 'open';
+  const endsAt = verseCountdownEndsAt(raw);
+  if (endsAt !== null) return now < endsAt ? 'countdown' : 'open';
+  return 'closed';
+}
+
+/** Countdown number (5, 4, 3, 2, 1) while starting, or 0 once open. */
+export function verseCountdownSecondsLeft(raw: unknown, now: number): number {
+  const endsAt = verseCountdownEndsAt(raw);
+  if (endsAt === null) return 0;
+  return Math.max(0, Math.ceil((endsAt - now) / 1000));
+}
+
 export async function setVerseStatus(db: Db, status: VerseGameStatus, eventId: string = EVENT_ID): Promise<void> {
   await db.set(verseStatusPath(eventId), status);
+}
+
+/** Starts Scrambled verse with a 5-second countdown; opens automatically on phones at 0. */
+export async function startVerseGame(
+  db: Db,
+  eventId: string = EVENT_ID,
+  now: number = db.now(),
+): Promise<void> {
+  await db.set(verseStatusPath(eventId), {
+    status: 'countdown',
+    state: 'open',
+    countdownEndsAt: now + VERSE_COUNTDOWN_MS,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -290,7 +331,8 @@ export async function submitVerse(
   if (!reference) return { ok: false, error: 'Enter the verse reference.' };
   if (!text) return { ok: false, error: 'Enter the verse in order.' };
   const status = await db.get<unknown>(verseStatusPath(eventId));
-  if (status !== 'open') return { ok: false, error: 'The game is not open.' };
+  const at = input.at ?? db.now();
+  if (versePhaseOf(status, at) !== 'open') return { ok: false, error: 'The game is not open.' };
 
   const id = 'sub-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
   // One plain write at the single submission path: the database rules let a leader write there, not at the team path above it.
