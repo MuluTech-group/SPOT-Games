@@ -4,10 +4,8 @@
 body:has(.screen-root) {
   overflow: hidden;
 }
-.app:has(.screen-root) > .demo-banner,
-.app:has(.screen-root) > .app-header,
-.app:has(.screen-root) > .app-border,
-.app:has(.screen-root) > .pattern-band {
+/* T52: the fixed menu bar stays on /screen; only the demo banner is hidden. */
+.app:has(.screen-root) > .demo-banner {
   display: none;
 }
 .app-main:has(.screen-root) {
@@ -21,8 +19,8 @@ body:has(.screen-root) {
   inset: 0;
   z-index: 10;
   width: 100vw;
-  height: 100vh;
-  height: 100dvh;
+  height: calc(100vh - var(--app-top-offset));
+  height: calc(100dvh - var(--app-top-offset));
   overflow: hidden;
   background: var(--color-ivory);
   color: var(--color-text);

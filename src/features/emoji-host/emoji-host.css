@@ -110,8 +110,8 @@ body:has(.emoji-screen) {
   inset: 0;
   z-index: 5;
   box-sizing: border-box;
-  height: 100vh;
-  height: 100dvh;
+  height: calc(100vh - var(--app-top-offset));
+  height: calc(100dvh - var(--app-top-offset));
   min-height: 0;
   overflow: hidden;
   display: flex;

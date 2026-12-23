@@ -41,10 +41,8 @@ body:has(.winners-screen) {
   overflow: hidden;
   background: #0f172a;
 }
-.app:has(.winners-screen) > .demo-banner,
-.app:has(.winners-screen) > .app-header,
-.app:has(.winners-screen) > .app-border,
-.app:has(.winners-screen) > .pattern-band {
+/* T52: the fixed menu bar stays on /winners; only the demo banner is hidden. */
+.app:has(.winners-screen) > .demo-banner {
   display: none;
 }
 .app-main:has(> .winners-screen) {
@@ -58,8 +56,8 @@ body:has(.winners-screen) {
   inset: 0;
   z-index: 10;
   width: 100vw;
-  height: 100vh;
-  height: 100dvh;
+  height: calc(100vh - var(--app-top-offset));
+  height: calc(100dvh - var(--app-top-offset));
   box-sizing: border-box;
   padding: 2.5vh 3vw;
   display: flex;
