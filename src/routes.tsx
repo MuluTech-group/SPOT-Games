@@ -16,6 +16,7 @@ import VerseHostPage from './features/verse-host';
 import QuestionBoardPage from './features/questions';
 import FamilyFeudHostPage from './features/family-feud-host';
 import RehearsalPage from './features/rehearsal';
+import ScreenPage from './features/screen';
 
 /** All app routes, registered once. */
 export function AppRoutes() {
@@ -37,6 +38,7 @@ export function AppRoutes() {
       <Route path="/settings" element={<SettingsPage />} />
       <Route path="/settings/event" element={<EventToolsPage />} />
       <Route path="/board" element={<BoardPage />} />
+      <Route path="/screen" element={<ScreenPage />} />
       <Route path="/t/:code" element={<TeamPage />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>

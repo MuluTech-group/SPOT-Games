@@ -53,7 +53,7 @@ export default function EmojiHostPage({ db = appDb, eventId = EVENT_ID }: PagePr
   const screenView = params.get('view') === 'screen';
   return (
     <PinGate title="Emoji puzzles" db={db} eventId={eventId}>
-      {screenView ? <ProjectorView db={db} eventId={eventId} /> : <HostView db={db} eventId={eventId} />}
+      {screenView ? <EmojiProjectorView db={db} eventId={eventId} /> : <HostView db={db} eventId={eventId} />}
     </PinGate>
   );
 }
@@ -276,7 +276,8 @@ function ImportBox({ db, eventId, onSaved }: { db: Db; eventId: string; onSaved:
   );
 }
 
-function ProjectorView({ db, eventId }: { db: Db; eventId: string }) {
+/** Projector view of the emoji game (also used by the big screen, /screen). */
+export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string }) {
   const { state, current } = useGame(db, eventId);
   const now = useNow(db, 250);
   const left = secondsLeft(state.endsAt, now);
