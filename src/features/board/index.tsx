@@ -87,11 +87,11 @@ export default function BoardPage({ db = appDb, eventId = EVENT_ID }: BoardPageP
           )}
         </>
       )}
+      <ProjectorBrand />
       <footer className="board-footer">
         <span className="board-event-name" data-testid="board-event-name">{eventName}</span>
         <ConnectionBadge db={db} />
       </footer>
-      <ProjectorBrand saintPaul={hidden} />
     </section>
   );
 }

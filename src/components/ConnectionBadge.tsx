@@ -2,21 +2,28 @@ import { useEffect, useState } from 'react';
 import type { Db } from '../lib/db/types';
 
 export interface ConnectionBadgeProps {
-  db: Pick<Db, 'subscribeConnection'>;
+  db: Pick<Db, 'subscribeConnection' | 'subscribeError'>;
 }
 
 /**
- * Shows the connection status in the app header:
- * "Online" or "Offline - changes will sync".
- * Combines the backend connection state with the browser's online/offline state.
+ * Shows the connection status in the app header (and /board footer):
+ * "Online", "Trying again..." (when event data cannot be reached), or
+ * "Offline - changes will sync".
+ * Combines the backend connection state, database reachability, and browser online state.
  */
 export function ConnectionBadge({ db }: ConnectionBadgeProps) {
   const [backendOnline, setBackendOnline] = useState(true);
+  const [dataError, setDataError] = useState(false);
   const [browserOnline, setBrowserOnline] = useState(() =>
     typeof navigator === 'undefined' ? true : navigator.onLine !== false,
   );
 
   useEffect(() => db.subscribeConnection(setBackendOnline), [db]);
+
+  useEffect(() => {
+    if (!db.subscribeError) return;
+    return db.subscribeError(setDataError);
+  }, [db]);
 
   useEffect(() => {
     const goOnline = () => setBrowserOnline(true);
@@ -29,16 +36,23 @@ export function ConnectionBadge({ db }: ConnectionBadgeProps) {
     };
   }, []);
 
-  const online = backendOnline && browserOnline;
+  const online = backendOnline && browserOnline && !dataError;
+  const label = dataError
+    ? 'Trying again...'
+    : online
+      ? 'Online'
+      : 'Offline - changes will sync';
+
   return (
     <span
       className={`connection-badge ${online ? 'is-online' : 'is-offline'}`}
       role="status"
       aria-live="polite"
       data-online={online}
+      data-error={dataError ? 'true' : undefined}
     >
       <span className="connection-dot" aria-hidden="true" />
-      {online ? 'Online' : 'Offline - changes will sync'}
+      {label}
     </span>
   );
 }
