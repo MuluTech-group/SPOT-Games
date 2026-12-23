@@ -1,10 +1,10 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
-import type { Guest, ScoreEntry, Settings, Team } from '../../lib/domain/types';
+import type { ScoreEntry, Settings } from '../../lib/domain/types';
 import { useDbValue } from '../board/useBoard';
 import {
   GAMES,
@@ -179,7 +179,6 @@ function HostContent({
         eventId={eventId}
         log={scoreLog.value}
         teams={teams.value}
-        guests={guests.value}
         onError={setError}
         onStatus={setStatus}
       />
@@ -402,7 +401,6 @@ function ScoreFeed({
   eventId,
   log,
   teams,
-  guests,
   onError,
   onStatus,
 }: {
@@ -410,7 +408,6 @@ function ScoreFeed({
   eventId: string;
   log: ScoreLogMap;
   teams: TeamMap;
-  guests: GuestMap;
   onError: (m: string | null) => void;
   onStatus: (m: string | null) => void;
 }) {
@@ -418,7 +415,6 @@ function ScoreFeed({
   const feed = feedEntries(log);
   const [pendingUndo, setPendingUndo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  void guests;
 
   const teamName = (tid: string) => teams?.[tid]?.name ?? tid;
 
@@ -527,4 +523,3 @@ function ConfirmUndo({
   );
 }
 
-export { useEffect };

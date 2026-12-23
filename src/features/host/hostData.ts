@@ -189,7 +189,9 @@ export const GAMES: GameDef[] = [
 ];
 
 /** Folders under src/features that exist in this build. */
-export function availableGameFolders(modules: Record<string, unknown> = import.meta.glob('../*/index.tsx')): Set<string> {
+export function availableGameFolders(
+  modules: Record<string, unknown> = import.meta.glob('../{emoji-host,verse-host,family-feud-host}/index.tsx'),
+): Set<string> {
   const folders = new Set<string>();
   for (const key of Object.keys(modules)) {
     const m = /^\.\.\/([^/]+)\/index\.tsx$/.exec(key);
