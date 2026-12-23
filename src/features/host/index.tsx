@@ -113,6 +113,7 @@ function HostContent({
   return (
     <section className="page host-page" data-testid="host-page">
       <h1>Host</h1>
+      <p><Link to="/host/ready">Ready for tonight</Link></p>
       <p><Link to="/host/questions">Question board</Link></p>
       <p><Link to="/host/rehearsal">Rehearsal mode</Link></p>
       {error ? (
