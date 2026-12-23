@@ -1,0 +1,153 @@
+/**
+ * One simulated device (a staff laptop or a leader phone) for the full-night emulator run.
+ * Uses the app's own FirebaseDb and game functions. Loaded by worker.mjs through Vite,
+ * which points firebase/database and firebase/auth at the local emulators.
+ */
+import { createFirebaseDb, type FirebaseDb } from '../../src/lib/db/firebaseDb';
+import { eventPath } from '../../src/lib/db/event';
+import { addGuest, createTeam, setLeader } from '../../src/lib/domain/teams';
+import type { TeamColor } from '../../src/lib/domain/types';
+import * as emoji from '../../src/features/emoji-host/emojiGame';
+import type { Choice } from '../../src/features/emoji-host/emojiData';
+import * as feud from '../../src/features/family-feud-host/feudGame';
+import { feudSubmissionPath } from '../../src/features/family-feud-host/feudData';
+import * as verse from '../../src/features/verse-panel/verseData';
+import * as winners from '../../src/features/winners/winnersGame';
+import { writePresence } from '../../src/features/team-page/leaderPresence';
+
+export interface ClientOptions {
+  projectId: string;
+  eventId: string;
+}
+
+let db: FirebaseDb;
+let eventId = 'nye-2026';
+
+type Args = Record<string, unknown>;
+const s = (a: Args, k: string) => String(a[k]);
+
+const handlers: Record<string, (a: Args) => Promise<unknown>> = {
+  async init(a) {
+    const o = a as unknown as ClientOptions;
+    eventId = o.eventId;
+    db = createFirebaseDb({
+      apiKey: 'fake-api-key',
+      projectId: o.projectId,
+      authDomain: o.projectId + '.firebaseapp.com',
+      databaseURL: 'https://' + o.projectId + '-default-rtdb.firebaseio.com',
+    });
+    // Wait until anonymous sign-in finished: a read of settings works for any signed-in user.
+    await db.get(eventPath('settings', eventId));
+    return true;
+  },
+  async signInStaff(a) {
+    await db.signInStaff(s(a, 'email'), s(a, 'password'));
+    return db.isStaffSignedIn();
+  },
+  async set(a) {
+    await db.set(s(a, 'path'), a.value);
+    return true;
+  },
+  async get(a) {
+    return db.get(s(a, 'path'));
+  },
+  async createTeam(a) {
+    return createTeam(db, a.color as TeamColor, eventId);
+  },
+  async addGuest(a) {
+    return addGuest(db, s(a, 'name'), s(a, 'teamId'));
+  },
+  async setLeader(a) {
+    await setLeader(db, s(a, 'teamId'), s(a, 'guestId'));
+    return true;
+  },
+  async presence(a) {
+    await writePresence(db, eventId, s(a, 'teamId'));
+    return true;
+  },
+  async goOffline() {
+    db.goOffline();
+    return true;
+  },
+  async goOnline() {
+    db.goOnline();
+    return true;
+  },
+  async connected() {
+    return new Promise<boolean>((resolve) => {
+      const unsub = db.subscribeConnection((online) => {
+        setTimeout(() => unsub(), 0);
+        resolve(online);
+      });
+    });
+  },
+  // Emoji
+  async emojiOpen(a) {
+    return emoji.openQuestion(db, eventId, typeof a.questionId === 'string' ? a.questionId : undefined);
+  },
+  async emojiLock() {
+    return emoji.lockQuestion(db, eventId);
+  },
+  async emojiReveal() {
+    return emoji.revealQuestion(db, eventId);
+  },
+  async emojiNext() {
+    return emoji.nextQuestion(db, eventId);
+  },
+  async emojiAnswer(a) {
+    return emoji.submitAnswer(db, eventId, s(a, 'questionId'), s(a, 'teamId'), s(a, 'choice') as Choice);
+  },
+  // Family Feud
+  async feudPress(a) {
+    // The host page keeps games/family-feud subscribed; read it first so this device's cache is warm
+    // before a transaction runs (a cold cache makes the first transaction pass see null).
+    await db.get(eventPath('games/family-feud', eventId));
+    return feud.pressMainButton(db, eventId, a.expected as feud.ExpectedStep | undefined);
+  },
+  async feudSave(a) {
+    try {
+      await db.update(feudSubmissionPath(eventId, s(a, 'questionId'), s(a, 'teamId')), {
+        boxes: a.boxes,
+        updatedAt: db.now(),
+      });
+      return 'saved';
+    } catch (e) {
+      return 'refused: ' + (e as Error).message;
+    }
+  },
+  // Verse
+  async verseStatus(a) {
+    await verse.setVerseStatus(db, s(a, 'status') as 'open' | 'closed', eventId);
+    return true;
+  },
+  async verseSubmit(a) {
+    return verse.submitVerse(db, { teamId: s(a, 'teamId'), reference: s(a, 'reference'), text: s(a, 'text'), eventId });
+  },
+  async verseApprove(a) {
+    return verse.approveSubmission(db, s(a, 'submissionId'), Number(a.points), eventId);
+  },
+  async verseReject(a) {
+    return verse.rejectSubmission(db, s(a, 'submissionId'), eventId);
+  },
+  // Winners
+  async winnersPrepare() {
+    return winners.prepare(db, eventId);
+  },
+  async winnersNext() {
+    return winners.showNext(db, eventId);
+  },
+  /** Keeps a live subscription, as the real pages do, so this device's cache is warm for transactions. */
+  async watch(a) {
+    db.subscribe(s(a, 'path'), () => undefined);
+    return true;
+  },
+  async now() {
+    return db.now();
+  },
+};
+
+export async function handle(cmd: string, args: Args): Promise<unknown> {
+  const h = handlers[cmd];
+  if (!h) throw new Error('Unknown command ' + cmd);
+  return h(args ?? {});
+}
