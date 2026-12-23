@@ -10,18 +10,24 @@ import {
   createTeam,
   moveGuest,
   placeGuests,
+  removeGuest,
+  renameGuest,
+  restoreGuest,
+  retireBlockedReason,
+  retireTeam,
   setLeader,
   swapLeader,
   type GuestWithId,
   type TeamWithId,
 } from '../../lib/domain/teams';
-import type { Guest, Settings, Team, TeamColor } from '../../lib/domain/types';
+import type { Guest, ScoreEntry, Settings, Team, TeamColor } from '../../lib/domain/types';
 import {
   MAX_GROUP_SIZE,
   colorOf,
   guestList,
   isPossibleDuplicate,
   memberCounts,
+  normalizeName,
   openTeams,
   searchGuests,
   teamLink,
@@ -66,6 +72,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   const settings = useValue<Partial<Settings>>(db, eventPath('settings', eventId)).value;
   const teamsRaw = useValue<Record<string, Team>>(db, eventPath('teams', eventId));
   const guestsRaw = useValue<Record<string, Guest>>(db, eventPath('guests', eventId)).value;
+  const scoreLog = useValue<Record<string, ScoreEntry>>(db, eventPath('scoreLog', eventId)).value;
 
   const colors = useMemo(() => toArray<TeamColor>(settings?.teamColors), [settings?.teamColors]);
   const teamSize = teamSizeOf(settings);
@@ -348,10 +355,21 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         />
       ) : null}
 
-      <TeamsOverview teams={teams} guests={guests} counts={counts} teamSize={teamSize} colors={colors} onShowQr={(teamId) => setQr({ teamId })} />
+      <TeamsOverview
+        db={db}
+        eventId={eventId}
+        teams={teams}
+        guests={guests}
+        counts={counts}
+        teamSize={teamSize}
+        colors={colors}
+        scoreLog={scoreLog}
+        onShowQr={(teamId) => setQr({ teamId })}
+      />
 
       <GuestList
         db={db}
+        eventId={eventId}
         guests={guests}
         teams={teams}
         teamsById={teamsById}
@@ -440,13 +458,19 @@ function TeamQrPanel({
 }
 
 function TeamsOverview({
+  db,
+  eventId,
   teams,
   guests,
   counts,
   teamSize,
   colors,
+  scoreLog,
   onShowQr,
 }: {
+  db: Db;
+  eventId: string;
+  scoreLog: Record<string, ScoreEntry> | null;
   teams: TeamWithId[];
   guests: GuestWithId[];
   counts: Record<string, number>;
@@ -454,9 +478,24 @@ function TeamsOverview({
   colors: TeamColor[];
   onShowQr: (teamId: string) => void;
 }) {
+  const [confirmRetire, setConfirmRetire] = useState<string | null>(null);
+  const [retireMessage, setRetireMessage] = useState<string | null>(null);
+
+  async function retire(t: TeamWithId) {
+    try {
+      await retireTeam(db, t.id, eventId);
+      setRetireMessage(t.name + ' was retired.');
+    } catch (err) {
+      setRetireMessage(err instanceof Error ? err.message : String(err));
+    } finally {
+      setConfirmRetire(null);
+    }
+  }
+
   return (
     <section className="checkin-card" aria-labelledby="checkin-teams-title">
       <h2 id="checkin-teams-title">Teams</h2>
+      {retireMessage ? <p role="status">{retireMessage}</p> : null}
       {teams.length === 0 ? (
         <p className="muted">No teams yet.</p>
       ) : (
@@ -482,6 +521,23 @@ function TeamsOverview({
                     Show QR for {t.name}
                   </button>
                 ) : null}
+                {retireBlockedReason(t.id, Object.fromEntries(guests.map((g) => [g.id, g])), scoreLog) === null ? (
+                  confirmRetire === t.id ? (
+                    <span className="checkin-confirm" role="group" aria-label={'Retire ' + t.name + '?'}>
+                      Retire {t.name}?{' '}
+                      <button type="button" className="btn-small" onClick={() => retire(t)}>
+                        Yes, retire
+                      </button>{' '}
+                      <button type="button" className="btn-small" onClick={() => setConfirmRetire(null)}>
+                        Cancel
+                      </button>
+                    </span>
+                  ) : (
+                    <button type="button" className="btn-small" onClick={() => setConfirmRetire(t.id)}>
+                      Retire empty team {t.name}
+                    </button>
+                  )
+                ) : null}
               </li>
             );
           })}
@@ -491,8 +547,31 @@ function TeamsOverview({
   );
 }
 
+const GUEST_LIST_LIMIT = 50;
+
+function readLastRemoved(key: string): { id: string; name: string } | null {
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { id?: unknown; name?: unknown };
+    return typeof parsed?.id === 'string' && typeof parsed?.name === 'string' ? { id: parsed.id, name: parsed.name } : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLastRemoved(key: string, value: { id: string; name: string } | null): void {
+  try {
+    if (value) sessionStorage.setItem(key, JSON.stringify(value));
+    else sessionStorage.removeItem(key);
+  } catch {
+    // Storage unavailable: undo still works until the page is left.
+  }
+}
+
 function GuestList({
   db,
+  eventId,
   guests,
   teams,
   teamsById,
@@ -503,6 +582,7 @@ function GuestList({
   onError,
 }: {
   db: Db;
+  eventId: string;
   guests: GuestWithId[];
   teams: TeamWithId[];
   teamsById: Map<string, TeamWithId>;
@@ -515,7 +595,76 @@ function GuestList({
   const uid = useId();
   const [query, setQuery] = useState('');
   const [moveTo, setMoveTo] = useState<Record<string, string>>({});
-  const shown = searchGuests(guests, query);
+  const [showAll, setShowAll] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  // The last removal is kept in sessionStorage so "Undo removal of ..." survives
+  // leaving /checkin and coming back (client-side navigation or reload).
+  const undoKey = 'spot-checkin-last-removed:' + eventId;
+  const [lastRemoved, setLastRemovedState] = useState<{ id: string; name: string } | null>(() => readLastRemoved(undoKey));
+  const removedGuests = useValue<Record<string, unknown>>(db, eventPath('removedGuests', eventId));
+  function setLastRemoved(value: { id: string; name: string } | null) {
+    setLastRemovedState(value);
+    writeLastRemoved(undoKey, value);
+  }
+  // Only offer undo while the removed guest record still exists in removedGuests.
+  const undoTarget =
+    lastRemoved && removedGuests.loaded && removedGuests.value != null && lastRemoved.id in removedGuests.value
+      ? lastRemoved
+      : null;
+  const [message, setMessage] = useState<string | null>(null);
+  const matches = searchGuests(guests, query);
+  const limited = !query.trim() && !showAll && matches.length > GUEST_LIST_LIMIT;
+  const shown = limited ? matches.slice(0, GUEST_LIST_LIMIT) : matches;
+
+  async function saveRename(g: GuestWithId) {
+    if (!editing) return;
+    try {
+      onError(null);
+      const r = await renameGuest(db, g.id, editing.name, eventId);
+      setMessage(
+        'Renamed to ' + editing.name.trim() + '.' + (r.possibleDuplicate ? ' Warning: another guest has the same name.' : ''),
+      );
+      setEditing(null);
+    } catch (err) {
+      onError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function remove(g: GuestWithId) {
+    try {
+      onError(null);
+      const r = await removeGuest(db, g.id, eventId);
+      setLastRemoved({ id: g.id, name: g.fullName });
+      const team = teamsById.get(r.teamId);
+      setMessage(
+        g.fullName + ' was removed.' + (r.wasLeader ? ' They were the leader of ' + (team?.name ?? 'their team') + ': a new leader is needed.' : ''),
+      );
+    } catch (err) {
+      onError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setConfirmRemove(null);
+    }
+  }
+
+  async function undoRemove() {
+    if (!undoTarget) return;
+    const lastRemoved = undoTarget;
+    try {
+      onError(null);
+      const r = await restoreGuest(db, lastRemoved.id, eventId);
+      // A former leader comes back as a normal member; when they are back on
+      // their team, staff are reminded they can choose the leader again.
+      setMessage(
+        r.wasLeader && r.teamId
+          ? lastRemoved.name + ' was put back. Choose the leader again if needed.'
+          : lastRemoved.name + ' was put back.',
+      );
+      setLastRemoved(null);
+    } catch (err) {
+      onError(err instanceof Error ? err.message : String(err));
+    }
+  }
 
   async function move(g: GuestWithId) {
     const target = moveTo[g.id];
@@ -542,6 +691,22 @@ function GuestList({
       <h2 id={uid + '-guests'}>Guests</h2>
       <label htmlFor={uid + '-search'}>Search guests</label>
       <input id={uid + '-search'} type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
+      {message ? <p role="status">{message}</p> : null}
+      {undoTarget ? (
+        <p>
+          <button type="button" className="btn-small" onClick={undoRemove}>
+            Undo removal of {undoTarget.name}
+          </button>
+        </p>
+      ) : null}
+      {limited ? (
+        <p className="muted" data-testid="guest-list-limit">
+          Showing {GUEST_LIST_LIMIT} of {matches.length} guests. Search, or{' '}
+          <button type="button" className="btn-small" onClick={() => setShowAll(true)}>
+            Show all
+          </button>
+        </p>
+      ) : null}
       {shown.length === 0 ? (
         <p className="muted">{guests.length === 0 ? 'No guests checked in yet.' : 'No guests match.'}</p>
       ) : (
@@ -552,8 +717,43 @@ function GuestList({
             return (
               <li key={g.id} data-testid={'guest-' + g.id}>
                 <div className="checkin-guest-name">
-                  <strong>{g.fullName}</strong> <span className="muted">{team ? team.name : 'no team'}</span>
-                  {isLeader ? <span className="checkin-leader-tag">Leader</span> : null}
+                  {editing?.id === g.id ? (
+                    <form
+                      className="checkin-rename"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void saveRename(g);
+                      }}
+                    >
+                      <label className="sr-only" htmlFor={uid + '-rename-' + g.id}>
+                        New name for {g.fullName}
+                      </label>
+                      <input
+                        id={uid + '-rename-' + g.id}
+                        value={editing.name}
+                        onChange={(e) => setEditing({ id: g.id, name: e.target.value })}
+                      />
+                      <button type="submit" className="btn-small" disabled={!editing.name.trim()}>
+                        Save name
+                      </button>
+                      <button type="button" className="btn-small" onClick={() => setEditing(null)}>
+                        Cancel
+                      </button>
+                      {editing.name.trim() &&
+                      guests.some(
+                        (o) => o.id !== g.id && normalizeName(o.fullName ?? '') === normalizeName(editing.name),
+                      ) ? (
+                        <p className="checkin-warning" role="alert">
+                          Possible duplicate: "{editing.name.trim()}" is already checked in.
+                        </p>
+                      ) : null}
+                    </form>
+                  ) : (
+                    <>
+                      <strong>{g.fullName}</strong> <span className="muted">{team ? team.name : 'no team'}</span>
+                      {isLeader ? <span className="checkin-leader-tag">Leader</span> : null}
+                    </>
+                  )}
                 </div>
                 <div className="checkin-guest-actions">
                   <label className="sr-only" htmlFor={uid + '-move-' + g.id}>
@@ -586,6 +786,26 @@ function GuestList({
                       Show QR
                     </button>
                   ) : null}
+                  {editing?.id !== g.id ? (
+                    <button type="button" className="btn-small" onClick={() => setEditing({ id: g.id, name: g.fullName })}>
+                      Rename
+                    </button>
+                  ) : null}
+                  {confirmRemove === g.id ? (
+                    <span className="checkin-confirm" role="group" aria-label={'Remove ' + g.fullName + '?'}>
+                      Remove?{' '}
+                      <button type="button" className="btn-small" onClick={() => remove(g)}>
+                        Yes, remove
+                      </button>{' '}
+                      <button type="button" className="btn-small" onClick={() => setConfirmRemove(null)}>
+                        Cancel
+                      </button>
+                    </span>
+                  ) : (
+                    <button type="button" className="btn-small" onClick={() => setConfirmRemove(g.id)}>
+                      Remove
+                    </button>
+                  )}
                 </div>
               </li>
             );
