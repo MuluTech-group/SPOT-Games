@@ -6,8 +6,11 @@ import { db as appDb } from '../../lib/db';
 import { useNow } from '../../lib/db/useNow';
 import { useWordList } from '../../lib/domain/wordLists';
 import {
+  PRACTICE_LABEL,
   boxesLocked,
   feudGamePath,
+  isPractice,
+  practiceRoundOf,
   feudSubmissionPath,
   localBoxesKey,
   normalizeGameState,
@@ -63,6 +66,8 @@ export const AUTOSAVE_DELAY_MS = 500;
 export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanelProps) {
   const game = useValue<Partial<FeudGameState>>(db, feudGamePath(eventId));
   const state = normalizeGameState(game.value);
+  const practice = isPractice(game.value);
+  const practiceRound = practiceRoundOf(game.value);
   const questionId = state.questionId;
   const subPath = questionId ? feudSubmissionPath(eventId, questionId, team.id) : feudSubmissionPath(eventId, '_none', '_none');
   const sub = useValue<FeudSubmission>(db, subPath);
@@ -79,17 +84,38 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
   /** Where the boxes on screen belong, so unsaved text is flushed to the right team if the team changes. */
   const owner = useRef<{ path: string; key: string } | null>(null);
 
-  const localKey = questionId ? localBoxesKey(eventId, questionId, team.id) : '';
+  // Each practice round gets its own copy on the phone, so a new practice starts empty.
+  const localKey = questionId
+    ? localBoxesKey(eventId, questionId, team.id) + (practice ? ':r' + practiceRound : '')
+    : '';
 
   // Load saved boxes once per question and team: the newer of the database copy and the copy on the phone.
   // Keying on the team too means going straight from one team's page to another team's page reloads the boxes.
-  const loadKey = questionId ? questionId + ':' + team.id : null;
+  const loadKey = questionId ? questionId + ':' + team.id + (practice ? ':r' + practiceRound : '') : null;
+  const rawRemoteAt = typeof sub.value?.updatedAt === 'number' ? sub.value.updatedAt : 0;
+  // Every practice round shares submissions/family-feud/practice/{teamId}. After a phone reconnects
+  // following a practice restart, games/family-feud can arrive with the new practiceRound before the
+  // cleared submission arrives. Ignore a stale submission from an earlier practice round so old
+  // answers never leak into the new round.
+  // The check on updatedAt only applies while the new practice round is open. A practice
+  // reveal writes a result for every team, also for a team that never saved (so it has no
+  // updatedAt); once the round is no longer open, that result must still be shown.
+  const stalePracticeSub =
+    practice &&
+    sub.value !== null &&
+    ((state.status === 'open' && state.opensAt !== null && rawRemoteAt < state.opensAt) ||
+      (state.status === 'open' && sub.value.result != null) ||
+      (loadedFor !== null &&
+        loadedFor !== loadKey &&
+        questionId !== null &&
+        loadedFor.startsWith(questionId + ':' + team.id + ':r')));
+  const effectiveSub = stalePracticeSub ? null : sub.value;
   const canLoad = Boolean(questionId) && sub.loaded && loadedFor !== loadKey && boxCount > 0;
   const [restoreLocal, setRestoreLocal] = useState(false);
   if (canLoad && questionId) {
-    const remote = readBoxes(sub.value, boxCount);
+    const remote = readBoxes(effectiveSub, boxCount);
     const local = readLocal(localKey);
-    const remoteAt = typeof sub.value?.updatedAt === 'number' ? sub.value.updatedAt : 0;
+    const remoteAt = typeof effectiveSub?.updatedAt === 'number' ? effectiveSub.updatedAt : 0;
     const useLocal = local !== null && local.at > remoteAt;
     const start = Array.from({ length: boxCount }, (_, i) => (useLocal ? local?.boxes[i] ?? '' : remote[i] ?? ''));
     setLoadedFor(loadKey);
@@ -107,19 +133,23 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
       saveTimer.current = null;
     }
     const prev = owner.current;
-    if (dirty.current && prev) {
+    if (dirty.current && prev && prev.path !== subPath) {
       void db.update(prev.path, { boxes: latest.current, updatedAt: db.now() }).catch(() => {
         // Offline: the previous team's copy on the phone keeps the text.
       });
     }
     dirty.current = false;
-  }, [loadKey, loadedFor, db]);
+  }, [loadKey, loadedFor, db, subPath]);
 
   useEffect(() => {
     if (loadedFor === null) return;
+    if (saveTimer.current !== null) {
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
     latest.current = boxes ?? [];
     owner.current = { path: subPath, key: localKey };
-    if (restoreLocal) dirty.current = true;
+    dirty.current = restoreLocal;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadedFor]);
 
@@ -169,7 +199,7 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
 
   if (!game.loaded) return <p className="muted">Loading…</p>;
 
-  const result = sub.value?.result ?? null;
+  const result = effectiveSub?.result ?? null;
   const rows: FeudResultRow[] = result ? toList<FeudResultRow>(result.rows) : [];
   // Until this team's boxes are loaded, show empty boxes so another team's answers never appear or get typed over.
   const showingThisTeam = loadedFor !== null && loadedFor === loadKey;
@@ -178,6 +208,9 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
   return (
     <div className="game-panel feud-panel" data-testid="feud-panel">
       <h3>Family Feud</h3>
+      {practice && questionId && state.status !== 'closed' ? (
+        <p className="feud-practice-label" data-testid="feud-panel-practice"><strong>{PRACTICE_LABEL}</strong></p>
+      ) : null}
       {state.status === 'closed' || !questionId ? <p>Waiting for the next question…</p> : null}
       {questionId && state.status !== 'closed' ? (
         <>
@@ -231,7 +264,7 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
           {!locked ? <p className="muted" role="status">Your answers save automatically.</p> : null}
           {result ? (
             <p className="feud-total" data-testid="feud-total" role="status">
-              Team total: <strong>{result.total}</strong> point(s)
+              {practice ? 'Practice, no points. ' : ''}Team total: <strong>{result.total}</strong> point(s)
             </p>
           ) : null}
         </>

@@ -5,7 +5,13 @@ import type { ScoreEntry, Team, TimerSettings } from '../../lib/domain/types';
 import {
   GRACE_MS,
   LOCKED_STATUS,
+  PRACTICE_FEUD_QUESTION,
+  PRACTICE_BOX_COUNT,
+  PRACTICE_ID,
   REVEALED_STATUS,
+  feudPracticeSubmissionsPath,
+  isPractice,
+  phaseOf,
   boxCountOf,
   feudGamePath,
   feudQuestionPath,
@@ -72,6 +78,7 @@ export async function openQuestion(
   now: number = db.now(),
   expected?: ExpectedStep,
 ): Promise<ActionResult> {
+  if (isPractice(await db.get<unknown>(feudGamePath(eventId)))) return openAfterPractice(db, eventId, now);
   const list = await readQuestions(db, eventId);
   if (list.length === 0) return { ok: false, message: 'No ready Family Feud questions yet.' };
   const state = await readState(db, eventId);
@@ -104,11 +111,17 @@ export async function openQuestion(
 
 /** Stops answers early. */
 export async function lockQuestion(db: Db, eventId: string, now: number = db.now(), expected?: ExpectedStep): Promise<ActionResult> {
+  const practice = isPractice(await db.get<unknown>(feudGamePath(eventId)));
   const tx = await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
     const state = normalizeGameState(current as Partial<FeudGameState> | null);
     if (state.status !== 'open' || !stepMatches(state, expected)) return undefined;
     return { ...(current ?? {}), status: { ...LOCKED_STATUS }, lockedAt: now };
   });
+  if (practice) {
+    return tx.committed
+      ? { ok: true, message: 'Practice boxes locked. No points.' }
+      : { ok: false, message: 'The question is not open.' };
+  }
   return tx.committed ? { ok: true, message: 'Boxes locked. Scoring follows in a few seconds.' } : { ok: false, message: 'The question is not open.' };
 }
 
@@ -263,6 +276,7 @@ export interface ScoreResult extends ActionResult {
  * already have an entry are skipped.
  */
 export async function scoreQuestion(db: Db, eventId: string, now: number = db.now()): Promise<ScoreResult> {
+  if (isPractice(await db.get<unknown>(feudGamePath(eventId)))) return scorePractice(db, eventId, now);
   const state = await readState(db, eventId);
   if (!state.questionId || (state.status !== 'open' && state.status !== 'locked')) {
     return { ok: false, message: 'No question to score.', scoredTeams: 0 };
@@ -306,6 +320,12 @@ async function scoreIfDueOnce(db: Db, eventId: string, now: number): Promise<Sco
   const state = await readState(db, eventId);
   const due = scoringDueAt(state);
   if (due === null || now < due || !state.questionId) return null;
+  if (isPractice(await db.get<unknown>(feudGamePath(eventId)))) {
+    const psubs = (await db.get<Record<string, FeudSubmission>>(feudPracticeSubmissionsPath(eventId))) ?? {};
+    const pteams = Object.keys((await db.get<Record<string, Team>>(eventPath('teams', eventId))) ?? {});
+    if (state.status === 'locked' && pteams.every((t) => Boolean(psubs[t]?.result))) return null;
+    return scorePractice(db, eventId, now);
+  }
   const subs = (await db.get<Record<string, FeudSubmission>>(feudSubmissionsPath(eventId, state.questionId))) ?? {};
   const teams = (await db.get<Record<string, Team>>(eventPath('teams', eventId))) ?? {};
   const log = (await db.get<ScoreLog>(eventPath('scoreLog', eventId))) ?? {};
@@ -323,6 +343,22 @@ async function scoreIfDueOnce(db: Db, eventId: string, now: number): Promise<Sco
 
 /** Reveals the board. Scores first if scoring has not happened yet. */
 export async function revealQuestion(db: Db, eventId: string, now: number = db.now(), expected?: ExpectedStep): Promise<ActionResult> {
+  if (isPractice(await db.get<unknown>(feudGamePath(eventId)))) {
+    const ps = await readState(db, eventId);
+    if (ps.status !== 'open' && ps.status !== 'locked') return { ok: false, message: 'Open a question first.' };
+    if (!stepMatches(ps, expected)) return STALE_STEP;
+    await scorePractice(db, eventId, now);
+    const ptx = await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
+      const s = normalizeGameState(current as Partial<FeudGameState> | null);
+      if (s.questionId !== PRACTICE_ID || (s.status !== 'open' && s.status !== 'locked')) return undefined;
+      return {
+        ...(current ?? {}),
+        status: { ...REVEALED_STATUS },
+        practiceBoard: PRACTICE_FEUD_QUESTION.answers.map((a) => a.text),
+      };
+    });
+    return ptx.committed ? { ok: true, message: 'Practice board revealed. No points.' } : STALE_STEP;
+  }
   const state = await readState(db, eventId);
   if (!state.questionId || (state.status !== 'open' && state.status !== 'locked')) {
     return { ok: false, message: 'Open a question first.' };
@@ -341,6 +377,7 @@ export async function revealQuestion(db: Db, eventId: string, now: number = db.n
 
 /** Moves to the next question in play order (closed, not yet open). */
 export async function nextQuestion(db: Db, eventId: string, expected?: ExpectedStep): Promise<ActionResult> {
+  if (isPractice(await db.get<unknown>(feudGamePath(eventId)))) return endPractice(db, eventId);
   const list = await readQuestions(db, eventId);
   const state = await readState(db, eventId);
   if (state.status === 'open' || state.status === 'locked') return { ok: false, message: 'Reveal the current question first.' };
@@ -373,6 +410,18 @@ export async function nextQuestion(db: Db, eventId: string, expected?: ExpectedS
 
 /** Selects a question from the list (closed). */
 export async function selectQuestion(db: Db, eventId: string, questionId: string): Promise<ActionResult> {
+  const rawBefore = await db.get<Record<string, unknown>>(feudGamePath(eventId));
+  if (isPractice(rawBefore)) {
+    const ph = phaseOf(rawBefore?.status);
+    if (ph === 'open' || ph === 'locked') return { ok: false, message: 'Reveal the current question first.' };
+    const pq = (await readQuestions(db, eventId)).find((x) => x.id === questionId);
+    if (!pq) return { ok: false, message: 'That question is not ready.' };
+    await db.update(feudGamePath(eventId), {
+      status: 'closed', ...publicFields(pq), opensAt: null, endsAt: null, lockedAt: null,
+      practice: null, practiceReturnId: null, practiceBoard: null,
+    });
+    return { ok: true, message: 'Question selected. Press Open.' };
+  }
   const state = await readState(db, eventId);
   if (state.status === 'open' || state.status === 'locked') return { ok: false, message: 'Reveal the current question first.' };
   const q = (await readQuestions(db, eventId)).find((x) => x.id === questionId);
@@ -489,3 +538,135 @@ export async function countAs(
 }
 
 export { GRACE_MS, feudSubmissionPath, storedStatus };
+
+// ---------------------------------------------------------------------------
+// Practice question (T33)
+// ---------------------------------------------------------------------------
+
+const PRACTICE_PUBLIC = {
+  questionId: PRACTICE_ID,
+  questionText: PRACTICE_FEUD_QUESTION.text,
+  boxCount: PRACTICE_BOX_COUNT,
+  wordList: null,
+};
+
+/**
+ * Start practice: opens the built-in practice question (4 plain boxes, no word list)
+ * while no question is open. Practice answers from an earlier round are cleared first.
+ */
+export async function startPractice(db: Db, eventId: string, now: number = db.now()): Promise<ActionResult> {
+  const raw = await db.get<Record<string, unknown>>(feudGamePath(eventId));
+  const state = normalizeGameState(raw as Partial<FeudGameState> | null);
+  if (state.status === 'open' || state.status === 'locked') {
+    return { ok: false, message: 'Finish the current question first.' };
+  }
+  await db.set(feudPracticeSubmissionsPath(eventId), null);
+  const seconds = feudTimerSeconds(await db.get<TimerSettings>(eventPath('settings/timers', eventId)));
+  const returnId = isPractice(raw)
+    ? typeof raw?.practiceReturnId === 'string'
+      ? raw.practiceReturnId
+      : null
+    : state.questionId;
+  await db.update(feudGamePath(eventId), {
+    status: 'open',
+    ...PRACTICE_PUBLIC,
+    opensAt: now,
+    endsAt: now + seconds * 1000,
+    lockedAt: null,
+    practice: true,
+    practiceRound: now,
+    practiceReturnId: returnId,
+    practiceBoard: null,
+  });
+  return { ok: true, message: 'Practice opened for ' + seconds + ' seconds. No points.' };
+}
+
+/** Scores the practice answers onto the practice submissions only. Never writes to the score log. */
+async function scorePractice(db: Db, eventId: string, now: number): Promise<ScoreResult> {
+  const state = await readState(db, eventId);
+  if (state.status !== 'open' && state.status !== 'locked') {
+    return { ok: false, message: 'No question to score.', scoredTeams: 0 };
+  }
+  const q = PRACTICE_FEUD_QUESTION;
+  const teams = (await db.get<Record<string, Team>>(eventPath('teams', eventId))) ?? {};
+  const subs = (await db.get<Record<string, FeudSubmission>>(feudPracticeSubmissionsPath(eventId))) ?? {};
+  const rankPoints = readRankPoints(await db.get<unknown>(feudRankPointsPath(eventId)));
+  const scored = scoreAllTeams(q, Object.keys(teams).sort(), subs, rankPoints);
+  const values: Record<string, unknown> = {};
+  for (const s of scored) {
+    values[s.teamId + '/boxes'] = readBoxes(subs[s.teamId], PRACTICE_BOX_COUNT);
+    values[s.teamId + '/result'] = {
+      rows: s.rows.map((r) => (typeof r.rank === 'number' ? r : { box: r.box, result: r.result, points: r.points })),
+      total: s.total,
+      scoredAt: now,
+    };
+  }
+  if (scored.length) await db.update(feudPracticeSubmissionsPath(eventId), values);
+  await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
+    const s = normalizeGameState(current as Partial<FeudGameState> | null);
+    if (s.questionId !== PRACTICE_ID || s.status !== 'open') return undefined;
+    return { ...(current ?? {}), status: { ...LOCKED_STATUS }, lockedAt: s.endsAt ?? now };
+  });
+  return { ok: true, message: 'Practice answers checked for ' + scored.length + ' team(s). No points.', scoredTeams: 0 };
+}
+
+/** The first ready question in play order with no score entry and no saved results, or null. */
+export async function firstUnplayedQuestionId(db: Db, eventId: string): Promise<string | null> {
+  const list = await readQuestions(db, eventId);
+  const log = (await db.get<ScoreLog>(eventPath('scoreLog', eventId))) ?? {};
+  const ids = Object.keys(log);
+  for (const q of list) {
+    const played = Object.keys((await db.get<Record<string, Team>>(eventPath('teams', eventId))) ?? {}).some((t) => {
+      const fixed = scoreEntryId(q.id, t);
+      return ids.some((id) => id === fixed || id.startsWith(fixed + '-r'));
+    });
+    if (played) continue;
+    const subs = (await db.get<Record<string, FeudSubmission>>(feudSubmissionsPath(eventId, q.id))) ?? {};
+    if (Object.values(subs).some((s) => s && s.result)) continue;
+    return q.id;
+  }
+  return null;
+}
+
+async function afterPracticeValues(db: Db, eventId: string): Promise<{ values: Record<string, unknown>; target: string | null }> {
+  const list = await readQuestions(db, eventId);
+  const target = await firstUnplayedQuestionId(db, eventId);
+  const raw = await db.get<Record<string, unknown>>(feudGamePath(eventId));
+  let q = target ? list.find((x) => x.id === target) : undefined;
+  if (!q) {
+    const before = raw?.practiceReturnId;
+    q = (typeof before === 'string' ? list.find((x) => x.id === before) : undefined) ?? list[list.length - 1];
+  }
+  return {
+    target,
+    values: {
+      status: 'closed',
+      ...(q ? publicFields(q) : { questionId: null, questionText: '', boxCount: 0, wordList: null }),
+      opensAt: null,
+      endsAt: null,
+      lockedAt: null,
+      practice: null,
+      practiceReturnId: null,
+      practiceBoard: null,
+    },
+  };
+}
+
+/** Next after practice: back to the first unplayed real question (closed, press Open). */
+export async function endPractice(db: Db, eventId: string): Promise<ActionResult> {
+  const state = await readState(db, eventId);
+  if (state.status === 'open' || state.status === 'locked') return { ok: false, message: 'Reveal the current question first.' };
+  const { values } = await afterPracticeValues(db, eventId);
+  await db.update(feudGamePath(eventId), values);
+  return { ok: true, message: 'Practice finished. The first unplayed question is ready. Press Open.' };
+}
+
+/** Open while practice is revealed: opens the first unplayed real question. */
+async function openAfterPractice(db: Db, eventId: string, now: number): Promise<ActionResult> {
+  const state = await readState(db, eventId);
+  if (state.status === 'open' || state.status === 'locked') return { ok: false, message: 'Finish the current question first.' };
+  const { values, target } = await afterPracticeValues(db, eventId);
+  await db.update(feudGamePath(eventId), values);
+  if (target === null) return { ok: false, message: 'Practice finished. No unplayed question left.' };
+  return openQuestion(db, eventId, target, now);
+}
