@@ -1,19 +1,23 @@
 # Test plan
 
-Numbered checklist the tester runs on the **test** environment before approving a promotion (`dev` -> `test`, and later `test` -> `main`).
+Numbered checklist the tester runs on the **target environment** before approving a promotion (`dev` -> `test`, and later `test` -> `main`).
 
 ## How to run
 
-- Use the **test** environment only (see [environments.md](environments.md)). Never run this checklist against production.
+- **Target environment** (see [environments.md](environments.md)):
+  - For a `dev` into `test` promotion PR, run this plan on the **dev site**.
+  - For a `test` into `main` promotion PR, run this plan on the **test site**.
+  - Never run this checklist against production.
+  - State the target environment at the top of the tester's report.
 - Use made-up test names only (for example "Test Guest A", "Test Guest B"). Never enter real guest names.
-- Use the staff PIN that the owner set for the test environment. Never write the PIN in this file, in an issue, or in a PR.
+- Use the staff PIN that the owner set for the target environment. Never write the PIN in this file, in an issue, or in a PR.
 - Some features are built by later tickets. If a feature in an item is not built yet, mark that item **N/A (not built yet)** and say so in the promotion comment. Any **FAIL** blocks the promotion.
 - Record the result of every item on its `Result` line: PASS, FAIL, or N/A.
 
 ## 1. Smoke
 
-1. Open `/` on the test site.
-   - Expected: the home page loads with the "SPOT Games" heading and links to the other pages. There is no "DEMO MODE - data not saved" banner (the test environment must use its own Firebase project).
+1. Open `/` on the target site.
+   - Expected: the home page loads with the "SPOT Games" heading and links to the other pages. There is no "DEMO MODE - data not saved" banner on the target site (the target site must use a non-production Firebase project; the dev site also uses the non-production Firebase project with `VITE_EVENT_ID=dev`).
    - Result: PASS / FAIL
 2. Open each route directly by typing its address: `/`, `/checkin`, `/score`, `/score/settings`, `/host`, `/settings`, `/board`, and `/t/<code>` for a team created during check-in.
    - Expected: every route loads its page (no blank page, no Netlify 404). An unknown address shows the app's "not found" page.
@@ -119,6 +123,6 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 27. Read the promotion PR diff (and the files it changes).
     - Expected: no real Firebase keys or config values, no staff PIN or PIN hash, no tokens, and no real guest names or real scores. Only variable names (as in `.env.example`) and made-up test data appear.
     - Result: PASS / FAIL
-28. Look at the test environment while testing.
+28. Look at the target environment while testing.
     - Expected: guest names in the test data are made-up test names, not real guests. No secret values are visible on any page.
     - Result: PASS / FAIL
