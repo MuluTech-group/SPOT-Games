@@ -353,7 +353,7 @@ export interface RevealOptions {
 }
 
 /** Public reveal fields, cleared whenever the game leaves the revealed step. */
-const CLEARED_REVEAL = { board: null, fact: null, source: null } as const;
+const CLEARED_REVEAL = { board: null, fact: null, source: null, resultsShown: null } as const;
 
 export async function revealQuestion(
   db: Db,
@@ -410,6 +410,24 @@ export async function revealQuestion(
     ok: true,
     message: options.oneByOne && answers.length > 1 ? 'Board revealed from the last rank. Tap "Reveal next" for the next answer.' : 'Board revealed.',
   };
+}
+
+/**
+ * T37 projector stage (owner review on #102): after the reveal the projector shows the board only.
+ * The host then shows the fun fact and "Best this round" instead of the board, and can go back.
+ * "resultsShown" in the public state is true while that stage is on. Only a revealed board can switch.
+ */
+export async function setResultsShown(db: Db, eventId: string, show: boolean): Promise<ActionResult> {
+  const raw = await db.get<Record<string, unknown>>(feudGamePath(eventId));
+  if (isPractice(raw)) return { ok: false, message: 'Practice has no fun fact or team results.' };
+  const tx = await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
+    const c = (current ?? {}) as Record<string, unknown>;
+    const s = normalizeGameState(c as Partial<FeudGameState>);
+    if (s.status !== 'revealed' || !s.questionId || s.questionId === PRACTICE_ID) return undefined;
+    return { ...c, resultsShown: show ? true : null };
+  });
+  if (!tx.committed) return { ok: false, message: 'Reveal the board first.' };
+  return { ok: true, message: show ? 'The projector shows the fun fact and top teams.' : 'The projector shows the board.' };
 }
 
 /** Ranks not shown yet on a revealed board, from the last rank up to 1. */

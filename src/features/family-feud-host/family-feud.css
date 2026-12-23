@@ -140,84 +140,62 @@
   min-height: 44px;
 }
 
-/* Projector: sized in vh so 10 answers, a two-line fact and "Best this round" fit 1280x720 and 1920x1080. */
-.feud-screen {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  box-sizing: border-box;
-  min-height: 100%;
-  padding: 1.5vh 2vw;
+/* Host: button that switches the projector between the board and the fun fact / top teams stage. */
+.feud-results-toggle {
+  min-height: 44px;
 }
-.feud-screen h1 {
-  margin: 0 0 0.5vh;
-  font-size: 3.2vh;
-}
-.feud-screen-question {
-  margin: 0.4vh 0;
-  font-size: 4.4vh;
-  line-height: 1.15;
-  overflow-wrap: anywhere;
-}
-.feud-screen-timer {
-  margin: 0.4vh 0;
-  font-size: 5vh;
-}
-.feud-screen-board {
-  width: 100%;
-  max-width: none;
-  gap: 0.8vh 2vw;
-  margin: 0.8vh 0;
-  font-size: 3.2vh;
-}
-.feud-screen-board-wide {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-auto-flow: column;
-  grid-template-rows: repeat(5, auto);
-}
-.feud-screen-board li {
-  padding: 0.5vh 1vw;
-  border-width: 0.25vh;
-  border-radius: 1vh;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-.feud-screen-after {
+
+/*
+ * T37 projector stage: the fun fact, its source and "Best this round", shown INSTEAD of the board
+ * when the host asks for it, so the new parts never push answers off the screen.
+ * These rules are separate from the existing .feud-screen rules (which #103 changes):
+ * nothing below selects or restyles .feud-screen itself.
+ */
+.feud-results-stage {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  align-items: flex-start;
-  gap: 1vh 3vw;
+  align-items: center;
+  gap: 3vh 4vw;
   width: 100%;
-  margin-top: 0.6vh;
+  margin-top: 3vh;
+  box-sizing: border-box;
 }
-.feud-screen-fact {
-  flex: 1 1 40%;
+.feud-results-stage-fact {
+  flex: 1 1 45%;
   max-width: 60%;
+  min-width: 0;
 }
-.feud-screen-fact-text {
+.feud-results-stage-fact-text {
   margin: 0;
-  font-size: 3vh;
-  line-height: 1.2;
+  font-size: min(5.5vh, 4vw);
+  line-height: 1.25;
   font-style: italic;
   overflow-wrap: anywhere;
 }
-.feud-screen-source {
-  margin: 0.3vh 0 0;
-  font-size: 1.9vh;
+.feud-results-stage-source {
+  margin: 1.2vh 0 0;
+  font-size: min(3vh, 2.2vw);
   opacity: 0.8;
+  overflow-wrap: anywhere;
 }
-.feud-screen-best h2 {
-  margin: 0 0 0.3vh;
-  font-size: 2.6vh;
+.feud-results-stage-best {
+  flex: 0 1 auto;
+  min-width: 0;
 }
-.feud-screen-best ol {
+.feud-results-stage-best h2 {
+  margin: 0 0 1vh;
+  font-size: min(4.5vh, 3.2vw);
+}
+.feud-results-stage-best ol {
   list-style: none;
   margin: 0;
   padding: 0;
-  font-size: 2.6vh;
+  font-size: min(4.5vh, 3.2vw);
+  line-height: 1.4;
   text-align: left;
+  overflow-wrap: anywhere;
 }
-.feud-screen-best-points {
+.feud-results-stage-points {
   font-weight: 700;
 }

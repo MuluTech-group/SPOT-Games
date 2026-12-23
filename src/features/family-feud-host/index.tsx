@@ -37,6 +37,7 @@ import {
   groupNotMatched,
   revealNextAnswer,
   revealProgress,
+  setResultsShown,
   mainButtonLabel,
   pressMainButton,
   scoreIfDue,
@@ -92,6 +93,19 @@ export const MAIN_BUTTON_COOLDOWN_MS = 700;
 /** After a one-by-one reveal tap finishes, ignore taps for this long so a double tap cannot reveal two answers. */
 export const REVEAL_BUTTON_COOLDOWN_MS = 400;
 
+/** Teams with a saved result for the current question; empty while scores are hidden. */
+function revealedRoundTeams(
+  teams: Record<string, Team>,
+  subs: Record<string, FeudSubmission>,
+  hideScores: boolean,
+): RoundTeam[] {
+  if (hideScores) return [];
+  return Object.entries(teams).flatMap(([teamId, t]) => {
+    const points = resultTotal(subs[teamId]);
+    return points === null ? [] : [{ teamId, name: t?.name ?? teamId, points }];
+  });
+}
+
 function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const { state, list, current: realCurrent } = useGame(db, eventId);
   const rawGame = useValue<Record<string, unknown>>(db, feudGamePath(eventId));
@@ -99,6 +113,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const current = practice ? PRACTICE_FEUD_QUESTION : realCurrent;
   const teams = useValue<Record<string, Team>>(db, eventPath('teams', eventId)) ?? {};
   const subs = useSubmissions(db, eventId, state.questionId);
+  const display = useValue<unknown>(db, eventPath('display', eventId));
   const now = useNow(db, 250);
   const [message, setMessage] = useState<string | null>(null);
   const [mainBusy, setMainBusy] = useState(false);
@@ -190,6 +205,14 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const progress =
     state.status === 'revealed' && current ? revealProgress(rawGame, current.answers.length, practice) : { shown: 0, total: 0 };
   const pendingReveal = state.status === 'revealed' && progress.shown < progress.total;
+  // T37 stage: the fun fact and "Best this round" replace the board on the projector when the host asks.
+  const resultsShown = rawGame?.resultsShown === true;
+  const hostBest = bestThisRound(revealedRoundTeams(teams, subs, scoresHidden(display)));
+  const hasResults =
+    state.status === 'revealed' &&
+    !practice &&
+    current !== null &&
+    Boolean(current.fact || current.source || hostBest.length > 0);
   const practiceClosedUnrevealed =
     practice && state.status === 'closed' && state.questionId !== null && state.opensAt !== null;
 
@@ -265,6 +288,17 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
                 Show all
               </button>
             </div>
+          ) : null}
+          {hasResults && !pendingReveal ? (
+            <button
+              type="button"
+              className="btn feud-results-toggle"
+              data-testid="feud-results-toggle"
+              aria-pressed={resultsShown}
+              onClick={() => run(setResultsShown(db, eventId, !resultsShown))}
+            >
+              {resultsShown ? 'Show the board on the projector' : 'Show fun fact and top teams'}
+            </button>
           ) : null}
           <label className="feud-one-by-one">
             <input
@@ -414,6 +448,9 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
     return points === null ? [] : [{ teamId, name: t?.name ?? teamId, points }];
   });
   const best = revealed && !practice && !hideScores ? bestThisRound(roundTeams) : [];
+  // After the reveal the projector shows the board only. The fun fact and top teams come
+  // after the board, as their own stage INSTEAD of the board, when the host shows them (#102 review).
+  const resultsStage = revealed && !practice && rawGame?.resultsShown === true && Boolean(fact || source || best.length > 0);
 
   return (
     <section className="feud-screen" data-testid="feud-screen">
@@ -429,35 +466,47 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
             <p className="feud-screen-timer" data-testid="feud-screen-timer">{left === 0 ? "Time's up" : left}</p>
           ) : null}
           {state.status === 'locked' ? <p className="feud-screen-timer">Answers locked</p> : null}
-          <ol className={'feud-screen-board' + (count > 5 ? ' feud-screen-board-wide' : '')} data-testid={revealed ? 'feud-screen-board' : undefined} aria-label={revealed ? undefined : 'Hidden answers'}>
-            {fromBottom.map((a) => (
-              <li key={a.rank} data-shown={revealed && a.text ? 'true' : 'false'}>
-                <strong>{a.rank}</strong> {revealed ? a.text : null}
-              </li>
-            ))}
-          </ol>
-          {revealed && (fact || source || best.length > 0) ? (
-            <div className="feud-screen-after" data-testid="feud-screen-after">
+          {resultsStage ? (
+            <div className="feud-results-stage" data-testid="feud-results-stage">
               {fact || source ? (
-                <div className="feud-screen-fact" data-testid="feud-screen-fact">
-                  {fact ? <p className="feud-screen-fact-text">{fact}</p> : null}
-                  {source ? <p className="feud-screen-source" data-testid="feud-screen-source">{source}</p> : null}
+                <div className="feud-results-stage-fact" data-testid="feud-screen-fact">
+                  {fact ? <p className="feud-results-stage-fact-text">{fact}</p> : null}
+                  {source ? (
+                    <p className="feud-results-stage-source" data-testid="feud-screen-source">
+                      {source}
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
               {best.length > 0 ? (
-                <div className="feud-screen-best" data-testid="feud-screen-best">
+                <div className="feud-results-stage-best" data-testid="feud-screen-best">
                   <h2>Best this round</h2>
                   <ol>
                     {best.map((t) => (
                       <li key={t.teamId}>
-                        <strong>{t.place}.</strong> {t.name} <span className="feud-screen-best-points">{t.points}</span>
+                        <strong>{t.place}.</strong> {t.name}{' '}
+                        <span className="feud-results-stage-points">{t.points}</span>
                       </li>
                     ))}
                   </ol>
                 </div>
               ) : null}
             </div>
-          ) : null}
+          ) : revealed ? (
+            <ol className="feud-screen-board" data-testid="feud-screen-board">
+              {fromBottom.map((a) => (
+                <li key={a.rank} data-shown={a.text ? 'true' : 'false'}>
+                  <strong>{a.rank}</strong> {a.text}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <ol className="feud-screen-board" aria-label="Hidden answers">
+              {Array.from({ length: count }, (_, i) => (
+                <li key={i}>{i + 1}</li>
+              ))}
+            </ol>
+          )}
         </>
       ) : null}
     </section>

@@ -320,17 +320,17 @@ Use made-up questions, facts and team names only.
 71. Open that question on `/host/family-feud` and look at the projector (`/host/family-feud?view=screen` or `/screen`) before the reveal.
     - Expected: The projector shows the question and numbered empty slots. No answer, fact or source is shown before the reveal.
     - Result: PASS / FAIL
-72. Reveal the board and look at the projector.
-    - Expected: Below the board the projector shows the fact, the source in small print, and "Best this round" with the top 3 teams and their points for this question. Tied teams share a place (for example 1, 1, 3).
+72. Reveal the board and look at the projector. Then, on the host page, tap "Show fun fact and top teams" and look at the projector again. Tap "Show the board on the projector".
+    - Expected: Right after the reveal the projector shows the revealed board only, with no fact, source or teams below it. After the host tap, the projector shows the fact, the source in small print, and "Best this round" with the top 3 teams and their points for this question instead of the board. Tied teams share a place (for example 1, 1, 3). The second tap brings the board back. With "Reveal one by one", the host button appears only when every answer is shown. Next clears the stage, so the next reveal starts with the board.
     - Result: PASS / FAIL
-73. Hide the scores (board hidden) and reveal a question.
+73. Hide the scores (board hidden), reveal a question and tap "Show fun fact and top teams".
     - Expected: The fact and source are shown, but "Best this round" and the team names are not.
     - Result: PASS / FAIL
 74. On the host page, tick "Reveal one by one" and reveal a question. Tap "Reveal next" a few times, then "Show all". Refresh the host page.
     - Expected: The reveal shows only the last rank first. Each tap on "Reveal next" shows the next answer up, and "Show all" shows the rest. The projector never shows an answer that is not shown yet. The choice is still ticked after the refresh. Teams are scored at the reveal, not when every answer is shown. The choice works at 360px wide.
     - Result: PASS / FAIL
-75. Show the revealed board with 10 answers and a two-line fact on `/screen` at 1280x720 and at 1920x1080.
-    - Expected: The board, the fact, the source and "Best this round" all fit on the screen and are readable, with no scrolling and nothing cut off.
+75. Show the revealed board with 10 answers and a two-line fact on `/screen` and on `/host/family-feud?view=screen` at 1280x720 and at 1920x1080, then tap "Show fun fact and top teams" on the host page.
+    - Expected: After the reveal the projector shows the 10 answers exactly as the board alone does: the fact, the source and "Best this round" are not added below the board, so they do not push any answer off the screen. On the fun fact and top teams stage, the fact, the source and "Best this round" fit on the screen and are readable, with no scrolling and nothing cut off. The host button works at 360px wide.
     - Result: PASS / FAIL
 
 ## 23. Route coverage

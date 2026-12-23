@@ -15,7 +15,18 @@ import {
   feudPracticeSubmissionsPath,
   feudSubmissionPath,
 } from './feudData';
-import { endPractice, lockQuestion, nextQuestion, openQuestion, revealNextAnswer, revealQuestion, scoreQuestion, startPractice } from './feudGame';
+import {
+  endPractice,
+  lockQuestion,
+  nextQuestion,
+  openQuestion,
+  revealNextAnswer,
+  revealQuestion,
+  scoreQuestion,
+  selectQuestion,
+  setResultsShown,
+  startPractice,
+} from './feudGame';
 import FamilyFeudHostPage, { FeudProjectorView } from './index';
 
 // All content below is generated fake data.
@@ -117,15 +128,23 @@ describe('T37 fun fact and source', () => {
     await screen.findByTestId('feud-screen-question');
     expect(screen.queryByText(FACT)).toBeNull();
     await revealQuestion(db, EVENT, 3000);
+    // Right after the reveal the projector shows the board only: no fact below it.
+    expect(await screen.findByText('Fake answer 10')).toBeInTheDocument();
+    expect(screen.queryByTestId('feud-screen-fact')).toBeNull();
+    expect(screen.queryByText(FACT)).toBeNull();
+    // The host then shows the fun fact instead of the board.
+    expect((await setResultsShown(db, EVENT, true)).ok).toBe(true);
     expect(await screen.findByTestId('feud-screen-fact')).toHaveTextContent(FACT);
     expect(screen.getByTestId('feud-screen-source')).toHaveTextContent(SOURCE);
-    expect(screen.getByText('Fake answer 10')).toBeInTheDocument();
+    expect(screen.queryByTestId('feud-screen-board')).toBeNull();
+    expect(screen.queryByText('Fake answer 10')).toBeNull();
   });
 
   it('the projector shows the source even when the fact is empty', async () => {
     await db.set(base + '/content/feud/' + Q2 + '/source', 'Only a source');
     await openQuestion(db, EVENT, Q2, 1000);
     await revealQuestion(db, EVENT, 3000);
+    await setResultsShown(db, EVENT, true);
     renderProjector();
     expect(await screen.findByTestId('feud-screen-source')).toHaveTextContent('Only a source');
     expect(screen.getByTestId('feud-screen-fact').querySelector('.feud-screen-fact-text')).toBeNull();
@@ -252,6 +271,7 @@ describe('T37 best this round', () => {
 
   it('the projector shows "Best this round" with the top 3 teams and their points after the reveal', async () => {
     await playAndReveal();
+    await setResultsShown(db, EVENT, true);
     renderProjector();
     const best = await screen.findByTestId('feud-screen-best');
     expect(best).toHaveTextContent('Best this round');
@@ -263,6 +283,7 @@ describe('T37 best this round', () => {
   it('best this round is hidden while scores are hidden (display.boardHidden)', async () => {
     await playAndReveal();
     await db.set(base + '/display/boardHidden', true);
+    await setResultsShown(db, EVENT, true);
     renderProjector();
     await screen.findByTestId('feud-screen-fact');
     expect(screen.queryByTestId('feud-screen-best')).toBeNull();
@@ -286,5 +307,86 @@ describe('T37 best this round', () => {
     renderProjector();
     await screen.findByText('Fake practice one');
     expect(screen.queryByTestId('feud-screen-best')).toBeNull();
+  });
+});
+
+describe('T37 fun fact and top teams as a stage instead of the board (#102 review)', () => {
+  async function playAndReveal() {
+    await openQuestion(db, EVENT, Q1, 1000);
+    await submit(Q1, teamIds[0], ['Fake answer 1']);
+    await submit(Q1, teamIds[1], ['Fake answer 2']);
+    await scoreQuestion(db, EVENT, 2000);
+    await revealQuestion(db, EVENT, 3000);
+  }
+
+  it('the results stage can only be switched on for a revealed board', async () => {
+    await openQuestion(db, EVENT, Q1, 1000);
+    expect((await setResultsShown(db, EVENT, true)).ok).toBe(false);
+    expect((await publicState()).resultsShown ?? null).toBeNull();
+    await revealQuestion(db, EVENT, 3000);
+    expect((await setResultsShown(db, EVENT, true)).ok).toBe(true);
+    expect((await publicState()).resultsShown).toBe(true);
+    expect((await setResultsShown(db, EVENT, false)).ok).toBe(true);
+    expect((await publicState()).resultsShown ?? null).toBeNull();
+  });
+
+  it('Next, selecting a question and opening again clear the results stage', async () => {
+    await playAndReveal();
+    await setResultsShown(db, EVENT, true);
+    await nextQuestion(db, EVENT);
+    expect((await publicState()).resultsShown ?? null).toBeNull();
+    await openQuestion(db, EVENT, undefined, 4000);
+    await revealQuestion(db, EVENT, 6000);
+    expect((await publicState()).resultsShown ?? null).toBeNull();
+    await setResultsShown(db, EVENT, true);
+    await selectQuestion(db, EVENT, Q1);
+    expect((await publicState()).resultsShown ?? null).toBeNull();
+  });
+
+  it('practice cannot switch to the results stage', async () => {
+    await startPractice(db, EVENT, 1000);
+    await revealQuestion(db, EVENT, 3000);
+    expect((await setResultsShown(db, EVENT, true)).ok).toBe(false);
+    expect((await publicState()).resultsShown ?? null).toBeNull();
+  });
+
+  it('the host button appears after the reveal, switches the projector, and is hidden while answers are still revealed one by one', async () => {
+    await unlock();
+    await openQuestion(db, EVENT, Q1, 1000);
+    await submit(Q1, teamIds[0], ['Fake answer 1']);
+    renderHost();
+    await screen.findByTestId('feud-main-button');
+    expect(screen.queryByTestId('feud-results-toggle')).toBeNull();
+
+    await revealQuestion(db, EVENT, 3000, undefined, { oneByOne: true });
+    expect(await screen.findByTestId('feud-reveal-next')).toBeInTheDocument();
+    expect(screen.queryByTestId('feud-results-toggle')).toBeNull();
+    await revealNextAnswer(db, EVENT, true);
+    const toggle = await screen.findByTestId('feud-results-toggle');
+    expect(toggle).toHaveTextContent('Show fun fact and top teams');
+
+    const projector = renderProjector();
+    await screen.findAllByTestId('feud-screen-board');
+    await userEvent.click(toggle);
+    await waitFor(async () => expect((await publicState()).resultsShown).toBe(true));
+    expect(await screen.findByTestId('feud-results-stage')).toHaveTextContent(FACT);
+    expect(screen.queryByTestId('feud-screen-board')).toBeNull();
+    const back = await screen.findByTestId('feud-results-toggle');
+    expect(back).toHaveTextContent('Show the board on the projector');
+    await userEvent.click(back);
+    await waitFor(async () => expect((await publicState()).resultsShown ?? null).toBeNull());
+    expect(await screen.findByTestId('feud-screen-board')).toBeInTheDocument();
+    expect(screen.queryByTestId('feud-screen-fact')).toBeNull();
+    projector.unmount();
+  });
+
+  it('a revealed question without a fact, a source or scored teams offers no results button', async () => {
+    await unlock();
+    await openQuestion(db, EVENT, Q2, 1000);
+    await revealQuestion(db, EVENT, 3000);
+    renderHost();
+    await screen.findByTestId('feud-main-button');
+    await screen.findByText('Name another fake thing');
+    expect(screen.queryByTestId('feud-results-toggle')).toBeNull();
   });
 });
