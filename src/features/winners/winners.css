@@ -1,0 +1,139 @@
+/* Winners: host controls and public screen. */
+.winners-host .winners-card {
+  border: 1px solid #d9d2c0;
+  border-radius: 10px;
+  padding: 12px;
+  margin: 12px 0;
+  background: #fff;
+}
+.winners-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.winners-buttons .btn {
+  min-height: 48px;
+}
+.winners-main {
+  font-size: 1.1rem;
+}
+.winners-changed {
+  padding: 8px;
+  border: 1px solid #b45309;
+  border-radius: 8px;
+  background: #fff7ed;
+}
+.winners-swatch {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  border-radius: 50%;
+  border: 1px solid #999;
+  margin-right: 0.35em;
+  vertical-align: middle;
+}
+.winners-screen {
+  min-height: 100vh;
+  padding: 3vh 3vw;
+  text-align: center;
+  background: #0f172a;
+  color: #fff;
+  position: relative;
+  overflow: hidden;
+}
+.winners-wait {
+  font-size: 6vw;
+  margin-top: 30vh;
+}
+.winners-screen h1 {
+  font-size: 5vw;
+  margin: 0 0 2vh;
+}
+.winners-place h2 {
+  font-size: 4vw;
+  margin: 0 0 1.5vh;
+  color: #fcd34d;
+}
+.winners-place-teams {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2vw;
+}
+.winners-team {
+  border: 0.5vw solid #fff;
+  border-radius: 1.5vw;
+  padding: 2vh 2.5vw;
+  background: rgba(255, 255, 255, 0.08);
+  min-width: 24vw;
+}
+.winners-team-name {
+  font-size: 4.5vw;
+  font-weight: 700;
+  margin: 0;
+}
+.winners-place-big .winners-team-name {
+  font-size: 6.5vw;
+}
+.winners-team-points {
+  font-size: 3.5vw;
+  margin: 0.5vh 0;
+}
+.winners-team-members {
+  font-size: 2vw;
+  margin: 0.5vh 0 0;
+  opacity: 0.9;
+}
+.winners-earlier {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2vw;
+  margin-top: 3vh;
+  opacity: 0.85;
+}
+.winners-earlier .winners-team-name {
+  font-size: 2.6vw;
+}
+.winners-earlier .winners-team-points {
+  font-size: 2vw;
+}
+.winners-earlier h2 {
+  font-size: 2.4vw;
+}
+.winners-top10 {
+  list-style: none;
+  padding: 0;
+  margin: 0 auto;
+  max-width: 70vw;
+  display: grid;
+  gap: 0.8vh;
+  font-size: 3vw;
+}
+.winners-top10 li {
+  display: grid;
+  grid-template-columns: 3em auto 1fr auto;
+  align-items: center;
+  gap: 1vw;
+  text-align: left;
+  padding: 0.4vh 1vw;
+  border-radius: 0.8vw;
+  background: rgba(255, 255, 255, 0.08);
+}
+.winners-confetti span {
+  position: absolute;
+  top: -5vh;
+  width: 1vw;
+  height: 2.2vh;
+  animation: winners-fall 4s linear infinite;
+}
+@keyframes winners-fall {
+  to {
+    transform: translateY(110vh) rotate(540deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .winners-confetti {
+    display: none;
+  }
+}

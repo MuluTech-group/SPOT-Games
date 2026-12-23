@@ -1,0 +1,184 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { createMemoryDb } from '../../lib/db/memoryDb';
+import type { Db } from '../../lib/db/types';
+import { seedDemoEvent } from '../../lib/domain/seed';
+import type { ScoreEntry, Team } from '../../lib/domain/types';
+import { endCeremony, goBack, prepare, showNext } from './winnersGame';
+import { WinnersScreen } from './index';
+import { normalizePublic, winnersPublicPath, type WinnersPublicState } from './winnersData';
+
+const EVENT = 'winners-test';
+const base = 'events/' + EVENT;
+let db: Db;
+let teamIds: string[];
+
+/** Gives each team a fixed total by replacing the score log. */
+async function setTotals(totals: number[]) {
+  const log: Record<string, ScoreEntry> = {};
+  totals.forEach((points, i) => {
+    log['s' + i] = {
+      teamId: teamIds[i],
+      points,
+      categoryId: 'games',
+      activityId: 'family-feud',
+      reason: 'Demo',
+      at: i,
+      byRole: 'staff',
+      undone: false,
+      undoOf: null,
+    };
+  });
+  await db.set(base + '/scoreLog', log);
+}
+
+async function pub(): Promise<WinnersPublicState> {
+  return normalizePublic(await db.get(winnersPublicPath(EVENT)));
+}
+
+async function hidden(): Promise<boolean> {
+  return (await db.get<{ boardHidden?: boolean }>(base + '/display'))?.boardHidden === true;
+}
+
+async function names(): Promise<Record<string, string>> {
+  const teams = (await db.get<Record<string, Team>>(base + '/teams')) ?? {};
+  return Object.fromEntries(Object.entries(teams).map(([id, t]) => [id, t.name]));
+}
+
+beforeEach(async () => {
+  db = createMemoryDb();
+  await seedDemoEvent(db, { teams: 12, eventId: EVENT });
+  teamIds = Object.keys((await db.get<Record<string, unknown>>(base + '/teams')) ?? {}).sort();
+  await db.set(base + '/display', { boardHidden: false, boardTopN: 10 });
+});
+
+describe('winners ceremony steps', () => {
+  it('moves through prepared, 3rd, 2nd, 1st and top 10, and Back undoes the last step', async () => {
+    await setTotals([50, 40, 30, 20, 10, 9, 8, 7, 6, 5, 4, 3]);
+    await prepare(db, EVENT, 1000);
+    expect((await pub()).step).toBe('prepared');
+    expect((await pub()).places).toEqual([]);
+    await showNext(db, EVENT);
+    expect((await pub()).step).toBe('third');
+    await showNext(db, EVENT);
+    expect((await pub()).step).toBe('second');
+    await showNext(db, EVENT);
+    expect((await pub()).step).toBe('first');
+    await showNext(db, EVENT);
+    const top = await pub();
+    expect(top.step).toBe('top10');
+    expect(top.top10).toHaveLength(10);
+    expect((await showNext(db, EVENT)).ok).toBe(false);
+    await goBack(db, EVENT);
+    expect((await pub()).step).toBe('first');
+    expect((await pub()).top10).toBeNull();
+    await goBack(db, EVENT);
+    expect((await pub()).step).toBe('second');
+    await goBack(db, EVENT);
+    expect((await pub()).step).toBe('third');
+    await goBack(db, EVENT);
+    expect((await pub()).step).toBe('prepared');
+    expect((await goBack(db, EVENT)).ok).toBe(false);
+  });
+
+  it('reveals tied teams together and skips places that do not exist', async () => {
+    // Tie for 1st: ranks 1, 1, 3. There is no 2nd place.
+    await setTotals([50, 50, 30, 20]);
+    await prepare(db, EVENT, 1000);
+    await showNext(db, EVENT);
+    let s = await pub();
+    expect(s.step).toBe('third');
+    expect(s.places.map((p) => p.place)).toEqual([3]);
+    await showNext(db, EVENT);
+    s = await pub();
+    expect(s.step).toBe('first');
+    expect(s.places.map((p) => p.place)).toEqual([3, 1]);
+    expect(s.places[1].teams).toHaveLength(2);
+
+    // Tie for 2nd: ranks 1, 2, 2.
+    await endCeremony(db, EVENT);
+    await setTotals([50, 40, 40, 20]);
+    await prepare(db, EVENT, 2000);
+    await showNext(db, EVENT);
+    s = await pub();
+    expect(s.step).toBe('second');
+    expect(s.places.map((p) => p.place)).toEqual([2]);
+    expect(s.places[0].teams).toHaveLength(2);
+
+    // Tie for 3rd: ranks 1, 2, 3, 3.
+    await endCeremony(db, EVENT);
+    await setTotals([50, 40, 30, 30, 10]);
+    await prepare(db, EVENT, 3000);
+    await showNext(db, EVENT);
+    s = await pub();
+    expect(s.step).toBe('third');
+    expect(s.places[0].teams).toHaveLength(2);
+  });
+
+  it('works with fewer than 3 teams', async () => {
+    await db.set(base + '/teams', Object.fromEntries(
+      Object.entries((await db.get<Record<string, Team>>(base + '/teams')) ?? {}).filter(([id]) => teamIds.slice(0, 2).includes(id)),
+    ));
+    await setTotals([10, 5]);
+    await prepare(db, EVENT, 1000);
+    await showNext(db, EVENT);
+    expect((await pub()).step).toBe('second');
+    await showNext(db, EVENT);
+    expect((await pub()).step).toBe('first');
+    await showNext(db, EVENT);
+    expect((await pub()).step).toBe('top10');
+    expect((await pub()).top10).toHaveLength(2);
+  });
+
+  it('does not put places that are not revealed yet in the public state', async () => {
+    await setTotals([50, 40, 30, 20]);
+    const n = await names();
+    await prepare(db, EVENT, 1000);
+    let text = JSON.stringify(await db.get(winnersPublicPath(EVENT)));
+    for (const id of teamIds.slice(0, 3)) expect(text).not.toContain(n[id]);
+    await showNext(db, EVENT);
+    text = JSON.stringify(await db.get(winnersPublicPath(EVENT)));
+    expect(text).toContain(n[teamIds[2]]);
+    expect(text).not.toContain(n[teamIds[1]]);
+    expect(text).not.toContain(n[teamIds[0]]);
+    await showNext(db, EVENT);
+    text = JSON.stringify(await db.get(winnersPublicPath(EVENT)));
+    expect(text).toContain(n[teamIds[1]]);
+    expect(text).not.toContain(n[teamIds[0]]);
+  });
+
+  it('hides the board from Prepare until End, and keeps the frozen results when scores change', async () => {
+    await setTotals([50, 40, 30, 20]);
+    await prepare(db, EVENT, 1000);
+    expect(await hidden()).toBe(true);
+    await showNext(db, EVENT);
+    await showNext(db, EVENT);
+    await showNext(db, EVENT);
+    expect(await hidden()).toBe(true);
+    const before = await pub();
+    await setTotals([1, 2, 3, 99]);
+    await showNext(db, EVENT);
+    const after = await pub();
+    expect(after.top10?.[0].teamId).toBe(before.places.find((p) => p.place === 1)?.teams[0].teamId);
+    expect(await hidden()).toBe(true);
+    await endCeremony(db, EVENT);
+    expect(await hidden()).toBe(false);
+    expect((await pub()).step).toBe('idle');
+    expect((await pub()).places).toEqual([]);
+  });
+
+  it('the public screen shows only the revealed places and confetti for first place', async () => {
+    await setTotals([50, 40, 30, 20]);
+    const n = await names();
+    render(<WinnersScreen db={db} eventId={EVENT} />);
+    await prepare(db, EVENT, 1000);
+    await showNext(db, EVENT);
+    expect(await screen.findByTestId('winners-place-3')).toHaveTextContent(n[teamIds[2]]);
+    expect(screen.queryByText(n[teamIds[0]])).toBeNull();
+    expect(screen.queryByTestId('winners-confetti')).toBeNull();
+    await showNext(db, EVENT);
+    await showNext(db, EVENT);
+    expect(await screen.findByTestId('winners-place-1')).toHaveTextContent(n[teamIds[0]]);
+    expect(await screen.findByTestId('winners-confetti')).toBeInTheDocument();
+  });
+});

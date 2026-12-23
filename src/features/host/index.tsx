@@ -163,6 +163,10 @@ function HostContent({
         {loaded && rows.length === 0 ? <p className="muted">No teams yet.</p> : null}
       </section>
 
+      <p>
+        <Link to="/host/winners">Winners reveal</Link>
+      </p>
+
       <DisplayControls
         db={db}
         eventId={eventId}
