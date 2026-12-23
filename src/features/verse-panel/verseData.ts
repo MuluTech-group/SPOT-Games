@@ -293,25 +293,22 @@ export async function submitVerse(
   if (status !== 'open') return { ok: false, error: 'The game is not open.' };
 
   const id = 'sub-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
-  let error: string | null = null;
-  const tx = await db.runTransaction<Record<string, VerseSubmission>>(verseTeamSubmissionsPath(input.teamId, eventId), (current) => {
-    error = null;
-    const mine = Object.values(flattenSubmissions(current));
-    if (mine.some((s) => s.status === 'pending')) {
-      error = 'Your team already has a submission waiting for a host.';
-      return undefined;
-    }
-    if (mine.some((s) => s.status === 'approved')) {
-      error = 'Your team was already approved.';
-      return undefined;
-    }
-    const stored = current && typeof current === 'object' ? current : {};
-    return {
-      ...stored,
-      [id]: { teamId: input.teamId, reference, text, at: input.at ?? db.now(), status: 'pending', awardedPoints: 0 },
-    };
-  });
-  if (!tx.committed) return { ok: false, error: error ?? 'Could not submit. Please try again.' };
+  // One plain write at the single submission path: the database rules let a leader write there, not at the team path above it.
+  const mine = Object.values(flattenSubmissions(await db.get<Record<string, VerseSubmission>>(verseTeamSubmissionsPath(input.teamId, eventId))));
+  if (mine.some((s) => s.status === 'pending')) return { ok: false, error: 'Your team already has a submission waiting for a host.' };
+  if (mine.some((s) => s.status === 'approved')) return { ok: false, error: 'Your team was already approved.' };
+  try {
+    await db.set<VerseSubmission>(verseTeamSubmissionsPath(input.teamId, eventId) + '/' + id, {
+      teamId: input.teamId,
+      reference,
+      text,
+      at: input.at ?? db.now(),
+      status: 'pending',
+      awardedPoints: 0,
+    });
+  } catch {
+    return { ok: false, error: 'Could not submit. Please try again.' };
+  }
   return { ok: true, id };
 }
 
