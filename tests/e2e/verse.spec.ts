@@ -1,0 +1,36 @@
+import { test, expect, openDevice, staffSignIn, seedTeams, dbPut, dbGet, ev } from './helpers';
+
+test('scrambled verse: open, submit, approve, points once', async ({ browser, eventId }) => {
+  const errors: string[] = [];
+  const teams = await seedTeams(eventId, 2);
+  await dbPut(ev(eventId, 'content/verse'), { reference: 'Test 1:1', text: 'fake verse words for the e2e test only' });
+
+  const host = await openDevice(browser, eventId, '/host/verse', { errors });
+  await staffSignIn(host);
+  const phones = [];
+  for (const t of teams) phones.push(await openDevice(browser, eventId, '/t/' + t.code, { width: 360, height: 740, errors }));
+
+  const main = host.getByTestId('verse-main-button');
+  await expect(host.getByTestId('verse-game-status')).toHaveText('Closed');
+  await main.click();
+  await expect(host.getByTestId('verse-game-status')).toHaveText('Open', { timeout: 20_000 });
+
+  await phones[0].getByLabel('Verse reference').fill('Test 1:1');
+  await phones[0].getByLabel('Verse in order').fill('fake verse words for the e2e test only');
+  await phones[0].getByRole('button', { name: 'Submit', exact: true }).click();
+  await expect(phones[0].getByTestId('verse-pending')).toBeVisible();
+
+  const row = host.getByTestId('verse-submission').first();
+  await expect(row).toBeVisible();
+  await row.getByRole('button', { name: /^Approve/ }).click();
+  await expect(host.getByText('No submissions waiting.')).toBeVisible();
+  await expect(phones[0].getByTestId('verse-result')).toBeVisible();
+
+  const count = async () => Object.keys((await dbGet<Record<string, unknown>>(ev(eventId, 'scoreLog'))) ?? {}).length;
+  await expect.poll(count).toBe(1);
+
+  // Approving again is not possible: the submission left the queue, so points stay at one entry.
+  await expect(host.getByTestId('verse-submission')).toHaveCount(0);
+  expect(await count()).toBe(1);
+  expect(errors).toEqual([]);
+});

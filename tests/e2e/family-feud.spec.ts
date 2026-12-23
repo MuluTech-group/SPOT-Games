@@ -1,0 +1,103 @@
+import { test, expect, openDevice, staffSignIn, seedTeams, dbPut, dbGet, ev } from './helpers';
+
+const FEUD = [
+  {
+    id: 'e2e-feud-1',
+    text: 'Fake feud question 1',
+    order: 1,
+    ready: true,
+    multiplier: 1,
+    wordList: null,
+    answers: [1, 2, 3, 4].map((i) => ({ text: 'fakeanswer1x' + i, aliases: [] })),
+    offBoard: [],
+  },
+  {
+    id: 'e2e-feud-2',
+    text: 'Fake feud question 2',
+    order: 2,
+    ready: true,
+    multiplier: 1,
+    wordList: null,
+    answers: [1, 2, 3].map((i) => ({ text: 'fakeanswer2x' + i, aliases: [] })),
+    offBoard: [],
+  },
+];
+
+test('family feud: start, countdown, shown, answers, lock, mixed-order reveal, points, next question', async ({ browser, eventId }) => {
+  const errors: string[] = [];
+  const teams = await seedTeams(eventId, 2);
+  await dbPut(ev(eventId, 'content/feud'), Object.fromEntries(FEUD.map((q) => [q.id, q])));
+
+  const host = await openDevice(browser, eventId, '/host/family-feud', { errors });
+  await staffSignIn(host);
+  const screen = await openDevice(browser, eventId, '/screen', { width: 1280, height: 720, errors });
+  await staffSignIn(screen);
+  const phones = [];
+  for (const t of teams) phones.push(await openDevice(browser, eventId, '/t/' + t.code, { width: 360, height: 740, errors }));
+
+  const main = host.getByTestId('feud-main-button');
+  const status = host.getByTestId('feud-status');
+  await expect(status).toHaveText('closed');
+  await main.click();
+  await expect(status).toHaveText('shown', { timeout: 20_000 });
+  await main.click();
+  await expect(status).toHaveText('open');
+
+  const fill = async (phone: (typeof phones)[number], words: string[]) => {
+    for (let i = 0; i < words.length; i++) await phone.getByLabel('Answer ' + (i + 1), { exact: true }).fill(words[i]);
+    await phone.getByLabel('Answer ' + words.length, { exact: true }).blur();
+  };
+  await fill(phones[0], ['fakeanswer1x1', 'fakeanswer1x3']);
+  await fill(phones[1], ['fakeanswer1x2', 'notaboardword']);
+  await expect.poll(async () => Object.keys((await dbGet<Record<string, unknown>>(ev(eventId, 'submissions/family-feud/e2e-feud-1'))) ?? {}).length).toBe(2);
+
+  // The short timer may lock the question by itself before the host ends it early.
+  if ((await status.innerText()) === 'open') await main.click();
+  await expect(status).toHaveText('locked');
+
+  // Reveal in a mixed order: 3, then 1, then 2.
+  for (const rank of [3, 1, 2]) {
+    const row = host.getByTestId('feud-answer-row-' + rank);
+    // Reveal buttons ignore a press within their cooldown, so press again if the row did not change.
+    for (let attempt = 0; attempt < 4; attempt++) {
+      await host.getByTestId('feud-reveal-btn-' + rank).click();
+      try {
+        await expect(row).toHaveClass(/feud-reveal-row-shown/, { timeout: 1500 });
+        break;
+      } catch {
+        if (attempt === 3) await expect(row).toHaveClass(/feud-reveal-row-shown/);
+      }
+    }
+  }
+  await expect(screen.getByText('fakeanswer1x3').first()).toBeVisible();
+  const last = host.getByTestId('feud-answer-row-4');
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await host.getByTestId('feud-reveal-all').last().click();
+    try {
+      await expect(last).toHaveClass(/feud-reveal-row-shown/, { timeout: 1500 });
+      break;
+    } catch {
+      if (attempt === 3) await expect(last).toHaveClass(/feud-reveal-row-shown/);
+    }
+  }
+  await expect(status).toHaveText('revealed');
+
+  await expect(phones[0].getByTestId('feud-total')).toBeVisible();
+  const total0 = await phones[0].getByTestId('feud-total').innerText();
+  const total1 = await phones[1].getByTestId('feud-total').innerText();
+  expect(total0).toMatch(/Team total: \d+/);
+  expect(Number(total0.match(/(\d+) point/)?.[1])).toBeGreaterThan(0);
+  expect(Number(total1.match(/(\d+) point/)?.[1])).toBeGreaterThan(0);
+  await expect.poll(async () => Object.keys((await dbGet<Record<string, unknown>>(ev(eventId, 'scoreLog'))) ?? {}).length).toBeGreaterThan(0);
+
+  await expect(main).toHaveText('Next question');
+  await main.click();
+  try {
+    await expect(status).toHaveText('shown', { timeout: 2000 });
+  } catch {
+    await main.click();
+  }
+  await expect(status).toHaveText('shown', { timeout: 20_000 });
+  await expect(host.getByTestId('feud-current-question')).toContainText('Fake feud question 2');
+  expect(errors).toEqual([]);
+});

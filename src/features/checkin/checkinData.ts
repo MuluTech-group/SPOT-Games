@@ -1,3 +1,5 @@
+import { USE_EMULATOR } from '../../lib/db/emulator';
+import { EVENT_ID } from '../../lib/db/event';
 import type { Guest, Settings, Team, TeamColor } from '../../lib/domain/types';
 import type { GuestWithId, OpenTeam, TeamWithId } from '../../lib/domain/teams';
 
@@ -62,7 +64,9 @@ export function teamSizeOf(settings: Partial<Settings> | null | undefined): numb
 
 /** The public leader link for a team code: {origin}/t/{code}. */
 export function teamLink(code: string, origin = typeof window === 'undefined' ? '' : window.location.origin): string {
-  return origin + '/t/' + code;
+  // In an emulator build the team link carries the test event, so a second phone opens the same event.
+  const query = USE_EMULATOR ? '?event=' + encodeURIComponent(EVENT_ID) : '';
+  return origin + '/t/' + code + query;
 }
 
 /** Guests whose name contains the query (case-insensitive). */

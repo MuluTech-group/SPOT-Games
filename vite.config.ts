@@ -4,6 +4,8 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
+  // True while Netlify builds the site. The emulator switch (src/lib/db/emulator.ts) is refused then.
+  define: { __NETLIFY_BUILD__: JSON.stringify(process.env.NETLIFY === 'true') },
   test: {
     environment: 'jsdom',
     globals: true,
