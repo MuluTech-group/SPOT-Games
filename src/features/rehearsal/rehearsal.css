@@ -1,0 +1,68 @@
+/* Rehearsal mode (mobile first, 360px). */
+.rehearsal-page {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.rehearsal-card {
+  background: #fff;
+  border: 1px solid #e6dcc3;
+  border-radius: 10px;
+  padding: 0.75rem 1rem 1rem;
+  margin-bottom: 1rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.rehearsal-card h2 {
+  margin: 0.25rem 0;
+}
+
+.rehearsal-page input[type='number'] {
+  font: inherit;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid #b8ad92;
+  border-radius: 8px;
+  width: 100%;
+  max-width: 8rem;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.rehearsal-page label {
+  font-weight: 600;
+}
+
+.rehearsal-page .btn {
+  justify-self: start;
+  min-height: 44px;
+}
+
+.rehearsal-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+
+.rehearsal-switch input {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.rehearsal-live {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.rehearsal-live li {
+  overflow-wrap: anywhere;
+}
+
+.rehearsal-error {
+  color: var(--color-crimson);
+  font-weight: 600;
+}
