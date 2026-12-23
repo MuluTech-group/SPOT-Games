@@ -329,3 +329,9 @@ Every route in `src/routes.tsx` and the items that test it. When a route is adde
 | `/screen` | 54-56 |
 | `/t/:code` | 2, 5, 12-15, 29-45, 65-67 |
 | any unknown address | 2 |
+
+## 10b. Automated full night on the Firebase emulator (T39)
+
+29a. Run `npm run test:night` (needs Java 25 or newer and `npm ci`). It starts the Firebase Realtime Database and Auth emulators with `database.rules.json` and a `demo-` project id, then plays a whole night with the app's own functions and `firebaseDb`: 300 made-up guests checked in by 3 staff clients at once, 30 teams, 30 anonymous leader clients, 5 emoji questions, 3 Family Feud questions (10, 8 and 4 answers), the scrambled verse and the winners. It also disconnects 5 leaders in the middle of a question, lets 2 host devices press the same button at the same moment, and sends one answer after the end.
+    - Expected: the run finishes in under 5 minutes and ends with "All checks passed": every guest is on one team, no two teams share a name or a code, each team's total equals the points it should have, no team is scored twice, late answers are not stored, and the winners match the totals. It prints how long check-in, scoring and reveal took. The workflow "Full night" runs the same script on every push to `dev` and on demand; it is not a required check. A bug it finds gets its own issue.
+    - Result: PASS / FAIL
