@@ -2,6 +2,8 @@ import { Link, matchPath, useLocation, useSearchParams } from 'react-router-dom'
 import type { Db } from '../lib/db/types';
 import { staffHelpHref } from '../features/help/helpData';
 import { ConnectionBadge } from './ConnectionBadge';
+import { BrandLogo } from './brand/BrandLogo';
+import { PatternBand } from './brand/PatternBand';
 
 /**
  * App header with the title and the connection badge.
@@ -20,13 +22,16 @@ export function AppHeader({ db }: { db: Pick<Db, 'subscribeConnection' | 'subscr
   return (
     <>
       <header className={isTeamPage ? 'app-header is-guest' : 'app-header'}>
-        {isTeamPage ? (
-          <span className="app-title">SPOT Games</span>
-        ) : (
-          <Link to="/" className="app-title">
-            SPOT Games
-          </Link>
-        )}
+        <span className="app-header-brand">
+          {isTeamPage ? null : <BrandLogo tone="light" decorative className="brand-logo-header" />}
+          {isTeamPage ? (
+            <span className="app-title">SPOT Games</span>
+          ) : (
+            <Link to="/" className="app-title">
+              SPOT Games
+            </Link>
+          )}
+        </span>
         <div className="app-header-right">
           {helpHref ? (
             <Link to={helpHref} className="app-help-link">
@@ -36,7 +41,7 @@ export function AppHeader({ db }: { db: Pick<Db, 'subscribeConnection' | 'subscr
           <ConnectionBadge db={db} />
         </div>
       </header>
-      <div className="app-border" aria-hidden="true" />
+      <PatternBand />
     </>
   );
 }

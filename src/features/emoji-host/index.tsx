@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { ProjectorBrand } from '../../components/brand/ProjectorBrand';
 import { useNow } from '../../lib/db/useNow';
 import { layoutEmojis } from './emojiLayout';
 import { BigTimer } from '../../components/BigTimer';
@@ -391,6 +392,7 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
           ) : null}
         </>
       ) : null}
+      <ProjectorBrand />
     </section>
   );
 }

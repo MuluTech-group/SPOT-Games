@@ -17,6 +17,9 @@ import {
   type ScreenView,
 } from './screenData';
 import { useDisplayWakeLock } from './useWakeLock';
+import { BigScreenBrandScope, BrandChrome } from '../../components/brand/ProjectorBrand';
+import { BrandLogo } from '../../components/brand/BrandLogo';
+import type { Settings } from '../../lib/domain/types';
 import './screen.css';
 
 export interface ScreenPageProps {
@@ -29,6 +32,22 @@ function VerseScreen() {
     <section className="screen-verse" data-testid="screen-verse">
       <h1 className="screen-verse-title">{VERSE_SCREEN_TITLE}</h1>
       <p className="screen-verse-message">{VERSE_SCREEN_MESSAGE}</p>
+    </section>
+  );
+}
+
+function WelcomeScreen({ db, eventId }: { db: Db; eventId: string }) {
+  const settings = useDbValue<Settings>(db, eventPath('settings', eventId));
+  const eventName = typeof settings.value?.name === 'string' ? settings.value.name : '';
+  return (
+    <section className="screen-welcome" data-testid="screen-welcome">
+      <BrandLogo tone="dark" className="brand-logo-welcome" />
+      <h1 className="screen-welcome-title">SPOT Games</h1>
+      {eventName ? (
+        <p className="screen-welcome-event" data-testid="screen-welcome-event">
+          {eventName}
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -56,7 +75,13 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
   const view = shown;
 
   return (
-    <div className="screen-page" data-testid="screen-page" data-view={view ?? 'loading'} data-online={online}>
+    <div
+      className="screen-page"
+      data-testid="screen-page"
+      data-view={view ?? 'loading'}
+      data-online={online}
+    >
+      <BigScreenBrandScope>
       <div className="screen-view" data-testid="screen-view">
         {view === null ? <p className="screen-loading muted">Loading…</p> : null}
         {view === 'emoji' ? <EmojiProjectorView db={db} eventId={eventId} /> : null}
@@ -64,8 +89,13 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
         {view === 'verse' ? <VerseScreen /> : null}
         {view === 'winners' ? <WinnersScreen db={db} eventId={eventId} /> : null}
         {view === 'leaderboard' ? <BoardView db={db} eventId={eventId} /> : null}
+        {view === 'welcome' ? <WelcomeScreen db={db} eventId={eventId} /> : null}
         {view === 'blank' ? <div className="screen-blank" data-testid="screen-blank" aria-hidden="true" /> : null}
       </div>
+      </BigScreenBrandScope>
+      {view !== null && view !== 'blank' ? (
+        <BrandChrome tone={view === 'winners' ? 'dark' : 'ivory'} />
+      ) : null}
       {!online ? (
         <p className="screen-offline" role="status" data-testid="screen-offline">
           {OFFLINE_BADGE_TEXT}
@@ -75,7 +105,7 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
   );
 }
 
-/** Big-screen page (/screen), behind the staff PIN (asked once per browser session). Full screen, no header. */
+/** Big-screen page (/screen), behind the staff PIN (asked once per browser session). Full screen. */
 export default function ScreenPage({ db = appDb, eventId = EVENT_ID }: ScreenPageProps) {
   return (
     <div className="screen-root">
