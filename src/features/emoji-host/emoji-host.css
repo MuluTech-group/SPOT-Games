@@ -156,7 +156,7 @@ body:has(.emoji-screen) {
 .emoji-screen-options {
   grid-template-columns: 1fr;
   width: 100%;
-  font-size: min(2.2vw, 3.2vh);
+  font-size: min(3.3vw, 4.3vh);
   line-height: 1.2;
   text-align: left;
   max-width: none;
@@ -172,7 +172,7 @@ body:has(.emoji-screen) {
   }
 }
 .emoji-screen-answer {
-  font-size: min(2.4vw, 3.5vh);
+  font-size: min(3.6vw, 4.6vh);
   line-height: 1.2;
   font-weight: 700;
   margin: 1vh 0 0;
