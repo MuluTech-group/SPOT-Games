@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
 import type { Guest, ScoreEntry, Settings, Team } from '../../lib/domain/types';
+import { LoadingMessage } from '../../components/LoadingMessage';
 import GameArea from './GameArea';
 import { useDbValue, useOnline } from './useDbValue';
 import {
@@ -66,7 +67,7 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
     return (
       <section className="page team-page">
         <h1>Team page</h1>
-        <p className="muted">Loading…</p>
+        <LoadingMessage />
       </section>
     );
   }
