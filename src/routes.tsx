@@ -8,6 +8,7 @@ import SettingsPage from './features/settings';
 import BoardPage from './features/board';
 import TeamPage from './features/team-page';
 import NotFoundPage from './features/not-found';
+import EmojiHostPage from './features/emoji-host';
 
 /** All app routes, registered once. */
 export function AppRoutes() {
@@ -18,6 +19,7 @@ export function AppRoutes() {
       <Route path="/score" element={<ScorePage />} />
       <Route path="/score/settings" element={<ScoreSettingsPage />} />
       <Route path="/host" element={<HostPage />} />
+      <Route path="/host/emoji" element={<EmojiHostPage />} />
       <Route path="/settings" element={<SettingsPage />} />
       <Route path="/board" element={<BoardPage />} />
       <Route path="/t/:code" element={<TeamPage />} />
