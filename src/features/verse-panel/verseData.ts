@@ -26,7 +26,7 @@ export interface VerseContent {
 export type VerseGameStatus = 'open' | 'closed';
 export type SubmissionStatus = 'pending' | 'approved' | 'rejected';
 
-/** /events/{eventId}/games/verse/submissions/{id} */
+/** /events/{eventId}/submissions/verse/{teamId}/{id} (outside games, so leaders can read only their own team's path). */
 export interface VerseSubmission {
   teamId: string;
   reference: string;
@@ -50,8 +50,47 @@ export function verseGamePath(eventId: string = EVENT_ID): string {
 export function verseStatusPath(eventId: string = EVENT_ID): string {
   return eventPath('games/verse/status', eventId);
 }
+/** All verse submissions, keyed by team id then submission id. Staff read this. */
 export function verseSubmissionsPath(eventId: string = EVENT_ID): string {
-  return eventPath('games/verse/submissions', eventId);
+  return eventPath('submissions/verse', eventId);
+}
+
+/** One team's own verse submissions: submissions/verse/{teamId}. */
+export function verseTeamSubmissionsPath(teamId: string, eventId: string = EVENT_ID): string {
+  return verseSubmissionsPath(eventId) + '/' + teamId;
+}
+
+function isSubmission(value: unknown): value is VerseSubmission {
+  return Boolean(value) && typeof value === 'object' && typeof (value as VerseSubmission).teamId === 'string';
+}
+
+/**
+ * Flattens the stored submissions (teamId -> submissionId -> submission) into
+ * submissionId -> submission. Also accepts the old flat shape.
+ */
+export function flattenSubmissions(map: unknown): Record<string, VerseSubmission> {
+  const out: Record<string, VerseSubmission> = {};
+  if (!map || typeof map !== 'object') return out;
+  for (const [key, value] of Object.entries(map as Record<string, unknown>)) {
+    if (isSubmission(value)) {
+      out[key] = value;
+    } else if (value && typeof value === 'object') {
+      for (const [id, sub] of Object.entries(value as Record<string, unknown>)) {
+        if (isSubmission(sub)) out[id] = sub;
+      }
+    }
+  }
+  return out;
+}
+
+/** Finds which team a submission id belongs to in the stored (nested) map. */
+function findTeamOf(map: unknown, submissionId: string): string | null {
+  if (!map || typeof map !== 'object') return null;
+  for (const [teamId, value] of Object.entries(map as Record<string, unknown>)) {
+    if (value && typeof value === 'object' && !isSubmission(value) && submissionId in (value as object)) return teamId;
+    if (isSubmission(value) && teamId === submissionId) return value.teamId;
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------
@@ -223,7 +262,7 @@ export async function setVerseStatus(db: Db, status: VerseGameStatus, eventId: s
 
 export function listSubmissions(map: SubmissionMap): WithId<VerseSubmission>[] {
   if (!map) return [];
-  return Object.entries(map)
+  return Object.entries(flattenSubmissions(map))
     .filter(([, s]) => s != null)
     .map(([id, s]) => ({ ...s, id }))
     .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
@@ -255,10 +294,9 @@ export async function submitVerse(
 
   const id = 'sub-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
   let error: string | null = null;
-  const tx = await db.runTransaction<Record<string, VerseSubmission>>(verseSubmissionsPath(eventId), (current) => {
+  const tx = await db.runTransaction<Record<string, VerseSubmission>>(verseTeamSubmissionsPath(input.teamId, eventId), (current) => {
     error = null;
-    const map = current && typeof current === 'object' ? current : {};
-    const mine = Object.values(map).filter((s) => s && s.teamId === input.teamId);
+    const mine = Object.values(flattenSubmissions(current));
     if (mine.some((s) => s.status === 'pending')) {
       error = 'Your team already has a submission waiting for a host.';
       return undefined;
@@ -267,8 +305,9 @@ export async function submitVerse(
       error = 'Your team was already approved.';
       return undefined;
     }
+    const stored = current && typeof current === 'object' ? current : {};
     return {
-      ...map,
+      ...stored,
       [id]: { teamId: input.teamId, reference, text, at: input.at ?? db.now(), status: 'pending', awardedPoints: 0 },
     };
   });
@@ -340,21 +379,25 @@ export async function approveSubmission(
   let claimed: VerseSubmission | null = null;
   let reason = '';
   let firstApproval = false;
-  const tx = await db.runTransaction<Record<string, VerseSubmission>>(verseSubmissionsPath(eventId), (current) => {
+  let teamOf: string | null = null;
+  const tx = await db.runTransaction<Record<string, Record<string, VerseSubmission>>>(verseSubmissionsPath(eventId), (current) => {
     claimed = null;
-    const map = current && typeof current === 'object' ? current : {};
-    const sub = map[submissionId];
-    if (!sub) return undefined;
+    const flat = flattenSubmissions(current);
+    const sub = flat[submissionId];
+    teamOf = findTeamOf(current, submissionId);
+    if (!sub || !teamOf) return undefined;
     if (sub.status !== 'pending') return undefined;
-    const rankIndex = Object.values(map).filter((s) => s && s.status === 'approved').length;
+    const rankIndex = Object.values(flat).filter((s) => s && s.status === 'approved').length;
     firstApproval = rankIndex === 0;
     reason = firstApproval ? 'Scrambled verse: first correct' : 'Scrambled verse: correct';
     claimed = sub;
-    return { ...map, [submissionId]: { ...sub, status: 'approved', awardedPoints: points } };
+    const stored = current as Record<string, Record<string, VerseSubmission>>;
+    return { ...stored, [teamOf]: { ...(stored[teamOf] ?? {}), [submissionId]: { ...sub, status: 'approved', awardedPoints: points } } };
   });
   const sub = claimed as VerseSubmission | null;
   if (!tx.committed || !sub) {
-    const existing = await db.get<VerseSubmission>(verseSubmissionsPath(eventId) + '/' + submissionId);
+    const all = await db.get<unknown>(verseSubmissionsPath(eventId));
+    const existing = flattenSubmissions(all)[submissionId] ?? null;
     if (!existing) return { ok: false, error: 'Submission not found.' };
     return { ok: false, error: 'This submission was already reviewed.' };
   }
@@ -371,13 +414,15 @@ export async function approveSubmission(
   };
   const scoreEntryId = newKey();
   await db.set(scoreLogPath(eventId) + '/' + scoreEntryId, entry);
-  await db.update(verseSubmissionsPath(eventId) + '/' + submissionId, { scoreEntryId });
+  await db.update(verseTeamSubmissionsPath(sub.teamId, eventId) + '/' + submissionId, { scoreEntryId });
   return { ok: true, scoreEntryId };
 }
 
 /** Rejects a pending submission. The team may then submit again. */
 export async function rejectSubmission(db: Db, submissionId: string, eventId: string = EVENT_ID): Promise<ActionResult> {
-  const tx = await db.runTransaction<VerseSubmission>(verseSubmissionsPath(eventId) + '/' + submissionId, (current) => {
+  const teamId = findTeamOf(await db.get<unknown>(verseSubmissionsPath(eventId)), submissionId);
+  if (!teamId) return { ok: false, error: 'Submission not found.' };
+  const tx = await db.runTransaction<VerseSubmission>(verseTeamSubmissionsPath(teamId, eventId) + '/' + submissionId, (current) => {
     if (!current || current.status !== 'pending') return undefined;
     return { ...current, status: 'rejected', awardedPoints: 0 };
   });

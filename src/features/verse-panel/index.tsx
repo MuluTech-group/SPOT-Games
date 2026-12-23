@@ -6,7 +6,7 @@ import { useDbValue } from '../team-page/useDbValue';
 import {
   latestSubmissionForTeam,
   submitVerse,
-  verseSubmissionsPath,
+  verseTeamSubmissionsPath,
   type SubmissionMap,
 } from './verseData';
 import './verse-panel.css';
@@ -24,7 +24,7 @@ function formatPoints(points: number): string {
 
 /** Leader panel for the scrambled verse game. Shown on the team page while the game is open. */
 export default function VersePanel({ team, eventId, db = appDb }: VersePanelProps) {
-  const subs = useDbValue<SubmissionMap>(db, verseSubmissionsPath(eventId));
+  const subs = useDbValue<SubmissionMap>(db, verseTeamSubmissionsPath(team.id, eventId));
   const [reference, setReference] = useState('');
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);

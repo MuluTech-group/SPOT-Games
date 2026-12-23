@@ -12,7 +12,17 @@ import {
 } from './pin';
 import { settingsPath, useSettings } from './settingsStore';
 import type { Settings } from '../../lib/domain/types';
+import {
+  MIN_STAFF_PASSWORD_LENGTH,
+  isStaffMode,
+  lockStaffDevice,
+  signInStaff,
+  useStaffSignedIn,
+} from '../../lib/db/staffAuth';
 import './auth.css';
+
+/** Shown in staff mode where the PIN could be created or changed. */
+export const OWNER_CHANGES_PIN_MESSAGE = 'The owner changes the staff PIN in Firebase.';
 
 export interface PinGateProps {
   /** Title of the page behind the gate, shown as the page heading while locked. */
@@ -30,8 +40,32 @@ export interface PinGateProps {
  * browser session and ends when the tab is closed or the PIN changes.
  */
 export function PinGate({ title, children, db = appDb, eventId = EVENT_ID }: PinGateProps) {
-  const { settings, loading, error } = useSettings(db, eventId);
+  const staffMode = isStaffMode();
+  // In staff mode the gate does not need the settings (and an anonymous visitor may not write them).
+  const { settings, loading, error } = useSettings(staffMode ? NO_SETTINGS_DB : db, eventId);
   const [unlockedHash, setUnlockedHash] = useState<string | null>(null);
+  const staffSignedIn = useStaffSignedIn();
+
+  if (staffMode) {
+    if (staffSignedIn) {
+      return (
+        <>
+          <div className="staff-lock-bar">
+            <button type="button" className="btn" onClick={() => void lockStaffDevice()}>
+              Lock this device
+            </button>
+          </div>
+          {children}
+        </>
+      );
+    }
+    return (
+      <section className="page pin-gate">
+        <h1>{title}</h1>
+        <StaffSignInForm />
+      </section>
+    );
+  }
 
   if (loading && !settings) {
     return (
@@ -80,6 +114,72 @@ export function PinGate({ title, children, db = appDb, eventId = EVENT_ID }: Pin
         />
       )}
     </section>
+  );
+}
+
+/** A db stand-in used in staff mode so useSettings neither reads nor writes settings. */
+const NO_SETTINGS_DB: Db = {
+  get: async () => null,
+  set: async () => undefined,
+  update: async () => undefined,
+  push: async () => '',
+  subscribe: () => () => undefined,
+  runTransaction: async () => ({ committed: false, value: null }),
+  subscribeConnection: (listener) => {
+    listener(true);
+    return () => undefined;
+  },
+  now: () => Date.now(),
+};
+
+function StaffSignInForm() {
+  const id = useId();
+  const [pin, setPin] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    if (pin.length < MIN_STAFF_PASSWORD_LENGTH) {
+      setMessage('The staff PIN must be at least ' + MIN_STAFF_PASSWORD_LENGTH + ' characters.');
+      return;
+    }
+    setBusy(true);
+    setMessage(null);
+    try {
+      await signInStaff(pin);
+    } catch {
+      setPin('');
+      setMessage('Wrong PIN. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="pin-form" onSubmit={onSubmit} aria-labelledby={id + '-label'}>
+      <h2 id={id + '-label'}>Staff PIN</h2>
+      <p className="muted">Enter the staff PIN to continue.</p>
+      <label htmlFor={id + '-pin'}>PIN</label>
+      <input
+        id={id + '-pin'}
+        type="password"
+        autoComplete="off"
+        value={pin}
+        onChange={(e) => setPin(e.target.value)}
+        autoFocus
+      />
+      {message ? (
+        <p role="alert" className="pin-error">
+          {message}
+        </p>
+      ) : null}
+      <p className="muted">{OWNER_CHANGES_PIN_MESSAGE}</p>
+      <button type="submit" className="btn btn-primary" disabled={busy || pin.length === 0}>
+        Unlock
+      </button>
+    </form>
   );
 }
 
