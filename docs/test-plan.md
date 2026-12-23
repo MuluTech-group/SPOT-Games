@@ -310,6 +310,29 @@ Run this once, in order, on the target site with made-up names only. Mark each s
 - [ ] Step 13. Paper backup: export from `/host` and check it matches the scores on `/board`. Result: PASS / FAIL
 - [ ] Step 14. Event reset: run Start fresh on the dev or test site and check the old data is archived. Result: PASS / FAIL
 
+## 12b. Family Feud fun fact and team results (T37)
+
+Use made-up questions, facts and team names only.
+
+70. On `/host/questions`, Family Feud tab, edit a question and fill in "Fun fact" and "Fact source". Save it, export the tab and import the export again. Also import a file with older questions that have no fact or source.
+    - Expected: The fact and source are saved and are still there after the export and import. Older questions without them import and play as before.
+    - Result: PASS / FAIL
+71. Open that question on `/host/family-feud` and look at the projector (`/host/family-feud?view=screen` or `/screen`) before the reveal.
+    - Expected: The projector shows the question and numbered empty slots. No answer, fact or source is shown before the reveal.
+    - Result: PASS / FAIL
+72. Reveal the board and look at the projector.
+    - Expected: Below the board the projector shows the fact, the source in small print, and "Best this round" with the top 3 teams and their points for this question. Tied teams share a place (for example 1, 1, 3).
+    - Result: PASS / FAIL
+73. Hide the scores (board hidden) and reveal a question.
+    - Expected: The fact and source are shown, but "Best this round" and the team names are not.
+    - Result: PASS / FAIL
+74. On the host page, tick "Reveal one by one" and reveal a question. Tap "Reveal next" a few times, then "Show all". Refresh the host page.
+    - Expected: The reveal shows only the last rank first. Each tap on "Reveal next" shows the next answer up, and "Show all" shows the rest. The projector never shows an answer that is not shown yet. The choice is still ticked after the refresh. Teams are scored at the reveal, not when every answer is shown. The choice works at 360px wide.
+    - Result: PASS / FAIL
+75. Show the revealed board with 10 answers and a two-line fact on `/screen` at 1280x720 and at 1920x1080.
+    - Expected: The board, the fact, the source and "Best this round" all fit on the screen and are readable, with no scrolling and nothing cut off.
+    - Result: PASS / FAIL
+
 ## 23. Route coverage
 
 Every route in `src/routes.tsx` and the items that test it. When a route is added to `src/routes.tsx`, add it here and give it numbered items above.
@@ -326,10 +349,10 @@ Every route in `src/routes.tsx` and the items that test it. When a route is adde
 | `/host/rehearsal` | 57-59 |
 | `/host/verse` | 34-36 |
 | `/host/emoji` | 29-33 |
-| `/host/questions` | 46-50 |
+| `/host/questions` | 46-50, 70 |
 | `/host/winners` | 51-53 |
 | `/winners` | 51-53 |
-| `/host/family-feud` | 37-45 |
+| `/host/family-feud` | 37-45, 71-75 |
 | `/settings` | 2, 3, 26 |
 | `/settings/event` | 60-61 |
 | `/board` | 2, 5, 20-22 |
