@@ -255,7 +255,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 ## 18. Check-in corrections (`/checkin`)
 
 62. Rename a guest on `/checkin` (teams cannot be renamed).
-    - Expected: The new name shows on `/checkin`, on `/board` and on the team's leader page, without a refresh.
+    - Expected: The new name shows on `/checkin` and in the member list on the team's leader page, without a refresh. (`/board` lists team names only, so it is not checked here.)
     - Result: PASS / FAIL
 63. Remove a guest who was checked in by mistake. If the guest was the leader, check who becomes leader.
     - Expected: The guest is gone from the list. The team has a valid leader or none, never two. The removal is kept in the removed-guests record.
