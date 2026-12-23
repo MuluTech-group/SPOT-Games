@@ -28,6 +28,16 @@ export interface FeudContentQuestion {
   wordList: string | null;
   answers: FeudContentAnswer[];
   offBoard: string[];
+  /** Optional fun fact shown on the projector after the reveal (T37). Missing on older questions. */
+  fact?: string;
+  /** Optional source of the fun fact, shown in small print (T37). */
+  source?: string;
+}
+
+/** One answer copied to the public state at the reveal. Rank is 1 based. */
+export interface FeudBoardEntry {
+  rank: number;
+  text: string;
 }
 
 export type FeudStatus = 'closed' | 'open' | 'locked' | 'revealed';
@@ -51,7 +61,11 @@ export function storedStatus(phase: FeudStatus): unknown {
   return phase;
 }
 
-/** /events/{eventId}/games/family-feud. Public: never holds answers or aliases before the reveal. */
+/**
+ * /events/{eventId}/games/family-feud. Public: never holds answers or aliases before the reveal.
+ * T37: at the reveal the shown answers are copied to "board" (one by one: only the shown ones),
+ * and the question's fact and source to "fact" and "source". They are cleared on the next step.
+ */
 export interface FeudGameState {
   status: FeudStatus;
   questionId: string | null;
@@ -152,6 +166,8 @@ export function readStoredQuestions(raw: unknown): FeudContentQuestion[] {
       wordList: typeof q.wordList === 'string' && q.wordList.trim() ? q.wordList.trim() : null,
       answers,
       offBoard: toList<unknown>(q.offBoard).map(str).filter(Boolean),
+      ...(str(q.fact).trim() ? { fact: str(q.fact).trim() } : {}),
+      ...(str(q.source).trim() ? { source: str(q.source).trim() } : {}),
     });
   }
   return out.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
@@ -160,6 +176,31 @@ export function readStoredQuestions(raw: unknown): FeudContentQuestion[] {
 /** Questions that can be played: ready and with at least one answer. */
 export function playOrder(questions: readonly FeudContentQuestion[]): FeudContentQuestion[] {
   return questions.filter((q) => q.ready && q.answers.length > 0);
+}
+
+/** Shown answers stored in the public state (board), sorted by rank. */
+export function readBoard(raw: unknown): FeudBoardEntry[] {
+  return toList<unknown>(raw)
+    .map((e) => {
+      if (!e || typeof e !== 'object') return null;
+      const o = e as Record<string, unknown>;
+      const rank = num(o.rank);
+      return rank !== null && typeof o.text === 'string' ? { rank, text: o.text } : null;
+    })
+    .filter((e): e is FeudBoardEntry => e !== null)
+    .sort((a, b) => a.rank - b.rank);
+}
+
+/** Practice board copied at the reveal: one text per rank, '' for an answer not shown yet. */
+export function readPracticeBoard(raw: unknown): string[] | null {
+  if (Array.isArray(raw)) return raw.map(str);
+  if (raw && typeof raw === 'object') {
+    const o = raw as Record<string, unknown>;
+    const keys = Object.keys(o).map(Number).filter((k) => Number.isInteger(k) && k >= 0);
+    if (keys.length === 0) return [];
+    return Array.from({ length: Math.max(...keys) + 1 }, (_, i) => str(o[String(i)]));
+  }
+  return null;
 }
 
 export function boxCountOf(question: FeudContentQuestion): number {
@@ -290,3 +331,69 @@ export function practiceRoundOf(raw: unknown): number {
 /** submissions/family-feud/practice */
 export const feudPracticeSubmissionsPath = (eventId: string) =>
   eventPath('submissions/' + FEUD_GAME_ID + '/' + PRACTICE_ID, eventId);
+
+// ---------------------------------------------------------------------------
+// T37: fun fact and "Best this round"
+// ---------------------------------------------------------------------------
+
+/** "Reveal one by one" choice of this host device. */
+export const ONE_BY_ONE_KEY = 'spot-games:feud:reveal-one-by-one';
+
+export function readOneByOneChoice(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(ONE_BY_ONE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveOneByOneChoice(on: boolean): void {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(ONE_BY_ONE_KEY, on ? '1' : '0');
+  } catch {
+    // Storage blocked: the choice lasts for this page only.
+  }
+}
+
+/** True when the host hid the scores (display.boardHidden), read like the leader page and ready check. */
+export function scoresHidden(display: unknown): boolean {
+  if (!display || typeof display !== 'object') return false;
+  const v = (display as Record<string, unknown>).boardHidden;
+  return v === true || v === 'true' || v === 1 || v === '1';
+}
+
+export interface RoundTeam {
+  teamId: string;
+  name: string;
+  points: number;
+}
+
+export interface BestTeam extends RoundTeam {
+  place: number;
+}
+
+/**
+ * "Best this round": teams with points for this question, best first, keeping every team
+ * whose place is 3 or better. Ties share a place (1, 1, 3), like rank() on the leaderboard.
+ */
+export function bestThisRound(teams: readonly RoundTeam[]): BestTeam[] {
+  const sorted = teams
+    .filter((t) => t.points > 0)
+    .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name) || a.teamId.localeCompare(b.teamId));
+  const out: BestTeam[] = [];
+  let lastPoints: number | undefined;
+  let lastPlace = 0;
+  sorted.forEach((t, i) => {
+    const place = lastPoints !== undefined && t.points === lastPoints ? lastPlace : i + 1;
+    lastPoints = t.points;
+    lastPlace = place;
+    if (place <= 3) out.push({ ...t, place });
+  });
+  return out;
+}
+
+/** Points of one team for a question, from its saved result (null when not scored). */
+export function resultTotal(sub: FeudSubmission | undefined): number | null {
+  const t = sub?.result?.total;
+  return typeof t === 'number' && Number.isFinite(t) ? t : null;
+}
