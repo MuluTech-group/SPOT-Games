@@ -100,3 +100,53 @@
   opacity: 0.6;
   text-decoration: line-through;
 }
+
+.verse-submission-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.verse-place {
+  display: inline-block;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: #e2e8f0;
+  color: #0f172a;
+  border-radius: 999px;
+  padding: 0.1rem 0.5rem;
+}
+
+.verse-comparison {
+  margin: 0;
+}
+
+.verse-reordered {
+  color: #b45309;
+  font-weight: 600;
+}
+
+.verse-word-extra {
+  background: #fee2e2;
+  color: #991b1b;
+  border-radius: 3px;
+  padding: 0 0.2rem;
+}
+
+.verse-word-moved {
+  background: #fef3c7;
+  color: #92400e;
+  border-radius: 3px;
+  padding: 0 0.2rem;
+}
+
+.verse-missing {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.verse-reviewed li.is-undone {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
