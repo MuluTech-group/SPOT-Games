@@ -18,6 +18,14 @@ Rules:
 - Each Netlify site is linked to its branch and gets the variables of that environment's Firebase project.
 - Promotion order: `feature/*` -> PR -> `dev` -> PR -> `test` -> PR -> `main`.
 
+## Environment table
+
+| Environment | Branch | Firebase project | `VITE_EVENT_ID` | Site URL | Used for |
+| ----------- | ------ | ---------------- | --------------- | -------- | -------- |
+| dev | `dev` | Non-production Firebase | `dev` | (owner will fill in) | Integration of feature work; target site for the test plan on a `dev` into `test` promotion |
+| test | `test` | Non-production Firebase | `test` | (owner will fill in) | Rehearsals and QA; target site for the test plan on a `test` into `main` promotion |
+| production | `main` | Production Firebase | default (`nye-2026`) | (owner will fill in) | Live event |
+
 ## Environment variables
 
 Each environment needs these variables. The names are also listed in `.env.example`.

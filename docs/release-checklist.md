@@ -4,7 +4,7 @@ Checklist for releasing to production (`main`) and for handling problems on even
 
 ## Before the release
 
-- [ ] The `dev` -> `test` promotion is merged and the [test plan](test-plan.md) passed on the **test** environment.
+- [ ] The `dev` -> `test` promotion is merged and the [test plan](test-plan.md) passed on the target environment of the promotion.
 - [ ] The `test` -> `main` promotion PR is open, CI is green, and it has the required approvals. Only the owner merges into `main`.
 - [ ] The production Netlify site has its own production Firebase variables set (see [environments.md](environments.md)).
 
@@ -13,7 +13,7 @@ Checklist for releasing to production (`main`) and for handling problems on even
 - Freeze date: **set by the owner** before event week and announced to the team. No date is recorded in the repo yet.
 - [ ] The freeze date is known and written down by the owner.
 - [ ] After the freeze date, no changes go to `main` except an approved fix that follows the full promotion chain (`dev` -> `test` -> `main`).
-- [ ] Any change after the freeze is re-tested with the [test plan](test-plan.md) on the test environment first.
+- [ ] Any change after the freeze is re-tested with the [test plan](test-plan.md) on the target environment of the promotion first.
 
 ## Rollback (revert the promotion PR)
 
