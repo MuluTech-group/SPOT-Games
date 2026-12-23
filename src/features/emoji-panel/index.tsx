@@ -7,7 +7,9 @@ import { eventPath } from '../../lib/db/event';
 import type { ScoreEntry } from '../../lib/domain/types';
 import {
   CHOICES,
+  PRACTICE_LABEL,
   emojiAnswerPath,
+  isPractice,
   readPublicQuestion,
   emojiGamePath,
   normalizeGameState,
@@ -45,6 +47,7 @@ function useValue<T>(db: Db, path: string): { value: T | null; loaded: boolean }
 export default function EmojiPanel({ team, eventId, db = appDb }: EmojiPanelProps) {
   const game = useValue<Partial<EmojiGameState>>(db, emojiGamePath(eventId));
   const state = normalizeGameState(game.value);
+  const practice = isPractice(game.value);
   const questionId = state.currentQuestionId;
   // Only the public question in games/emoji (never content/emoji): no answer or
   // reference until the host reveals.
@@ -77,6 +80,9 @@ export default function EmojiPanel({ team, eventId, db = appDb }: EmojiPanelProp
   return (
     <div className="game-panel emoji-panel" data-testid="emoji-panel">
       <h3>Emoji Bible Puzzles</h3>
+      {practice && state.status !== 'closed' ? (
+        <p className="emoji-practice-label" data-testid="emoji-panel-practice"><strong>{PRACTICE_LABEL}</strong></p>
+      ) : null}
       {state.status === 'closed' || !question ? <p>Waiting for the next question…</p> : null}
 
       {question && state.status !== 'closed' ? (
@@ -116,7 +122,11 @@ export default function EmojiPanel({ team, eventId, db = appDb }: EmojiPanelProp
               </p>
               {mine ? (
                 mine.choice === question.answer ? (
-                  <p role="status">Correct! You earned {teamQuestionPoints(log.value, question.id, team.id)} point(s).</p>
+                  <p role="status">
+                    {practice
+                      ? 'Correct! Practice, no points.'
+                      : 'Correct! You earned ' + teamQuestionPoints(log.value, question.id, team.id) + ' point(s).'}
+                  </p>
                 ) : (
                   <p role="status">Wrong. You answered {mine.choice}.</p>
                 )

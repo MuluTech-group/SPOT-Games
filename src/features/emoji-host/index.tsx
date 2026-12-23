@@ -9,7 +9,10 @@ import type { ScoreEntry, Team, TimerSettings } from '../../lib/domain/types';
 import {
   CHOICES,
   FAKE_EMOJI_QUESTIONS,
+  PRACTICE_EMOJI_QUESTION,
+  PRACTICE_LABEL,
   emojiAnswersPath,
+  isPractice,
   emojiContentPath,
   emojiGamePath,
   emojiRevealedPath,
@@ -34,6 +37,7 @@ import {
   revealQuestion,
   saveEmojiContent,
   selectQuestion,
+  startPractice,
 } from './emojiGame';
 import './emoji-host.css';
 
@@ -74,7 +78,10 @@ function useGame(db: Db, eventId: string) {
 }
 
 function HostView({ db, eventId }: { db: Db; eventId: string }) {
-  const { state, questions, list, current, revealed } = useGame(db, eventId);
+  const { state, questions, list, current: realCurrent, revealed } = useGame(db, eventId);
+  const rawGame = useValue<Record<string, unknown>>(db, emojiGamePath(eventId));
+  const practice = isPractice(rawGame);
+  const current = practice ? PRACTICE_EMOJI_QUESTION : realCurrent;
   const teams = useValue<Record<string, Team>>(db, eventPath('teams', eventId)) ?? {};
   const log = useValue<Record<string, ScoreEntry>>(db, eventPath('scoreLog', eventId));
   const timers = useValue<TimerSettings>(db, eventPath('settings/timers', eventId));
@@ -115,6 +122,9 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
 
       <section className="emoji-card" aria-labelledby="emoji-current-title">
         <h2 id="emoji-current-title">Current question</h2>
+        {practice ? (
+          <p className="emoji-practice-label" data-testid="emoji-practice-label"><strong>{PRACTICE_LABEL}</strong></p>
+        ) : null}
         <p data-testid="emoji-status">
           Status: <strong>{state.status}</strong>
           {state.status === 'open' ? <span data-testid="emoji-countdown"> · {timeUp ? "Time's up" : left + ' s'}</span> : null}
@@ -138,7 +148,11 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
           <p className="muted">No question selected.</p>
         )}
         <div className="emoji-buttons">
-          <button type="button" onClick={() => run(openQuestion(db, eventId))} disabled={list.length === 0 || mustReveal}>
+          <button
+            type="button"
+            onClick={() => run(openQuestion(db, eventId))}
+            disabled={(list.length === 0 && !(practice && !mustReveal)) || mustReveal}
+          >
             Open
           </button>
           <button type="button" onClick={() => run(lockQuestion(db, eventId))} disabled={state.status !== 'open'}>
@@ -151,9 +165,18 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
           >
             Reveal
           </button>
-          <button type="button" onClick={() => run(nextQuestion(db, eventId))} disabled={list.length === 0 || mustReveal || unrevealedAnswers}>
+          <button
+            type="button"
+            onClick={() => run(nextQuestion(db, eventId))}
+            disabled={(list.length === 0 && !practice) || mustReveal || unrevealedAnswers}
+          >
             Next
           </button>
+          {state.status !== 'open' && state.status !== 'locked' && !(closedUnrevealed && !practice) ? (
+            <button type="button" data-testid="emoji-start-practice" onClick={() => run(startPractice(db, eventId))}>
+              Start practice
+            </button>
+          ) : null}
           {unrevealedAnswers ? (
             <p role="status" className="emoji-reveal-first" data-testid="emoji-reveal-first">
               {REVEAL_FIRST_MESSAGE}
@@ -178,7 +201,8 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
                 {teams[teamId]?.name ?? teamId}: {a.choice}
                 {!inTime ? ' (late, not counted)' : ''}
                 {showAnswer && inTime ? (correct ? ' · correct' : ' · wrong') : ''}
-                {showAnswer && inTime && current ? ' · ' + teamQuestionPoints(log, current.id, teamId) + ' pt' : ''}
+                {showAnswer && inTime && current && !practice ? ' · ' + teamQuestionPoints(log, current.id, teamId) + ' pt' : ''}
+                {showAnswer && inTime && practice ? ' · no points' : ''}
               </li>
             );
           })}
@@ -279,7 +303,13 @@ function ImportBox({ db, eventId, onSaved }: { db: Db; eventId: string; onSaved:
 
 /** Projector view of the emoji game (also used by the big screen, /screen). */
 export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string }) {
-  const { state, current } = useGame(db, eventId);
+  const { state, current: realCurrent } = useGame(db, eventId);
+  const rawGame = useValue<Record<string, unknown>>(db, emojiGamePath(eventId));
+  const practice = isPractice(rawGame);
+  // The practice question is never in content/emoji: use the built-in copy.
+  const current: Pick<EmojiQuestion, 'emojis' | 'options' | 'answer' | 'reference'> | null = practice
+    ? PRACTICE_EMOJI_QUESTION
+    : realCurrent;
   const now = useNow(db, 250);
   const left = secondsLeft(state.endsAt, now);
   const revealed = state.status === 'revealed';
@@ -288,6 +318,9 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
   return (
     <section className="emoji-screen" data-testid="emoji-screen">
       <h1>Emoji Bible Puzzles</h1>
+      {practice && visible ? (
+        <p className="emoji-practice-label" data-testid="emoji-screen-practice"><strong>{PRACTICE_LABEL}</strong></p>
+      ) : null}
       {!visible ? <p className="emoji-screen-wait">Get ready…</p> : null}
       {visible && current ? (
         <>

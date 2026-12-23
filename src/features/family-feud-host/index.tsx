@@ -7,8 +7,11 @@ import { eventPath } from '../../lib/db/event';
 import { useNow } from '../../lib/db/useNow';
 import type { Team } from '../../lib/domain/types';
 import {
+  PRACTICE_FEUD_QUESTION,
+  PRACTICE_LABEL,
   feudContentPath,
   feudGamePath,
+  isPractice,
   feudSubmissionsPath,
   normalizeGameState,
   playOrder,
@@ -27,6 +30,7 @@ import {
   pressMainButton,
   scoreIfDue,
   selectQuestion,
+  startPractice,
 } from './feudGame';
 import './family-feud.css';
 
@@ -75,7 +79,10 @@ function useSubmissions(db: Db, eventId: string, questionId: string | null) {
 export const MAIN_BUTTON_COOLDOWN_MS = 700;
 
 function HostView({ db, eventId }: { db: Db; eventId: string }) {
-  const { state, list, current } = useGame(db, eventId);
+  const { state, list, current: realCurrent } = useGame(db, eventId);
+  const rawGame = useValue<Record<string, unknown>>(db, feudGamePath(eventId));
+  const practice = isPractice(rawGame);
+  const current = practice ? PRACTICE_FEUD_QUESTION : realCurrent;
   const teams = useValue<Record<string, Team>>(db, eventPath('teams', eventId)) ?? {};
   const subs = useSubmissions(db, eventId, state.questionId);
   const now = useNow(db, 250);
@@ -149,6 +156,9 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
 
       <section className="feud-card" aria-labelledby="feud-current-title">
         <h2 id="feud-current-title">Current question</h2>
+        {practice ? (
+          <p className="feud-practice-label" data-testid="feud-practice-label"><strong>{PRACTICE_LABEL}</strong></p>
+        ) : null}
         <p data-testid="feud-status">
           Status: <strong>{state.status}</strong>
           {state.status === 'open' ? <span data-testid="feud-countdown"> · {left === 0 ? "Time's up" : left + ' s'}</span> : null}
@@ -157,7 +167,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
           <div>
             <p className="feud-question" data-testid="feud-current-text">{current.text}</p>
             <p className="muted">
-              {current.answers.length} answer(s) · multiplier x{current.multiplier}
+              {practice ? 'Practice: 4 plain boxes, no word list' : current.answers.length + ' answer(s) · multiplier x' + current.multiplier}
             </p>
             <ol className="feud-board">
               {current.answers.map((a, i) => (
@@ -179,11 +189,18 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
             className="btn btn-primary feud-main-button"
             data-testid="feud-main-button"
             onClick={tapMainButton}
-            disabled={list.length === 0 || allPlayed || mainBusy}
+            disabled={(list.length === 0 && !practice) || (allPlayed && !practice) || mainBusy}
             aria-busy={mainBusy}
           >
             {label}
           </button>
+          {state.status !== 'open' && state.status !== 'locked' ? (
+            <div className="feud-buttons">
+              <button type="button" className="btn" data-testid="feud-start-practice" onClick={() => run(startPractice(db, eventId))}>
+                Start practice
+              </button>
+            </div>
+          ) : null}
         </div>
       </section>
 
@@ -203,7 +220,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
         </section>
       ) : null}
 
-      {scored && current ? (
+      {scored && current && !practice ? (
         <section className="feud-card" aria-labelledby="feud-notmatched-title">
           <h2 id="feud-notmatched-title">Not matched</h2>
           <p className="muted">Optional: count a missed text as one of the answers. Every team is rescored once.</p>
@@ -272,18 +289,30 @@ function NotMatchedRow({
 
 /** Projector view of Family Feud (also used by the big screen, /screen). */
 export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) {
-  const { state, current } = useGame(db, eventId);
+  const { state, current: realCurrent } = useGame(db, eventId);
+  const rawGame = useValue<Record<string, unknown>>(db, feudGamePath(eventId));
+  const practice = isPractice(rawGame);
+  const current = practice ? PRACTICE_FEUD_QUESTION : realCurrent;
   const now = useNow(db, 250);
   const left = secondsLeft(state.endsAt, now);
   const revealed = state.status === 'revealed';
   const visible = state.questionId !== null && state.status !== 'closed';
-  const answers = current?.answers ?? [];
+  // The practice board is only copied to the public state at the reveal.
+  const board = rawGame?.practiceBoard;
+  const answers = practice
+    ? revealed && Array.isArray(board)
+      ? board.map((t) => ({ text: String(t) }))
+      : PRACTICE_FEUD_QUESTION.answers.map(() => ({ text: '' }))
+    : (current?.answers ?? []);
   // Reveal from the last rank up to number 1.
   const fromBottom = answers.map((a, i) => ({ ...a, rank: i + 1 })).reverse();
 
   return (
     <section className="feud-screen" data-testid="feud-screen">
       <h1>Family Feud</h1>
+      {practice && visible ? (
+        <p className="feud-practice-label" data-testid="feud-screen-practice"><strong>{PRACTICE_LABEL}</strong></p>
+      ) : null}
       {!visible ? <p className="feud-screen-wait">Get ready…</p> : null}
       {visible ? (
         <>

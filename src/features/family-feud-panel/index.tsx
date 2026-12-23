@@ -6,8 +6,11 @@ import { db as appDb } from '../../lib/db';
 import { useNow } from '../../lib/db/useNow';
 import { useWordList } from '../../lib/domain/wordLists';
 import {
+  PRACTICE_LABEL,
   boxesLocked,
   feudGamePath,
+  isPractice,
+  practiceRoundOf,
   feudSubmissionPath,
   localBoxesKey,
   normalizeGameState,
@@ -63,6 +66,8 @@ export const AUTOSAVE_DELAY_MS = 500;
 export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanelProps) {
   const game = useValue<Partial<FeudGameState>>(db, feudGamePath(eventId));
   const state = normalizeGameState(game.value);
+  const practice = isPractice(game.value);
+  const practiceRound = practiceRoundOf(game.value);
   const questionId = state.questionId;
   const subPath = questionId ? feudSubmissionPath(eventId, questionId, team.id) : feudSubmissionPath(eventId, '_none', '_none');
   const sub = useValue<FeudSubmission>(db, subPath);
@@ -79,11 +84,14 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
   /** Where the boxes on screen belong, so unsaved text is flushed to the right team if the team changes. */
   const owner = useRef<{ path: string; key: string } | null>(null);
 
-  const localKey = questionId ? localBoxesKey(eventId, questionId, team.id) : '';
+  // Each practice round gets its own copy on the phone, so a new practice starts empty.
+  const localKey = questionId
+    ? localBoxesKey(eventId, questionId, team.id) + (practice ? ':r' + practiceRound : '')
+    : '';
 
   // Load saved boxes once per question and team: the newer of the database copy and the copy on the phone.
   // Keying on the team too means going straight from one team's page to another team's page reloads the boxes.
-  const loadKey = questionId ? questionId + ':' + team.id : null;
+  const loadKey = questionId ? questionId + ':' + team.id + (practice ? ':r' + practiceRound : '') : null;
   const canLoad = Boolean(questionId) && sub.loaded && loadedFor !== loadKey && boxCount > 0;
   const [restoreLocal, setRestoreLocal] = useState(false);
   if (canLoad && questionId) {
@@ -178,6 +186,9 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
   return (
     <div className="game-panel feud-panel" data-testid="feud-panel">
       <h3>Family Feud</h3>
+      {practice && questionId && state.status !== 'closed' ? (
+        <p className="feud-practice-label" data-testid="feud-panel-practice"><strong>{PRACTICE_LABEL}</strong></p>
+      ) : null}
       {state.status === 'closed' || !questionId ? <p>Waiting for the next question…</p> : null}
       {questionId && state.status !== 'closed' ? (
         <>
@@ -231,7 +242,7 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
           {!locked ? <p className="muted" role="status">Your answers save automatically.</p> : null}
           {result ? (
             <p className="feud-total" data-testid="feud-total" role="status">
-              Team total: <strong>{result.total}</strong> point(s)
+              {practice ? 'Practice, no points. ' : ''}Team total: <strong>{result.total}</strong> point(s)
             </p>
           ) : null}
         </>
