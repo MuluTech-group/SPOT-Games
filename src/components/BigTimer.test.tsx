@@ -242,4 +242,12 @@ describe('T42 big screen timer', () => {
     const reduced = src.slice(src.indexOf('@media (prefers-reduced-motion: reduce)'));
     expect(reduced).toContain('transform: none');
   });
+
+  it('pins the Time is up text to row 1 and the answered count to row 2 on wide screens', async () => {
+    const src = await import('node:fs').then((fs) => fs.readFileSync('src/components/BigTimer.tsx', 'utf8'));
+    const done = src.slice(src.indexOf('  .big-timer-done {'));
+    expect(done.slice(0, done.indexOf('}'))).toMatch(/grid-row: 1;/);
+    const foot = src.slice(src.indexOf('  .big-timer-foot {'));
+    expect(foot.slice(0, foot.indexOf('}'))).toMatch(/grid-row: 2;/);
+  });
 });

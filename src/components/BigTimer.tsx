@@ -260,11 +260,13 @@ const BIG_TIMER_CSS = `
     width: 100%;
   }
   .big-timer-foot {
-    grid-column: 1 / -1;
+    grid-column: 1 / span 2;
     grid-row: 2;
   }
+  /* At "Time's up" the bar is hidden: pin the text to row 1 and the answered count to row 2, so the count never lands beside or under the text. */
   .big-timer-done {
-    grid-column: 1 / -1;
+    grid-column: 1 / span 2;
+    grid-row: 1;
   }
   .big-timer-done ~ .big-timer-bar {
     display: none;
