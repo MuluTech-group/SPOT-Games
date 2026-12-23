@@ -147,8 +147,8 @@ export async function addScore(db: Db, input: AddScoreInput): Promise<AddScoreRe
 }
 
 /**
- * Undoes an existing score entry atomically: marks the original entry
- * `undone: true` and appends a new audit entry with `undoOf` pointing at it.
+ * Undoes an existing score entry atomically in a single transaction: marks the
+ * original entry `undone: true` and appends a new audit entry with `undoOf` pointing at it.
  * Nothing is deleted, and undoing an already-undone entry (or an undo entry)
  * is rejected.
  */
@@ -161,44 +161,80 @@ export async function undoScore(
   if (!trimmedId) throw new Error('Score entry id is required.');
 
   const basePath = scoreLogPath(options.eventId);
-  const entryPath = basePath + '/' + trimmedId;
 
   // Firebase RTDB does not store null, so an entry read back from Firebase
   // has no undoOf field at all. Treat missing/undefined the same as null.
   const isUndoEntry = (entry: ScoreEntry) => entry.undoOf != null;
 
-  const tx = await db.runTransaction<ScoreEntry>(entryPath, (current) => {
-    if (!current) return undefined;
-    if (isUndoEntry(current) || current.undone) return undefined;
-    return { ...current, undone: true };
+  type ScoreLogMap = Record<string, ScoreEntry>;
+  const customReason = options.reason?.trim();
+  const at = options.at ?? Date.now();
+  const byRole = options.byRole ?? 'staff';
+
+  // Generate the audit entry id up front so a transaction retry reuses it.
+  let undoId = newScoreLogKey();
+  let auditEntry: ScoreEntry | undefined;
+
+  // One transaction on the whole score log: marking the original undone and
+  // adding the audit entry are written together, and concurrent undos of the
+  // same entry are serialized, so only one of them can commit.
+  const tx = await db.runTransaction<ScoreLogMap>(basePath, (current) => {
+    auditEntry = undefined;
+    const log: ScoreLogMap = current && typeof current === 'object' ? { ...current } : {};
+    const original = log[trimmedId];
+    if (!original || isUndoEntry(original) || original.undone) return undefined;
+    while (undoId in log || undoId === trimmedId) undoId = newScoreLogKey();
+    const auditReason = customReason || (original.reason ? 'Undo: ' + original.reason : 'Undo');
+    auditEntry = {
+      teamId: original.teamId,
+      points: original.points,
+      categoryId: original.categoryId,
+      activityId: original.activityId,
+      reason: auditReason,
+      at,
+      byRole,
+      undone: true,
+      undoOf: trimmedId,
+    };
+    log[trimmedId] = { ...original, undone: true };
+    log[undoId] = auditEntry;
+    return log;
   });
 
-  if (!tx.value) {
+  const written = auditEntry as ScoreEntry | undefined;
+  if (tx.committed && written) {
+    return { id: undoId, entry: written, undoneId: trimmedId };
+  }
+
+  const current = tx.value?.[trimmedId];
+  if (!current) {
     throw new Error('Score entry not found.');
   }
-  if (isUndoEntry(tx.value)) {
+  if (isUndoEntry(current)) {
     throw new Error('Cannot undo an undo entry.');
   }
-  if (!tx.committed) {
+  if (current.undone) {
     throw new Error('Score entry has already been undone.');
   }
+  throw new Error('Undo could not be saved. Please try again.');
+}
 
-  const original = tx.value;
-  const customReason = options.reason?.trim();
-  const auditReason = customReason || (original.reason ? 'Undo: ' + original.reason : 'Undo');
+let keyCounter = 0;
 
-  const auditEntry: ScoreEntry = {
-    teamId: original.teamId,
-    points: original.points,
-    categoryId: original.categoryId,
-    activityId: original.activityId,
-    reason: auditReason,
-    at: options.at ?? Date.now(),
-    byRole: options.byRole ?? 'staff',
-    undone: true,
-    undoOf: trimmedId,
-  };
-
-  const id = await db.push(basePath, auditEntry);
-  return { id, entry: auditEntry, undoneId: trimmedId };
+/**
+ * Generates a unique, chronologically sortable score log key in the same
+ * format as Firebase push ids, so the id can be chosen before a transaction.
+ */
+function newScoreLogKey(): string {
+  const chars = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
+  let time = Date.now();
+  let stamp = '';
+  for (let i = 0; i < 8; i++) {
+    stamp = chars.charAt(time % 64) + stamp;
+    time = Math.floor(time / 64);
+  }
+  keyCounter = (keyCounter + 1) % 4096;
+  let random = '';
+  for (let i = 0; i < 9; i++) random += chars.charAt(Math.floor(Math.random() * 64));
+  return stamp + random + keyCounter.toString(36).padStart(3, '0');
 }

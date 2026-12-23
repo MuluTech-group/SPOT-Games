@@ -280,4 +280,78 @@ describe('addScore and undoScore', () => {
     await expect(undoScore(db, added.id, { eventId: 'test-evt' })).rejects.toThrow(/already been undone/i);
     await expect(undoScore(db, undone.id, { eventId: 'test-evt' })).rejects.toThrow(/cannot undo an undo entry/i);
   });
+
+  it('undoScore does not depend on a separate push for the audit entry', async () => {
+    const db = createMemoryDb();
+    const added = await addScore(db, {
+      teamId: 'team-1',
+      points: 3,
+      categoryId: 'games',
+      activityId: 'emoji-hard',
+      eventId: 'test-evt',
+    });
+    const path = scoreLogPath('test-evt');
+
+    // If the audit entry were written by a second write, this would fail and
+    // leave the original undone without an audit entry.
+    db.push = async () => {
+      throw new Error('second write failed');
+    };
+
+    const undone = await undoScore(db, added.id, { eventId: 'test-evt' });
+    const log = await db.get<Record<string, ScoreEntry>>(path);
+    expect(Object.keys(log ?? {})).toHaveLength(2);
+    expect(log?.[added.id].undone).toBe(true);
+    expect(log?.[undone.id].undoOf).toBe(added.id);
+    expect(log?.[undone.id].undone).toBe(true);
+    expect(computeTotals(log)).toEqual({});
+  });
+
+  it('concurrent undos of the same entry commit once, with exactly one audit entry', async () => {
+    const db = createMemoryDb();
+    const added = await addScore(db, {
+      teamId: 'team-1',
+      points: 5,
+      categoryId: 'games',
+      activityId: 'emoji-extreme',
+      eventId: 'test-evt',
+    });
+    const other = await addScore(db, {
+      teamId: 'team-2',
+      points: 2,
+      categoryId: 'games',
+      activityId: 'emoji-hard',
+      eventId: 'test-evt',
+    });
+    const path = scoreLogPath('test-evt');
+
+    const results = await Promise.allSettled([
+      undoScore(db, added.id, { eventId: 'test-evt' }),
+      undoScore(db, added.id, { eventId: 'test-evt' }),
+      undoScore(db, added.id, { eventId: 'test-evt' }),
+      // Undoing a different entry at the same time must still succeed.
+      undoScore(db, other.id, { eventId: 'test-evt' }),
+    ]);
+
+    expect(results.slice(0, 3).filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    for (const r of results.slice(0, 3)) {
+      if (r.status === 'rejected') expect(String(r.reason)).toMatch(/already been undone/i);
+    }
+    expect(results[3].status).toBe('fulfilled');
+
+    const log = await db.get<Record<string, ScoreEntry>>(path);
+    const entries = Object.entries(log ?? {});
+    expect(entries).toHaveLength(4);
+    expect(entries.filter(([, e]) => e.undoOf === added.id)).toHaveLength(1);
+    expect(entries.filter(([, e]) => e.undoOf === other.id)).toHaveLength(1);
+    expect(log?.[added.id].undone).toBe(true);
+    expect(log?.[other.id].undone).toBe(true);
+    expect(computeTotals(log)).toEqual({});
+    // Every undone original has a matching audit entry.
+    for (const [id, e] of entries) {
+      if (e.undone && e.undoOf == null) {
+        expect(entries.some(([, a]) => a.undoOf === id)).toBe(true);
+      }
+    }
+  });
 });
