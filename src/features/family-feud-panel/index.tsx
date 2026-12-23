@@ -213,8 +213,8 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
                     />
                   )}
                   {row ? (
-                    <span className={'feud-row-result' + (row.rank !== null && row.points > 0 ? ' feud-row-hit' : '')} data-testid={'feud-row-result-' + i}>
-                      {row.rank !== null && row.result !== 'duplicate'
+                    <span className={'feud-row-result' + (typeof row.rank === 'number' && row.points > 0 ? ' feud-row-hit' : '')} data-testid={'feud-row-result-' + i}>
+                      {typeof row.rank === 'number' && row.result !== 'duplicate'
                         ? row.result + ' · #' + row.rank + ' · ' + row.points + ' pt'
                         : row.result === 'duplicate'
                           ? 'Already counted'

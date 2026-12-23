@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { createMemoryDb } from '../../lib/db/memoryDb';
@@ -11,9 +11,10 @@ import { hashPin, markUnlocked } from '../auth/pin';
 import type { ScoreEntry, Team } from '../../lib/domain/types';
 import GameArea from '../team-page/GameArea';
 import { gamePanels } from '../team-page/gamePanels';
-import { FAKE_FEUD_QUESTIONS, feudGamePath, feudSubmissionPath } from './feudData';
+import { FAKE_FEUD_QUESTIONS, feudGamePath, feudSubmissionPath, feudSubmissionsPath, phaseOf, type FeudSubmission } from './feudData';
 import {
   countAs,
+  groupNotMatched,
   lockQuestion,
   nextQuestion,
   openQuestion,
@@ -425,5 +426,175 @@ describe('Family Feud leader panel subscriptions', () => {
     // It does read the public state and its own submission.
     expect(paths).toContain(feudGamePath(APP_EVENT_ID));
     expect(paths).toContain(feudSubmissionPath(APP_EVENT_ID, Q1, ids[0]));
+  });
+});
+
+describe('Family Feud blocking review fixes', () => {
+  async function unlockHost() {
+    markUnlocked(await hashPin('2468'));
+    await db.update(base + '/settings', { staffPinHash: await hashPin('2468') });
+  }
+  async function renderHost() {
+    render(
+      <MemoryRouter initialEntries={['/host/family-feud']}>
+        <FamilyFeudHostPage db={db} eventId={EVENT} />
+      </MemoryRouter>,
+    );
+    return (await screen.findByTestId('feud-main-button')) as HTMLButtonElement;
+  }
+  const gameState = async () => (await db.get<Record<string, unknown>>(feudGamePath(EVENT))) ?? {};
+  const status = async () => phaseOf((await gameState()).status);
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  /** Two taps about 200 ms apart, waiting for the first write to finish in between. */
+  async function doubleTap(button: HTMLElement) {
+    fireEvent.click(button);
+    await act(async () => {
+      await sleep(200);
+    });
+    fireEvent.click(button);
+    await act(async () => {
+      await sleep(50);
+    });
+  }
+
+  it('reads results the way Firebase stores them (null fields dropped): unmatched answers reach "Count as..." and the panel', async () => {
+    await unlockHost();
+    await openQuestion(db, EVENT, Q1, 1000);
+    await submit(Q1, teamIds[0], ['apple fake', 'Fake kiwi', '', '', '']);
+    await scoreQuestion(db, EVENT, 2000);
+    const stored = await db.get<FeudSubmission>(feudSubmissionPath(EVENT, Q1, teamIds[0]));
+    const rows = stored?.result?.rows ?? [];
+    expect(rows[0].rank).toBe(1);
+    // No match: rank is left out, not stored as null.
+    expect(rows[1]).not.toHaveProperty('rank');
+    expect(rows[2]).not.toHaveProperty('rank');
+    expect(rows[1].result).toBe('no match');
+
+    const subs = (await db.get<Record<string, FeudSubmission>>(feudSubmissionsPath(EVENT, Q1))) ?? {};
+    expect(groupNotMatched(subs).map((g) => g.text)).toEqual(['Fake kiwi']);
+    // Also when a row comes back with an explicit undefined rank.
+    expect(groupNotMatched({ t: { boxes: [], updatedAt: 0, result: { rows: [{ box: 'Fake kiwi', result: 'no match', rank: undefined, points: 0 }], total: 0, scoredAt: 0 } } })).toHaveLength(1);
+
+    const button = await renderHost();
+    expect(button).toHaveTextContent('Reveal');
+    expect(await screen.findByRole('button', { name: 'Count as...' })).toBeInTheDocument();
+    expect(screen.queryByText('Every typed answer matched.')).toBeNull();
+    expect(screen.getByText('"Fake kiwi" · 1 team(s)')).toBeInTheDocument();
+
+    const team = (await db.get<Team>(base + '/teams/' + teamIds[0])) as Team;
+    render(<FamilyFeudPanel team={{ ...team, id: teamIds[0] }} eventId={EVENT} db={db} />);
+    await screen.findByTestId('feud-total');
+    expect(screen.getByTestId('feud-row-result-0')).toHaveTextContent('Fake apple · #1 · 10 pt');
+    expect(screen.getByTestId('feud-row-result-1')).toHaveTextContent('No match');
+    expect(screen.getByTestId('feud-row-result-2').textContent).toBe('');
+    expect(screen.getByTestId('feud-panel').textContent).not.toContain('undefined');
+  });
+
+  it('a double tap about 200 ms apart on Open, Lock and Reveal moves only one step', async () => {
+    await unlockHost();
+    await selectQuestion(db, EVENT, Q1);
+    const button = await renderHost();
+    await waitFor(() => expect(button).toHaveTextContent('Open'));
+
+    await doubleTap(button);
+    expect(await status()).toBe('open');
+    expect((await gameState()).questionId).toBe(Q1);
+
+    await waitFor(() => expect(button).toBeEnabled());
+    await waitFor(() => expect(button).toHaveTextContent('Lock'));
+    await doubleTap(button);
+    expect(await status()).toBe('locked');
+
+    await scoreQuestion(db, EVENT, 2000);
+    await waitFor(() => expect(button).toBeEnabled());
+    await waitFor(() => expect(button).toHaveTextContent('Reveal'));
+    await doubleTap(button);
+    expect(await status()).toBe('revealed');
+    expect((await gameState()).questionId).toBe(Q1);
+
+    // Single taps after the cooldown still work: Next, then Open.
+    await waitFor(() => expect(button).toBeEnabled());
+    await waitFor(() => expect(button).toHaveTextContent('Next'));
+    fireEvent.click(button);
+    await waitFor(async () => expect((await gameState()).questionId).toBe(Q2));
+    expect(await status()).toBe('closed');
+    await waitFor(() => expect(button).toBeEnabled());
+    await waitFor(() => expect(button).toHaveTextContent('Open'));
+    fireEvent.click(button);
+    await waitFor(async () => expect(await status()).toBe('open'));
+  });
+
+  it('two taps in the same moment, before the first write finishes, move only one step', async () => {
+    await unlockHost();
+    await selectQuestion(db, EVENT, Q1);
+    const button = await renderHost();
+    await waitFor(() => expect(button).toHaveTextContent('Open'));
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await waitFor(async () => expect(await status()).toBe('open'));
+    await act(async () => {
+      await sleep(100);
+    });
+    expect(await status()).toBe('open');
+  });
+
+  it('a stale tap that sends the previous step does nothing, even without the button guard', async () => {
+    await selectQuestion(db, EVENT, Q1);
+    const closed = { status: 'closed' as const, questionId: Q1 };
+    expect((await pressMainButton(db, EVENT, closed)).ok).toBe(true);
+    expect(await status()).toBe('open');
+    // Second tap of a double tap on Open still carries "closed".
+    expect((await pressMainButton(db, EVENT, closed)).ok).toBe(false);
+    expect(await status()).toBe('open');
+
+    const open = { status: 'open' as const, questionId: Q1 };
+    expect((await pressMainButton(db, EVENT, open)).ok).toBe(true);
+    expect(await status()).toBe('locked');
+    expect((await pressMainButton(db, EVENT, open)).ok).toBe(false);
+    expect(await status()).toBe('locked');
+
+    const locked = { status: 'locked' as const, questionId: Q1 };
+    expect((await pressMainButton(db, EVENT, locked)).ok).toBe(true);
+    expect(await status()).toBe('revealed');
+    expect((await pressMainButton(db, EVENT, locked)).ok).toBe(false);
+    expect(await status()).toBe('revealed');
+
+    const revealed = { status: 'revealed' as const, questionId: Q1 };
+    expect((await pressMainButton(db, EVENT, revealed)).ok).toBe(true);
+    expect((await gameState()).questionId).toBe(Q2);
+    expect((await pressMainButton(db, EVENT, revealed)).ok).toBe(false);
+    expect((await gameState()).questionId).toBe(Q2);
+    expect(await status()).toBe('closed');
+  });
+
+  it('handles a 4-answer question: 4 boxes, rank 1 gets 10 points and rank 4 gets 7', async () => {
+    await db.set(base + '/content/feud/fake-feud-4', {
+      text: 'Name a fake season',
+      order: 3,
+      ready: true,
+      multiplier: 1,
+      wordList: null,
+      answers: [
+        { text: 'Fake spring', aliases: [] },
+        { text: 'Fake summer', aliases: [] },
+        { text: 'Fake autumn', aliases: [] },
+        { text: 'Fake winter', aliases: [] },
+      ],
+      offBoard: [],
+    });
+    await openQuestion(db, EVENT, 'fake-feud-4', 1000);
+    expect((await gameState()).boxCount).toBe(4);
+    await submit('fake-feud-4', teamIds[0], ['Fake spring', '', '', '']);
+    await submit('fake-feud-4', teamIds[1], ['', '', '', 'Fake winter']);
+    await scoreQuestion(db, EVENT, 2000);
+    const l = await log();
+    expect(l['feud-fake-feud-4-' + teamIds[0]].points).toBe(10);
+    expect(l['feud-fake-feud-4-' + teamIds[1]].points).toBe(7);
+
+    const team = (await db.get<Team>(base + '/teams/' + teamIds[1])) as Team;
+    render(<FamilyFeudPanel team={{ ...team, id: teamIds[1] }} eventId={EVENT} db={db} />);
+    await screen.findByTestId('feud-panel');
+    await waitFor(() => expect(screen.getAllByRole('textbox')).toHaveLength(4));
+    expect(await screen.findByTestId('feud-row-result-3')).toHaveTextContent('Fake winter · #4 · 7 pt');
   });
 });

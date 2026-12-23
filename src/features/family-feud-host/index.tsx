@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
 import type { Db } from '../../lib/db/types';
@@ -71,15 +71,50 @@ function useSubmissions(db: Db, eventId: string, questionId: string | null) {
   );
 }
 
+/** After a main-button step finishes, taps are ignored for this long, so a quick second tap cannot hit the next step. */
+export const MAIN_BUTTON_COOLDOWN_MS = 700;
+
 function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const { state, list, current } = useGame(db, eventId);
   const teams = useValue<Record<string, Team>>(db, eventPath('teams', eventId)) ?? {};
   const subs = useSubmissions(db, eventId, state.questionId);
   const now = useNow(db, 250);
   const [message, setMessage] = useState<string | null>(null);
+  const [mainBusy, setMainBusy] = useState(false);
+  const mainInFlight = useRef(false);
+  const mainCooldownUntil = useRef(0);
+  const mainTimer = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (mainTimer.current !== null) window.clearTimeout(mainTimer.current);
+    },
+    [],
+  );
 
   const run = (p: Promise<{ message: string }>) => {
     p.then((r) => setMessage(r.message)).catch(() => setMessage('Could not save. Check the connection and try again.'));
+  };
+
+  // One tap, one step: ignore taps while a step is running and for a short cooldown after it,
+  // and send the step the button was showing so the action does nothing if the game already moved on.
+  const tapMainButton = () => {
+    if (mainInFlight.current || Date.now() < mainCooldownUntil.current) return;
+    mainInFlight.current = true;
+    setMainBusy(true);
+    const expected = { status: state.status, questionId: state.questionId };
+    pressMainButton(db, eventId, expected)
+      .then((r) => setMessage(r.message))
+      .catch(() => setMessage('Could not save. Check the connection and try again.'))
+      .finally(() => {
+        mainInFlight.current = false;
+        mainCooldownUntil.current = Date.now() + MAIN_BUTTON_COOLDOWN_MS;
+        if (mainTimer.current !== null) window.clearTimeout(mainTimer.current);
+        mainTimer.current = window.setTimeout(() => {
+          mainTimer.current = null;
+          setMainBusy(false);
+        }, MAIN_BUTTON_COOLDOWN_MS);
+      });
   };
 
   // The host device scores every team by itself once the time (plus grace) is over.
@@ -143,8 +178,9 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
             type="button"
             className="btn btn-primary feud-main-button"
             data-testid="feud-main-button"
-            onClick={() => run(pressMainButton(db, eventId))}
-            disabled={list.length === 0 || allPlayed}
+            onClick={tapMainButton}
+            disabled={list.length === 0 || allPlayed || mainBusy}
+            aria-busy={mainBusy}
           >
             {label}
           </button>

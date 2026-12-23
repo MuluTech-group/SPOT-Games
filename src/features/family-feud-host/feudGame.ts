@@ -48,31 +48,65 @@ function publicFields(q: FeudContentQuestion) {
   return { questionId: q.id, questionText: q.text, boxCount: boxCountOf(q), wordList: q.wordList };
 }
 
+/**
+ * The step the main host button was showing when it was tapped: the status and question id.
+ * When given, the action only runs if the game is still on that step (checked inside a
+ * transaction on games/family-feud), so a stale second tap cannot advance the next step.
+ */
+export interface ExpectedStep {
+  status: FeudGameState['status'];
+  questionId: string | null;
+}
+
+const STALE_STEP: ActionResult = { ok: false, message: 'The game already moved on. Check the status and tap again.' };
+
+function stepMatches(state: FeudGameState, expected: ExpectedStep | undefined): boolean {
+  return !expected || (state.status === expected.status && state.questionId === expected.questionId);
+}
+
 /** Opens a question for answers. Without questionId, opens the current one or the first. */
-export async function openQuestion(db: Db, eventId: string, questionId?: string, now: number = db.now()): Promise<ActionResult> {
+export async function openQuestion(
+  db: Db,
+  eventId: string,
+  questionId?: string,
+  now: number = db.now(),
+  expected?: ExpectedStep,
+): Promise<ActionResult> {
   const list = await readQuestions(db, eventId);
   if (list.length === 0) return { ok: false, message: 'No ready Family Feud questions yet.' };
   const state = await readState(db, eventId);
   if (state.status === 'open' || state.status === 'locked') return { ok: false, message: 'Finish the current question first.' };
+  if (!stepMatches(state, expected)) return STALE_STEP;
   const id = questionId ?? state.questionId ?? list[0].id;
   const q = list.find((x) => x.id === id);
   if (!q) return { ok: false, message: 'That question is not ready.' };
   const seconds = feudTimerSeconds(await db.get<TimerSettings>(eventPath('settings/timers', eventId)));
-  await db.update(feudGamePath(eventId), {
-    status: 'open',
-    ...publicFields(q),
-    opensAt: now,
-    endsAt: now + seconds * 1000,
-    lockedAt: null,
+  let stale = false;
+  const tx = await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
+    stale = false;
+    const s = normalizeGameState(current as Partial<FeudGameState> | null);
+    if (s.status === 'open' || s.status === 'locked' || !stepMatches(s, expected)) {
+      stale = true;
+      return undefined;
+    }
+    return {
+      ...(current ?? {}),
+      status: 'open',
+      ...publicFields(q),
+      opensAt: now,
+      endsAt: now + seconds * 1000,
+      lockedAt: null,
+    };
   });
+  if (!tx.committed || stale) return { ok: false, message: 'Finish the current question first.' };
   return { ok: true, message: 'Question opened for ' + seconds + ' seconds.' };
 }
 
 /** Stops answers early. */
-export async function lockQuestion(db: Db, eventId: string, now: number = db.now()): Promise<ActionResult> {
+export async function lockQuestion(db: Db, eventId: string, now: number = db.now(), expected?: ExpectedStep): Promise<ActionResult> {
   const tx = await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
     const state = normalizeGameState(current as Partial<FeudGameState> | null);
-    if (state.status !== 'open') return undefined;
+    if (state.status !== 'open' || !stepMatches(state, expected)) return undefined;
     return { ...(current ?? {}), status: { ...LOCKED_STATUS }, lockedAt: now };
   });
   return tx.committed ? { ok: true, message: 'Boxes locked. Scoring follows in a few seconds.' } : { ok: false, message: 'The question is not open.' };
@@ -202,7 +236,12 @@ async function saveResults(db: Db, eventId: string, q: FeudContentQuestion, scor
   const values: Record<string, unknown> = {};
   for (const s of scored) {
     values[s.teamId + '/boxes'] = readBoxes(subs[s.teamId], boxCount);
-    values[s.teamId + '/result'] = { rows: s.rows, total: s.total, scoredAt: now };
+    // Leave rank out when there is no match, instead of writing null (Firebase would drop it anyway).
+    const rows = s.rows.map((r) => {
+      if (typeof r.rank === 'number') return r;
+      return { box: r.box, result: r.result, points: r.points };
+    });
+    values[s.teamId + '/result'] = { rows, total: s.total, scoredAt: now };
   }
   if (scored.length) await db.update(feudSubmissionsPath(eventId, q.id), values);
 }
@@ -283,34 +322,52 @@ async function scoreIfDueOnce(db: Db, eventId: string, now: number): Promise<Sco
 }
 
 /** Reveals the board. Scores first if scoring has not happened yet. */
-export async function revealQuestion(db: Db, eventId: string, now: number = db.now()): Promise<ActionResult> {
+export async function revealQuestion(db: Db, eventId: string, now: number = db.now(), expected?: ExpectedStep): Promise<ActionResult> {
   const state = await readState(db, eventId);
   if (!state.questionId || (state.status !== 'open' && state.status !== 'locked')) {
     return { ok: false, message: 'Open a question first.' };
   }
+  if (!stepMatches(state, expected)) return STALE_STEP;
   await scoreQuestion(db, eventId, now);
-  await db.update(feudGamePath(eventId), { status: { ...REVEALED_STATUS } });
-  return { ok: true, message: 'Board revealed.' };
+  const questionId = state.questionId;
+  const tx = await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
+    const s = normalizeGameState(current as Partial<FeudGameState> | null);
+    // Scoring may have turned "open" into "locked"; anything else means another step already ran.
+    if (s.questionId !== questionId || (s.status !== 'open' && s.status !== 'locked')) return undefined;
+    return { ...(current ?? {}), status: { ...REVEALED_STATUS } };
+  });
+  return tx.committed ? { ok: true, message: 'Board revealed.' } : STALE_STEP;
 }
 
 /** Moves to the next question in play order (closed, not yet open). */
-export async function nextQuestion(db: Db, eventId: string): Promise<ActionResult> {
+export async function nextQuestion(db: Db, eventId: string, expected?: ExpectedStep): Promise<ActionResult> {
   const list = await readQuestions(db, eventId);
   const state = await readState(db, eventId);
   if (state.status === 'open' || state.status === 'locked') return { ok: false, message: 'Reveal the current question first.' };
+  if (!stepMatches(state, expected)) return STALE_STEP;
+  /** Writes only if the game is still on the step Next started from. */
+  const guardedUpdate = async (values: Record<string, unknown>): Promise<boolean> => {
+    const tx = await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
+      const s = normalizeGameState(current as Partial<FeudGameState> | null);
+      if (s.status !== state.status || s.questionId !== state.questionId) return undefined;
+      return { ...(current ?? {}), ...values };
+    });
+    return tx.committed;
+  };
   const index = state.questionId ? list.findIndex((q) => q.id === state.questionId) : -1;
   const next = list[index + 1];
   if (!next) {
-    await db.update(feudGamePath(eventId), { status: 'closed' });
+    if (!(await guardedUpdate({ status: 'closed' }))) return STALE_STEP;
     return { ok: false, message: 'That was the last question.' };
   }
-  await db.update(feudGamePath(eventId), {
+  const moved = await guardedUpdate({
     status: 'closed',
     ...publicFields(next),
     opensAt: null,
     endsAt: null,
     lockedAt: null,
   });
+  if (!moved) return STALE_STEP;
   return { ok: true, message: 'Next question ready. Press Open.' };
 }
 
@@ -340,16 +397,17 @@ export async function allQuestionsPlayed(db: Db, eventId: string): Promise<boole
   return list.length > 0 && list[list.length - 1].id === state.questionId;
 }
 
-export async function pressMainButton(db: Db, eventId: string): Promise<ActionResult> {
+export async function pressMainButton(db: Db, eventId: string, expected?: ExpectedStep): Promise<ActionResult> {
   const state = await readState(db, eventId);
+  if (!stepMatches(state, expected)) return STALE_STEP;
   if (await allQuestionsPlayed(db, eventId)) {
     return { ok: false, message: 'All questions played. Pick a question from the list to play it again.' };
   }
   const label = mainButtonLabel(state.status);
-  if (label === 'Lock') return lockQuestion(db, eventId);
-  if (label === 'Reveal') return revealQuestion(db, eventId);
-  if (label === 'Next') return nextQuestion(db, eventId);
-  return openQuestion(db, eventId);
+  if (label === 'Lock') return lockQuestion(db, eventId, db.now(), expected);
+  if (label === 'Reveal') return revealQuestion(db, eventId, db.now(), expected);
+  if (label === 'Next') return nextQuestion(db, eventId, expected);
+  return openQuestion(db, eventId, undefined, db.now(), expected);
 }
 
 export interface NotMatchedGroup {
@@ -366,7 +424,8 @@ export function groupNotMatched(subs: Record<string, FeudSubmission> | null | un
   const groups = new Map<string, NotMatchedGroup>();
   for (const [teamId, sub] of Object.entries(subs ?? {})) {
     for (const row of toRows(sub)) {
-      if (row.rank !== null || !row.box.trim()) continue;
+      // No match (or duplicate) has no numeric rank. Firebase drops a stored null, so rank may be missing.
+      if (typeof row.rank === 'number' || !(row.box ?? '').trim()) continue;
       const key = groupKey(row.box) || row.box.trim().toLowerCase();
       const g = groups.get(key) ?? { text: row.box.trim(), key, count: 0, teamIds: [] };
       g.count += 1;

@@ -3,6 +3,35 @@ import { clone, normalizePath, splitPath } from './paths';
 
 type Json = unknown;
 
+/**
+ * Stores a value the way Firebase Realtime Database does: keys whose value is null or
+ * undefined are dropped, and objects or arrays left with no children are removed too.
+ * Returns null when nothing is left (which deletes the location).
+ */
+export function toFirebaseShape(value: Json): Json {
+  if (value === null || value === undefined) return null;
+  if (Array.isArray(value)) {
+    const kept: [number, Json][] = [];
+    value.forEach((v, i) => {
+      const c = toFirebaseShape(v);
+      if (c !== null) kept.push([i, c]);
+    });
+    if (kept.length === 0) return null;
+    // Dense from 0: the SDK hands it back as an array. With gaps it comes back as an object keyed by index.
+    if (kept.every(([i], n) => i === n)) return kept.map(([, c]) => c);
+    return Object.fromEntries(kept.map(([i, c]) => [String(i), c]));
+  }
+  if (typeof value === 'object') {
+    const out: Record<string, Json> = {};
+    for (const [k, v] of Object.entries(value as Record<string, Json>)) {
+      const c = toFirebaseShape(v);
+      if (c !== null) out[k] = c;
+    }
+    return Object.keys(out).length === 0 ? null : out;
+  }
+  return value;
+}
+
 function isObject(value: Json): value is Record<string, Json> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -21,7 +50,7 @@ export class MemoryDb implements Db {
   private timeOffset = 0;
 
   constructor(initial?: unknown) {
-    if (initial !== undefined) this.root = clone(initial);
+    if (initial !== undefined) this.root = toFirebaseShape(clone(initial));
   }
 
   private read(path: string): Json {
@@ -43,7 +72,7 @@ export class MemoryDb implements Db {
 
   private write(path: string, value: Json): void {
     const segments = splitPath(path);
-    const clean = value === undefined ? null : clone(value);
+    const clean = toFirebaseShape(clone(value));
     if (segments.length === 0) {
       this.root = clean;
       return;

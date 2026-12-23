@@ -67,7 +67,8 @@ export interface FeudGameState {
 export interface FeudResultRow {
   box: string;
   result: string;
-  rank: number | null;
+  /** Real rank (1 based). Missing when there is no match (Firebase does not store null). */
+  rank?: number | null;
   points: number;
 }
 
