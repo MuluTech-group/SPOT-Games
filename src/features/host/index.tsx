@@ -36,6 +36,7 @@ import {
   type ScoreLogMap,
   type TeamMap,
 } from './hostData';
+import { NightPlanCard } from './NightPlanCard';
 import './host.css';
 
 export interface HostPageProps {
@@ -126,6 +127,8 @@ function HostContent({
           {status}
         </p>
       ) : null}
+
+      <NightPlanCard db={db} eventId={eventId} />
 
       <section className="host-section" aria-labelledby={id + '-overview'}>
         <h2 id={id + '-overview'}>Overview</h2>
