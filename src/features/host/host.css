@@ -1,0 +1,194 @@
+/* Host control panel (mobile first, 360px). */
+.host-section {
+  background: #fff;
+  border: 1px solid #e6dcc3;
+  border-radius: 10px;
+  padding: 0.75rem 1rem 1rem;
+  margin-bottom: 1rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.host-section h2 {
+  margin: 0.25rem 0;
+}
+
+.host-page input {
+  font: inherit;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid #b8ad92;
+  border-radius: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.host-page label {
+  font-weight: 600;
+}
+
+.host-page .btn {
+  justify-self: start;
+  min-height: 2.5rem;
+}
+
+.host-error {
+  color: var(--color-crimson);
+  font-weight: 600;
+}
+
+.host-status {
+  color: var(--color-emerald-dark);
+  font-weight: 600;
+}
+
+.host-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.host-card {
+  background: var(--color-ivory);
+  border: 1px solid #e6dcc3;
+  border-radius: 8px;
+  padding: 0.5rem 0.6rem;
+}
+
+.host-card dt {
+  font-size: 0.85rem;
+  color: var(--color-muted);
+}
+
+.host-card dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.host-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.host-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.host-table th,
+.host-table td {
+  text-align: left;
+  padding: 0.35rem 0.4rem;
+  border-bottom: 1px solid #eee4cc;
+  vertical-align: top;
+}
+
+.host-table td:last-child,
+.host-table th:last-child {
+  text-align: right;
+}
+
+.host-chip {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  margin-right: 0.4rem;
+  vertical-align: middle;
+}
+
+.host-inline-form {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.host-games,
+.host-feed {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.host-game,
+.host-feed-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border: 1px solid #eee4cc;
+  border-radius: 8px;
+  padding: 0.5rem 0.6rem;
+}
+
+.host-game-main,
+.host-feed-main {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  flex: 1 1 10rem;
+}
+
+.host-game-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.host-feed-row.is-undone .host-feed-main strong {
+  text-decoration: line-through;
+  color: var(--color-muted);
+}
+
+.host-tag {
+  display: inline-block;
+  justify-self: start;
+  font-size: 0.8rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--color-ivory-dark);
+}
+
+.host-tag.is-unavailable {
+  color: var(--color-muted);
+}
+
+.host-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  z-index: 20;
+}
+
+.host-dialog {
+  background: #fff;
+  border-radius: 10px;
+  padding: 1rem;
+  width: min(100%, 22rem);
+}
+
+.host-dialog-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+@media (min-width: 640px) {
+  .host-cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .host-inline-form {
+    grid-template-columns: auto 6rem auto;
+    align-items: center;
+  }
+}
