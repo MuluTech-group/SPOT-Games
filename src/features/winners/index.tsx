@@ -184,7 +184,7 @@ export function WinnersScreen({ db = appDb, eventId = EVENT_ID }: PageProps) {
   const firstShown = pub.places.some((p) => p.place === 1);
   // Latest revealed place is shown big; earlier places stay on screen, smaller.
   const ordered = [...pub.places].reverse();
-  const top10 = pub.step === 'top10' && pub.top10 ? pub.top10 : null;
+  const top10 = pub.step === 'top10' ? (pub.top10 ?? []) : null;
   const noScores =
     (pub.step === 'top10' && top10 !== null && top10.length === 0) ||
     ((pub.step === 'third' || pub.step === 'second' || pub.step === 'first') && pub.places.length === 0);

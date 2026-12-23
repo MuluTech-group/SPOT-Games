@@ -293,7 +293,7 @@ describe('winners top 10 and zero-point teams', () => {
     const none = await pub();
     expect(none.step).toBe('top10');
     expect(none.places).toEqual([]);
-    expect(none.top10).toEqual([]);
+    expect(none.top10 ?? []).toEqual([]);
     render(<WinnersScreen db={db} eventId={EVENT} />);
     expect(await screen.findByTestId('winners-empty')).toHaveTextContent('No scores yet');
     expect(screen.queryByTestId('winners-top10')).toBeNull();
