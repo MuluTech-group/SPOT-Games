@@ -3,6 +3,7 @@ import type { Db } from '../../lib/db/types';
 import { db as appDb, isDemoMode } from '../../lib/db';
 import { EVENT_ID, eventPath } from '../../lib/db/event';
 import { PinGate } from '../auth/PinGate';
+import { NightPlanBackLink } from '../host/NightPlanBackLink';
 import { useDbValue } from '../team-page/useDbValue';
 import type { ScoreEntry, ScoringSettings, Team } from '../../lib/domain/types';
 import {
@@ -90,6 +91,7 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
   return (
     <section className="page verse-host">
       <h1>Scrambled verse host</h1>
+      <NightPlanBackLink db={db} eventId={eventId} currentPath="/host/verse" />
       {message ? (
         <p role="alert" className="verse-error">
           {message}
