@@ -6,6 +6,7 @@ import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
 import type { ScoreEntry, Settings } from '../../lib/domain/types';
 import { useDbValue } from '../board/useBoard';
+import { useNow } from '../../lib/db/useNow';
 import {
   GAMES,
   availableGameFolders,
@@ -25,6 +26,9 @@ import {
   setGameOpen,
   teamSizeOf,
   undoFromHost,
+  countConnectedLeaders,
+  isLeaderConnected,
+  type PresenceMap,
   type GuestMap,
   type ScoreLogMap,
   type TeamMap,
@@ -71,6 +75,8 @@ function HostContent({
   const settings = useDbValue<Partial<Settings>>(db, eventPath('settings', eventId));
   const displayRaw = useDbValue<unknown>(db, eventPath('display', eventId));
   const display = normalizeDisplay(displayRaw.value);
+  const presence = useDbValue<PresenceMap>(db, eventPath('presence', eventId));
+  const now = useNow(db, 5000);
 
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -84,6 +90,11 @@ function HostContent({
     [teams.value, guests.value, scoreLog.value, settings.value],
   );
   const loaded = teams.loaded && guests.loaded && scoreLog.loaded;
+  const connectedLeaders = countConnectedLeaders(
+    rows.map((r) => r.id),
+    presence.value,
+    now,
+  );
 
   function onExport() {
     setError(null);
@@ -152,6 +163,13 @@ function HostContent({
                       aria-hidden="true"
                     />
                     {r.name}
+                    <span className="host-leader-page" data-testid="host-team-leader-page">
+                      {isLeaderConnected(presence.value, r.id, now) ? (
+                        <span className="host-leader-connected">Leader page connected</span>
+                      ) : (
+                        <span className="muted">Leader page not connected</span>
+                      )}
+                    </span>
                   </th>
                   <td data-testid="host-team-members">{r.members.length}</td>
                   <td data-testid="host-team-leader">{r.leaderName || <span className="muted">No leader</span>}</td>
@@ -162,6 +180,9 @@ function HostContent({
           </table>
         </div>
         {loaded && rows.length === 0 ? <p className="muted">No teams yet.</p> : null}
+        <p className="host-leaders-connected" data-testid="host-leaders-connected" aria-live="polite">
+          {connectedLeaders} of {rows.length} leaders connected
+        </p>
       </section>
 
       <DisplayControls

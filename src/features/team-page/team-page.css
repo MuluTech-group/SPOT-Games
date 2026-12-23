@@ -196,3 +196,36 @@
     padding: 0.65rem 0.75rem;
   }
 }
+
+/*
+ * While a game is open the game area moves right after the team banner
+ * (score and rank, then members and score history follow it). The DOM order
+ * stays the same and only the visual order changes, so the game panels are not
+ * remounted and typed text is kept.
+ */
+.team-page--game-first .team-banner {
+  order: 1;
+}
+
+.team-page--game-first .game-area {
+  order: 2;
+}
+
+.team-page--game-first .team-stats {
+  order: 3;
+}
+
+.team-page--game-first .team-members-section {
+  order: 4;
+}
+
+.team-page--game-first .team-history-section {
+  order: 5;
+}
+
+.team-stat-value.team-rank-hidden {
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--color-muted);
+}
