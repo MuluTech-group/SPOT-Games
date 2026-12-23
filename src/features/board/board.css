@@ -1,0 +1,233 @@
+/* Projector leaderboard (/board). Ivory background, emerald and gold. */
+
+/* Let the board use the full viewport width (the app shell limits .app-main). */
+.app-main:has(> .board-page) {
+  max-width: none;
+  padding: 0;
+}
+
+/* Fit the board inside the viewport below the app header (and demo banner). */
+.app:has(.board-page) {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.app-main:has(> .board-page) {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+}
+
+.board-page {
+  --board-bg: var(--color-ivory);
+  --board-ink: #10261d;
+  --board-accent: var(--color-emerald);
+  --board-accent-dark: var(--color-emerald-dark);
+  --board-highlight: var(--color-gold);
+  --board-row-bg: #ffffff;
+  --board-row-border: var(--color-ivory-dark);
+
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  padding: 1.5vh 2.5vw 1vh;
+  background: var(--board-bg);
+  color: var(--board-ink);
+}
+
+.board-page .board-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 1.5vw;
+  flex: 0 0 auto;
+  padding-bottom: 1vh;
+  border-bottom: 0.4vh solid var(--board-highlight);
+}
+
+.board-page h1.board-title {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  color: var(--board-accent-dark);
+  font-size: clamp(1.6rem, 5vh, 4.5rem);
+  line-height: 1.1;
+}
+
+.board-subtitle {
+  margin: 0;
+  color: var(--board-accent);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  font-size: clamp(0.9rem, 2.6vh, 2.2rem);
+}
+
+.board-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  list-style: none;
+  margin: 1vh 0 0;
+  padding: 0;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(var(--board-rows, 5), minmax(0, 1fr));
+  grid-template-columns: repeat(1, minmax(0, 1fr));
+  gap: 1vh 2vw;
+}
+
+.board-list[data-columns='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.board-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1.2vw;
+  min-height: 0;
+  padding: 0 1.5vw;
+  background: var(--board-row-bg);
+  border: 2px solid var(--board-row-border);
+  border-left: 0.6vw solid var(--board-accent);
+  border-radius: var(--radius);
+  font-size: clamp(1rem, 4.2vh, 4rem);
+  font-weight: 700;
+  line-height: 1;
+  will-change: transform;
+}
+
+.board-row.is-podium {
+  border-left-color: var(--board-highlight);
+}
+
+.board-rank {
+  min-width: 1.6em;
+  text-align: center;
+  color: var(--board-accent-dark);
+  font-variant-numeric: tabular-nums;
+}
+
+.board-row.is-podium .board-rank {
+  color: #8a6d10;
+}
+
+.board-chip {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  border-radius: 50%;
+  background: var(--board-accent);
+  border: 2px solid rgba(0, 0, 0, 0.35);
+}
+
+.board-team {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board-points {
+  font-variant-numeric: tabular-nums;
+  color: var(--board-accent-dark);
+}
+
+.board-loading,
+.board-empty {
+  flex: 1 1 auto;
+  display: grid;
+  place-items: center;
+  font-size: clamp(1rem, 3vh, 2.5rem);
+}
+
+.board-hidden {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3vh;
+  text-align: center;
+}
+
+.board-page h1.board-spot-title {
+  margin: 0;
+  border: 0;
+  padding: 0 0 1.5vh;
+  border-bottom: 0.6vh solid var(--board-highlight);
+  color: var(--board-accent-dark);
+  font-size: clamp(2rem, 10vh, 8rem);
+  letter-spacing: 0.04em;
+}
+
+.board-hidden-message {
+  margin: 0;
+  color: var(--board-ink);
+  font-weight: 700;
+  font-size: clamp(1.2rem, 5.5vh, 4.5rem);
+}
+
+.board-footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1vh;
+  padding-top: 0.8vh;
+  border-top: 0.3vh solid var(--board-highlight);
+  font-size: clamp(0.75rem, 2vh, 1.6rem);
+}
+
+.board-event-name {
+  font-weight: 700;
+  color: var(--board-accent-dark);
+}
+
+.board-footer .connection-badge {
+  background: var(--board-accent);
+  color: #fff;
+  font-size: inherit;
+}
+
+.board-footer .connection-badge.is-offline {
+  background: var(--color-crimson);
+}
+
+/* Phones: one column, allow scrolling if the list is long. */
+@media (max-width: 640px), (orientation: portrait) and (max-width: 900px) {
+  .app:has(.board-page) {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+
+  .board-page {
+    height: auto;
+    overflow: visible;
+    padding: 0.75rem;
+  }
+
+  .board-list,
+  .board-list[data-columns='2'] {
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: minmax(2.75rem, auto);
+  }
+
+  .board-row {
+    font-size: 1.25rem;
+    padding: 0.4rem 0.6rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-row {
+    transition: none;
+    animation: none;
+  }
+}
