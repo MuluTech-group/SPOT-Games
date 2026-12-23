@@ -1,3 +1,4 @@
+import { useCallback, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
@@ -17,8 +18,10 @@ import {
   type TeamMap,
 } from './teamPageData';
 import './team-page.css';
+import { isBoardHidden, useLeaderPresence, useScreenWakeLock } from './leaderPresence';
 
 export const TEAM_NOT_FOUND_MESSAGE = 'Team not found - ask check-in';
+export const RANK_HIDDEN_MESSAGE = 'Rank hidden until the winners are announced';
 
 export interface TeamPageProps {
   /** Database to use (defaults to the app-wide db). */
@@ -43,7 +46,15 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
   const guests = useDbValue<Record<string, Guest>>(db, base + '/guests');
   const scoreLog = useDbValue<Record<string, ScoreEntry>>(db, base + '/scoreLog');
   const settings = useDbValue<Settings>(db, base + '/settings');
+  const display = useDbValue<unknown>(db, base + '/display');
   const online = useOnline(db);
+  const [gameOpen, setGameOpen] = useState(false);
+  const onAnyOpenChange = useCallback((open: boolean) => setGameOpen(open), []);
+
+  // Presence and the wake lock only apply to a real team page.
+  const loadedTeamId = teams.loaded ? (findTeamByCode(teams.value as TeamMap, code)?.id ?? null) : null;
+  useLeaderPresence(db, eventId, loadedTeamId);
+  useScreenWakeLock(loadedTeamId !== null && gameOpen);
 
   const offlineBadge = online ? null : (
     <span className="team-offline-badge" role="status" data-testid="offline-badge">
@@ -79,9 +90,13 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
   const color = teamColor(settings.value?.teamColors, team.color);
   const bannerBg = color?.hex ?? '#0f6b4f';
   const bannerFg = readableTextColor(bannerBg);
+  const rankHidden = isBoardHidden(display.value);
 
   return (
-    <section className="page team-page">
+    <section
+      className={'page team-page' + (gameOpen ? ' team-page--game-first' : '')}
+      data-game-open={gameOpen ? 'true' : 'false'}
+    >
       <header
         className="team-banner"
         style={{ backgroundColor: bannerBg, color: bannerFg }}
@@ -105,13 +120,19 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
         </div>
         <div className="team-stat">
           <span className="team-stat-label">Rank</span>
-          <span className="team-stat-value" data-testid="team-rank" aria-live="polite">
-            {standing.rank} <small>of {standing.teamCount}</small>
-          </span>
+          {rankHidden ? (
+            <span className="team-stat-value team-rank-hidden" data-testid="team-rank-hidden" aria-live="polite">
+              {RANK_HIDDEN_MESSAGE}
+            </span>
+          ) : (
+            <span className="team-stat-value" data-testid="team-rank" aria-live="polite">
+              {standing.rank} <small>of {standing.teamCount}</small>
+            </span>
+          )}
         </div>
       </div>
 
-      <section className="team-section" aria-labelledby="team-members-title">
+      <section className="team-section team-members-section" aria-labelledby="team-members-title">
         <h2 id="team-members-title">Team members</h2>
         {members.length === 0 ? (
           <p className="muted">No members yet.</p>
@@ -127,9 +148,9 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
         )}
       </section>
 
-      <GameArea team={team} eventId={eventId} db={db} />
+      <GameArea team={team} eventId={eventId} db={db} onAnyOpenChange={onAnyOpenChange} />
 
-      <section className="team-section" aria-labelledby="team-history-title">
+      <section className="team-section team-history-section" aria-labelledby="team-history-title">
         <h2 id="team-history-title">Score history</h2>
         {history.length === 0 ? (
           <p className="muted">No score entries yet.</p>

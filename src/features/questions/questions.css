@@ -85,14 +85,14 @@
 .qb-row-actions .btn,
 .qb-buttons .btn,
 .qb-confirm .btn {
-  min-height: 40px;
+  min-height: 44px;
 }
 
 .qb-ready {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  min-height: 40px;
+  min-height: 44px;
 }
 
 .qb-ready input {
@@ -154,4 +154,21 @@
   border: 1px solid #b45309;
   border-radius: 6px;
   overflow-wrap: anywhere;
+}
+
+/* T27: tabs in the church theme (looks only). */
+.qb-tabs {
+  border-bottom-color: var(--color-gold);
+}
+
+.qb-tab {
+  border-color: var(--color-line);
+  background: var(--color-ivory-dark);
+  color: var(--color-text);
+}
+
+.qb-tab.is-active {
+  background: #fff;
+  box-shadow: inset 0 -3px 0 var(--color-emerald);
+  color: var(--color-emerald-dark);
 }

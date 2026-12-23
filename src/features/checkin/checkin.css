@@ -58,7 +58,7 @@
 }
 
 .checkin .btn-small {
-  min-height: 40px;
+  min-height: 44px;
   padding: 0.35rem 0.7rem;
   font-size: 0.9rem;
 }
@@ -135,7 +135,7 @@
   border: 1px solid #c9c1ad;
   border-radius: 999px;
   padding: 0.35rem 0.7rem;
-  min-height: 40px;
+  min-height: 44px;
   font-weight: 500;
 }
 
@@ -168,7 +168,7 @@
   align-items: center;
   gap: 0.45rem;
   font-weight: 500;
-  min-height: 40px;
+  min-height: 44px;
 }
 
 .checkin-teams > li,
@@ -241,6 +241,7 @@
 }
 
 .print-card-team {
+  color: var(--color-text);
   font-size: 1.8rem;
   font-weight: 800;
 }
