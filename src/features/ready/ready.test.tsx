@@ -14,6 +14,8 @@ import {
   checkEmoji,
   checkEventClean,
   checkFamilyFeud,
+  evaluateReadyChecks,
+  summarizeChecks,
   checkGamesClosed,
   checkSettings,
   checkTeamLeaders,
@@ -245,7 +247,8 @@ describe('readyChecks (unit)', () => {
     });
     expect(noReady.level).toBe('red');
 
-    const missingPoints = checkFamilyFeud({
+    // Since #86 an answer saved without its own points uses the points-by-rank setting.
+    const noOwnPoints = checkFamilyFeud({
       ...goodSnapshot(),
       content: {
         ...goodSnapshot().content,
@@ -254,8 +257,7 @@ describe('readyChecks (unit)', () => {
         },
       },
     });
-    expect(missingPoints.level).toBe('red');
-    expect(missingPoints.message).toContain('1 answer without points');
+    expect(noOwnPoints.level).toBe('green');
 
     const missingList = checkFamilyFeud({
       ...goodSnapshot(),
@@ -272,6 +274,78 @@ describe('readyChecks (unit)', () => {
     });
     expect(missingBoardAnswer.level).toBe('red');
     expect(missingBoardAnswer.message).toContain('1 board answer missing from word lists');
+  });
+
+  it('4b. family feud after #86: a 10-answer question saved without points is green; an answer edited to 0 points is reported', () => {
+    const tenAnswers = Array.from({ length: 10 }, (_, i) => ({ text: 'Rank Answer ' + (i + 1), aliases: [] }));
+    const rankSaved = checkFamilyFeud({
+      ...goodSnapshot(),
+      content: {
+        ...goodSnapshot().content,
+        feud: {
+          fq1: { text: 'Sample Q', order: 1, ready: true, multiplier: 1, wordList: null, answers: tenAnswers, offBoard: [] },
+        },
+      },
+    });
+    expect(rankSaved.level).toBe('green');
+    expect(rankSaved.message).toContain('1 ready Family Feud question');
+
+    const zeroEdited = checkFamilyFeud({
+      ...goodSnapshot(),
+      content: {
+        ...goodSnapshot().content,
+        feud: {
+          fq1: {
+            text: 'Sample Q',
+            order: 1,
+            ready: true,
+            multiplier: 1,
+            wordList: null,
+            answers: tenAnswers.map((a, i) => (i === 4 ? { ...a, points: 0 } : a)),
+            offBoard: [],
+          },
+        },
+      },
+    });
+    expect(zeroEdited.level).toBe('red');
+    expect(zeroEdited.message).toContain('1 answer without points');
+
+    // Custom points by rank: a rank set to 0 points counts as an answer without points.
+    const customRank = checkFamilyFeud({
+      ...goodSnapshot(),
+      rankPoints: [10, 9, 0],
+      content: {
+        ...goodSnapshot().content,
+        feud: {
+          fq1: {
+            text: 'Sample Q',
+            order: 1,
+            ready: true,
+            multiplier: 1,
+            wordList: null,
+            answers: [{ text: 'A' }, { text: 'B' }, { text: 'C' }],
+            offBoard: [],
+          },
+        },
+      },
+    });
+    expect(customRank.level).toBe('red');
+    expect(customRank.message).toContain('1 answer without points');
+  });
+
+  it('6. before check-in starts: "During the event" lines are neutral and do not count as green', () => {
+    const snap = goodSnapshot();
+    expect(checkTeamLeaders(snap).level).toBe('neutral');
+    expect(checkTeamLeaders(snap).message).toContain('Not started');
+    expect(checkConnectedLeaders(snap, BASE_NOW).level).toBe('neutral');
+    expect(checkConnectedLeaders(snap, BASE_NOW).message).toContain('Not started');
+    expect(checkUnassignedGuests(snap).level).toBe('neutral');
+    expect(checkUnassignedGuests(snap).message).toContain('Not started');
+
+    const checks = evaluateReadyChecks(snap, goodCtx());
+    expect(checks).toHaveLength(11);
+    expect(checks.filter((c) => c.section === 'live').every((c) => c.level === 'neutral')).toBe(true);
+    expect(summarizeChecks(checks)).toEqual({ green: 8, yellow: 0, red: 0 });
   });
 
   it('4c. verse: green when saved; red when missing or incomplete', () => {
@@ -436,6 +510,13 @@ describe('ReadyPage (/host/ready)', () => {
     expect(screen.getByTestId('ready-summary-red')).toHaveTextContent('0 issue');
     expect(screen.getByTestId('ready-summary-yellow')).toHaveTextContent('0 warning');
     expect(screen.getByTestId('ready-last-checked')).toHaveTextContent(/Last checked:/);
+    // Before check-in starts the "During the event" lines are neutral, so only the 8 setup checks count as OK.
+    expect(screen.getByTestId('ready-summary-green')).toHaveTextContent('8 OK');
+    for (const id of ['team-leaders', 'connected-leaders', 'unassigned-guests']) {
+      const row = screen.getByTestId('ready-check-' + id);
+      expect(row).toHaveAttribute('data-level', 'neutral');
+      expect(row).toHaveTextContent('Not started');
+    }
 
     // Toggle expected board state to Hidden -> board check turns yellow
     const boardRow = screen.getByTestId('ready-check-board');

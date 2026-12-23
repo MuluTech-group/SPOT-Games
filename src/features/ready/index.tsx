@@ -26,6 +26,7 @@ const LEVEL_LABEL: Record<CheckLevel, string> = {
   green: 'OK',
   yellow: 'Warning',
   red: 'Issue',
+  neutral: 'Not started',
 };
 
 /** Host "Ready for tonight" check page (/host/ready), behind the staff PIN. */

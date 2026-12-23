@@ -1,10 +1,11 @@
 import type { Db } from '../../lib/db/types';
 import { eventPath } from '../../lib/db/event';
 import type { Settings, TeamColor, TimerSetting } from '../../lib/domain/types';
-import { parseWordList, type WordList } from '../../lib/domain/wordLists';
 import { toArray } from '../auth/settingsStore';
 import { CHOICES } from '../emoji-host/emojiData';
-import { readStoredQuestions } from '../family-feud-host/feudData';
+import { feudRankPointsPath, readRankPoints, readStoredQuestions } from '../family-feud-host/feudData';
+import { answerPoints } from '../../lib/domain/feudMatch';
+import { readWordLists } from '../questions/feudBoardData';
 import {
   GAMES,
   gamePhase,
@@ -19,7 +20,8 @@ import {
 import { readEmojiList } from '../questions/questionsData';
 import { flattenSubmissions } from '../verse-panel/verseData';
 
-export type CheckLevel = 'green' | 'yellow' | 'red';
+/** 'neutral' means the check does not apply yet (for example, the event has not started). */
+export type CheckLevel = 'green' | 'yellow' | 'red' | 'neutral';
 export type CheckSection = 'setup' | 'live';
 export type ExpectedBoardState = 'shown' | 'hidden';
 
@@ -44,6 +46,8 @@ export interface ReadySnapshot {
   presence: PresenceMap;
   content: { emoji?: unknown; feud?: unknown; verse?: unknown } | null;
   wordLists: Record<string, unknown> | null;
+  /** Raw settings/feudRankPoints (points by rank), used for answers saved without their own points. */
+  rankPoints?: unknown;
 }
 
 export interface ReadyCheckContext {
@@ -82,20 +86,21 @@ export function countSubmissions(raw: unknown): number {
   }
   return total;
 }
-
-function parseWordListMap(raw: Record<string, unknown> | null | undefined): Record<string, WordList> {
-  const out: Record<string, WordList> = {};
-  if (!raw || typeof raw !== 'object') return out;
-  for (const [id, value] of Object.entries(raw)) {
-    const parsed = parseWordList(value);
-    if (parsed) out[id] = parsed;
-  }
-  return out;
-}
-
 /** Reads all event slices needed for the readiness check. */
 export async function loadReadySnapshot(db: Db, eventId: string): Promise<ReadySnapshot> {
-  const [settings, teams, guests, scoreLog, submissions, games, display, presence, content, wordLists] =
+  const [
+    settings,
+    teams,
+    guests,
+    scoreLog,
+    submissions,
+    games,
+    display,
+    presence,
+    content,
+    wordLists,
+    rankPoints,
+  ] =
     await Promise.all([
       db.get<Partial<Settings>>(eventPath('settings', eventId)),
       db.get<TeamMap>(eventPath('teams', eventId)),
@@ -107,6 +112,7 @@ export async function loadReadySnapshot(db: Db, eventId: string): Promise<ReadyS
       db.get<PresenceMap>(eventPath('presence', eventId)),
       db.get<{ emoji?: unknown; feud?: unknown; verse?: unknown }>(eventPath('content', eventId)),
       db.get<Record<string, unknown>>(eventPath('wordLists', eventId)),
+      db.get<unknown>(feudRankPointsPath(eventId)),
     ]);
 
   return {
@@ -120,6 +126,7 @@ export async function loadReadySnapshot(db: Db, eventId: string): Promise<ReadyS
     presence,
     content,
     wordLists,
+    rankPoints,
   };
 }
 
@@ -307,7 +314,8 @@ export function checkEmoji(snapshot: ReadySnapshot): ReadyCheck {
 export function checkFamilyFeud(snapshot: ReadySnapshot): ReadyCheck {
   const all = readStoredQuestions(snapshot.content?.feud);
   const ready = all.filter((q) => q.ready);
-  const wordLists = parseWordListMap(snapshot.wordLists);
+  const wordLists = readWordLists(snapshot.wordLists);
+  const rankPoints = readRankPoints(snapshot.rankPoints);
 
   if (ready.length === 0) {
     return {
@@ -331,11 +339,13 @@ export function checkFamilyFeud(snapshot: ReadySnapshot): ReadyCheck {
       noAnswers += 1;
       continue;
     }
-    for (const a of q.answers) {
-      if (typeof a.points !== 'number' || !Number.isFinite(a.points) || a.points <= 0) {
+    // Since #86 an answer saved with the points-by-rank setting has no points of its own.
+    // Work out its points the same way the game does, and only report it when that is 0 or less.
+    q.answers.forEach((a, index) => {
+      if (answerPoints(a, index, rankPoints) <= 0) {
         missingPoints += 1;
       }
-    }
+    });
     if (q.wordList) {
       const list = wordLists[q.wordList];
       if (!list) {
@@ -495,8 +505,8 @@ export function checkTeamLeaders(snapshot: ReadySnapshot): ReadyCheck {
       id: 'team-leaders',
       section: 'live',
       label: 'Team leaders',
-      level: 'green',
-      message: 'No teams checked in yet.',
+      level: 'neutral',
+      message: 'Not started: no teams checked in yet.',
       fixTo: '/checkin',
       fixLabel: 'Check-in',
     };
@@ -545,8 +555,8 @@ export function checkConnectedLeaders(snapshot: ReadySnapshot, now: number): Rea
       id: 'connected-leaders',
       section: 'live',
       label: 'Connected leader pages',
-      level: 'green',
-      message: 'No teams checked in yet.',
+      level: 'neutral',
+      message: 'Not started: no teams checked in yet.',
       fixTo: '/host',
       fixLabel: 'Host page',
     };
@@ -586,8 +596,8 @@ export function checkUnassignedGuests(snapshot: ReadySnapshot): ReadyCheck {
       id: 'unassigned-guests',
       section: 'live',
       label: 'Guests without a team',
-      level: 'green',
-      message: 'No guests checked in yet.',
+      level: 'neutral',
+      message: 'Not started: no guests checked in yet.',
       fixTo: '/checkin',
       fixLabel: 'Check-in',
     };
@@ -645,7 +655,7 @@ export function summarizeChecks(checks: readonly ReadyCheck[]): {
   for (const c of checks) {
     if (c.level === 'green') green += 1;
     else if (c.level === 'yellow') yellow += 1;
-    else red += 1;
+    else if (c.level === 'red') red += 1;
   }
   return { green, yellow, red };
 }

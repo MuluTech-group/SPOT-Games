@@ -114,6 +114,11 @@
   background: #fff8fa;
 }
 
+.ready-item-neutral {
+  border-left-color: #b8bec9;
+  background: #f6f7f9;
+}
+
 .ready-item-head {
   display: flex;
   flex-wrap: wrap;
@@ -156,6 +161,11 @@
 .ready-badge-red {
   background: #fde8ee;
   color: var(--color-crimson);
+}
+
+.ready-badge-neutral {
+  background: #e8eaee;
+  color: #4b5563;
 }
 
 .ready-item-msg {
