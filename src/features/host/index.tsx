@@ -23,6 +23,9 @@ import {
   parseTopN,
   setBoardHidden,
   setBoardTopN,
+  setScreenMode,
+  SCREEN_MODES,
+  type ScreenMode,
   setGameOpen,
   teamSizeOf,
   undoFromHost,
@@ -194,6 +197,7 @@ function HostContent({
         eventId={eventId}
         hidden={display.boardHidden}
         topN={display.boardTopN}
+        screen={display.screen}
         onError={setError}
         onStatus={setStatus}
       />
@@ -228,6 +232,7 @@ function DisplayControls({
   eventId,
   hidden,
   topN,
+  screen,
   onError,
   onStatus,
 }: {
@@ -235,6 +240,7 @@ function DisplayControls({
   eventId: string;
   hidden: boolean;
   topN: number;
+  screen: ScreenMode;
   onError: (m: string | null) => void;
   onStatus: (m: string | null) => void;
 }) {
@@ -256,6 +262,22 @@ function DisplayControls({
       onStatus(!hidden ? 'Scores are now hidden on the board.' : 'Scores are now shown on the board.');
     } catch (e) {
       onError('Could not change the board: ' + errText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function chooseScreen(mode: ScreenMode) {
+    if (mode === screen) return;
+    onError(null);
+    onStatus(null);
+    setBusy(true);
+    try {
+      await setScreenMode(db, eventId, mode);
+      const label = SCREEN_MODES.find((m) => m.id === mode)?.label ?? mode;
+      onStatus('Big screen: ' + label + '.');
+    } catch (e) {
+      onError('Could not change the big screen: ' + errText(e));
     } finally {
       setBusy(false);
     }
@@ -314,6 +336,22 @@ function DisplayControls({
           Save top N
         </button>
       </form>
+      <fieldset className="host-screen-choice" data-testid="host-screen-choice">
+        <legend>Big screen</legend>
+        {SCREEN_MODES.map((m) => (
+          <label key={m.id} className="host-screen-option">
+            <input
+              type="radio"
+              name={id + '-screen'}
+              value={m.id}
+              checked={screen === m.id}
+              disabled={busy}
+              onChange={() => void chooseScreen(m.id)}
+            />
+            {m.label}
+          </label>
+        ))}
+      </fieldset>
       <p className="muted">
         A board opened with ?top=N or ?hide=1 in its address uses those values instead.
       </p>

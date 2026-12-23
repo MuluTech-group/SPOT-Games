@@ -12,9 +12,25 @@ export type ScoreLogMap = Record<string, ScoreEntry> | null | undefined;
 export interface DisplaySettings {
   boardHidden: boolean;
   boardTopN: number;
+  /** Big screen (/screen) choice, stored at display/screen. */
+  screen: ScreenMode;
 }
 
-export const DEFAULT_DISPLAY: DisplaySettings = { boardHidden: false, boardTopN: 10 };
+/** Choices of the host control "Big screen". */
+export type ScreenMode = 'automatic' | 'leaderboard' | 'blank';
+
+export const SCREEN_MODES: readonly { id: ScreenMode; label: string }[] = [
+  { id: 'automatic', label: 'Automatic' },
+  { id: 'leaderboard', label: 'Leaderboard' },
+  { id: 'blank', label: 'Blank' },
+];
+
+/** Reads display/screen. Anything missing or unknown means Automatic. */
+export function normalizeScreenMode(raw: unknown): ScreenMode {
+  return raw === 'leaderboard' || raw === 'blank' ? raw : 'automatic';
+}
+
+export const DEFAULT_DISPLAY: DisplaySettings = { boardHidden: false, boardTopN: 10, screen: 'automatic' };
 export const MAX_TOP_N = 200;
 export const FEED_LIMIT = 20;
 
@@ -32,7 +48,7 @@ export function normalizeDisplay(raw: unknown): DisplaySettings {
   const r = raw as Record<string, unknown>;
   const n = Number(r.boardTopN);
   const boardTopN = Number.isInteger(n) && n >= 1 ? Math.min(n, MAX_TOP_N) : DEFAULT_DISPLAY.boardTopN;
-  return { boardHidden: truthy(r.boardHidden), boardTopN };
+  return { boardHidden: truthy(r.boardHidden), boardTopN, screen: normalizeScreenMode(r.screen) };
 }
 
 /** Parses a "top N" input: a whole number from 1 to MAX_TOP_N, or null when invalid. */
@@ -51,6 +67,11 @@ export async function setBoardHidden(db: Db, eventId: string, hidden: boolean): 
 /** Saves the top N value. Writes only that field, so a concurrent hide change is kept. */
 export async function setBoardTopN(db: Db, eventId: string, topN: number): Promise<void> {
   await db.update(displayPath(eventId), { boardTopN: topN });
+}
+
+/** Saves the big screen choice at display/screen. Writes only that field. */
+export async function setScreenMode(db: Db, eventId: string, mode: ScreenMode): Promise<void> {
+  await db.update(displayPath(eventId), { screen: mode });
 }
 
 export interface TeamRow {

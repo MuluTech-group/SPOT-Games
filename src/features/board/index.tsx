@@ -52,7 +52,9 @@ function BoardRowItem({ row }: { row: BoardRow }) {
   );
 }
 
-/** Public, read-only projector leaderboard at /board. */
+/** Public, read-only projector leaderboard at /board. Also used by the big screen (/screen). */
+export { BoardPage as BoardView };
+
 export default function BoardPage({ db = appDb, eventId = EVENT_ID }: BoardPageProps) {
   const { search } = useLocation();
   const base = 'events/' + eventId;
