@@ -119,7 +119,7 @@ function seed() {
     [EVENT]: {
       settings: { name: 'Demo event', staffPinHash: 'abc' },
       teams: { t1: { name: 'Blue', code: 'AAAA' }, t2: { name: 'Red', code: 'BBBB' } },
-      guests: { g1: { fullName: 'Demo Guest', teamId: 't1' } },
+      guests: { g1: { fullName: 'Demo Guest', teamId: 't1' }, g1b: { fullName: 'Demo Member', teamId: 't1' }, g2a: { fullName: 'Other Team Guest', teamId: 't2' } },
       scoreLog: { s1: { teamId: 't1', points: 1, undone: false } },
       display: { boardHidden: false },
       wordLists: { feud: { label: 'Demo', words: ['apple'] } },
@@ -140,7 +140,7 @@ function seed() {
       removedTeams: { t9: { name: 'Blue-9' } },
       archives: { 1: { archiveEventId: EVENT + '-archive-1' } },
     },
-    [EVENT + '-archive-1']: { teams: { t1: { name: 'Blue' } }, settings: { name: 'Demo' } },
+    [EVENT + '-archive-1']: { teams: { t1: { name: 'Blue' } }, settings: { name: 'Demo' }, leadership: { t1: { current: { guestId: 'g1b', at: now } } } },
   };
 }
 
@@ -274,6 +274,30 @@ async function run() {
   await expectWrite('staff can review a verse submission', staff, e + '/submissions/verse/t1/sub-a', { status: 'approved', awardedPoints: 10 }, true, 'update');
   await expectWrite('staff can write a feud result', staff, e + '/submissions/family-feud/f1/t2', { result: { total: 3 } }, true, 'update');
   await expectWrite('staff can write an archive', staff, 'events/' + EVENT + '-archive-2/teams', { t1: { name: 'Blue' } }, true);
+
+  console.log('# Leadership (T46)');
+  await expectRead('signed-out cannot read leadership', nobody, e + '/leadership', false);
+  await expectRead('anon can read leadership', anon, e + '/leadership', true);
+  await expectRead('anon cannot read archived leadership', anon, 'events/' + EVENT + '-archive-1/leadership', false);
+  await expectWrite('anon cannot write transfer for a missing team', anon, e + '/leadership/t404/transfer', { toGuestId: 'g1b', at: now }, false);
+  await expectWrite('anon cannot write transfer for a missing guest', anon, e + '/leadership/t1/transfer', { toGuestId: 'g404', at: now }, false);
+  await expectWrite('anon cannot write transfer for a guest on another team', anon, e + '/leadership/t1/transfer', { toGuestId: 'g2a', at: now }, false);
+  await expectWrite('anon cannot write transfer with extra fields', anon, e + '/leadership/t1/transfer', { toGuestId: 'g1b', at: now, extra: 1 }, false);
+  await expectWrite('anon cannot write current with no pending transfer', anon, e + '/leadership/t1', { current: { guestId: 'g1b', at: now }, transfer: null }, false, 'update');
+  await expectWrite('anon can write transfer for an existing team and guest of that team', anon, e + '/leadership/t1/transfer', { toGuestId: 'g1b', at: now }, true);
+  await expectWrite('anon cannot write current for a different guest than transfer.toGuestId', anon, e + '/leadership/t1', { current: { guestId: 'g1', at: now }, transfer: null }, false, 'update');
+  await expectWrite('anon cannot write current without removing transfer', anon, e + '/leadership/t1/current', { guestId: 'g1b', at: now }, false);
+  await expectWrite('anon can accept transfer atomically (write current and remove transfer)', anon, e + '/leadership/t1', { current: { guestId: 'g1b', at: now }, transfer: null }, true, 'update');
+  await expectWrite('anon cannot delete current', anon, e + '/leadership/t1/current', null, false);
+  await expectWrite('anon cannot delete leadership team node', anon, e + '/leadership/t1', null, false);
+  await expectWrite('anon can cancel a pending transfer', anon, e + '/leadership/t1/transfer', { toGuestId: 'g1', at: now }, true);
+  await expectWrite('anon can clear transfer on cancel', anon, e + '/leadership/t1/transfer', null, true);
+  await adminSet(e + '/leadership/t1/transfer', { toGuestId: 'g1', at: now - 600001 });
+  await expectWrite('anon cannot accept a transfer that is 10+ minutes old', anon, e + '/leadership/t1', { current: { guestId: 'g1', at: now }, transfer: null }, false, 'update');
+  await expectWrite('anon cannot write archived leadership', anon, 'events/' + EVENT + '-archive-1/leadership/t1/transfer', { toGuestId: 'g1b', at: now }, false);
+  await expectWrite('staff can clear leadership on Make leader', staff, e + '/leadership/t1', null, true);
+  await expectWrite('staff can write archived leadership', staff, 'events/' + EVENT + '-archive-2/leadership', { t1: { current: { guestId: 'g1b', at: now } } }, true);
+
 }
 
 async function main() {
