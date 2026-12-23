@@ -147,4 +147,18 @@ describe('firebaseDb', () => {
     notify('.info/connected');
     expect(listener).toHaveBeenLastCalledWith(false);
   });
+
+  it('now() adds the live .info/serverTimeOffset, 0 until known (T20)', () => {
+    const db = createFirebaseDb(config);
+    const before = Date.now();
+    expect(db.now()).toBeGreaterThanOrEqual(before);
+    expect(db.now()).toBeLessThanOrEqual(Date.now());
+    store.set('.info/serverTimeOffset', -120_000);
+    notify('.info/serverTimeOffset');
+    expect(db.now()).toBeGreaterThanOrEqual(before - 120_000);
+    expect(db.now()).toBeLessThanOrEqual(Date.now() - 120_000);
+    store.set('.info/serverTimeOffset', 90_000);
+    notify('.info/serverTimeOffset');
+    expect(db.now()).toBeGreaterThanOrEqual(before + 90_000);
+  });
 });

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNow } from '../../lib/db/useNow';
 import type { GamePanelProps } from '../team-page/GameArea';
 import type { Db } from '../../lib/db/types';
 import { db as appDb } from '../../lib/db';
@@ -52,14 +53,9 @@ export default function EmojiPanel({ team, eventId, db = appDb }: EmojiPanelProp
     questionId ? emojiAnswerPath(eventId, questionId, team.id) : eventPath('games/emoji/answers/_none/_none', eventId),
   );
   const log = useValue<Record<string, ScoreEntry>>(db, eventPath('scoreLog', eventId));
-  const [now, setNow] = useState(() => Date.now());
+  const now = useNow(db, 500);
   const [result, setResult] = useState<SubmitResult | null>(null);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 500);
-    return () => window.clearInterval(t);
-  }, []);
 
   const timeUp = state.endsAt !== null && now > state.endsAt;
   const mine = answer.value;

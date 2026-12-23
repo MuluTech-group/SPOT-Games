@@ -39,4 +39,9 @@ export interface Db {
   runTransaction<T>(path: string, updater: TransactionUpdater<T>): Promise<TransactionResult<T>>;
   /** Subscribes to the connection state (true = connected to the backend). */
   subscribeConnection(listener: (online: boolean) => void): Unsubscribe;
+  /**
+   * Current time in milliseconds since epoch on the shared server clock, so every
+   * phone agrees on countdowns and deadlines even when its own clock is off.
+   */
+  now(): number;
 }

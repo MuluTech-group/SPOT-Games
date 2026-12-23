@@ -50,7 +50,7 @@ export async function openQuestion(
   db: Db,
   eventId: string,
   questionId?: string,
-  now: number = Date.now(),
+  now: number = db.now(),
 ): Promise<ActionResult> {
   const list = await readPlayList(db, eventId);
   if (list.length === 0) return { ok: false, message: 'No questions imported yet.' };
@@ -100,7 +100,7 @@ export interface RevealResult extends ActionResult {
  * Scoring runs in one transaction on the score log and is skipped when any entry for
  * this question already exists, so revealing twice never double-scores.
  */
-export async function revealQuestion(db: Db, eventId: string, now: number = Date.now()): Promise<RevealResult> {
+export async function revealQuestion(db: Db, eventId: string, now: number = db.now()): Promise<RevealResult> {
   const state = await readState(db, eventId);
   const questionId = state.currentQuestionId;
   if (!questionId || state.status === 'closed') {
@@ -194,7 +194,7 @@ export async function submitAnswer(
   questionId: string,
   teamId: string,
   choice: Choice,
-  now: () => number = Date.now,
+  now: () => number = () => db.now(),
 ): Promise<SubmitResult> {
   const state = await readState(db, eventId);
   if (state.status !== 'open' || state.currentQuestionId !== questionId) return 'not-open';

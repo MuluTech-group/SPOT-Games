@@ -269,7 +269,7 @@ export async function submitVerse(
     }
     return {
       ...map,
-      [id]: { teamId: input.teamId, reference, text, at: input.at ?? Date.now(), status: 'pending', awardedPoints: 0 },
+      [id]: { teamId: input.teamId, reference, text, at: input.at ?? db.now(), status: 'pending', awardedPoints: 0 },
     };
   });
   if (!tx.committed) return { ok: false, error: error ?? 'Could not submit. Please try again.' };

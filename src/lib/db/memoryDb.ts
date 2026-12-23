@@ -18,6 +18,7 @@ export class MemoryDb implements Db {
   private online = true;
   private pushCounter = 0;
   private queue: Promise<unknown> = Promise.resolve();
+  private timeOffset = 0;
 
   constructor(initial?: unknown) {
     if (initial !== undefined) this.root = clone(initial);
@@ -128,6 +129,19 @@ export class MemoryDb implements Db {
     return () => {
       this.connectionListeners.delete(listener);
     };
+  }
+
+  /** Shared clock: Date.now() plus the offset set with {@link setTimeOffset}. */
+  now(): number {
+    return Date.now() + this.timeOffset;
+  }
+
+  /**
+   * Test helper: pretend this device's clock differs from the server clock.
+   * offsetMs is added to Date.now(), e.g. -120000 for a phone 2 minutes fast.
+   */
+  setTimeOffset(offsetMs: number): void {
+    this.timeOffset = offsetMs;
   }
 
   /** Test helper: simulate going offline/online. */

@@ -84,6 +84,8 @@ The first team of a color is the color name (Blue), the next is Blue-2, then Blu
 
 `src/lib/db/index.ts` selects the implementation and exports the app-wide `db`.
 
+Game timers and deadlines use the shared server clock: Db.now() (Firebase: Date.now() plus .info/serverTimeOffset; in-memory: Date.now() plus a test offset), and countdowns use useNow(db, everyMs) from src/lib/db/useNow.ts, so they do not depend on each phone's own clock.
+
 ## Shared contracts (owned by T1, #6)
 
 - `src/lib/domain/types.ts`: data model types.

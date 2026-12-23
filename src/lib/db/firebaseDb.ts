@@ -45,6 +45,8 @@ function stripUndefined<T>(value: T): T {
 export class FirebaseDb implements Db {
   private readonly db: Database;
   private readonly ready: Promise<void>;
+  /** serverTime - localTime, from .info/serverTimeOffset; 0 until known. */
+  private serverTimeOffset = 0;
 
   constructor(config: FirebaseConfig) {
     const app = initializeApp(config as FirebaseOptions);
@@ -55,6 +57,16 @@ export class FirebaseDb implements Db {
         console.error('Firebase anonymous sign-in failed', error);
       },
     );
+    // Subscribe once at start and keep the latest offset.
+    onValue(ref(this.db, '.info/serverTimeOffset'), (snap) => {
+      const value: unknown = snap.val();
+      this.serverTimeOffset = typeof value === 'number' && Number.isFinite(value) ? value : 0;
+    });
+  }
+
+  /** Shared server clock: the device clock corrected by .info/serverTimeOffset. */
+  now(): number {
+    return Date.now() + this.serverTimeOffset;
   }
 
   private refAt(path: string) {

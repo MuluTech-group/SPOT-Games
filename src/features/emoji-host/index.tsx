@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNow } from '../../lib/db/useNow';
 import { useSearchParams } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
 import type { Db } from '../../lib/db/types';
@@ -44,16 +45,6 @@ function useValue<T>(db: Db, path: string): T | null {
   return state.path === path ? state.value : null;
 }
 
-/** Re-renders every 250 ms so countdowns stay live. */
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 250);
-    return () => window.clearInterval(t);
-  }, []);
-  return now;
-}
-
 /** Emoji puzzle host page (/host/emoji), behind the staff PIN. ?view=screen shows the projector view. */
 export default function EmojiHostPage({ db = appDb, eventId = EVENT_ID }: PageProps) {
   const [params] = useSearchParams();
@@ -85,7 +76,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
       db,
       state.currentQuestionId ? emojiAnswersPath(eventId, state.currentQuestionId) : eventPath('games/emoji/answers/_none', eventId),
     ) ?? {};
-  const now = useNow();
+  const now = useNow(db, 250);
   const [message, setMessage] = useState<string | null>(null);
 
   const run = (p: Promise<{ message: string }>) => {
@@ -265,7 +256,7 @@ function ImportBox({ db, eventId, onSaved }: { db: Db; eventId: string; onSaved:
 
 function ProjectorView({ db, eventId }: { db: Db; eventId: string }) {
   const { state, current } = useGame(db, eventId);
-  const now = useNow();
+  const now = useNow(db, 250);
   const left = secondsLeft(state.endsAt, now);
   const revealed = state.status === 'revealed';
   const visible = current && state.status !== 'closed';
