@@ -135,3 +135,11 @@
 .emoji-screen-wait {
   font-size: clamp(1.4rem, 4vw, 3rem);
 }
+
+.emoji-practice-label {
+  display: inline-block;
+  padding: 0.25rem 0.6rem;
+  border: 2px dashed currentColor;
+  border-radius: 0.4rem;
+  font-size: 1.1rem;
+}

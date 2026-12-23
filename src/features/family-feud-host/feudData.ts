@@ -248,3 +248,45 @@ export const FAKE_FEUD_QUESTIONS: Record<string, Omit<FeudContentQuestion, 'id'>
     offBoard: [],
   },
 };
+
+// ---------------------------------------------------------------------------
+// Practice question (T33). Built in, obviously fake, never saved under content/.
+// ---------------------------------------------------------------------------
+
+/** Question id of the practice question. Practice answers live at submissions/family-feud/practice/{teamId}. */
+export const PRACTICE_ID = 'practice';
+export const PRACTICE_LABEL = 'Practice, no points';
+export const PRACTICE_BOX_COUNT = 4;
+
+export const PRACTICE_FEUD_QUESTION: FeudContentQuestion = {
+  id: PRACTICE_ID,
+  text: 'Practice: name a fake practice thing',
+  order: 0,
+  ready: true,
+  multiplier: 1,
+  wordList: null,
+  answers: [
+    { text: 'Fake practice one', aliases: [] },
+    { text: 'Fake practice two', aliases: [] },
+    { text: 'Fake practice three', aliases: [] },
+    { text: 'Fake practice four', aliases: [] },
+  ],
+  offBoard: [],
+};
+
+/** True while the Family Feud game is showing the practice question. */
+export function isPractice(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object') return false;
+  const r = raw as { practice?: unknown; questionId?: unknown };
+  return r.practice === true || r.questionId === PRACTICE_ID;
+}
+
+/** Round number of the current practice round (changes every time practice starts). */
+export function practiceRoundOf(raw: unknown): number {
+  const v = raw && typeof raw === 'object' ? (raw as { practiceRound?: unknown }).practiceRound : undefined;
+  return typeof v === 'number' ? v : 0;
+}
+
+/** submissions/family-feud/practice */
+export const feudPracticeSubmissionsPath = (eventId: string) =>
+  eventPath('submissions/' + FEUD_GAME_ID + '/' + PRACTICE_ID, eventId);

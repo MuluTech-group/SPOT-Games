@@ -366,3 +366,43 @@ export const FAKE_EMOJI_QUESTIONS: EmojiQuestion[] = [
   { id: 'fake-3', level: 'hard', emojis: '3', options: { A: 'Fake A', B: 'Fake B', C: 'Fake C', D: 'Fake D' }, answer: 'C', reference: 'Fake 1:3', selected: true },
   { id: 'fake-4', level: 'extreme', emojis: '4', options: { A: 'Fake A', B: 'Fake B', C: 'Fake C', D: 'Fake D' }, answer: 'D', reference: 'Fake 1:4', selected: false },
 ];
+
+// ---------------------------------------------------------------------------
+// Practice question (T33). Built in, obviously fake, never saved under content/.
+// ---------------------------------------------------------------------------
+
+/** Question id of the practice question. Practice answers live at submissions/emoji/practice/{teamId}. */
+export const PRACTICE_ID = 'practice';
+export const PRACTICE_LABEL = 'Practice, no points';
+
+export const PRACTICE_EMOJI_QUESTION: EmojiQuestion = {
+  id: PRACTICE_ID,
+  level: 'easy',
+  emojis: '🧪 ❓',
+  options: { A: 'Fake practice A', B: 'Fake practice B', C: 'Fake practice C', D: 'Fake practice D' },
+  answer: 'B',
+  reference: 'Fake practice',
+  selected: true,
+};
+
+/** Games/emoji fields added while a practice round runs. */
+export interface EmojiPracticeFields {
+  practice?: unknown;
+  practiceRound?: unknown;
+}
+
+/** True while the emoji game is showing the practice question. */
+export function isPractice(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object') return false;
+  const r = raw as EmojiPracticeFields & { currentQuestionId?: unknown };
+  return r.practice === true || r.currentQuestionId === PRACTICE_ID;
+}
+
+/** Round number of the current practice round (changes every time practice starts). */
+export function practiceRoundOf(raw: unknown): number {
+  const v = raw && typeof raw === 'object' ? (raw as EmojiPracticeFields).practiceRound : undefined;
+  return typeof v === 'number' ? v : 0;
+}
+
+/** submissions/emoji/practice */
+export const emojiPracticeAnswersPath = (eventId: string) => eventPath('submissions/emoji/' + PRACTICE_ID, eventId);
