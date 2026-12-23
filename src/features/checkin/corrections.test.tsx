@@ -70,18 +70,53 @@ describe('check-in corrections: domain', () => {
     const removed = await db.get<Guest & { removedAt: number }>(base + '/removedGuests/' + ids['Demo Other']);
     expect(removed?.fullName).toBe('Demo Other');
     expect(removed?.removedAt).toBe(123);
-    expect(await restoreGuest(db, ids['Demo Other'], EVENT_ID)).toBe(true);
+    expect(await restoreGuest(db, ids['Demo Other'], EVENT_ID)).toEqual({ restored: true, wasLeader: false, teamId: teamB });
     expect((await guests())[ids['Demo Other']].teamId).toBe(teamB);
     expect(await db.get(base + '/removedGuests/' + ids['Demo Other'])).toBeNull();
   });
 
-  it('removing a leader clears the team leader, and undo makes them leader again', async () => {
+  it('removing a leader clears the team leader, and undo puts them back as a normal member, never as leader', async () => {
     const r = await removeGuest(db, ids['Demo Leader'], EVENT_ID);
     expect(r.wasLeader).toBe(true);
     expect((await teams())[teamA].leaderGuestId ?? null).toBeNull();
-    await restoreGuest(db, ids['Demo Leader'], EVENT_ID);
+    const back = await restoreGuest(db, ids['Demo Leader'], EVENT_ID);
+    expect(back).toEqual({ restored: true, wasLeader: true, teamId: teamA });
+    expect((await guests())[ids['Demo Leader']].teamId).toBe(teamA);
+    expect((await guests())[ids['Demo Leader']].isLeader).toBe(false);
+    expect((await teams())[teamA].leaderGuestId ?? null).toBeNull();
+    // Staff can choose the leader again with the leader button.
+    await setLeader(db, teamA, ids['Demo Leader']);
     expect((await teams())[teamA].leaderGuestId).toBe(ids['Demo Leader']);
-    expect((await guests())[ids['Demo Leader']].isLeader).toBe(true);
+  });
+
+  it('undo of a former leader does not take the leader role from a new leader', async () => {
+    await removeGuest(db, ids['Demo Leader'], EVENT_ID);
+    await setLeader(db, teamA, ids['Demo Member']);
+    await restoreGuest(db, ids['Demo Leader'], EVENT_ID);
+    expect((await teams())[teamA].leaderGuestId).toBe(ids['Demo Member']);
+    expect((await guests())[ids['Demo Leader']].isLeader).toBe(false);
+  });
+
+  it('undo never writes under teams/', async () => {
+    await removeGuest(db, ids['Demo Leader'], EVENT_ID);
+    const written: string[] = [];
+    const spy: Db = {
+      ...recordingDb([]),
+      update: (path, values) => {
+        for (const k of Object.keys(values)) written.push((path + '/' + k).replace(/^\/+/, ''));
+        return db.update(path, values);
+      },
+      set: (path, value) => {
+        written.push(path.replace(/^\/+/, ''));
+        return db.set(path, value);
+      },
+    };
+    await restoreGuest(spy, ids['Demo Leader'], EVENT_ID);
+    expect(written.length).toBeGreaterThan(0);
+    for (const p of written) {
+      expect(p === base || p.startsWith(base + '/teams'), 'wrote ' + p).toBe(false);
+      expect(p === 'events' || p.startsWith('events/'), 'wrote outside the event? ' + p).toBe(true);
+    }
   });
 
   it('retires an empty team, and refuses a team with members or scores', async () => {
@@ -130,6 +165,24 @@ describe('check-in corrections: page', () => {
     await user.click(screen.getByRole('button', { name: 'Undo removal of Demo Leader' }));
     await waitFor(async () => expect((await guests())[ids['Demo Leader']]).toBeDefined());
     expect(await screen.findByTestId('guest-' + ids['Demo Leader'])).toBeInTheDocument();
+    // A former leader comes back as a normal member, and staff are told so.
+    expect(await screen.findByText('Demo Leader was put back. Choose the leader again if needed.')).toBeInTheDocument();
+    expect((await guests())[ids['Demo Leader']].isLeader).toBe(false);
+    expect((await teams())[teamA].leaderGuestId ?? null).toBeNull();
+    const backRow = screen.getByTestId('guest-' + ids['Demo Leader']);
+    expect(within(backRow).queryByText('Leader')).toBeNull();
+    expect(within(backRow).getByRole('button', { name: 'Make leader' })).toBeInTheDocument();
+  });
+
+  it('undo of a non-leader says "{name} was put back."', async () => {
+    const user = userEvent.setup();
+    open();
+    const row = await screen.findByTestId('guest-' + ids['Demo Other']);
+    await user.click(within(row).getByRole('button', { name: 'Remove' }));
+    await user.click(within(row).getByRole('button', { name: 'Yes, remove' }));
+    await user.click(await screen.findByRole('button', { name: 'Undo removal of Demo Other' }));
+    expect(await screen.findByText('Demo Other was put back.')).toBeInTheDocument();
+    expect((await guests())[ids['Demo Other']].teamId).toBe(teamB);
   });
 
   it('retires an empty team with a confirm', async () => {
@@ -327,5 +380,55 @@ describe('check-in corrections: no transactions on the whole event', () => {
       expect([white, '']).toContain(after);
       if (after === white) expect((await teams())[white]).toBeDefined();
     }
+  });
+
+  it('never recreates a ghost team or leaves a former leader on a retired team when retireTeam and undo of a former leader race', async () => {
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+    for (let i = 0; i < 10; i++) {
+      const white = (await createTeam(db, { id: 'white', name: 'White', hex: '#f8fafc' }, EVENT_ID)).teamId;
+      const g = (await addGuest(db, 'Test Leader C ' + i, white)).guestId;
+      await setLeader(db, white, g);
+      await removeGuest(db, g, EVENT_ID);
+      // Delay undo's write so the retire can finish in between.
+      const delayed: Db = {
+        ...recordingDb([]),
+        update: async (path, values) => {
+          await tick();
+          await tick();
+          return db.update(path, values);
+        },
+      };
+      const results = await Promise.allSettled([restoreGuest(delayed, g, EVENT_ID), retireTeam(db, white, EVENT_ID)]);
+      expect(results[0].status).toBe('fulfilled');
+      const guest = (await guests())[g];
+      expect(guest).toBeDefined();
+      expect(guest.isLeader).toBe(false);
+      await assertEveryGuestOnExistingTeam();
+      const team = (await teams())[white];
+      if (team) {
+        // If the team is still there, it is a whole team, not a { leaderGuestId } ghost.
+        expect(team.name).toBeTruthy();
+        expect(team.code).toBeTruthy();
+        expect(team.leaderGuestId ?? null).not.toBe(g);
+      } else {
+        expect(guest.teamId).toBe('');
+        expect(await db.get(base + '/removedTeams/' + white)).not.toBeNull();
+      }
+      if (guest.teamId === white) expect(team).toBeDefined();
+    }
+  });
+
+  it('undo of a former leader whose team was already retired puts them back without a team and writes nothing under teams/', async () => {
+    const white = (await createTeam(db, { id: 'white', name: 'White', hex: '#f8fafc' }, EVENT_ID)).teamId;
+    const g = (await addGuest(db, 'Test Leader D', white)).guestId;
+    await setLeader(db, white, g);
+    await removeGuest(db, g, EVENT_ID);
+    await retireTeam(db, white, EVENT_ID);
+    const back = await restoreGuest(db, g, EVENT_ID);
+    expect(back).toEqual({ restored: true, wasLeader: true, teamId: '' });
+    expect((await guests())[g].teamId).toBe('');
+    expect((await guests())[g].isLeader).toBe(false);
+    expect((await teams())[white]).toBeUndefined();
+    await assertEveryGuestOnExistingTeam();
   });
 });

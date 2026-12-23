@@ -337,36 +337,43 @@ export async function removeGuest(
   return { guest, wasLeader, teamId: guest.teamId };
 }
 
+/** Result of {@link restoreGuest}. */
+export interface RestoreGuestResult {
+  /** False when there is no such removed guest. */
+  restored: boolean;
+  /** True when the guest was the leader of their team when they were removed. */
+  wasLeader: boolean;
+  /** Team the guest is on after the restore, or '' when they have no team (team retired). */
+  teamId: string;
+}
+
 /**
- * Puts a removed guest back on their team in one multi-path update. If the guest
- * was the leader and the team still has no leader, they become the leader again.
- * Returns false when there is no such removed guest.
+ * Puts a removed guest back as a normal member, never as leader (architect
+ * decision for ticket #46): writes only guests/{guestId} (with isLeader: false)
+ * and removedGuests/{guestId}: null, and never writes under teams/, so it cannot
+ * recreate a retired team. After the write, the team is read again; if it is
+ * gone, the guest is kept without a team. Staff can choose the leader again
+ * with the leader button on the guest's row.
  */
-export async function restoreGuest(db: Db, guestId: string, eventId: string = EVENT_ID): Promise<boolean> {
+export async function restoreGuest(db: Db, guestId: string, eventId: string = EVENT_ID): Promise<RestoreGuestResult> {
   const base = eventBase(eventId);
   const removed = await db.get<RemovedGuest>(base + '/removedGuests/' + guestId);
-  if (!removed) return false;
-  const team = removed.teamId ? await db.get<Team>(base + '/teams/' + removed.teamId) : null;
+  if (!removed) return { restored: false, wasLeader: false, teamId: '' };
   const { removedAt: _removedAt, wasLeaderOf, ...guest } = removed;
   void _removedAt;
-  const updates: Record<string, unknown> = {
+  const wasLeader = wasLeaderOf != null && wasLeaderOf === removed.teamId;
+  const teamId = removed.teamId || '';
+  await db.update(base, {
+    ['guests/' + guestId]: { ...guest, teamId, isLeader: false },
     ['removedGuests/' + guestId]: null,
-  };
-  const leaderAgain = Boolean(team) && wasLeaderOf === removed.teamId && !team?.leaderGuestId;
-  if (team) {
-    updates['guests/' + guestId] = { ...guest, isLeader: leaderAgain };
-    if (leaderAgain) updates['teams/' + removed.teamId + '/leaderGuestId'] = guestId;
-  } else {
-    // The team was retired meanwhile: keep the guest, without a team.
-    updates['guests/' + guestId] = { ...guest, teamId: '', isLeader: false };
-  }
-  await db.update(base, updates);
+  });
   // Write first, then check again (see addGuest): if the team was retired while
   // the guest was being put back, keep the guest without a team.
-  if (team && (await db.get<Team>(base + '/teams/' + removed.teamId)) == null) {
-    await db.update(base, { ['guests/' + guestId]: { ...guest, teamId: '', isLeader: false } });
+  if (teamId && (await db.get<Team>(base + '/teams/' + teamId)) == null) {
+    await db.update(base, { ['guests/' + guestId + '/teamId']: '' });
+    return { restored: true, wasLeader, teamId: '' };
   }
-  return true;
+  return { restored: true, wasLeader, teamId };
 }
 
 export interface RemovedTeam extends Team {

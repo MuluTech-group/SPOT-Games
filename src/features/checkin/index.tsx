@@ -652,8 +652,14 @@ function GuestList({
     const lastRemoved = undoTarget;
     try {
       onError(null);
-      await restoreGuest(db, lastRemoved.id, eventId);
-      setMessage(lastRemoved.name + ' was put back.');
+      const r = await restoreGuest(db, lastRemoved.id, eventId);
+      // A former leader comes back as a normal member; when they are back on
+      // their team, staff are reminded they can choose the leader again.
+      setMessage(
+        r.wasLeader && r.teamId
+          ? lastRemoved.name + ' was put back. Choose the leader again if needed.'
+          : lastRemoved.name + ' was put back.',
+      );
       setLastRemoved(null);
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err));
