@@ -80,7 +80,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const answers =
     useValue<Record<string, EmojiAnswer>>(
       db,
-      state.currentQuestionId ? emojiAnswersPath(eventId, state.currentQuestionId) : eventPath('games/emoji/answers/_none', eventId),
+      state.currentQuestionId ? emojiAnswersPath(eventId, state.currentQuestionId) : eventPath('submissions/emoji/_none', eventId),
     ) ?? {};
   const now = useNow(db, 250);
   const [message, setMessage] = useState<string | null>(null);
