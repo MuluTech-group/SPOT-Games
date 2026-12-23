@@ -58,7 +58,7 @@ function javaMajor(java) {
   });
 }
 
-/** firebase-tools 16 needs Java 21 or newer. Prefer JAVA_HOME, then PATH, then an installed JDK 21+. */
+/** firebase-tools 16 needs Java 25 or newer. Prefer JAVA_HOME, then PATH, then an installed JDK 25+. */
 async function findJavaEnv() {
   const candidates = [];
   if (process.env.JAVA_HOME) candidates.push(join(process.env.JAVA_HOME, 'bin', 'java'));
@@ -67,13 +67,13 @@ async function findJavaEnv() {
     for (const d of readdirSync('/usr/lib/jvm').sort().reverse()) candidates.push(join('/usr/lib/jvm', d, 'bin', 'java'));
   }
   for (const java of candidates) {
-    if ((await javaMajor(java)) >= 21) {
+    if ((await javaMajor(java)) >= 25) {
       if (java === 'java') return {};
       const home = dirname(dirname(java));
       return { JAVA_HOME: home, PATH: join(home, 'bin') + ':' + process.env.PATH };
     }
   }
-  throw new Error('Java 21 or newer is needed for the Firebase emulators.');
+  throw new Error('Java 25 or newer is needed for the Firebase emulators.');
 }
 
 async function startEmulators() {
