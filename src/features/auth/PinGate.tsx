@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
 import {
@@ -16,10 +17,35 @@ import {
   MIN_STAFF_PASSWORD_LENGTH,
   isStaffMode,
   lockStaffDevice,
+  removeStoredPinHash,
   signInStaff,
   useStaffSignedIn,
 } from '../../lib/db/staffAuth';
 import './auth.css';
+
+/** Staff sign-in messages. */
+const STAFF_WRONG_PIN_MESSAGE = 'Wrong PIN. Try again.';
+const STAFF_NO_CONNECTION_MESSAGE = 'No connection. Try again.';
+const STAFF_TOO_MANY_TRIES_MESSAGE = 'Too many tries. Wait a few minutes.';
+
+/** Why a staff sign-in failed: no connection, too many tries, or a wrong PIN. */
+function staffSignInFailure(error: unknown): 'network' | 'too-many' | 'wrong' {
+  const code = error && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string' ? (error as { code: string }).code : '';
+  if (code === 'auth/network-request-failed') return 'network';
+  if (code === 'auth/too-many-requests') return 'too-many';
+  if (!code && typeof navigator !== 'undefined' && navigator.onLine === false) return 'network';
+  return 'wrong';
+}
+
+/**
+ * True on a projector page: /screen, or any page opened with ?view=screen.
+ * The "Lock this device" button is hidden there.
+ */
+function isProjectorLocation(pathname: string, search: string): boolean {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  if (path === '/screen') return true;
+  return new URLSearchParams(search).get('view') === 'screen';
+}
 
 /** Shown in staff mode where the PIN could be created or changed. */
 export const OWNER_CHANGES_PIN_MESSAGE = 'The owner changes the staff PIN in Firebase.';
@@ -45,9 +71,18 @@ export function PinGate({ title, children, db = appDb, eventId = EVENT_ID }: Pin
   const { settings, loading, error } = useSettings(staffMode ? NO_SETTINGS_DB : db, eventId);
   const [unlockedHash, setUnlockedHash] = useState<string | null>(null);
   const staffSignedIn = useStaffSignedIn();
+  const location = useLocation();
+  const projector = isProjectorLocation(location.pathname, location.search);
+
+  // A device that is still signed in from before this change never runs the sign-in form,
+  // so remove the old PIN hash here too (only while signed in, so the rules allow it).
+  useEffect(() => {
+    if (staffMode && staffSignedIn) void removeStoredPinHash();
+  }, [staffMode, staffSignedIn]);
 
   if (staffMode) {
     if (staffSignedIn) {
+      if (projector) return <>{children}</>;
       return (
         <>
           <div className="staff-lock-bar">
@@ -149,9 +184,18 @@ function StaffSignInForm() {
     setMessage(null);
     try {
       await signInStaff(pin);
-    } catch {
-      setPin('');
-      setMessage('Wrong PIN. Try again.');
+    } catch (error) {
+      const failure = staffSignInFailure(error);
+      if (failure === 'network') {
+        // Keep the typed PIN so staff can try again once the connection is back.
+        setMessage(STAFF_NO_CONNECTION_MESSAGE);
+      } else if (failure === 'too-many') {
+        setPin('');
+        setMessage(STAFF_TOO_MANY_TRIES_MESSAGE);
+      } else {
+        setPin('');
+        setMessage(STAFF_WRONG_PIN_MESSAGE);
+      }
     } finally {
       setBusy(false);
     }

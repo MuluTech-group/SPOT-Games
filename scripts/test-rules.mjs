@@ -215,6 +215,43 @@ async function run() {
   await expectWrite('anon cannot write presence that is not a time', anon, e + '/presence/t1', { at: now }, false);
   await expectWrite('anon cannot write presence for a missing team', anon, e + '/presence/t404', now, false);
 
+  console.log('# Family Feud grace period (last typed words)');
+  const feudGame = 'events/' + EVENT + '/games/family-feud';
+  const feudSub = e + '/submissions/family-feud/f1/t2';
+  // Timer ran out: status stays open, endsAt is in the past.
+  let t = Date.now();
+  await adminSet(feudGame, { status: 'open', questionId: 'f1', opensAt: t - 90000, endsAt: t - 2000, lockedAt: null });
+  await expectWrite('anon can save feud boxes 2 seconds after endsAt', anon, feudSub, { boxes: ['apple', 'late'], updatedAt: Date.now() }, true, 'update');
+  t = Date.now();
+  await adminSet(feudGame, { status: 'open', questionId: 'f1', opensAt: t - 90000, endsAt: t - 5000, lockedAt: null });
+  await expectWrite('anon cannot save feud boxes 5 seconds after endsAt', anon, feudSub, { boxes: ['apple', 'late'], updatedAt: Date.now() }, false, 'update');
+  // Scoring locked the boxes at endsAt (lockedAt == endsAt): still inside the grace.
+  t = Date.now();
+  await adminSet(feudGame, { status: { status: 'locked', state: 'open' }, questionId: 'f1', opensAt: t - 90000, endsAt: t - 2000, lockedAt: t - 2000 });
+  await expectWrite('anon can save feud boxes 2 seconds after endsAt when scoring already locked', anon, feudSub, { boxes: ['apple', 'late'], updatedAt: Date.now() }, true, 'update');
+  // Host locked early: status is the locked object, lockedAt is the lock time, endsAt is still ahead.
+  t = Date.now();
+  await adminSet(feudGame, { status: { status: 'locked', state: 'open' }, questionId: 'f1', opensAt: t - 30000, endsAt: t + 60000, lockedAt: t - 2000 });
+  await expectWrite('anon can save feud boxes 2 seconds after an early lock', anon, feudSub, { boxes: ['apple', 'late'], updatedAt: Date.now() }, true, 'update');
+  t = Date.now();
+  await adminSet(feudGame, { status: { status: 'locked', state: 'open' }, questionId: 'f1', opensAt: t - 30000, endsAt: t + 60000, lockedAt: t - 5000 });
+  await expectWrite('anon cannot save feud boxes 5 seconds after an early lock', anon, feudSub, { boxes: ['apple', 'late'], updatedAt: Date.now() }, false, 'update');
+  t = Date.now();
+  await adminSet(feudGame, { status: { status: 'locked', state: 'open' }, questionId: 'f1', opensAt: t - 90000, endsAt: t - 5000, lockedAt: t - 5000 });
+  await expectWrite('anon cannot save feud boxes 5 seconds after endsAt when locked', anon, feudSub, { boxes: ['apple', 'late'], updatedAt: Date.now() }, false, 'update');
+  // After the reveal, even inside the grace.
+  t = Date.now();
+  await adminSet(feudGame, { status: { status: 'revealed', state: 'open' }, questionId: 'f1', opensAt: t - 30000, endsAt: t + 60000, lockedAt: t - 1000 });
+  await expectWrite('anon cannot save feud boxes after the reveal', anon, feudSub, { boxes: ['apple', 'late'], updatedAt: Date.now() }, false, 'update');
+  t = Date.now();
+  await adminSet(feudGame, { status: { status: 'revealed', state: 'open' }, questionId: 'f1', opensAt: t - 90000, endsAt: t - 1000, lockedAt: t - 1000 });
+  await expectWrite('anon cannot save feud boxes after the reveal (timer ran out)', anon, feudSub, { boxes: ['apple', 'late'], updatedAt: Date.now() }, false, 'update');
+  // Another question id is still refused inside the grace.
+  t = Date.now();
+  await adminSet(feudGame, { status: 'open', questionId: 'f2', opensAt: t - 90000, endsAt: t - 2000, lockedAt: null });
+  await expectWrite('anon cannot save feud boxes for another question inside the grace', anon, feudSub, { boxes: ['apple'], updatedAt: Date.now() }, false, 'update');
+  await adminSet(feudGame, { status: 'open', questionId: 'f1', opensAt: Date.now() - 1000, endsAt: Date.now() + 600000, lockedAt: null });
+
   console.log('# Closed games');
   await adminSet('events/' + EVENT + '/games/emoji/status', 'locked');
   await adminSet('events/' + EVENT + '/games/family-feud/status', { status: 'locked', state: 'open' });
