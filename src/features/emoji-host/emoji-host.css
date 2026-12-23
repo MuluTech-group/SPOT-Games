@@ -97,31 +97,74 @@
 .app-main:has(> .emoji-screen) {
   max-width: none;
 }
+/*
+ * The projector view opened from the host page (?view=screen) still sits under
+ * the app header. Fill the window so the header takes no space and the page
+ * never needs scrolling.
+ */
+body:has(.emoji-screen) {
+  overflow: hidden;
+}
 .emoji-screen {
-  min-height: 80vh;
-  padding: 2vh 4vw;
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5vh 3vw;
   text-align: center;
+  background: var(--color-ivory);
 }
 .emoji-screen h1 {
-  font-size: clamp(1.6rem, 4vw, 3.5rem);
+  margin: 0 0 0.8vh;
+  font-size: min(4vw, 6.5vh);
+  line-height: 1.15;
 }
+/*
+ * Sized by the number of emojis (--emoji-count, set by EmojiProjectorView) so
+ * the row fits in about 90% of the width, and by the height. Rows of more than
+ * 8 emojis use two lines at about 11vh. If a line is still too wide it wraps
+ * instead of being cut off.
+ */
 .emoji-screen-emojis {
-  font-size: clamp(3rem, 14vw, 12rem);
-  line-height: 1.2;
-  margin: 2vh 0;
-  overflow-wrap: anywhere;
+  --emoji-count: 6;
+  font-size: min(22vh, calc(90vw / (var(--emoji-count) * 1.35)));
+  line-height: 1.15;
+  margin: 0.8vh 0;
+  max-width: 94vw;
+  white-space: normal;
+}
+.emoji-screen-emojis-two {
+  font-size: min(11vh, calc(90vw / (var(--emoji-count) * 1.35)));
+}
+.emoji-screen-emoji-row {
+  display: block;
 }
 .emoji-screen-timer {
-  font-size: clamp(2rem, 8vw, 6rem);
+  font-size: min(7vw, 9vh);
+  line-height: 1.1;
   font-weight: 800;
-  margin: 1vh 0;
+  margin: 0.6vh 0;
 }
 .emoji-screen-options {
   grid-template-columns: 1fr;
-  font-size: clamp(1.2rem, 3.5vw, 3rem);
+  width: 100%;
+  font-size: min(3.5vw, 4.6vh);
+  line-height: 1.2;
   text-align: left;
   max-width: 1400px;
-  margin: 0 auto;
+  margin: 0.8vh auto 0;
+  gap: 1vh 1.5vw;
+}
+.emoji-screen-options li {
+  padding: 0.7vh 1vw;
 }
 @media (min-width: 900px) {
   .emoji-screen-options {
@@ -129,11 +172,16 @@
   }
 }
 .emoji-screen-answer {
-  font-size: clamp(1.4rem, 4vw, 3.5rem);
+  font-size: min(4vw, 5vh);
+  line-height: 1.2;
   font-weight: 700;
+  margin: 1vh 0 0;
 }
 .emoji-screen-wait {
-  font-size: clamp(1.4rem, 4vw, 3rem);
+  font-size: min(4vw, 6vh);
+}
+.emoji-screen .emoji-practice-label {
+  font-size: min(1.1rem, 3vh);
 }
 
 .emoji-practice-label {
