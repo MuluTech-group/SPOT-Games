@@ -1,6 +1,6 @@
 import type { Db } from '../../lib/db/types';
 import { EVENT_ID, eventPath } from '../../lib/db/event';
-import { addScore, undoScore } from '../../lib/domain/score';
+import { addScore, scoreLogPath, undoScore } from '../../lib/domain/score';
 import type { Guest, ScoreEntry, ScoringActivity, ScoringCategory, Team } from '../../lib/domain/types';
 import { toArray } from '../auth/settingsStore';
 
@@ -127,10 +127,48 @@ export interface ApplyResult {
   writtenIds: string[];
 }
 
+let keyCounter = 0;
+
+/**
+ * Generates a unique, chronologically sortable score log key in the same format
+ * as Firebase push ids, so ids can be chosen before a transaction runs.
+ */
+function newScoreLogKey(): string {
+  const chars = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
+  let time = Date.now();
+  let stamp = '';
+  for (let i = 0; i < 8; i++) {
+    stamp = chars.charAt(time % 64) + stamp;
+    time = Math.floor(time / 64);
+  }
+  keyCounter = (keyCounter + 1) % 4096;
+  let random = '';
+  for (let i = 0; i < 9; i++) random += chars.charAt(Math.floor(Math.random() * 64));
+  return stamp + random + keyCounter.toString(36).padStart(3, '0');
+}
+
+/** Returns base if free in the log, otherwise the first free base + suffix. */
+function freeKey(log: ScoreLogMap, base: string): string {
+  let key = base;
+  let n = 0;
+  while (key in log) {
+    n += 1;
+    key = base + '-' + n.toString(36);
+  }
+  return key;
+}
+
 /**
  * Applies the early-bird calculation: undoes (never deletes) earlier calculated
  * entries, then writes one Gathering / Early arrival entry per team.
  * The preview is recomputed from the database at confirm time.
+ *
+ * The whole replace step (undo earlier calculated entries, write their audit
+ * undo entries, write the new entries) runs in ONE transaction on the score
+ * log, so two overlapping runs (two devices confirming, or a retry) cannot
+ * both write: the second run sees the first run's entries and replaces them.
+ * Ids are chosen once per run, so transaction retries reuse the same ids and
+ * two concurrent runs use different ids.
  */
 export async function applyEarlyBird(db: Db, eventId: string = EVENT_ID): Promise<ApplyResult> {
   const [rawSettings, teams, guests] = await Promise.all([
@@ -141,32 +179,54 @@ export async function applyEarlyBird(db: Db, eventId: string = EVENT_ID): Promis
   const settings = normalizeEarlyBird(rawSettings, eventId);
   const preview = computeEarlyBirdPreview(teams, guests, settings);
 
-  const log = await db.get<ScoreLogMap>(eventPath('scoreLog', eventId));
-  const undoneIds: string[] = [];
-  for (const id of activeCalcEntryIds(log)) {
-    try {
-      await undoScore(db, id, { byRole: 'staff', reason: 'Undo: ' + CALC_REASON_PREFIX + ' (recalculated)', eventId });
-      undoneIds.push(id);
-    } catch (e) {
-      // Already undone by another device in the meantime: fine.
-      if (!(e instanceof Error && /already been undone/.test(e.message))) throw e;
-    }
-  }
-
-  const writtenIds: string[] = [];
+  const at = Date.now();
+  const runId = newScoreLogKey();
+  const planned = preview.map((row, i) => ({ row, id: runId + '-' + i.toString(36) }));
   const cutoffLabel = new Date(settings.cutoffTime).toLocaleString();
-  for (const row of preview) {
-    const { id } = await addScore(db, {
-      teamId: row.teamId,
-      points: row.points,
-      categoryId: GATHERING_CATEGORY_ID,
-      activityId: EARLY_ARRIVAL_ACTIVITY_ID,
-      reason: CALC_REASON_PREFIX + ': ' + row.count + ' guest(s) before ' + cutoffLabel,
-      byRole: 'staff',
-      eventId,
-    });
-    writtenIds.push(id);
-  }
+
+  let undoneIds: string[] = [];
+  let writtenIds: string[] = [];
+  const tx = await db.runTransaction<ScoreLogMap>(scoreLogPath(eventId), (current) => {
+    const log: ScoreLogMap = current && typeof current === 'object' ? { ...current } : {};
+    const undone: string[] = [];
+    const written: string[] = [];
+    for (const [id, entry] of Object.entries(log)) {
+      if (!isCalcEntry(entry)) continue;
+      log[id] = { ...entry, undone: true };
+      const auditId = freeKey(log, runId + '-u-' + id);
+      log[auditId] = {
+        teamId: entry.teamId,
+        points: entry.points,
+        categoryId: entry.categoryId,
+        activityId: entry.activityId,
+        reason: 'Undo: ' + CALC_REASON_PREFIX + ' (recalculated)',
+        at,
+        byRole: 'staff',
+        undone: true,
+        undoOf: id,
+      };
+      undone.push(id);
+    }
+    for (const { row, id } of planned) {
+      const key = freeKey(log, id);
+      log[key] = {
+        teamId: row.teamId,
+        points: row.points,
+        categoryId: GATHERING_CATEGORY_ID,
+        activityId: EARLY_ARRIVAL_ACTIVITY_ID,
+        reason: CALC_REASON_PREFIX + ': ' + row.count + ' guest(s) before ' + cutoffLabel,
+        at,
+        byRole: 'staff',
+        undone: false,
+        undoOf: null,
+      };
+      written.push(key);
+    }
+    undoneIds = undone;
+    writtenIds = written;
+    return log;
+  });
+  if (!tx.committed) throw new Error('Early-bird points could not be saved. Please try again.');
   return { preview, undoneIds, writtenIds };
 }
 

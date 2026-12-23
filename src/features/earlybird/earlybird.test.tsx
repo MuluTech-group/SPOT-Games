@@ -110,6 +110,45 @@ describe('early-bird calculation', () => {
     }
   });
 
+  it.each([2, 3])('leaves exactly one active early-bird entry per team after %i overlapping runs', async (runs) => {
+    await db.set('events', null);
+    await seedDemoEvent(db, { teams: 30 });
+    await db.set(base + '/scoreLog', null);
+    const teamIds = Object.keys(await teams());
+    expect(teamIds).toHaveLength(30);
+
+    const first = await applyEarlyBird(db, EVENT_ID);
+    const before = Object.keys(await log());
+    expect(before).toHaveLength(30);
+
+    const results = await Promise.all(Array.from({ length: runs }, () => applyEarlyBird(db, EVENT_ID)));
+    const entries = await log();
+    // Nothing deleted: every earlier entry is still present.
+    for (const id of [...before, ...first.writtenIds]) expect(entries[id]).toBeDefined();
+    // 30 original + per replacing run: 30 undone originals' audits + 30 new.
+    expect(Object.keys(entries)).toHaveLength(30 + runs * 60);
+
+    const active = Object.entries(entries).filter(
+      ([, e]) => !e.undone && e.undoOf == null && e.reason?.startsWith('Early-bird calculation'),
+    );
+    expect(active).toHaveLength(30);
+    for (const t of teamIds) expect(active.filter(([, e]) => e.teamId === t)).toHaveLength(1);
+
+    // Every calculated entry that is not active is undone and has exactly one matching audit entry.
+    const calc = Object.entries(entries).filter(([, e]) => e.reason?.startsWith('Early-bird calculation'));
+    const inactive = calc.filter(([, e]) => e.undone);
+    expect(inactive).toHaveLength(30 * runs);
+    for (const [id] of inactive) {
+      expect(entries[id].undone).toBe(true);
+      expect(Object.values(entries).filter((e) => e.undoOf === id)).toHaveLength(1);
+    }
+    // Reported ids match what was written.
+    const reported = results.flatMap((r) => r.writtenIds);
+    expect(new Set(reported).size).toBe(30 * runs);
+    for (const id of reported) expect(entries[id]).toBeDefined();
+    expect(results.reduce((n, r) => n + r.undoneIds.length, 0)).toBe(30 * runs);
+  });
+
   it('does not touch Early arrival entries added elsewhere', async () => {
     await setupGuests();
     const manual = await addScore(db, { teamId: 'team-a', points: 1, categoryId: 'gathering', activityId: 'early-arrival', reason: 'Early arrival' });
