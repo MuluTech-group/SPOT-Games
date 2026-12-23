@@ -56,13 +56,13 @@ describe('question board', () => {
     expect(screen.queryByTestId('question-board')).toBeNull();
   });
 
-  it('shows three tabs and Family Feud as coming soon', async () => {
+  it('shows three tabs and the Family Feud tab', async () => {
     const user = userEvent.setup();
     renderBoard();
     expect(await screen.findByRole('tab', { name: 'Emoji' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Scrambled verse' })).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: 'Family Feud' }));
-    expect(await screen.findByTestId('qb-coming-soon')).toHaveTextContent('Coming soon');
+    expect(await screen.findByTestId('qb-feud-tab')).toBeInTheDocument();
   });
 });
 
