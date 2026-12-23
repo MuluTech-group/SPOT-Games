@@ -15,6 +15,7 @@ import {
   emojiRevealedPath,
   emojiTimerSeconds,
   isAnswerInTime,
+  levelLabel,
   normalizeGameState,
   playOrder,
   readStoredContent,
@@ -122,7 +123,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
         {current ? (
           <div className="emoji-current">
             <p className="emoji-emojis" data-testid="emoji-current-emojis">{current.emojis}</p>
-            <p className="muted">Level: {current.level}</p>
+            <p className="muted">Level: {levelLabel(current.level)}</p>
             <ol className="emoji-options">
               {CHOICES.map((c) => (
                 <li key={c} className={showAnswer && current.answer === c ? 'emoji-correct' : ''}>
@@ -191,7 +192,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
           {list.map((q, i) => (
             <li key={q.id} className={q.id === state.currentQuestionId ? 'emoji-selected' : ''}>
               <button type="button" onClick={() => run(selectQuestion(db, eventId, q.id))} disabled={mustReveal || unrevealedAnswers}>
-                {i + 1}. {q.emojis} <span className="muted">({q.level})</span>
+                {i + 1}. {q.emojis} <span className="muted">({levelLabel(q.level)})</span>
               </button>
             </li>
           ))}
@@ -265,7 +266,7 @@ function ImportBox({ db, eventId, onSaved }: { db: Db; eventId: string; onSaved:
           <ol>
             {preview.map((q) => (
               <li key={q.id}>
-                {q.emojis} · {q.level} · answer {q.answer}
+                {q.emojis} · {levelLabel(q.level)} · answer {q.answer}
                 {q.selected ? '' : ' · not selected'}
               </li>
             ))}

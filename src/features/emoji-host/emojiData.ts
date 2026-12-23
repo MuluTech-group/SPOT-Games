@@ -2,8 +2,16 @@ import type { ScoreEntry, ScoringSettings, TimerSettings } from '../../lib/domai
 import { eventPath } from '../../lib/db/event';
 
 /** Difficulty levels of an emoji puzzle. */
-export type EmojiLevel = 'easy' | 'medium' | 'hard' | 'extreme';
-export const EMOJI_LEVELS: readonly EmojiLevel[] = ['easy', 'medium', 'hard', 'extreme'];
+export type EmojiLevel = 'easy' | 'medium' | 'hard' | 'extreme' | 'riddle' | 'orthodox';
+export const EMOJI_LEVELS: readonly EmojiLevel[] = ['easy', 'medium', 'hard', 'extreme', 'riddle', 'orthodox'];
+
+/** Name shown to staff, for example "Riddle". */
+export function levelLabel(level: string): string {
+  return level ? level.charAt(0).toUpperCase() + level.slice(1) : '';
+}
+
+/** Points used when an event's saved settings have no activity for the level (events set up before the level existed). */
+const DEFAULT_LEVEL_POINTS: Partial<Record<EmojiLevel, number>> = { riddle: 3, orthodox: 3 };
 
 export const CHOICES = ['A', 'B', 'C', 'D'] as const;
 export type Choice = (typeof CHOICES)[number];
@@ -197,7 +205,7 @@ export function validateEmojiContent(text: string): ValidationResult {
 
     const level = typeof q.level === 'string' ? q.level.trim().toLowerCase() : '';
     if (!(EMOJI_LEVELS as readonly string[]).includes(level)) {
-      errors.push(label + ': level must be easy, medium, hard or extreme.');
+      errors.push(label + ': level must be easy, medium, hard, extreme, riddle or orthodox.');
     }
 
     const emojis = typeof q.emojis === 'string' ? q.emojis.trim() : '';
@@ -283,7 +291,7 @@ export function levelScoring(scoring: ScoringSettings | null | undefined, level:
   return {
     categoryId: games?.id ?? 'games',
     activityId: activity?.id ?? 'emoji-' + level,
-    points: activity && Number.isFinite(Number(activity.points)) ? Number(activity.points) : 0,
+    points: activity && Number.isFinite(Number(activity.points)) ? Number(activity.points) : (DEFAULT_LEVEL_POINTS[level] ?? 0),
     activityName,
   };
 }
