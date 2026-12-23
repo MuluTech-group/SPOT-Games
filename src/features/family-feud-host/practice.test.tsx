@@ -138,4 +138,41 @@ describe('Family Feud practice question', () => {
     await revealQuestion(db, EVENT);
     expect(await screen.findByText('Fake practice one')).toBeInTheDocument();
   });
+
+  it('reconnecting after a practice restart clears old boxes and does not save them into the new round', async () => {
+    const t0 = db.now();
+    await startPractice(db, EVENT, t0);
+    const team = { id: teamIds[0], ...(await db.get<Team>(base + '/teams/' + teamIds[0]))! };
+    render(<FamilyFeudPanel team={team} eventId={EVENT} db={db} />);
+    const boxes = await screen.findAllByRole('textbox');
+    const user = userEvent.setup();
+    await user.type(boxes[0], 'Fake practice three');
+    await submitPractice(teamIds[0], ['Fake practice three', '', '', '']);
+    await lockQuestion(db, EVENT, t0 + 1000);
+    await revealQuestion(db, EVENT, t0 + 2000);
+
+    // Simulate reconnecting after Start practice was pressed while offline:
+    // games/family-feud arrives with practiceRound 2 BEFORE submissions/family-feud/practice/{teamId} clears.
+    const g1 = await game();
+    const t1 = db.now();
+    await db.set(base + '/games/family-feud', {
+      ...g1,
+      status: 'open',
+      opensAt: t1,
+      endsAt: t1 + 90_000,
+      lockedAt: null,
+      practiceRound: Number(g1.practiceRound ?? 1) + 1,
+      practiceBoard: null,
+    });
+
+    const round2Boxes = await screen.findAllByRole('textbox');
+    expect(round2Boxes[0]).toHaveValue('');
+    expect(round2Boxes[1]).toHaveValue('');
+
+    // Now the leader types in box 2; the saved submission must not carry over round 1's box 1.
+    await user.type(round2Boxes[1], 'Fake practice one');
+    await new Promise((r) => setTimeout(r, 650));
+    const saved = await db.get<FeudSubmission>(practiceSubs + '/' + teamIds[0]);
+    expect(saved?.boxes).toEqual(['', 'Fake practice one', '', '']);
+  });
 });

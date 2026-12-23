@@ -172,7 +172,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
           >
             Next
           </button>
-          {state.status !== 'open' && state.status !== 'locked' && !(closedUnrevealed && !practice) ? (
+          {state.status !== 'open' && state.status !== 'locked' && !closedUnrevealed ? (
             <button type="button" data-testid="emoji-start-practice" onClick={() => run(startPractice(db, eventId))}>
               Start practice
             </button>
@@ -183,7 +183,11 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
             </p>
           ) : null}
           {closedUnrevealed ? (
-            <p className="muted">This question was closed before it was revealed. Press Reveal to score it.</p>
+            <p className="muted">
+              {practice
+                ? 'This practice question was closed before it was revealed. Press Reveal to show the answer.'
+                : 'This question was closed before it was revealed. Press Reveal to score it.'}
+            </p>
           ) : null}
         </div>
       </section>
