@@ -11,6 +11,7 @@ import NotFoundPage from './features/not-found';
 import EmojiHostPage from './features/emoji-host';
 import EarlyBirdPage from './features/earlybird';
 import VerseHostPage from './features/verse-host';
+import QuestionBoardPage from './features/questions';
 
 /** All app routes, registered once. */
 export function AppRoutes() {
@@ -24,6 +25,7 @@ export function AppRoutes() {
       <Route path="/host" element={<HostPage />} />
       <Route path="/host/verse" element={<VerseHostPage />} />
       <Route path="/host/emoji" element={<EmojiHostPage />} />
+      <Route path="/host/questions" element={<QuestionBoardPage />} />
       <Route path="/settings" element={<SettingsPage />} />
       <Route path="/board" element={<BoardPage />} />
       <Route path="/t/:code" element={<TeamPage />} />
