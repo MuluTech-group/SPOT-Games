@@ -94,7 +94,7 @@ function HostContent({
     () => buildOverview(teams.value, guests.value, scoreLog.value, teamSizeOf(settings.value)),
     [teams.value, guests.value, scoreLog.value, settings.value],
   );
-  const loaded = teams.loaded && guests.loaded && scoreLog.loaded;
+  const loaded = teams.loaded && guests.loaded && scoreLog.loaded && settings.loaded && displayRaw.loaded;
   const connectedLeaders = countConnectedLeaders(
     rows.map((r) => r.id),
     presence.value,
@@ -204,17 +204,19 @@ function HostContent({
         hidden={display.boardHidden}
         topN={display.boardTopN}
         screen={display.screen}
+        disabled={!loaded}
         onError={setError}
         onStatus={setStatus}
       />
 
-      <GameControls db={db} eventId={eventId} gameFolders={gameFolders} onError={setError} onStatus={setStatus} />
+      <GameControls db={db} eventId={eventId} gameFolders={gameFolders} disabled={!loaded} onError={setError} onStatus={setStatus} />
 
       <ScoreFeed
         db={db}
         eventId={eventId}
         log={scoreLog.value}
         teams={teams.value}
+        disabled={!loaded}
         onError={setError}
         onStatus={setStatus}
       />
@@ -241,6 +243,7 @@ function DisplayControls({
   hidden,
   topN,
   screen,
+  disabled,
   onError,
   onStatus,
 }: {
@@ -249,6 +252,7 @@ function DisplayControls({
   hidden: boolean;
   topN: number;
   screen: ScreenMode;
+  disabled: boolean;
   onError: (m: string | null) => void;
   onStatus: (m: string | null) => void;
 }) {
@@ -320,7 +324,7 @@ function DisplayControls({
         type="button"
         className="btn"
         aria-pressed={hidden}
-        disabled={busy}
+        disabled={busy || disabled}
         onClick={toggleHide}
         data-testid="host-hide-toggle"
       >
@@ -340,7 +344,7 @@ function DisplayControls({
           value={topText}
           onChange={(e) => setTopText(e.target.value)}
         />
-        <button type="submit" className="btn" disabled={busy}>
+        <button type="submit" className="btn" disabled={busy || disabled}>
           Save top N
         </button>
       </form>
@@ -353,7 +357,7 @@ function DisplayControls({
               name={id + '-screen'}
               value={m.id}
               checked={screen === m.id}
-              disabled={busy}
+              disabled={busy || disabled}
               onChange={() => void chooseScreen(m.id)}
             />
             {m.label}
@@ -375,12 +379,14 @@ function GameControls({
   db,
   eventId,
   gameFolders,
+  disabled,
   onError,
   onStatus,
 }: {
   db: Db;
   eventId: string;
   gameFolders?: ReadonlySet<string>;
+  disabled: boolean;
   onError: (m: string | null) => void;
   onStatus: (m: string | null) => void;
 }) {
@@ -397,6 +403,7 @@ function GameControls({
             eventId={eventId}
             game={g}
             available={folders.has(g.folder)}
+            disabled={disabled}
             onError={onError}
             onStatus={onStatus}
           />
@@ -411,6 +418,7 @@ function GameRow({
   eventId,
   game,
   available,
+  disabled,
   onError,
   onStatus,
 }: {
@@ -418,6 +426,7 @@ function GameRow({
   eventId: string;
   game: (typeof GAMES)[number];
   available: boolean;
+  disabled: boolean;
   onError: (m: string | null) => void;
   onStatus: (m: string | null) => void;
 }) {
@@ -468,7 +477,7 @@ function GameRow({
               Reveal the question first <Link to={game.hostPath}>{game.hostPath}</Link>
             </span>
           ) : (
-            <button type="button" className="btn" disabled={busy} onClick={toggle}>
+            <button type="button" className="btn" disabled={busy || disabled || !stored.loaded} onClick={toggle}>
               {open ? 'Close game' : 'Open game'}
             </button>
           )}
@@ -484,6 +493,7 @@ function ScoreFeed({
   eventId,
   log,
   teams,
+  disabled,
   onError,
   onStatus,
 }: {
@@ -491,6 +501,7 @@ function ScoreFeed({
   eventId: string;
   log: ScoreLogMap;
   teams: TeamMap;
+  disabled: boolean;
   onError: (m: string | null) => void;
   onStatus: (m: string | null) => void;
 }) {
@@ -550,6 +561,7 @@ function ScoreFeed({
                 <button
                   type="button"
                   className="btn btn-danger"
+                  disabled={busy || disabled}
                   aria-label={
                     'Undo ' + entry.points + ' points for ' + teamName(entry.teamId) + ' at ' + new Date(entry.at).toLocaleTimeString()
                   }

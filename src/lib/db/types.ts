@@ -40,6 +40,11 @@ export interface Db {
   /** Subscribes to the connection state (true = connected to the backend). */
   subscribeConnection(listener: (online: boolean) => void): Unsubscribe;
   /**
+   * Optional: subscribes to whether the database is currently unreachable
+   * (for example while anonymous sign-in is failing and retrying).
+   */
+  subscribeError?(listener: (unreachable: boolean) => void): Unsubscribe;
+  /**
    * Current time in milliseconds since epoch on the shared server clock, so every
    * phone agrees on countdowns and deadlines even when its own clock is off.
    */

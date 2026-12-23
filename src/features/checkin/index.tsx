@@ -69,10 +69,14 @@ interface QrTarget {
 
 function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   const uid = useId();
-  const settings = useValue<Partial<Settings>>(db, eventPath('settings', eventId)).value;
+  const settingsRes = useValue<Partial<Settings>>(db, eventPath('settings', eventId));
   const teamsRaw = useValue<Record<string, Team>>(db, eventPath('teams', eventId));
-  const guestsRaw = useValue<Record<string, Guest>>(db, eventPath('guests', eventId)).value;
-  const scoreLog = useValue<Record<string, ScoreEntry>>(db, eventPath('scoreLog', eventId)).value;
+  const guestsRes = useValue<Record<string, Guest>>(db, eventPath('guests', eventId));
+  const scoreLogRes = useValue<Record<string, ScoreEntry>>(db, eventPath('scoreLog', eventId));
+  const settings = settingsRes.value;
+  const guestsRaw = guestsRes.value;
+  const scoreLog = scoreLogRes.value;
+  const dataLoaded = settingsRes.loaded && teamsRaw.loaded && guestsRes.loaded && scoreLogRes.loaded;
 
   const colors = useMemo(() => toArray<TeamColor>(settings?.teamColors), [settings?.teamColors]);
   const teamSize = teamSizeOf(settings);
@@ -122,6 +126,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   }
 
   async function placeGroup(teamId: string | null) {
+    if (!dataLoaded) return;
     const entries = names
       .map((n, i) => ({ name: n.trim(), index: i }))
       .filter((e) => e.name !== '');
@@ -173,7 +178,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   }
 
   async function onCreateTeam() {
-    if (busy || !selectedColor) return;
+    if (busy || !dataLoaded || !selectedColor) return;
     setBusy(true);
     setError(null);
     try {
@@ -196,6 +201,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   return (
     <section className="page checkin">
       <h1>Check-in</h1>
+      {!dataLoaded ? <p className="muted">Loading…</p> : null}
 
       <dl className="checkin-counters" aria-label="Check-in counters">
         <div>
@@ -288,7 +294,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
           </div>
         </fieldset>
 
-        <button type="button" onClick={onCreateTeam} disabled={busy || !selectedColor}>
+        <button type="button" onClick={onCreateTeam} disabled={busy || !dataLoaded || !selectedColor}>
           Create new team in this color
         </button>
 
@@ -339,7 +345,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
           </ul>
         </fieldset>
 
-        <button type="submit" className="btn-primary" disabled={busy}>
+        <button type="submit" className="btn-primary" disabled={busy || !dataLoaded}>
           Check in
         </button>
       </form>

@@ -1,8 +1,10 @@
 import { useEffect, useState, type RefObject } from 'react';
+import type { Db } from '../lib/db/types';
 import './resilience.css';
 
 export const SLOW_CONNECTION_DELAY_MS = 10_000;
 export const SLOW_CONNECTION_MESSAGE = 'Still connecting. Check the Wi-Fi';
+export const DATA_UNREACHABLE_MESSAGE = 'Cannot reach the event data. Trying again...';
 
 export interface LoadingMessageProps {
   className?: string;
@@ -36,6 +38,30 @@ export function LoadingMessage({
   );
 }
 
+/**
+ * Shows a clear banner when the database cannot be reached (for example while
+ * anonymous sign-in is failing and retrying). Not shown on /screen or /board.
+ */
+export function DataErrorBanner({ db }: { db: Pick<Db, 'subscribeError'> }) {
+  const [unreachable, setUnreachable] = useState(false);
+
+  useEffect(() => {
+    if (!db.subscribeError) return;
+    return db.subscribeError(setUnreachable);
+  }, [db]);
+
+  if (!unreachable) return null;
+  return (
+    <p
+      className="data-error-banner"
+      role="alert"
+      data-testid="data-error-banner"
+    >
+      {DATA_UNREACHABLE_MESSAGE}
+    </p>
+  );
+}
+
 function hasPlainLoadingText(root: HTMLElement): boolean {
   const nodes = root.querySelectorAll('p, div, span');
   for (const el of nodes) {
@@ -48,7 +74,10 @@ function hasPlainLoadingText(root: HTMLElement): boolean {
 }
 
 function hasOwnSlowMessage(root: HTMLElement): boolean {
-  return root.querySelector('[data-slow="true"]') !== null;
+  return (
+    root.querySelector('[data-slow="true"]') !== null ||
+    root.querySelector('[data-testid="data-error-banner"]') !== null
+  );
 }
 
 /**
