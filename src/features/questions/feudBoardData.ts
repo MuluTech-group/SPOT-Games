@@ -450,7 +450,7 @@ function stringList(v: unknown): string[] {
 }
 
 /** Parses { "questions": [...], "wordLists": { id: { label, words } } } (a bare list of questions is also accepted). */
-export function parseFeudImport(text: string): FeudImport {
+export function parseFeudImport(text: string, options: { allowNoQuestions?: boolean } = {}): FeudImport {
   const fail = (errors: string[]): FeudImport => ({ ok: false, questions: [], wordLists: null, errors });
   let parsed: unknown;
   try {
@@ -474,7 +474,7 @@ export function parseFeudImport(text: string): FeudImport {
       ? Object.entries(rawQuestions as Record<string, unknown>).map(([id, v]) => (v && typeof v === 'object' ? { id, ...(v as object) } : v))
       : null;
   if (qList === null) errors.push('"questions" must be a list.');
-  else if (qList.length === 0) errors.push('The file has no questions, so nothing was imported (this would erase every saved question).');
+  else if (qList.length === 0 && !options.allowNoQuestions) errors.push('The file has no questions, so nothing was imported (this would erase every saved question).');
   const seen = new Set<string>();
   (qList ?? []).forEach((raw: unknown, i: number) => {
     const label = 'Question ' + (i + 1);
@@ -632,7 +632,7 @@ export function parseWordListsImport(text: string): WordListsImport {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ok: false, lists: {}, errors: ['Expected an object keyed by list id.'] };
   const obj = parsed as Record<string, unknown>;
   const source = obj.wordLists && typeof obj.wordLists === 'object' && !Array.isArray(obj.wordLists) ? obj.wordLists : obj;
-  const r = parseFeudImport(JSON.stringify({ questions: [], wordLists: source }));
+  const r = parseFeudImport(JSON.stringify({ questions: [], wordLists: source }), { allowNoQuestions: true });
   if (!r.ok) return { ok: false, lists: {}, errors: r.errors };
   return { ok: true, lists: r.wordLists ?? {}, errors: [] };
 }

@@ -18,6 +18,7 @@ import {
   feudWarnings,
   importFeud,
   parseFeudImport,
+  parseWordListsImport,
   planListWords,
   readWordLists,
   tryAnswer,
@@ -219,6 +220,18 @@ describe('Family Feud tab: import and export', () => {
     expect(parseFeudImport('[]').ok).toBe(false);
     expect(parseFeudImport(JSON.stringify({ questions: [] })).ok).toBe(false);
     expect(parseFeudImport(JSON.stringify({ questions: [{ id: 'a', text: '' }] })).ok).toBe(false);
+  });
+});
+
+describe('Word lists import', () => {
+  it('accepts a word-lists file that has no questions, bare or wrapped', () => {
+    const lists = { 'wl-x': { label: 'Fake X', words: ['Fake x1', 'Fake x2'] }, 'wl-y': { label: 'Fake Y', words: ['Fake y1'] } };
+    const bare = parseWordListsImport(JSON.stringify(lists));
+    expect(bare.ok).toBe(true);
+    expect(Object.keys(bare.lists)).toEqual(['wl-x', 'wl-y']);
+    const wrapped = parseWordListsImport(JSON.stringify({ wordLists: { 'wl-z': { label: 'Fake Z', words: ['Fake z1'] } } }));
+    expect(wrapped.ok).toBe(true);
+    expect(Object.keys(wrapped.lists)).toEqual(['wl-z']);
   });
 });
 
