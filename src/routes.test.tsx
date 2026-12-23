@@ -21,9 +21,9 @@ describe('routes', () => {
     ['/settings', 'Settings'],
     ['/board', 'Leaderboard'],
     ['/t/ABC234', 'Team page'],
-  ])('%s shows the title "%s"', (path, title) => {
+  ])('%s shows the title "%s"', async (path, title) => {
     renderAt(path);
-    expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
   });
 
   it('shows the not-found message on /t/:code for an unknown team code', async () => {

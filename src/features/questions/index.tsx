@@ -10,6 +10,7 @@ import {
   EMOJI_LEVELS,
   emojiContentPath,
   emojiGamePath,
+  levelLabel,
   type Choice,
   type EmojiLevel,
   type EmojiQuestion,
@@ -309,6 +310,7 @@ function EmojiTab({ db, eventId }: TabProps) {
   const [importText, setImportText] = useState('');
   const [importErrors, setImportErrors] = useState<string[]>([]);
   const [preview, setPreview] = useState<EmojiQuestion[] | null>(null);
+  const [levelFilter, setLevelFilter] = useState<'all' | EmojiLevel>('all');
 
   const check = () => {
     const r = parseEmojiImport(importText);
@@ -340,8 +342,32 @@ function EmojiTab({ db, eventId }: TabProps) {
       ) : null}
 
       {raw.loaded && list.length === 0 ? <p className="muted">No emoji questions yet.</p> : null}
+      {list.length > 0 ? (
+        <div className="qb-level-filter">
+          <label htmlFor="qb-emoji-filter">Show level</label>
+          <select id="qb-emoji-filter" value={levelFilter} onChange={(e) => setLevelFilter(e.target.value as 'all' | EmojiLevel)}>
+            <option value="all">All levels</option>
+            {EMOJI_LEVELS.map((l) => (
+              <option key={l} value={l}>
+                {levelLabel(l)}
+              </option>
+            ))}
+          </select>
+          <ul className="muted" data-testid="qb-emoji-level-counts">
+            {EMOJI_LEVELS.map((l) => {
+              const inLevel = list.filter((q) => q.level === l);
+              return (
+                <li key={l}>
+                  {levelLabel(l)}: {inLevel.filter((q) => q.selected !== false).length} of {inLevel.length} selected
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
       <ol className="qb-list" data-testid="qb-emoji-list">
         {list.map((q, index) => {
+          if (levelFilter !== 'all' && q.level !== levelFilter) return null;
           const live = liveId !== null && liveId === q.id;
           const label = 'question ' + (index + 1);
           return (
@@ -349,7 +375,7 @@ function EmojiTab({ db, eventId }: TabProps) {
               <div className="qb-item-main">
                 <span className="qb-emojis">{q.emojis}</span>
                 <span className="muted">
-                  {q.id} · {q.level} · answer {q.answer}
+                  {q.id} · {levelLabel(q.level)} · answer {q.answer}
                   {q.selected === false ? ' · not ready' : ''}
                   {live ? ' · live now' : ''}
                 </span>
@@ -436,7 +462,7 @@ function EmojiForm({
       <select id="qb-emoji-level" value={q.level} onChange={(e) => set({ level: e.target.value as EmojiLevel })}>
         {EMOJI_LEVELS.map((l) => (
           <option key={l} value={l}>
-            {l}
+            {levelLabel(l)}
           </option>
         ))}
       </select>

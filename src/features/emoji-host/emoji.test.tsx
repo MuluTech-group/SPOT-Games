@@ -107,6 +107,59 @@ describe('settings lookups', () => {
   });
 });
 
+describe('riddle and orthodox levels', () => {
+  const six = () =>
+    ['easy', 'medium', 'hard', 'extreme', 'riddle', 'orthodox'].map((level, i) => ({
+      id: 'lv-' + i,
+      level,
+      emojis: String(i + 1),
+      options: { A: 'Fake A', B: 'Fake B', C: 'Fake C', D: 'Fake D' },
+      answer: 'A',
+      reference: 'Fake 1:' + (i + 1),
+      selected: true,
+    }));
+
+  it('accepts an import with all six levels and still refuses an unknown one', () => {
+    expect(validateEmojiContent(JSON.stringify(six())).ok).toBe(true);
+    const bad = six();
+    bad[4].level = 'impossible';
+    const r = validateEmojiContent(JSON.stringify(bad));
+    expect(r.ok).toBe(false);
+    expect(r.errors.join(' ')).toMatch(/level must be easy, medium, hard, extreme, riddle or orthodox/);
+  });
+
+  it('a riddle question gives its own points from saved settings', async () => {
+    await db.set(base + '/content/emoji', six());
+    const scoring = await db.get<never>(base + '/settings/scoring');
+    expect(levelScoring(scoring, 'riddle').points).toBe(3);
+    await openQuestion(db, EVENT, 'lv-4', 1000);
+    await submitAnswer(db, EVENT, 'lv-4', teamIds[0], 'A', () => 2000);
+    await revealQuestion(db, EVENT, 30000);
+    const entries = Object.values(await log());
+    expect(entries.map((e) => e.points)).toEqual([3]);
+    expect(entries[0].reason).toContain('Emoji puzzle riddle');
+  });
+
+  it('uses the default points when saved settings have no riddle or orthodox activity', async () => {
+    const scoring = (await db.get<{ categories: { id: string; activities: { id: string }[] }[] }>(base + '/settings/scoring'))!;
+    const without = {
+      ...scoring,
+      categories: scoring.categories.map((c) => ({ ...c, activities: c.activities.filter((a) => !/riddle|orthodox/.test(a.id)) })),
+    };
+    await db.set(base + '/settings/scoring', without);
+    expect(levelScoring(without as never, 'riddle').points).toBe(3);
+    expect(levelScoring(without as never, 'orthodox').points).toBe(3);
+    expect(levelScoring(without as never, 'easy').points).toBe(1);
+    await db.set(base + '/content/emoji', six());
+    await openQuestion(db, EVENT, 'lv-5', 1000);
+    await submitAnswer(db, EVENT, 'lv-5', teamIds[0], 'A', () => 2000);
+    await revealQuestion(db, EVENT, 30000);
+    expect(Object.values(await log()).map((e) => e.points)).toEqual([3]);
+    // The saved settings were not overwritten.
+    expect(await db.get(base + '/settings/scoring')).toEqual(without);
+  });
+});
+
 describe('scoring on reveal', () => {
   it('scores only correct teams, with points from the level setting', async () => {
     await openQuestion(db, EVENT, 'fake-2', 1000); // medium, answer B, 2 points
