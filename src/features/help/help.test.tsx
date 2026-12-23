@@ -85,6 +85,59 @@ describe('AppHeader staff Help link', () => {
   });
 });
 
+describe('Help review fixes', () => {
+  const allText = () =>
+    [...GUIDES.flatMap((g) => g.steps.map((st) => st.lead + ' ' + st.text)), ...TROUBLESHOOTING.map((t) => t.problem + ' ' + t.fix)].join('\n');
+
+  it('guide lines match the app button and header text', () => {
+    const text = allText();
+    expect(text).toContain('Undo removal of <guest name>');
+    expect(text).not.toMatch(/tap "Undo"/);
+    expect(text).toContain('For emoji and Family Feud');
+    expect(text).toContain('"Open game"');
+    expect(text).toContain('"Approve"');
+    expect(text).toContain('Offline - changes will sync');
+    expect(text).not.toContain('shows "offline"');
+    const stuck = TROUBLESHOOTING.find((t) => t.problem === 'A game is stuck')!.fix;
+    expect(stuck).toContain('game host page');
+    expect(stuck).toContain('"Lock"');
+    expect(stuck).toContain('"Reveal"');
+    expect(stuck).toContain('"Next"');
+    expect(stuck).toContain('Scrambled verse');
+  });
+
+  it('the guide text is rendered on /help', () => {
+    render(
+      <MemoryRouter initialEntries={['/help']}>
+        <HelpPage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/Undo removal of <guest name>/)).toBeInTheDocument();
+    expect(screen.getByText(/Offline - changes will sync/)).toBeInTheDocument();
+  });
+
+  it('hides the Help link on projector views (view=screen) but keeps it on the host pages', () => {
+    for (const path of ['/host/emoji?view=screen', '/host/family-feud?view=screen']) {
+      const r = render(
+        <MemoryRouter initialEntries={[path]}>
+          <AppHeader db={fakeDb} />
+        </MemoryRouter>,
+      );
+      expect(screen.queryByRole('link', { name: 'Help' })).toBeNull();
+      r.unmount();
+    }
+    for (const path of ['/host/emoji', '/host/family-feud']) {
+      const r = render(
+        <MemoryRouter initialEntries={[path]}>
+          <AppHeader db={fakeDb} />
+        </MemoryRouter>,
+      );
+      expect(screen.getByRole('link', { name: 'Help' })).toHaveAttribute('href', '/help#host');
+      r.unmount();
+    }
+  });
+});
+
 describe('Leader page one-time tip', () => {
   beforeEach(() => {
     window.localStorage.removeItem(LEADER_TIP_STORAGE_KEY);

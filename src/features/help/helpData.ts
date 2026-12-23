@@ -29,7 +29,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Fix a mistake:',
-        text: 'Tap "Rename" to fix a spelling, or "Remove" then "Yes, remove" (tap "Undo" if needed). Tap "Retire empty team <team>" to remove an empty team.',
+        text: 'Tap "Rename" to fix a spelling, or "Remove" then "Yes, remove" (tap "Undo removal of <guest name>" if needed). Tap "Retire empty team <team>" to remove an empty team.',
       },
     ],
   },
@@ -44,7 +44,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Run each question:',
-        text: 'On the game host page, tap "Open" to start the timer, "Lock" to stop answers early if needed, "Reveal" to show and score it, and "Next" to move on.',
+        text: 'For emoji and Family Feud, on the game host page tap "Open" to start the timer, "Lock" to stop answers early if needed, "Reveal" to show and score it, and "Next" to move on. For Scrambled verse, tap "Open game" to let teams submit and "Close game" to stop submissions, and approve each submission with "Approve" (or tap "Reject").',
       },
       {
         lead: 'Hide the board before winners:',
@@ -88,7 +88,7 @@ export const GUIDES: readonly Guide[] = [
 export const TROUBLESHOOTING: readonly { problem: string; fix: string }[] = [
   {
     problem: 'No internet',
-    fix: 'The header shows "offline". Keep the page open: Family Feud answers stay saved on the phone and retry automatically when the connection returns.',
+    fix: 'The header shows "Offline - changes will sync". Keep the page open: Family Feud answers stay saved on the phone and retry automatically when the connection returns.',
   },
   {
     problem: 'Wrong name',
@@ -104,7 +104,7 @@ export const TROUBLESHOOTING: readonly { problem: string; fix: string }[] = [
   },
   {
     problem: 'A game is stuck',
-    fix: 'On the Host page, tap "Close game" to close an open game, or tap "Reveal" on the game host page to finish a locked question before "Next".',
+    fix: 'For emoji or Family Feud, go to the game host page: tap "Lock" if the question is open, then "Reveal", then "Next". For Scrambled verse, tap "Close game" on the Host page or the verse host page.',
   },
 ];
 
