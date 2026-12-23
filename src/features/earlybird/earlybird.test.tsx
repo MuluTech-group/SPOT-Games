@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import EarlyBirdPage from './index';
+import { AppRoutes } from '../../routes';
 import { db } from '../../lib/db';
 import { EVENT_ID } from '../../lib/db/event';
 import { defaultSettings, seedDemoEvent } from '../../lib/domain/seed';
@@ -223,5 +224,28 @@ describe('early-bird page', () => {
     const stored = await db.get<{ pointsPerGuest: number; cutoffTime: string }>(base + '/settings/earlyBird');
     expect(stored?.pointsPerGuest).toBe(3);
     expect(Number.isNaN(Date.parse(stored!.cutoffTime))).toBe(false);
+  });
+});
+
+describe('routing', () => {
+  it('renders the early-bird page at /earlybird', async () => {
+    render(
+      <MemoryRouter initialEntries={['/earlybird']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Early-bird and gathering points' }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the PIN gate at /earlybird when locked', async () => {
+    sessionStorage.clear();
+    render(
+      <MemoryRouter initialEntries={['/earlybird']}>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('heading', { level: 1, name: 'Early-bird' })).toBeInTheDocument();
   });
 });
