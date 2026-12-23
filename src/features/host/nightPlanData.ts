@@ -13,6 +13,8 @@ export interface NightPlanStep {
 
 export interface NightPlanData {
   steps: NightPlanStep[];
+  /** True when the host removed every step, so an empty plan is not read back as the default steps. */
+  cleared?: boolean;
 }
 
 export const NIGHT_PLAN_PAGE_OPTIONS: ReadonlyArray<{ label: string; path: string }> = [
@@ -47,12 +49,46 @@ function cloneDefaults(): NightPlanStep[] {
   return DEFAULT_NIGHT_PLAN_STEPS.map((s) => ({ ...s }));
 }
 
+/**
+ * True for a path inside this app, such as "/host/emoji". Rejects outside sites:
+ * "//example.com/", "/\example.com/" (browsers read "\" as "/"), full URLs,
+ * and anything with a backslash, whitespace or a colon.
+ */
+export function isInternalPath(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const p = value.trim();
+  if (!p.startsWith('/')) return false;
+  if (p.startsWith('//')) return false;
+  if (/[\\\s:]/.test(p)) return false;
+  return /^\/[A-Za-z0-9\-._~!$&'()*+,;=@%/]*$/.test(p);
+}
+
+/** The stored page link if it is an app path, otherwise undefined. */
+function cleanPath(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const p = value.trim();
+  return isInternalPath(p) ? p : undefined;
+}
+
+function rawStepList(raw: unknown): unknown[] | null {
+  if (!raw || typeof raw !== 'object') return null;
+  if (Array.isArray(raw)) return raw;
+  const steps = (raw as { steps?: unknown }).steps;
+  if (Array.isArray(steps)) return steps;
+  // Realtime Database can return an array with gaps as an object keyed by index.
+  if (steps && typeof steps === 'object') return Object.values(steps as Record<string, unknown>);
+  return null;
+}
+
+function isCleared(raw: unknown): boolean {
+  return Boolean(raw) && typeof raw === 'object' && !Array.isArray(raw) && (raw as { cleared?: unknown }).cleared === true;
+}
+
 /** Normalizes raw DB data at settings/nightPlan into a clean ordered list of steps. */
 export function normalizeNightPlan(raw: unknown): NightPlanStep[] {
   if (!raw || typeof raw !== 'object') return cloneDefaults();
-  const obj = raw as { steps?: unknown };
-  const rawSteps = Array.isArray(raw) ? raw : Array.isArray(obj.steps) ? obj.steps : null;
-  if (!rawSteps) return cloneDefaults();
+  const rawSteps = rawStepList(raw);
+  if (!rawSteps) return isCleared(raw) ? [] : cloneDefaults();
 
   const out: NightPlanStep[] = [];
   const seenIds = new Set<string>();
@@ -75,9 +111,8 @@ export function normalizeNightPlan(raw: unknown): NightPlanStep[] {
     if (typeof rec.plannedTime === 'string' && rec.plannedTime.trim()) {
       step.plannedTime = rec.plannedTime.trim();
     }
-    if (typeof rec.path === 'string' && rec.path.trim().startsWith('/')) {
-      step.path = rec.path.trim();
-    }
+    const path = cleanPath(rec.path);
+    if (path) step.path = path;
     out.push(step);
   }
   return out;
@@ -147,16 +182,22 @@ export function addNightPlanStep(
   const step: NightPlanStep = { id, name, status: 'not-started' };
   const time = input.plannedTime?.trim();
   if (time) step.plannedTime = time;
-  const path = input.path?.trim();
-  if (path && path.startsWith('/')) step.path = path;
+  const path = cleanPath(input.path);
+  if (path) step.path = path;
   return [...steps.map((s) => ({ ...s })), step];
 }
 
-/** Updates a step's name, plannedTime, and path. */
+export interface NightPlanStepPatch {
+  name?: string;
+  plannedTime?: string;
+  path?: string;
+}
+
+/** Updates only the fields in the patch (name, plannedTime, path). An empty time or path removes it. */
 export function updateNightPlanStep(
   steps: ReadonlyArray<NightPlanStep>,
   stepId: string,
-  patch: { name?: string; plannedTime?: string; path?: string },
+  patch: NightPlanStepPatch,
 ): NightPlanStep[] {
   return steps.map((s) => {
     if (s.id !== stepId) return { ...s };
@@ -164,8 +205,8 @@ export function updateNightPlanStep(
     if (patch.name !== undefined && patch.name.trim()) next.name = patch.name.trim();
     const time = patch.plannedTime !== undefined ? patch.plannedTime.trim() : s.plannedTime;
     if (time) next.plannedTime = time;
-    const path = patch.path !== undefined ? patch.path.trim() : s.path;
-    if (path && path.startsWith('/')) next.path = path;
+    const path = patch.path !== undefined ? cleanPath(patch.path) : s.path;
+    if (path && isInternalPath(path)) next.path = path;
     return next;
   });
 }
@@ -173,6 +214,70 @@ export function updateNightPlanStep(
 /** Removes a step by id. */
 export function removeNightPlanStep(steps: ReadonlyArray<NightPlanStep>, stepId: string): NightPlanStep[] {
   return steps.filter((s) => s.id !== stepId).map((s) => ({ ...s }));
+}
+
+/**
+ * One change to the night plan, applied by step id to the list stored now.
+ * fromStatus is the status the step had on the page when the host tapped the button.
+ */
+export type NightPlanAction =
+  | { type: 'start'; stepId: string; fromStatus?: NightPlanStatus }
+  | { type: 'done'; stepId: string }
+  | { type: 'back'; stepId: string }
+  | { type: 'add'; step: { id: string; name: string; plannedTime?: string; path?: string } }
+  | { type: 'edit'; stepId: string; patch: NightPlanStepPatch }
+  | { type: 'move'; stepId: string; direction: -1 | 1 }
+  | { type: 'remove'; stepId: string };
+
+/**
+ * Applies one action to the current list. Pure. A late or repeated action is safe:
+ * Done on a step that is already done, Back on a step that is not "now", or Start on a
+ * step whose status changed since the button was shown, leave the plan as it is.
+ */
+export function applyNightPlanAction(steps: ReadonlyArray<NightPlanStep>, action: NightPlanAction): NightPlanStep[] {
+  const copy = () => steps.map((s) => ({ ...s }));
+  const find = (id: string) => steps.find((s) => s.id === id);
+  switch (action.type) {
+    case 'start': {
+      const s = find(action.stepId);
+      if (!s || s.status === 'now') return copy();
+      if (action.fromStatus !== undefined && s.status !== action.fromStatus) return copy();
+      return startNightPlanStep(steps, action.stepId);
+    }
+    case 'done': {
+      const s = find(action.stepId);
+      if (!s || s.status === 'done') return copy();
+      return doneNightPlanStep(steps, action.stepId);
+    }
+    case 'back': {
+      const s = find(action.stepId);
+      if (!s || s.status !== 'now') return copy();
+      return resetStepToNotStarted(steps, action.stepId);
+    }
+    case 'add':
+      return addNightPlanStep(steps, action.step, action.step.id);
+    case 'edit':
+      return updateNightPlanStep(steps, action.stepId, action.patch);
+    case 'move':
+      return moveNightPlanStep(steps, action.stepId, action.direction);
+    case 'remove':
+      return removeNightPlanStep(steps, action.stepId);
+  }
+}
+
+function cleanSteps(steps: ReadonlyArray<NightPlanStep>): NightPlanStep[] {
+  return steps.map((s) => {
+    const item: NightPlanStep = { id: s.id, name: s.name, status: s.status };
+    if (s.plannedTime) item.plannedTime = s.plannedTime;
+    if (s.path && isInternalPath(s.path)) item.path = s.path;
+    return item;
+  });
+}
+
+/** The value to store for a list. An empty list is stored as { cleared: true } because the database drops empty arrays. */
+export function nightPlanValue(steps: ReadonlyArray<NightPlanStep>): NightPlanData {
+  const clean = cleanSteps(steps);
+  return clean.length ? { steps: clean } : { steps: [], cleared: true };
 }
 
 /** Resets every step's status to "not-started" while keeping steps, order, paths, and planned times. */
@@ -183,7 +288,7 @@ export function resetNightPlanStatuses(raw: unknown): NightPlanData {
     if (s.path) clean.path = s.path;
     return clean;
   });
-  return { steps };
+  return nightPlanValue(steps);
 }
 
 /** Returns the current "now" step, or the first "not-started" step if none is "now". */
@@ -219,11 +324,20 @@ export function statusLabel(status: NightPlanStatus): string {
 }
 
 export async function saveNightPlan(db: Db, eventId: string | undefined, steps: ReadonlyArray<NightPlanStep>): Promise<void> {
-  const clean = steps.map((s) => {
-    const item: NightPlanStep = { id: s.id, name: s.name, status: s.status };
-    if (s.plannedTime) item.plannedTime = s.plannedTime;
-    if (s.path) item.path = s.path;
-    return item;
+  await db.set(nightPlanPath(eventId), nightPlanValue(steps));
+}
+
+/**
+ * Applies one action by step id inside a transaction on settings/nightPlan, so it works on
+ * the list stored now and never writes back a stale copy from one host's page.
+ */
+export async function applyNightPlanActionDb(db: Db, eventId: string | undefined, action: NightPlanAction): Promise<void> {
+  await db.runTransaction<unknown>(nightPlanPath(eventId), (current) => {
+    const steps = normalizeNightPlan(current);
+    const next = applyNightPlanAction(steps, action);
+    const value = nightPlanValue(next);
+    // Keep an empty plan marked as cleared.
+    if (!next.length && isCleared(current)) return current as NightPlanData;
+    return value;
   });
-  await db.set(nightPlanPath(eventId), { steps: clean } satisfies NightPlanData);
 }

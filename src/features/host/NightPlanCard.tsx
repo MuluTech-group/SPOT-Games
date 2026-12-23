@@ -4,19 +4,14 @@ import type { Db } from '../../lib/db/types';
 import { useDbValue } from '../board/useBoard';
 import {
   NIGHT_PLAN_PAGE_OPTIONS,
-  addNightPlanStep,
+  applyNightPlanActionDb,
   currentOrNextStep,
-  doneNightPlanStep,
-  moveNightPlanStep,
   nightPlanPath,
   normalizeNightPlan,
-  removeNightPlanStep,
-  resetStepToNotStarted,
-  saveNightPlan,
-  startNightPlanStep,
   statusLabel,
-  updateNightPlanStep,
+  type NightPlanAction,
   type NightPlanStep,
+  type NightPlanStepPatch,
 } from './nightPlanData';
 
 export interface NightPlanCardProps {
@@ -28,6 +23,18 @@ function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+type StepFields = { name: string; plannedTime: string; path: string };
+
+function fieldsOf(s: NightPlanStep): StepFields {
+  return { name: s.name, plannedTime: s.plannedTime ?? '', path: s.path ?? '' };
+}
+
+let addCounter = 0;
+function newStepId(): string {
+  addCounter = (addCounter + 1) % 1296;
+  return 'step-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6) + addCounter.toString(36);
+}
+
 export function NightPlanCard({ db, eventId }: NightPlanCardProps) {
   const id = useId();
   const raw = useDbValue<unknown>(db, nightPlanPath(eventId));
@@ -35,18 +42,20 @@ export function NightPlanCard({ db, eventId }: NightPlanCardProps) {
   const topStep = currentOrNextStep(steps);
 
   const [editing, setEditing] = useState(false);
-  const [drafts, setDrafts] = useState<Record<string, { name: string; plannedTime: string; path: string }>>({});
+  const [drafts, setDrafts] = useState<Record<string, StepFields>>({});
+  // The values each step had when the host started editing it. Save sends only the fields that differ from these.
+  const [originals, setOriginals] = useState<Record<string, StepFields>>({});
   const [newName, setNewName] = useState('');
   const [newTime, setNewTime] = useState('');
   const [newPath, setNewPath] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function persist(next: NightPlanStep[]) {
+  async function persist(action: NightPlanAction) {
     setBusy(true);
     setError(null);
     try {
-      await saveNightPlan(db, eventId, next);
+      await applyNightPlanActionDb(db, eventId, action);
     } catch (e) {
       setError('Could not save night plan: ' + errText(e));
     } finally {
@@ -55,30 +64,44 @@ export function NightPlanCard({ db, eventId }: NightPlanCardProps) {
   }
 
   function enterEdit() {
-    const map: Record<string, { name: string; plannedTime: string; path: string }> = {};
-    for (const s of steps) {
-      map[s.id] = { name: s.name, plannedTime: s.plannedTime ?? '', path: s.path ?? '' };
-    }
+    const map: Record<string, StepFields> = {};
+    for (const s of steps) map[s.id] = fieldsOf(s);
     setDrafts(map);
+    setOriginals(map);
     setEditing(true);
   }
 
   function draftOf(s: NightPlanStep) {
-    return drafts[s.id] ?? { name: s.name, plannedTime: s.plannedTime ?? '', path: s.path ?? '' };
+    return drafts[s.id] ?? fieldsOf(s);
   }
 
   function setDraftField(stepId: string, step: NightPlanStep, field: 'name' | 'plannedTime' | 'path', value: string) {
     const cur = draftOf(step);
+    // A step added by another host after Edit plan was opened: its values now are the starting point.
+    if (!originals[stepId]) setOriginals((prev) => (prev[stepId] ? prev : { ...prev, [stepId]: fieldsOf(step) }));
     setDrafts((prev) => ({ ...prev, [stepId]: { ...cur, [field]: value } }));
   }
 
   async function onSaveStep(step: NightPlanStep) {
     const d = draftOf(step);
-    if (!d.name.trim()) {
-      setError('Step name cannot be empty.');
+    const o = originals[step.id] ?? fieldsOf(step);
+    const patch: NightPlanStepPatch = {};
+    if (d.name !== o.name) {
+      if (!d.name.trim()) {
+        setError('Step name cannot be empty.');
+        return;
+      }
+      patch.name = d.name;
+    }
+    if (d.plannedTime !== o.plannedTime) patch.plannedTime = d.plannedTime;
+    if (d.path !== o.path) patch.path = d.path;
+    if (Object.keys(patch).length === 0) {
+      setError(null);
       return;
     }
-    await persist(updateNightPlanStep(steps, step.id, d));
+    await persist({ type: 'edit', stepId: step.id, patch });
+    // The saved values are the new starting point for the next Save.
+    setOriginals((prev) => ({ ...prev, [step.id]: { ...d } }));
   }
 
   async function onAddStep(e: FormEvent) {
@@ -87,8 +110,7 @@ export function NightPlanCard({ db, eventId }: NightPlanCardProps) {
       setError('Enter a step name.');
       return;
     }
-    const next = addNightPlanStep(steps, { name: newName, plannedTime: newTime, path: newPath });
-    await persist(next);
+    await persist({ type: 'add', step: { id: newStepId(), name: newName, plannedTime: newTime, path: newPath } });
     setNewName('');
     setNewTime('');
     setNewPath('');
@@ -136,7 +158,7 @@ export function NightPlanCard({ db, eventId }: NightPlanCardProps) {
                 type="button"
                 className="btn"
                 disabled={busy}
-                onClick={() => void persist(doneNightPlanStep(steps, topStep.id))}
+                onClick={() => void persist({ type: 'done', stepId: topStep.id })}
               >
                 Done
               </button>
@@ -145,7 +167,7 @@ export function NightPlanCard({ db, eventId }: NightPlanCardProps) {
                 type="button"
                 className="btn"
                 disabled={busy}
-                onClick={() => void persist(startNightPlanStep(steps, topStep.id))}
+                onClick={() => void persist({ type: 'start', stepId: topStep.id, fromStatus: topStep.status })}
               >
                 Start
               </button>
@@ -190,7 +212,7 @@ export function NightPlanCard({ db, eventId }: NightPlanCardProps) {
                         type="button"
                         className="btn"
                         disabled={busy}
-                        onClick={() => void persist(startNightPlanStep(steps, step.id))}
+                        onClick={() => void persist({ type: 'start', stepId: step.id, fromStatus: step.status })}
                       >
                         Start
                       </button>
@@ -199,7 +221,7 @@ export function NightPlanCard({ db, eventId }: NightPlanCardProps) {
                         type="button"
                         className="btn"
                         disabled={busy}
-                        onClick={() => void persist(resetStepToNotStarted(steps, step.id))}
+                        onClick={() => void persist({ type: 'back', stepId: step.id })}
                       >
                         Back
                       </button>
@@ -209,7 +231,7 @@ export function NightPlanCard({ db, eventId }: NightPlanCardProps) {
                         type="button"
                         className="btn"
                         disabled={busy}
-                        onClick={() => void persist(doneNightPlanStep(steps, step.id))}
+                        onClick={() => void persist({ type: 'done', stepId: step.id })}
                       >
                         Done
                       </button>
@@ -267,7 +289,7 @@ export function NightPlanCard({ db, eventId }: NightPlanCardProps) {
                       className="btn"
                       disabled={busy || index === 0}
                       aria-label={'Move ' + step.name + ' up'}
-                      onClick={() => void persist(moveNightPlanStep(steps, step.id, -1))}
+                      onClick={() => void persist({ type: 'move', stepId: step.id, direction: -1 })}
                     >
                       Up
                     </button>
@@ -276,7 +298,7 @@ export function NightPlanCard({ db, eventId }: NightPlanCardProps) {
                       className="btn"
                       disabled={busy || index === steps.length - 1}
                       aria-label={'Move ' + step.name + ' down'}
-                      onClick={() => void persist(moveNightPlanStep(steps, step.id, 1))}
+                      onClick={() => void persist({ type: 'move', stepId: step.id, direction: 1 })}
                     >
                       Down
                     </button>
@@ -285,7 +307,7 @@ export function NightPlanCard({ db, eventId }: NightPlanCardProps) {
                       className="btn"
                       disabled={busy}
                       aria-label={'Remove ' + step.name}
-                      onClick={() => void persist(removeNightPlanStep(steps, step.id))}
+                      onClick={() => void persist({ type: 'remove', stepId: step.id })}
                     >
                       Remove
                     </button>

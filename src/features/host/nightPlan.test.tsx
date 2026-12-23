@@ -10,6 +10,8 @@ import HostPage from './index';
 import { NightPlanBackLink } from './NightPlanBackLink';
 import {
   DEFAULT_NIGHT_PLAN_STEPS,
+  applyNightPlanActionDb,
+  isInternalPath,
   addNightPlanStep,
   doneNightPlanStep,
   moveNightPlanStep,
@@ -18,6 +20,8 @@ import {
   removeNightPlanStep,
   resetNightPlanStatuses,
   saveNightPlan,
+  type NightPlanAction,
+  type NightPlanStep,
   startNightPlanStep,
   updateNightPlanStep,
 } from './nightPlanData';
@@ -235,5 +239,172 @@ describe('Night plan on /host', () => {
     const archivedPlan = normalizeNightPlan(await db.get('events/' + res.archiveEventId + '/settings/nightPlan'));
     expect(archivedPlan.find((s) => s.id === 'checkin')?.status).toBe('done');
     expect(archivedPlan.find((s) => s.id === 'emoji')?.status).toBe('now');
+  });
+});
+
+describe('Night plan changes from two hosts (transactions)', () => {
+  const P = nightPlanPath(EVENT);
+  const statuses = (steps: NightPlanStep[]) => steps.map((s) => s.id + ':' + s.status);
+
+  it('a late Done on a step that is already done does not roll the plan back (host offline for a moment)', async () => {
+    const db = await unlockedDb();
+    await applyNightPlanActionDb(db, EVENT, { type: 'start', stepId: 'checkin', fromStatus: 'not-started' });
+    // Host A goes offline and taps Done on Check-in (sent later).
+    const lateDoneFromA: NightPlanAction = { type: 'done', stepId: 'checkin' };
+    // Host B taps Done on Check-in, Emoji puzzles and Family Feud.
+    await applyNightPlanActionDb(db, EVENT, { type: 'done', stepId: 'checkin' });
+    await applyNightPlanActionDb(db, EVENT, { type: 'done', stepId: 'emoji' });
+    await applyNightPlanActionDb(db, EVENT, { type: 'done', stepId: 'family-feud' });
+    const before = normalizeNightPlan(await db.get(P));
+    expect(statuses(before)).toEqual(['checkin:done', 'emoji:done', 'family-feud:done', 'verse:now', 'winners:not-started']);
+    // Host A reconnects and its Done arrives.
+    await applyNightPlanActionDb(db, EVENT, lateDoneFromA);
+    expect(statuses(normalizeNightPlan(await db.get(P)))).toEqual(statuses(before));
+  });
+
+  it('the old whole-list write would have rolled the plan back (shows what the transaction fixes)', () => {
+    const staleViewOfA = startNightPlanStep(normalizeNightPlan(null), 'checkin');
+    let server = doneNightPlanStep(staleViewOfA, 'checkin');
+    server = doneNightPlanStep(server, 'emoji');
+    server = doneNightPlanStep(server, 'family-feud');
+    expect(statuses(doneNightPlanStep(staleViewOfA, 'checkin'))).not.toEqual(statuses(server));
+  });
+
+  it('a late Start or Back does not undo what another host did', async () => {
+    const db = await unlockedDb();
+    await applyNightPlanActionDb(db, EVENT, { type: 'start', stepId: 'checkin', fromStatus: 'not-started' });
+    // A saw Check-in as "now" and taps Back while offline.
+    await applyNightPlanActionDb(db, EVENT, { type: 'done', stepId: 'checkin' });
+    await applyNightPlanActionDb(db, EVENT, { type: 'back', stepId: 'checkin' });
+    expect(statuses(normalizeNightPlan(await db.get(P)))).toEqual([
+      'checkin:done',
+      'emoji:now',
+      'family-feud:not-started',
+      'verse:not-started',
+      'winners:not-started',
+    ]);
+    // A saw Emoji puzzles as "not started" and taps Start while offline; B already finished it.
+    await applyNightPlanActionDb(db, EVENT, { type: 'done', stepId: 'emoji' });
+    await applyNightPlanActionDb(db, EVENT, { type: 'start', stepId: 'emoji', fromStatus: 'not-started' });
+    expect(normalizeNightPlan(await db.get(P)).find((s) => s.id === 'family-feud')?.status).toBe('now');
+    // Going back on purpose still works: Start on a step that is done on this page.
+    await applyNightPlanActionDb(db, EVENT, { type: 'start', stepId: 'checkin', fromStatus: 'done' });
+    const now = normalizeNightPlan(await db.get(P));
+    expect(now.find((s) => s.id === 'checkin')?.status).toBe('now');
+    expect(now.find((s) => s.id === 'family-feud')?.status).toBe('not-started');
+  });
+
+  it('editing the time keeps a rename another host saved while the edit form was open', async () => {
+    const user = userEvent.setup();
+    const db = await unlockedDb();
+    const { container: deviceA } = renderHost(db);
+    await waitFor(() => expect(within(deviceA).getByTestId('night-plan')).toBeInTheDocument());
+
+    // Host A opens Edit plan and types a time for Check-in.
+    await user.click(within(deviceA).getByRole('button', { name: 'Edit plan' }));
+    await user.type(within(deviceA).getByLabelText('Planned time for Check-in'), '7:00 PM');
+    // Host B renames Check-in to Welcome.
+    await applyNightPlanActionDb(db, EVENT, { type: 'edit', stepId: 'checkin', patch: { name: 'Welcome' } });
+    // Host A taps Save.
+    await user.click(within(within(deviceA).getByTestId('night-plan-step-checkin')).getByRole('button', { name: 'Save' }));
+
+    await waitFor(async () => {
+      const saved = normalizeNightPlan(await db.get(P));
+      expect(saved[0]).toMatchObject({ id: 'checkin', name: 'Welcome', plannedTime: '7:00 PM' });
+    });
+  });
+
+  it('a partial edit changes only the fields in the patch', () => {
+    const steps = normalizeNightPlan({
+      steps: [{ id: 'checkin', name: 'Welcome', status: 'now', plannedTime: '6:00 PM', path: '/checkin' }],
+    });
+    expect(updateNightPlanStep(steps, 'checkin', { plannedTime: '7:00 PM' })[0]).toEqual({
+      id: 'checkin',
+      name: 'Welcome',
+      status: 'now',
+      plannedTime: '7:00 PM',
+      path: '/checkin',
+    });
+    expect(updateNightPlanStep(steps, 'checkin', { name: 'Doors' })[0]).toMatchObject({ name: 'Doors', plannedTime: '6:00 PM', path: '/checkin' });
+  });
+
+  it('rename, add, reorder or remove on one host does not lose Start or Done on the other', async () => {
+    const db = await unlockedDb();
+    await applyNightPlanActionDb(db, EVENT, { type: 'start', stepId: 'checkin', fromStatus: 'not-started' });
+    // Both hosts act on the same stored plan at the same moment.
+    await Promise.all([
+      applyNightPlanActionDb(db, EVENT, { type: 'edit', stepId: 'winners', patch: { name: 'Winners!' } }),
+      applyNightPlanActionDb(db, EVENT, { type: 'done', stepId: 'checkin' }),
+    ]);
+    let s = normalizeNightPlan(await db.get(P));
+    expect(s.find((x) => x.id === 'checkin')?.status).toBe('done');
+    expect(s.find((x) => x.id === 'emoji')?.status).toBe('now');
+    expect(s.find((x) => x.id === 'winners')?.name).toBe('Winners!');
+
+    await Promise.all([
+      applyNightPlanActionDb(db, EVENT, { type: 'add', step: { id: 'photos', name: 'Photo booth' } }),
+      applyNightPlanActionDb(db, EVENT, { type: 'done', stepId: 'emoji' }),
+    ]);
+    s = normalizeNightPlan(await db.get(P));
+    expect(s.find((x) => x.id === 'emoji')?.status).toBe('done');
+    expect(s.find((x) => x.id === 'family-feud')?.status).toBe('now');
+    expect(s.map((x) => x.id)).toContain('photos');
+
+    await Promise.all([
+      applyNightPlanActionDb(db, EVENT, { type: 'move', stepId: 'winners', direction: -1 }),
+      applyNightPlanActionDb(db, EVENT, { type: 'start', stepId: 'verse', fromStatus: 'not-started' }),
+    ]);
+    s = normalizeNightPlan(await db.get(P));
+    expect(s.find((x) => x.id === 'verse')?.status).toBe('now');
+    expect(s.find((x) => x.id === 'family-feud')?.status).toBe('not-started');
+    expect(s.map((x) => x.id)).toEqual(['checkin', 'emoji', 'family-feud', 'winners', 'verse', 'photos']);
+
+    await Promise.all([
+      applyNightPlanActionDb(db, EVENT, { type: 'remove', stepId: 'photos' }),
+      applyNightPlanActionDb(db, EVENT, { type: 'done', stepId: 'verse' }),
+    ]);
+    s = normalizeNightPlan(await db.get(P));
+    expect(s.map((x) => x.id)).toEqual(['checkin', 'emoji', 'family-feud', 'winners', 'verse']);
+    expect(s.find((x) => x.id === 'verse')?.status).toBe('done');
+    expect(s.some((x) => x.status === 'now')).toBe(false); // verse was the last step left
+  });
+
+  it('accepts only the app page paths', () => {
+    for (const ok of ['/checkin', '/host/emoji', '/host/family-feud', '/screen', '/t/ABC123']) expect(isInternalPath(ok)).toBe(true);
+    for (const bad of ['//example.com/', '/\\example.com/', 'https://example.com/', 'example.com', '/\\/example.com', '/ /x', '', 'javascript:alert(1)'])
+      expect(isInternalPath(bad)).toBe(false);
+
+    const stored = normalizeNightPlan({
+      steps: [
+        { id: 'a', name: 'A', status: 'not-started', path: '//example.com/' },
+        { id: 'b', name: 'B', status: 'not-started', path: '/\\example.com/' },
+        { id: 'c', name: 'C', status: 'not-started', path: '/checkin' },
+      ],
+    });
+    expect(stored.map((s) => s.path)).toEqual([undefined, undefined, '/checkin']);
+    expect(addNightPlanStep([], { name: 'X', path: '//example.com/' }, 'x')[0].path).toBeUndefined();
+    expect(addNightPlanStep([], { name: 'X', path: '/\\example.com/' }, 'x')[0].path).toBeUndefined();
+    expect(addNightPlanStep([], { name: 'X', path: '/score' }, 'x')[0].path).toBe('/score');
+    const base = [{ id: 'x', name: 'X', status: 'not-started' as const, path: '/score' }];
+    expect(updateNightPlanStep(base, 'x', { path: '//example.com/' })[0].path).toBeUndefined();
+    expect(updateNightPlanStep(base, 'x', { path: '/\\example.com/' })[0].path).toBeUndefined();
+    expect(updateNightPlanStep(base, 'x', { path: '/host/verse' })[0].path).toBe('/host/verse');
+  });
+
+  it('removing the last step leaves an empty plan ("No steps yet")', async () => {
+    const user = userEvent.setup();
+    const db = await unlockedDb();
+    await saveNightPlan(db, EVENT, [{ id: 'only', name: 'Only step', status: 'not-started' }]);
+    renderHost(db);
+    await waitFor(() => expect(screen.getByTestId('night-plan-step-only')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Edit plan' }));
+    await user.click(screen.getByRole('button', { name: 'Remove Only step' }));
+    await waitFor(() => expect(screen.getByText('No steps yet. Tap Edit plan to add one.')).toBeInTheDocument());
+    expect(normalizeNightPlan(await db.get(P))).toEqual([]);
+    // Start fresh keeps it empty too.
+    await startFresh(db, EVENT, 1700000000000);
+    expect(normalizeNightPlan(await db.get(P))).toEqual([]);
+    // A plan that was never saved still shows the default steps.
+    expect(normalizeNightPlan(null)).toHaveLength(5);
   });
 });
