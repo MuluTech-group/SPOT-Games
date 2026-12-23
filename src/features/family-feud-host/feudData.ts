@@ -1,0 +1,249 @@
+import { eventPath } from '../../lib/db/event';
+import { DEFAULT_POINTS } from '../../lib/domain/feudMatch';
+import type { TimerSettings } from '../../lib/domain/types';
+
+/** Game id used everywhere for Family Feud. */
+export const FEUD_GAME_ID = 'family-feud';
+export const DEFAULT_FEUD_TIMER_SECONDS = 90;
+export const DEFAULT_FEUD_RANK_POINTS: readonly number[] = DEFAULT_POINTS;
+export const MAX_BOXES = 10;
+/** Late saves are accepted this long after the timer ends. */
+export const GRACE_MS = 3000;
+
+/** One survey answer of a Family Feud question (content, staff only in practice). */
+export interface FeudContentAnswer {
+  text: string;
+  aliases: string[];
+  points?: number;
+}
+
+/** /events/{eventId}/content/feud/{questionId}. Entered at runtime by staff. Never commit real questions. */
+export interface FeudContentQuestion {
+  id: string;
+  text: string;
+  order: number;
+  ready: boolean;
+  multiplier: number;
+  /** Id of a general word list for suggestions, or null for plain boxes. */
+  wordList: string | null;
+  answers: FeudContentAnswer[];
+  offBoard: string[];
+}
+
+export type FeudStatus = 'closed' | 'open' | 'locked' | 'revealed';
+
+/**
+ * Value stored at games/family-feud/status. Locked and revealed are stored as
+ * objects the team page treats as open, so leaders still see the locked boxes
+ * and their results (same trick as the emoji game).
+ */
+export const LOCKED_STATUS = { status: 'locked', state: 'open' } as const;
+export const REVEALED_STATUS = { status: 'revealed', state: 'open' } as const;
+
+export function phaseOf(raw: unknown): FeudStatus {
+  const v = raw && typeof raw === 'object' ? (raw as { status?: unknown }).status : raw;
+  return v === 'open' || v === 'locked' || v === 'revealed' ? v : 'closed';
+}
+
+export function storedStatus(phase: FeudStatus): unknown {
+  if (phase === 'locked') return { ...LOCKED_STATUS };
+  if (phase === 'revealed') return { ...REVEALED_STATUS };
+  return phase;
+}
+
+/** /events/{eventId}/games/family-feud. Public: never holds answers or aliases before the reveal. */
+export interface FeudGameState {
+  status: FeudStatus;
+  questionId: string | null;
+  questionText: string;
+  boxCount: number;
+  wordList: string | null;
+  opensAt: number | null;
+  endsAt: number | null;
+  lockedAt: number | null;
+}
+
+/** One box result shown to the team after scoring. */
+export interface FeudResultRow {
+  box: string;
+  result: string;
+  rank: number | null;
+  points: number;
+}
+
+/** /events/{eventId}/games/family-feud/submissions/{questionId}/{teamId} */
+export interface FeudSubmission {
+  boxes: string[];
+  updatedAt: number;
+  result?: { rows: FeudResultRow[]; total: number; scoredAt: number };
+}
+
+export const feudContentPath = (eventId: string) => eventPath('content/feud', eventId);
+export const feudQuestionPath = (eventId: string, questionId: string) => feudContentPath(eventId) + '/' + questionId;
+export const feudGamePath = (eventId: string) => eventPath('games/' + FEUD_GAME_ID, eventId);
+export const feudSubmissionsPath = (eventId: string, questionId: string) =>
+  feudGamePath(eventId) + '/submissions/' + questionId;
+export const feudSubmissionPath = (eventId: string, questionId: string, teamId: string) =>
+  feudSubmissionsPath(eventId, questionId) + '/' + teamId;
+export const feudRankPointsPath = (eventId: string) => eventPath('settings/feudRankPoints', eventId);
+
+export const CLOSED_STATE: FeudGameState = {
+  status: 'closed',
+  questionId: null,
+  questionText: '',
+  boxCount: 0,
+  wordList: null,
+  opensAt: null,
+  endsAt: null,
+  lockedAt: null,
+};
+
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+export function normalizeGameState(raw: Partial<Record<keyof FeudGameState, unknown>> | null | undefined): FeudGameState {
+  if (!raw || typeof raw !== 'object') return { ...CLOSED_STATE };
+  return {
+    status: phaseOf(raw.status),
+    questionId: typeof raw.questionId === 'string' ? raw.questionId : null,
+    questionText: typeof raw.questionText === 'string' ? raw.questionText : '',
+    boxCount: Math.max(0, Math.min(MAX_BOXES, Math.floor(num(raw.boxCount) ?? 0))),
+    wordList: typeof raw.wordList === 'string' && raw.wordList ? raw.wordList : null,
+    opensAt: num(raw.opensAt),
+    endsAt: num(raw.endsAt),
+    lockedAt: num(raw.lockedAt),
+  };
+}
+
+/** Turns a Firebase value that may be an array or an object keyed by index into an array. */
+export function toList<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value.filter((v) => v != null) as T[];
+  if (value && typeof value === 'object') {
+    return Object.keys(value as Record<string, unknown>)
+      .sort((a, b) => Number(a) - Number(b))
+      .map((k) => (value as Record<string, T>)[k])
+      .filter((v) => v != null);
+  }
+  return [];
+}
+
+const str = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
+
+/** Reads the stored question map into a sorted list. */
+export function readStoredQuestions(raw: unknown): FeudContentQuestion[] {
+  if (!raw || typeof raw !== 'object') return [];
+  const out: FeudContentQuestion[] = [];
+  for (const [id, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (!value || typeof value !== 'object') continue;
+    const q = value as Record<string, unknown>;
+    const answers = toList<Record<string, unknown>>(q.answers)
+      .filter((a) => a && typeof a === 'object')
+      .map((a) => ({
+        text: str(a.text),
+        aliases: toList<unknown>(a.aliases).map(str).filter(Boolean),
+        points: num(a.points) ?? undefined,
+      }));
+    out.push({
+      id,
+      text: str(q.text),
+      order: num(q.order) ?? Number.MAX_SAFE_INTEGER,
+      ready: q.ready !== false,
+      multiplier: num(q.multiplier) && (num(q.multiplier) as number) > 0 ? (num(q.multiplier) as number) : 1,
+      wordList: typeof q.wordList === 'string' && q.wordList.trim() ? q.wordList.trim() : null,
+      answers,
+      offBoard: toList<unknown>(q.offBoard).map(str).filter(Boolean),
+    });
+  }
+  return out.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+}
+
+/** Questions that can be played: ready and with at least one answer. */
+export function playOrder(questions: readonly FeudContentQuestion[]): FeudContentQuestion[] {
+  return questions.filter((q) => q.ready && q.answers.length > 0);
+}
+
+export function boxCountOf(question: FeudContentQuestion): number {
+  return Math.max(1, Math.min(MAX_BOXES, question.answers.length));
+}
+
+/** Boxes of a stored submission, padded/cut to the box count. */
+export function readBoxes(sub: Partial<FeudSubmission> | null | undefined, boxCount: number): string[] {
+  const stored = toList<unknown>(sub?.boxes).map(str);
+  return Array.from({ length: boxCount }, (_, i) => stored[i] ?? '');
+}
+
+/** Timer length in seconds from settings.timers (timer id "family-feud"). Default 90. */
+export function feudTimerSeconds(timers: TimerSettings | null | undefined): number {
+  const list = toList<{ id?: string; name?: string; seconds?: number }>(timers?.timers);
+  const found =
+    list.find((t) => t.id === FEUD_GAME_ID) ??
+    list.find((t) => typeof t.name === 'string' && t.name.trim().toLowerCase() === 'family feud');
+  const seconds = Number(found?.seconds);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_FEUD_TIMER_SECONDS;
+}
+
+/** Points by rank from settings.feudRankPoints, falling back to 10..1. */
+export function readRankPoints(raw: unknown): number[] {
+  const list = toList<unknown>(raw).map(Number);
+  const out = DEFAULT_FEUD_RANK_POINTS.map((d, i) => (Number.isFinite(list[i]) && list[i] >= 0 ? list[i] : d));
+  return out;
+}
+
+export function secondsLeft(endsAt: number | null, now: number): number {
+  if (endsAt === null) return 0;
+  return Math.max(0, Math.ceil((endsAt - now) / 1000));
+}
+
+/** Time from which saved answers count as final: endsAt (or the early lock) plus the grace. */
+export function scoringDueAt(state: FeudGameState): number | null {
+  if (state.status !== 'open' && state.status !== 'locked') return null;
+  if (state.status === 'locked' && state.lockedAt !== null) {
+    const end = state.endsAt === null ? state.lockedAt : Math.min(state.endsAt, state.lockedAt);
+    return end + GRACE_MS;
+  }
+  return state.endsAt === null ? null : state.endsAt + GRACE_MS;
+}
+
+/** True when the boxes can no longer be edited on the leader phone. */
+export function boxesLocked(state: FeudGameState, now: number): boolean {
+  if (state.status !== 'open') return true;
+  return state.endsAt !== null && now >= state.endsAt;
+}
+
+/** Fixed score log id: one entry per team per question. */
+export function scoreEntryId(questionId: string, teamId: string): string {
+  return 'feud-' + questionId + '-' + teamId;
+}
+
+export function localBoxesKey(eventId: string, questionId: string, teamId: string): string {
+  return 'spot-games:feud:' + eventId + ':' + questionId + ':' + teamId;
+}
+
+/**
+ * FAKE sample questions for tests and DEMO MODE only. Not real event content.
+ */
+export const FAKE_FEUD_QUESTIONS: Record<string, Omit<FeudContentQuestion, 'id'>> = {
+  'fake-feud-1': {
+    text: 'Name a fake fruit',
+    order: 1,
+    ready: true,
+    multiplier: 1,
+    wordList: 'demo',
+    answers: [
+      { text: 'Fake apple', aliases: ['apple fake'] },
+      { text: 'Fake banana', aliases: [] },
+      { text: 'Fake cherry', aliases: [] },
+      { text: 'Fake date', aliases: [] },
+      { text: 'Fake elderberry', aliases: [] },
+    ],
+    offBoard: ['Fake kiwi'],
+  },
+  'fake-feud-2': {
+    text: 'Name a fake animal',
+    order: 2,
+    ready: true,
+    multiplier: 2,
+    wordList: null,
+    answers: Array.from({ length: 8 }, (_, i) => ({ text: 'Fake animal ' + (i + 1), aliases: [] })),
+    offBoard: [],
+  },
+};

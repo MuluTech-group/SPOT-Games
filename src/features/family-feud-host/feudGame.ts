@@ -1,0 +1,400 @@
+import type { Db } from '../../lib/db/types';
+import { eventPath } from '../../lib/db/event';
+import { scoreTeam, tokens, type FeudQuestion } from '../../lib/domain/feudMatch';
+import type { ScoreEntry, Team, TimerSettings } from '../../lib/domain/types';
+import {
+  GRACE_MS,
+  LOCKED_STATUS,
+  REVEALED_STATUS,
+  boxCountOf,
+  feudGamePath,
+  feudQuestionPath,
+  feudRankPointsPath,
+  feudSubmissionPath,
+  feudSubmissionsPath,
+  feudTimerSeconds,
+  normalizeGameState,
+  playOrder,
+  readBoxes,
+  readRankPoints,
+  readStoredQuestions,
+  scoreEntryId,
+  scoringDueAt,
+  storedStatus,
+  feudContentPath,
+  type FeudContentQuestion,
+  type FeudGameState,
+  type FeudResultRow,
+  type FeudSubmission,
+} from './feudData';
+
+export interface ActionResult {
+  ok: boolean;
+  message: string;
+}
+
+type ScoreLog = Record<string, ScoreEntry>;
+
+async function readState(db: Db, eventId: string): Promise<FeudGameState> {
+  return normalizeGameState(await db.get<Partial<FeudGameState>>(feudGamePath(eventId)));
+}
+
+async function readQuestions(db: Db, eventId: string): Promise<FeudContentQuestion[]> {
+  return playOrder(readStoredQuestions(await db.get<unknown>(feudContentPath(eventId))));
+}
+
+/** Public fields copied when a question becomes current. Never answers or aliases. */
+function publicFields(q: FeudContentQuestion) {
+  return { questionId: q.id, questionText: q.text, boxCount: boxCountOf(q), wordList: q.wordList };
+}
+
+/** Opens a question for answers. Without questionId, opens the current one or the first. */
+export async function openQuestion(db: Db, eventId: string, questionId?: string, now: number = db.now()): Promise<ActionResult> {
+  const list = await readQuestions(db, eventId);
+  if (list.length === 0) return { ok: false, message: 'No ready Family Feud questions yet.' };
+  const state = await readState(db, eventId);
+  if (state.status === 'open' || state.status === 'locked') return { ok: false, message: 'Finish the current question first.' };
+  const id = questionId ?? state.questionId ?? list[0].id;
+  const q = list.find((x) => x.id === id);
+  if (!q) return { ok: false, message: 'That question is not ready.' };
+  const seconds = feudTimerSeconds(await db.get<TimerSettings>(eventPath('settings/timers', eventId)));
+  await db.update(feudGamePath(eventId), {
+    status: 'open',
+    ...publicFields(q),
+    opensAt: now,
+    endsAt: now + seconds * 1000,
+    lockedAt: null,
+  });
+  return { ok: true, message: 'Question opened for ' + seconds + ' seconds.' };
+}
+
+/** Stops answers early. */
+export async function lockQuestion(db: Db, eventId: string, now: number = db.now()): Promise<ActionResult> {
+  const tx = await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
+    const state = normalizeGameState(current as Partial<FeudGameState> | null);
+    if (state.status !== 'open') return undefined;
+    return { ...(current ?? {}), status: { ...LOCKED_STATUS }, lockedAt: now };
+  });
+  return tx.committed ? { ok: true, message: 'Boxes locked. Scoring follows in a few seconds.' } : { ok: false, message: 'The question is not open.' };
+}
+
+interface Scored {
+  teamId: string;
+  rows: FeudResultRow[];
+  total: number;
+}
+
+function toMatchQuestion(q: FeudContentQuestion): FeudQuestion {
+  return { answers: q.answers.map((a) => ({ text: a.text, aliases: a.aliases })), offBoard: q.offBoard };
+}
+
+/** Scores every team for the question from the saved submissions. Pure. */
+export function scoreAllTeams(
+  q: FeudContentQuestion,
+  teamIds: readonly string[],
+  subs: Record<string, FeudSubmission>,
+  rankPoints: readonly number[],
+): Scored[] {
+  const boxCount = boxCountOf(q);
+  const match = toMatchQuestion(q);
+  return teamIds.map((teamId) => {
+    const boxes = readBoxes(subs[teamId], boxCount);
+    const s = scoreTeam(boxes, match, rankPoints);
+    return {
+      teamId,
+      rows: s.rows.map((r) => ({ ...r, points: r.points * q.multiplier })),
+      total: s.total * q.multiplier,
+    };
+  });
+}
+
+let keyCounter = 0;
+function newKey(): string {
+  const chars = '-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz';
+  let time = Date.now();
+  let stamp = '';
+  for (let i = 0; i < 8; i++) {
+    stamp = chars.charAt(time % 64) + stamp;
+    time = Math.floor(time / 64);
+  }
+  keyCounter = (keyCounter + 1) % 4096;
+  let random = '';
+  for (let i = 0; i < 9; i++) random += chars.charAt(Math.floor(Math.random() * 64));
+  return stamp + random + keyCounter.toString(36).padStart(3, '0');
+}
+
+function isActive(e: ScoreEntry | undefined): boolean {
+  return Boolean(e && !e.undone && !e.undoOf);
+}
+
+/** Entries (any id) that belong to this team and question and still count. */
+function activeEntriesFor(log: ScoreLog, questionId: string, teamId: string): string[] {
+  const fixed = scoreEntryId(questionId, teamId);
+  return Object.keys(log).filter((id) => {
+    const e = log[id];
+    if (!isActive(e) || e.teamId !== teamId) return false;
+    return id === fixed || id.startsWith(fixed + '-r');
+  });
+}
+
+function makeEntry(teamId: string, points: number, q: FeudContentQuestion, now: number): ScoreEntry {
+  return {
+    teamId,
+    points,
+    categoryId: 'games',
+    activityId: 'family-feud',
+    reason: 'Family Feud: ' + q.text + (q.multiplier !== 1 ? ' (x' + q.multiplier + ')' : '') + ' [feud:' + q.id + ']',
+    at: now,
+    byRole: 'host',
+    undone: false,
+    undoOf: null,
+  };
+}
+
+/**
+ * Writes the scores of one scoring run in a single score log transaction.
+ * mode 'score': skips any team that already has an entry for this question (even an
+ * undone one), so a second tap, a refresh or a second host device never doubles points.
+ * mode 'rescore': undoes the team's current entry (marked undone plus an undo audit
+ * entry) and writes the new points under a new id.
+ */
+async function writeScores(
+  db: Db,
+  eventId: string,
+  q: FeudContentQuestion,
+  scored: readonly Scored[],
+  mode: 'score' | 'rescore',
+  now: number,
+): Promise<number> {
+  let written = 0;
+  await db.runTransaction<ScoreLog>(eventPath('scoreLog', eventId), (current) => {
+    const log: ScoreLog = { ...(current ?? {}) };
+    written = 0;
+    for (const s of scored) {
+      const fixed = scoreEntryId(q.id, s.teamId);
+      if (mode === 'score') {
+        const exists = Object.keys(log).some((id) => id === fixed || id.startsWith(fixed + '-r'));
+        if (exists) continue;
+        log[fixed] = makeEntry(s.teamId, s.total, q, now);
+        written += 1;
+        continue;
+      }
+      const active = activeEntriesFor(log, q.id, s.teamId);
+      if (active.length === 1 && log[active[0]].points === s.total) continue;
+      for (const id of active) {
+        const original = log[id];
+        log[id] = { ...original, undone: true };
+        log[newKey()] = { ...original, at: now, reason: 'Undo: ' + original.reason, undone: true, undoOf: id };
+      }
+      let round = 1;
+      while (log[fixed + '-r' + round]) round += 1;
+      log[fixed + '-r' + round] = { ...makeEntry(s.teamId, s.total, q, now), reason: makeEntry(s.teamId, s.total, q, now).reason + ' (rescored)' };
+      written += 1;
+    }
+    return written === 0 && mode === 'rescore' ? undefined : log;
+  });
+  return written;
+}
+
+async function saveResults(db: Db, eventId: string, q: FeudContentQuestion, scored: readonly Scored[], now: number): Promise<void> {
+  const boxCount = boxCountOf(q);
+  const subs = (await db.get<Record<string, FeudSubmission>>(feudSubmissionsPath(eventId, q.id))) ?? {};
+  const values: Record<string, unknown> = {};
+  for (const s of scored) {
+    values[s.teamId + '/boxes'] = readBoxes(subs[s.teamId], boxCount);
+    values[s.teamId + '/result'] = { rows: s.rows, total: s.total, scoredAt: now };
+  }
+  if (scored.length) await db.update(feudSubmissionsPath(eventId, q.id), values);
+}
+
+async function computeScores(db: Db, eventId: string, q: FeudContentQuestion): Promise<Scored[]> {
+  const teams = (await db.get<Record<string, Team>>(eventPath('teams', eventId))) ?? {};
+  const subs = (await db.get<Record<string, FeudSubmission>>(feudSubmissionsPath(eventId, q.id))) ?? {};
+  const rankPoints = readRankPoints(await db.get<unknown>(feudRankPointsPath(eventId)));
+  return scoreAllTeams(q, Object.keys(teams).sort(), subs, rankPoints);
+}
+
+export interface ScoreResult extends ActionResult {
+  scoredTeams: number;
+}
+
+/**
+ * Scores every team for the current question and locks the boxes.
+ * Safe to call from several host devices: entries use fixed ids and teams that
+ * already have an entry are skipped.
+ */
+export async function scoreQuestion(db: Db, eventId: string, now: number = db.now()): Promise<ScoreResult> {
+  const state = await readState(db, eventId);
+  if (!state.questionId || (state.status !== 'open' && state.status !== 'locked')) {
+    return { ok: false, message: 'No question to score.', scoredTeams: 0 };
+  }
+  const q = readStoredQuestions(await db.get<unknown>(feudContentPath(eventId))).find((x) => x.id === state.questionId);
+  if (!q) return { ok: false, message: 'The current question was not found.', scoredTeams: 0 };
+  const scored = await computeScores(db, eventId, q);
+  const written = await writeScores(db, eventId, q, scored, 'score', now);
+  await saveResults(db, eventId, q, scored, now);
+  await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
+    const s = normalizeGameState(current as Partial<FeudGameState> | null);
+    if (s.questionId !== q.id || s.status !== 'open') return undefined;
+    return { ...(current ?? {}), status: { ...LOCKED_STATUS }, lockedAt: s.endsAt ?? now };
+  });
+  return { ok: true, message: 'Scored ' + scored.length + ' team(s)' + (written === 0 ? ' (already scored).' : '.'), scoredTeams: scored.length };
+}
+
+/** Scores automatically when the time (plus grace) is over. Called by the host page. */
+export async function scoreIfDue(db: Db, eventId: string, now: number = db.now()): Promise<ScoreResult | null> {
+  const state = await readState(db, eventId);
+  const due = scoringDueAt(state);
+  if (due === null || now < due || !state.questionId) return null;
+  const subs = (await db.get<Record<string, FeudSubmission>>(feudSubmissionsPath(eventId, state.questionId))) ?? {};
+  const teams = (await db.get<Record<string, Team>>(eventPath('teams', eventId))) ?? {};
+  const log = (await db.get<ScoreLog>(eventPath('scoreLog', eventId))) ?? {};
+  const teamIds = Object.keys(teams);
+  const allScored =
+    teamIds.length > 0 &&
+    teamIds.every((t) => {
+      const fixed = scoreEntryId(state.questionId as string, t);
+      return Object.keys(log).some((id) => id === fixed || id.startsWith(fixed + '-r'));
+    });
+  const resultsSaved = teamIds.every((t) => Boolean(subs[t]?.result));
+  if (allScored && resultsSaved && state.status === 'locked') return null;
+  return scoreQuestion(db, eventId, now);
+}
+
+/** Reveals the board. Scores first if scoring has not happened yet. */
+export async function revealQuestion(db: Db, eventId: string, now: number = db.now()): Promise<ActionResult> {
+  const state = await readState(db, eventId);
+  if (!state.questionId || (state.status !== 'open' && state.status !== 'locked')) {
+    return { ok: false, message: 'Open a question first.' };
+  }
+  await scoreQuestion(db, eventId, now);
+  await db.update(feudGamePath(eventId), { status: { ...REVEALED_STATUS } });
+  return { ok: true, message: 'Board revealed.' };
+}
+
+/** Moves to the next question in play order (closed, not yet open). */
+export async function nextQuestion(db: Db, eventId: string): Promise<ActionResult> {
+  const list = await readQuestions(db, eventId);
+  const state = await readState(db, eventId);
+  if (state.status === 'open' || state.status === 'locked') return { ok: false, message: 'Reveal the current question first.' };
+  const index = state.questionId ? list.findIndex((q) => q.id === state.questionId) : -1;
+  const next = list[index + 1];
+  if (!next) {
+    await db.update(feudGamePath(eventId), { status: 'closed' });
+    return { ok: false, message: 'That was the last question.' };
+  }
+  await db.update(feudGamePath(eventId), {
+    status: 'closed',
+    ...publicFields(next),
+    opensAt: null,
+    endsAt: null,
+    lockedAt: null,
+  });
+  return { ok: true, message: 'Next question ready. Press Open.' };
+}
+
+/** Selects a question from the list (closed). */
+export async function selectQuestion(db: Db, eventId: string, questionId: string): Promise<ActionResult> {
+  const state = await readState(db, eventId);
+  if (state.status === 'open' || state.status === 'locked') return { ok: false, message: 'Reveal the current question first.' };
+  const q = (await readQuestions(db, eventId)).find((x) => x.id === questionId);
+  if (!q) return { ok: false, message: 'That question is not ready.' };
+  await db.update(feudGamePath(eventId), { status: 'closed', ...publicFields(q), opensAt: null, endsAt: null, lockedAt: null });
+  return { ok: true, message: 'Question selected. Press Open.' };
+}
+
+/** Label of the one main host button for the current status. */
+export function mainButtonLabel(status: FeudGameState['status']): 'Open' | 'Lock' | 'Reveal' | 'Next' {
+  if (status === 'open') return 'Lock';
+  if (status === 'locked') return 'Reveal';
+  if (status === 'revealed') return 'Next';
+  return 'Open';
+}
+
+export async function pressMainButton(db: Db, eventId: string): Promise<ActionResult> {
+  const state = await readState(db, eventId);
+  const label = mainButtonLabel(state.status);
+  if (label === 'Lock') return lockQuestion(db, eventId);
+  if (label === 'Reveal') return revealQuestion(db, eventId);
+  if (label === 'Next') return nextQuestion(db, eventId);
+  return openQuestion(db, eventId);
+}
+
+export interface NotMatchedGroup {
+  text: string;
+  key: string;
+  count: number;
+  teamIds: string[];
+}
+
+const groupKey = (text: string) => tokens(text).join(' ');
+
+/** Groups unmatched (and duplicate) texts across all teams, most common first. */
+export function groupNotMatched(subs: Record<string, FeudSubmission> | null | undefined): NotMatchedGroup[] {
+  const groups = new Map<string, NotMatchedGroup>();
+  for (const [teamId, sub] of Object.entries(subs ?? {})) {
+    for (const row of toRows(sub)) {
+      if (row.rank !== null || !row.box.trim()) continue;
+      const key = groupKey(row.box) || row.box.trim().toLowerCase();
+      const g = groups.get(key) ?? { text: row.box.trim(), key, count: 0, teamIds: [] };
+      g.count += 1;
+      g.teamIds.push(teamId);
+      groups.set(key, g);
+    }
+  }
+  return [...groups.values()].sort((a, b) => b.count - a.count || a.text.localeCompare(b.text));
+}
+
+function toRows(sub: FeudSubmission | undefined): FeudResultRow[] {
+  const rows = sub?.result?.rows;
+  if (!rows) return [];
+  return Array.isArray(rows) ? rows.filter(Boolean) : Object.values(rows as Record<string, FeudResultRow>);
+}
+
+/**
+ * "Count as...": adds the text as an alias of answer number answerRank for this
+ * question, then rescores every team once (earlier entries are undone and replaced).
+ */
+export async function countAs(
+  db: Db,
+  eventId: string,
+  questionId: string,
+  text: string,
+  answerRank: number,
+  now: number = db.now(),
+): Promise<ScoreResult> {
+  const alias = text.trim();
+  if (!alias) return { ok: false, message: 'Nothing to add.', scoredTeams: 0 };
+  const path = feudQuestionPath(eventId, questionId);
+  let problem: string | null = null;
+  await db.runTransaction<Record<string, unknown>>(path, (current) => {
+    problem = null;
+    if (!current) {
+      problem = 'The question was not found.';
+      return undefined;
+    }
+    const q = readStoredQuestions({ [questionId]: current })[0];
+    const idx = answerRank - 1;
+    if (!q || idx < 0 || idx >= q.answers.length) {
+      problem = 'That answer number does not exist.';
+      return undefined;
+    }
+    const answers = q.answers.map((a, i) =>
+      i === idx
+        ? { ...a, aliases: a.aliases.some((x) => groupKey(x) === groupKey(alias)) ? a.aliases : [...a.aliases, alias] }
+        : { ...a, aliases: [...a.aliases] },
+    );
+    // The counted text is no longer an off-board look-alike for this question.
+    const offBoard = q.offBoard.filter((x) => groupKey(x) !== groupKey(alias));
+    return { ...current, answers, offBoard };
+  });
+  if (problem) return { ok: false, message: problem, scoredTeams: 0 };
+  const q = readStoredQuestions(await db.get<unknown>(feudContentPath(eventId))).find((x) => x.id === questionId);
+  if (!q) return { ok: false, message: 'The question was not found.', scoredTeams: 0 };
+  const scored = await computeScores(db, eventId, q);
+  const written = await writeScores(db, eventId, q, scored, 'rescore', now);
+  await saveResults(db, eventId, q, scored, now);
+  return { ok: true, message: 'Counted "' + alias + '" as answer ' + answerRank + '. Rescored ' + written + ' team(s).', scoredTeams: written };
+}
+
+export { GRACE_MS, feudSubmissionPath, storedStatus };

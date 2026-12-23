@@ -1,0 +1,275 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { PinGate } from '../auth/PinGate';
+import type { Db } from '../../lib/db/types';
+import { db as appDb, EVENT_ID } from '../../lib/db';
+import { eventPath } from '../../lib/db/event';
+import { useNow } from '../../lib/db/useNow';
+import type { Team } from '../../lib/domain/types';
+import {
+  feudContentPath,
+  feudGamePath,
+  feudSubmissionsPath,
+  normalizeGameState,
+  playOrder,
+  readStoredQuestions,
+  scoringDueAt,
+  secondsLeft,
+  toList,
+  type FeudContentQuestion,
+  type FeudGameState,
+  type FeudSubmission,
+} from './feudData';
+import {
+  countAs,
+  groupNotMatched,
+  mainButtonLabel,
+  pressMainButton,
+  scoreIfDue,
+  selectQuestion,
+} from './feudGame';
+import './family-feud.css';
+
+interface PageProps {
+  db?: Db;
+  eventId?: string;
+}
+
+function useValue<T>(db: Db, path: string): T | null {
+  const [state, setState] = useState<{ path: string; value: T | null }>({ path, value: null });
+  useEffect(() => db.subscribe<T>(path, (value) => setState({ path, value })), [db, path]);
+  return state.path === path ? state.value : null;
+}
+
+/** Family Feud host page (/host/family-feud), behind the staff PIN. ?view=screen shows the projector view. */
+export default function FamilyFeudHostPage({ db = appDb, eventId = EVENT_ID }: PageProps) {
+  const [params] = useSearchParams();
+  const screenView = params.get('view') === 'screen';
+  return (
+    <PinGate title="Family Feud" db={db} eventId={eventId}>
+      {screenView ? <ProjectorView db={db} eventId={eventId} /> : <HostView db={db} eventId={eventId} />}
+    </PinGate>
+  );
+}
+
+function useGame(db: Db, eventId: string) {
+  const rawState = useValue<Partial<FeudGameState>>(db, feudGamePath(eventId));
+  const rawContent = useValue<unknown>(db, feudContentPath(eventId));
+  const state = normalizeGameState(rawState);
+  const questions = useMemo(() => readStoredQuestions(rawContent), [rawContent]);
+  const list = useMemo(() => playOrder(questions), [questions]);
+  const current = state.questionId ? questions.find((q) => q.id === state.questionId) ?? null : null;
+  return { state, questions, list, current };
+}
+
+function useSubmissions(db: Db, eventId: string, questionId: string | null) {
+  return (
+    useValue<Record<string, FeudSubmission>>(
+      db,
+      questionId ? feudSubmissionsPath(eventId, questionId) : feudGamePath(eventId) + '/submissions/_none',
+    ) ?? {}
+  );
+}
+
+function HostView({ db, eventId }: { db: Db; eventId: string }) {
+  const { state, list, current } = useGame(db, eventId);
+  const teams = useValue<Record<string, Team>>(db, eventPath('teams', eventId)) ?? {};
+  const subs = useSubmissions(db, eventId, state.questionId);
+  const now = useNow(db, 250);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const run = (p: Promise<{ message: string }>) => {
+    p.then((r) => setMessage(r.message)).catch(() => setMessage('Could not save. Check the connection and try again.'));
+  };
+
+  // The host device scores every team by itself once the time (plus grace) is over.
+  const due = scoringDueAt(state);
+  useEffect(() => {
+    if (due === null || now < due) return;
+    scoreIfDue(db, eventId).catch(() => undefined);
+  }, [db, eventId, due, now]);
+
+  const teamIds = Object.keys(teams);
+  const answering = teamIds.filter((id) => {
+    const boxes = toList<unknown>(subs[id]?.boxes);
+    return boxes.some((b) => typeof b === 'string' && b.trim() !== '');
+  }).length;
+  const label = mainButtonLabel(state.status);
+  const busy = state.status === 'open' || state.status === 'locked';
+  const left = secondsLeft(state.endsAt, now);
+  const scored = state.status === 'locked' || state.status === 'revealed';
+  const notMatched = scored ? groupNotMatched(subs) : [];
+
+  return (
+    <section className="page feud-host">
+      <h1>Family Feud</h1>
+      <p>
+        <a href="?view=screen" target="_blank" rel="noreferrer">Open projector view</a>
+      </p>
+      {message ? <p role="status" className="feud-message">{message}</p> : null}
+
+      <section className="feud-card" aria-labelledby="feud-current-title">
+        <h2 id="feud-current-title">Current question</h2>
+        <p data-testid="feud-status">
+          Status: <strong>{state.status}</strong>
+          {state.status === 'open' ? <span data-testid="feud-countdown"> · {left === 0 ? "Time's up" : left + ' s'}</span> : null}
+        </p>
+        {current ? (
+          <div>
+            <p className="feud-question" data-testid="feud-current-text">{current.text}</p>
+            <p className="muted">
+              {current.answers.length} answer(s) · multiplier x{current.multiplier}
+            </p>
+            <ol className="feud-board">
+              {current.answers.map((a, i) => (
+                <li key={i}>
+                  {i + 1}. {a.text}
+                </li>
+              ))}
+            </ol>
+          </div>
+        ) : (
+          <p className="muted">No question selected.</p>
+        )}
+        <p data-testid="feud-answering">
+          {answering} of {teamIds.length} teams answering
+        </p>
+        <div className="feud-buttons">
+          <button
+            type="button"
+            className="btn btn-primary feud-main-button"
+            data-testid="feud-main-button"
+            onClick={() => run(pressMainButton(db, eventId))}
+            disabled={list.length === 0}
+          >
+            {label}
+          </button>
+        </div>
+      </section>
+
+      {scored && current ? (
+        <section className="feud-card" aria-labelledby="feud-scores-title">
+          <h2 id="feud-scores-title">Scores</h2>
+          <ul className="feud-scores">
+            {teamIds
+              .filter((id) => subs[id]?.result)
+              .sort((a, b) => (subs[b]?.result?.total ?? 0) - (subs[a]?.result?.total ?? 0))
+              .map((id) => (
+                <li key={id}>
+                  {teams[id]?.name ?? id}: {subs[id]?.result?.total ?? 0}
+                </li>
+              ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {scored && current ? (
+        <section className="feud-card" aria-labelledby="feud-notmatched-title">
+          <h2 id="feud-notmatched-title">Not matched</h2>
+          <p className="muted">Optional: count a missed text as one of the answers. Every team is rescored once.</p>
+          {notMatched.length === 0 ? <p className="muted">Every typed answer matched.</p> : null}
+          <ul className="feud-notmatched">
+            {notMatched.map((g) => (
+              <NotMatchedRow
+                key={g.key}
+                text={g.text}
+                count={g.count}
+                answers={current.answers.map((a) => a.text)}
+                onCount={(rank) => run(countAs(db, eventId, current.id, g.text, rank))}
+              />
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <section className="feud-card" aria-labelledby="feud-list-title">
+        <h2 id="feud-list-title">Questions in play order ({list.length})</h2>
+        {list.length === 0 ? <p className="muted">No ready Family Feud questions yet.</p> : null}
+        <ol className="feud-list">
+          {list.map((q, i) => (
+            <li key={q.id} className={q.id === state.questionId ? 'feud-selected' : ''}>
+              <button type="button" onClick={() => run(selectQuestion(db, eventId, q.id))} disabled={busy}>
+                {i + 1}. {q.text} <span className="muted">({q.answers.length} answers)</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </section>
+    </section>
+  );
+}
+
+function NotMatchedRow({
+  text,
+  count,
+  answers,
+  onCount,
+}: {
+  text: string;
+  count: number;
+  answers: string[];
+  onCount: (rank: number) => void;
+}) {
+  const [rank, setRank] = useState('1');
+  return (
+    <li className="feud-notmatched-row">
+      <span>
+        "{text}" · {count} team(s)
+      </span>
+      <select aria-label={'Count "' + text + '" as'} value={rank} onChange={(e) => setRank(e.target.value)}>
+        {answers.map((a, i) => (
+          <option key={i} value={String(i + 1)}>
+            {i + 1}. {a}
+          </option>
+        ))}
+      </select>
+      <button type="button" onClick={() => onCount(Number(rank))}>
+        Count as...
+      </button>
+    </li>
+  );
+}
+
+function ProjectorView({ db, eventId }: { db: Db; eventId: string }) {
+  const { state, current } = useGame(db, eventId);
+  const now = useNow(db, 250);
+  const left = secondsLeft(state.endsAt, now);
+  const revealed = state.status === 'revealed';
+  const visible = state.questionId !== null && state.status !== 'closed';
+  const answers = current?.answers ?? [];
+  // Reveal from the last rank up to number 1.
+  const fromBottom = answers.map((a, i) => ({ ...a, rank: i + 1 })).reverse();
+
+  return (
+    <section className="feud-screen" data-testid="feud-screen">
+      <h1>Family Feud</h1>
+      {!visible ? <p className="feud-screen-wait">Get ready…</p> : null}
+      {visible ? (
+        <>
+          <p className="feud-screen-question" data-testid="feud-screen-question">{state.questionText}</p>
+          {state.status === 'open' ? (
+            <p className="feud-screen-timer" data-testid="feud-screen-timer">{left === 0 ? "Time's up" : left}</p>
+          ) : null}
+          {state.status === 'locked' ? <p className="feud-screen-timer">Answers locked</p> : null}
+          {revealed ? (
+            <ol className="feud-screen-board" data-testid="feud-screen-board">
+              {fromBottom.map((a) => (
+                <li key={a.rank}>
+                  <strong>{a.rank}</strong> {a.text}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <ol className="feud-screen-board" aria-label="Hidden answers">
+              {answers.map((_, i) => (
+                <li key={i}>{i + 1}</li>
+              ))}
+            </ol>
+          )}
+        </>
+      ) : null}
+    </section>
+  );
+}
+
+export type { FeudContentQuestion };
