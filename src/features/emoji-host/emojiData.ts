@@ -1,4 +1,5 @@
 import type { ScoreEntry, ScoringSettings, TimerSettings } from '../../lib/domain/types';
+import { checkEmojiQuestion, emojiId } from '../questions/questionLimits';
 import { eventPath } from '../../lib/db/event';
 
 /** Difficulty levels of an emoji puzzle. */
@@ -240,49 +241,31 @@ export function validateEmojiContent(text: string): ValidationResult {
 
   list.forEach((raw, index) => {
     const label = 'Question ' + (index + 1);
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-      errors.push(label + ': must be an object.');
-      return;
-    }
+    // Field rules shared with the backup restore (T51, #120).
+    errors.push(...checkEmojiQuestion(raw, label));
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
     const q = raw as Record<string, unknown>;
-    const id = typeof q.id === 'string' || typeof q.id === 'number' ? String(q.id).trim() : '';
-    if (!id) errors.push(label + ': missing id.');
-    else if (/[.#$/[\]]/.test(id)) errors.push(label + ': id contains an invalid character.');
-    else if (seen.has(id)) errors.push(label + ': duplicate id "' + id + '".');
+    const id = emojiId(raw);
+    if (id && seen.has(id)) errors.push(label + ': duplicate id "' + id + '".');
     seen.add(id);
 
     const level = typeof q.level === 'string' ? q.level.trim().toLowerCase() : '';
-    if (!(EMOJI_LEVELS as readonly string[]).includes(level)) {
-      errors.push(label + ': level must be easy, medium, hard, extreme, riddle or orthodox.');
-    }
-
     const emojis = typeof q.emojis === 'string' ? q.emojis.trim() : '';
-    if (!emojis) errors.push(label + ': emojis must not be empty.');
-
     const options: Record<Choice, string> = { A: '', B: '', C: '', D: '' };
-    let optionCount = 0;
     const rawOptions = q.options;
     if (Array.isArray(rawOptions)) {
-      optionCount = rawOptions.length;
       CHOICES.forEach((c, i) => {
         const v: unknown = rawOptions[i];
         options[c] = typeof v === 'string' ? v.trim() : '';
       });
     } else if (rawOptions && typeof rawOptions === 'object') {
       const obj = rawOptions as Record<string, unknown>;
-      const keys = Object.keys(obj);
-      optionCount = keys.length;
-      if (keys.some((k) => !(CHOICES as readonly string[]).includes(k))) optionCount = -1;
       CHOICES.forEach((c) => {
         const v = obj[c];
         options[c] = typeof v === 'string' ? v.trim() : '';
       });
     }
-    if (optionCount !== 4) errors.push(label + ': must have exactly four options (A, B, C, D).');
-    else if (CHOICES.some((c) => !options[c])) errors.push(label + ': every option A-D must be a non-empty text.');
-
     const answer = typeof q.answer === 'string' ? q.answer.trim().toUpperCase() : '';
-    if (!isChoice(answer)) errors.push(label + ': answer must be one of A, B, C, D.');
 
     questions.push({
       id,
