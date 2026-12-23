@@ -86,6 +86,10 @@ The rules are NOT published automatically by a deploy. The owner publishes them 
 1. In the Firebase console, open Authentication > Sign-in method and turn on Email/Password.
 2. In Authentication > Users, add the one shared staff user with an email address and a password
    of at least 6 characters. The password is the staff PIN. Do not write the email or password in the repo.
+   The staff password must be new and must not be the old PIN: the hash of the old PIN stays readable in
+   `settings` (anyone signed in, even anonymously, can read it), so reusing the old PIN would let
+   someone work it out. The app removes the stored PIN hash (`settings/staffPinHash`) when a staff
+   member signs in for the first time in staff mode.
 3. In the Netlify site for that environment, set `VITE_STAFF_EMAIL` to the staff user's email.
    Dev and test share one Firebase project, so they use the same staff user.
 4. Redeploy that Netlify site so the build picks up `VITE_STAFF_EMAIL` (Vite reads it at build time).
