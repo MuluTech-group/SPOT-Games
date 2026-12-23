@@ -15,6 +15,7 @@ import EarlyBirdPage from './features/earlybird';
 import VerseHostPage from './features/verse-host';
 import QuestionBoardPage from './features/questions';
 import FamilyFeudHostPage from './features/family-feud-host';
+import RehearsalPage from './features/rehearsal';
 
 /** All app routes, registered once. */
 export function AppRoutes() {
@@ -26,6 +27,7 @@ export function AppRoutes() {
       <Route path="/score/settings" element={<ScoreSettingsPage />} />
       <Route path="/earlybird" element={<EarlyBirdPage />} />
       <Route path="/host" element={<HostPage />} />
+      <Route path="/host/rehearsal" element={<RehearsalPage />} />
       <Route path="/host/verse" element={<VerseHostPage />} />
       <Route path="/host/emoji" element={<EmojiHostPage />} />
       <Route path="/host/questions" element={<QuestionBoardPage />} />
