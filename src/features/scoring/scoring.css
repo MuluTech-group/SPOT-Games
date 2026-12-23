@@ -1,0 +1,180 @@
+/* Scoring pages (mobile first, 360px). */
+.scoring-section {
+  background: #fff;
+  border: 1px solid #e6dcc3;
+  border-radius: 10px;
+  padding: 0.75rem 1rem 1rem;
+  margin-bottom: 1rem;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.scoring-section h2 {
+  margin: 0.25rem 0;
+}
+
+.scoring-page input,
+.scoring-page select {
+  font: inherit;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid #b8ad92;
+  border-radius: 8px;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+}
+
+.scoring-page label {
+  font-weight: 600;
+  margin-top: 0.3rem;
+}
+
+.scoring-page .btn {
+  justify-self: start;
+}
+
+.scoring-error {
+  color: var(--color-crimson);
+  font-weight: 600;
+}
+
+.scoring-status {
+  color: var(--color-emerald-dark);
+  font-weight: 600;
+}
+
+.scoring-team-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  max-height: 11rem;
+  overflow-y: auto;
+}
+
+.scoring-team-btn.is-selected {
+  background: var(--color-emerald);
+  color: #fff;
+  border-color: var(--color-emerald-dark);
+}
+
+.scoring-selected {
+  margin: 0;
+  font-weight: 600;
+}
+
+.scoring-log {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.scoring-log-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-bottom: 1px solid #efe8d6;
+  padding-bottom: 0.5rem;
+}
+
+.scoring-log-main {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 12rem;
+  overflow-wrap: anywhere;
+}
+
+.scoring-log-row.is-undone .scoring-log-main strong {
+  text-decoration: line-through;
+}
+
+.scoring-tag {
+  font-size: 0.8rem;
+  color: var(--color-muted);
+}
+
+.scoring-category {
+  border-top: 1px solid #efe8d6;
+  padding-top: 0.5rem;
+}
+
+.scoring-category-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.scoring-category h3 {
+  margin: 0.25rem 0;
+}
+
+.scoring-activity-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.5rem;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.scoring-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.scoring-inline-form input {
+  flex: 1 1 8rem;
+  width: auto;
+}
+
+.scoring-inline-form input.scoring-points-input {
+  flex: 0 1 5rem;
+  width: 5rem;
+}
+
+.scoring-inline-form label {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.scoring-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 10;
+}
+
+.scoring-dialog {
+  background: #fff;
+  border-radius: 10px;
+  padding: 1rem;
+  max-width: 22rem;
+  width: 100%;
+}
+
+.scoring-dialog-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.scoring-page .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

@@ -1,12 +1,343 @@
+import { useId, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
+import type { Db } from '../../lib/db/types';
+import { db as appDb, EVENT_ID } from '../../lib/db';
+import type { ScoringCategory, ScoringSettings, TimerSettings } from '../../lib/domain/types';
+import {
+  addActivity,
+  addCategory,
+  addTimer,
+  normalizeScoring,
+  normalizeTimers,
+  renameCategory,
+  scoringSettingsPath,
+  timerSettingsPath,
+  updateActivity,
+  updateTimer,
+  useScoringSettings,
+  useTimerSettings,
+  type EditResult,
+} from './scoringData';
+import './scoring.css';
 
-/** Score settings page, behind the staff PIN. */
-export default function Page() {
+interface PageProps {
+  db?: Db;
+  eventId?: string;
+}
+
+/** Score settings page (/score/settings), behind the staff PIN. */
+export default function Page({ db = appDb, eventId = EVENT_ID }: PageProps) {
   return (
-    <PinGate title="Score settings">
-      <section className="page">
-        <h1>Score settings</h1>
-      </section>
+    <PinGate title="Score settings" db={db} eventId={eventId}>
+      <ScoreSettings db={db} eventId={eventId} />
     </PinGate>
+  );
+}
+
+function errText(e: unknown): string {
+  return 'Could not save: ' + (e instanceof Error ? e.message : String(e));
+}
+
+function ScoreSettings({ db, eventId }: { db: Db; eventId: string }) {
+  const { scoring, loaded } = useScoringSettings(db, eventId);
+  return (
+    <section className="page scoring-page">
+      <h1>Score settings</h1>
+      <p>
+        <Link to="/score">Back to scoring</Link>
+      </p>
+      {!loaded ? <p className="muted">Loading…</p> : null}
+      <ScoringSection db={db} eventId={eventId} scoring={scoring} />
+      <TimersSection db={db} eventId={eventId} />
+    </section>
+  );
+}
+
+function ScoringSection({ db, eventId, scoring }: { db: Db; eventId: string; scoring: ScoringSettings }) {
+  const id = useId();
+  const [error, setError] = useState<string | null>(null);
+  const [newCategory, setNewCategory] = useState('');
+
+  /** Applies an edit to the latest stored scoring settings inside a transaction. */
+  async function edit(fn: (current: ScoringSettings) => EditResult<ScoringSettings>): Promise<boolean> {
+    let failure: string | null = null;
+    try {
+      await db.runTransaction<Partial<ScoringSettings>>(scoringSettingsPath(eventId), (current) => {
+        const result = fn(normalizeScoring(current));
+        if (!result.ok) {
+          failure = result.error;
+          return undefined;
+        }
+        failure = null;
+        return result.value;
+      });
+      setError(failure);
+      return failure === null;
+    } catch (e) {
+      setError(errText(e));
+      return false;
+    }
+  }
+
+  async function onAddCategory(event: FormEvent) {
+    event.preventDefault();
+    if (await edit((s) => addCategory(s, newCategory))) setNewCategory('');
+  }
+
+  return (
+    <section className="scoring-section" aria-labelledby={id + '-title'}>
+      <h2 id={id + '-title'}>Categories and activities</h2>
+      <p className="muted">Changing points only affects new entries. Past entries keep the points they were given.</p>
+      {error ? (
+        <p role="alert" className="scoring-error">
+          {error}
+        </p>
+      ) : null}
+      {scoring.categories.map((category) => (
+        <CategoryEditor key={category.id} category={category} edit={edit} />
+      ))}
+      <form className="scoring-inline-form" onSubmit={onAddCategory}>
+        <label htmlFor={id + '-new-cat'}>New category name</label>
+        <input id={id + '-new-cat'} value={newCategory} onChange={(e) => setNewCategory(e.target.value)} />
+        <button type="submit" className="btn">
+          Add category
+        </button>
+      </form>
+    </section>
+  );
+}
+
+function CategoryEditor({
+  category,
+  edit,
+}: {
+  category: ScoringCategory;
+  edit: (fn: (current: ScoringSettings) => EditResult<ScoringSettings>) => Promise<boolean>;
+}) {
+  const id = useId();
+  const [catName, setCatName] = useState<string | null>(null);
+  const [newName, setNewName] = useState('');
+  const [newPoints, setNewPoints] = useState('0');
+
+  async function onRename(event: FormEvent) {
+    event.preventDefault();
+    if (catName !== null && (await edit((s) => renameCategory(s, category.id, catName)))) setCatName(null);
+  }
+
+  async function onAddActivity(event: FormEvent) {
+    event.preventDefault();
+    if (await edit((s) => addActivity(s, category.id, newName, newPoints))) {
+      setNewName('');
+      setNewPoints('0');
+    }
+  }
+
+  return (
+    <div className="scoring-category">
+      <div className="scoring-category-head">
+        <h3>{category.name}</h3>
+        {catName === null ? (
+          <button type="button" className="btn" onClick={() => setCatName(category.name)} aria-label={'Rename category ' + category.name}>
+            Rename
+          </button>
+        ) : null}
+      </div>
+      {catName !== null ? (
+        <form className="scoring-inline-form" onSubmit={onRename}>
+          <label htmlFor={id + '-cat'}>Category name</label>
+          <input id={id + '-cat'} value={catName} onChange={(e) => setCatName(e.target.value)} />
+          <button type="submit" className="btn btn-primary">
+            Save
+          </button>
+          <button type="button" className="btn" onClick={() => setCatName(null)}>
+            Cancel
+          </button>
+        </form>
+      ) : null}
+      <ul className="scoring-activity-list" aria-label={category.name + ' activities'}>
+        {category.activities.map((activity) => (
+          <ActivityRow key={activity.id} activity={activity} edit={edit} />
+        ))}
+      </ul>
+      <form className="scoring-inline-form" onSubmit={onAddActivity}>
+        <label htmlFor={id + '-act'}>New activity in {category.name}</label>
+        <input id={id + '-act'} value={newName} onChange={(e) => setNewName(e.target.value)} />
+        <label htmlFor={id + '-pts'}>Points for new activity in {category.name}</label>
+        <input
+          id={id + '-pts'}
+          className="scoring-points-input"
+          inputMode="decimal"
+          value={newPoints}
+          onChange={(e) => setNewPoints(e.target.value)}
+        />
+        <button type="submit" className="btn">
+          Add activity
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function ActivityRow({
+  activity,
+  edit,
+}: {
+  activity: { id: string; name: string; points: number };
+  edit: (fn: (current: ScoringSettings) => EditResult<ScoringSettings>) => Promise<boolean>;
+}) {
+  const id = useId();
+  const [name, setName] = useState(activity.name);
+  const [points, setPoints] = useState(String(activity.points));
+  const [seen, setSeen] = useState({ name: activity.name, points: activity.points });
+
+  // Follow live changes from other devices unless... keep local edits in sync with stored values.
+  if (seen.name !== activity.name || seen.points !== activity.points) {
+    setSeen({ name: activity.name, points: activity.points });
+    setName(activity.name);
+    setPoints(String(activity.points));
+  }
+
+  const dirty = name !== activity.name || points !== String(activity.points);
+
+  async function onSave(event: FormEvent) {
+    event.preventDefault();
+    await edit((s) => updateActivity(s, activity.id, name, points));
+  }
+
+  return (
+    <li className="scoring-activity-row">
+      <form className="scoring-inline-form" onSubmit={onSave}>
+        <label htmlFor={id + '-name'} className="sr-only">
+          Name of {activity.name}
+        </label>
+        <input id={id + '-name'} value={name} onChange={(e) => setName(e.target.value)} aria-label={'Name of ' + activity.name} />
+        <label htmlFor={id + '-pts'} className="sr-only">
+          Points for {activity.name}
+        </label>
+        <input
+          id={id + '-pts'}
+          className="scoring-points-input"
+          inputMode="decimal"
+          value={points}
+          onChange={(e) => setPoints(e.target.value)}
+          aria-label={'Points for ' + activity.name}
+        />
+        <button type="submit" className="btn" disabled={!dirty} aria-label={'Save ' + activity.name}>
+          Save
+        </button>
+      </form>
+    </li>
+  );
+}
+
+function TimersSection({ db, eventId }: { db: Db; eventId: string }) {
+  const id = useId();
+  const { timers } = useTimerSettings(db, eventId);
+  const [error, setError] = useState<string | null>(null);
+  const [newName, setNewName] = useState('');
+  const [newSeconds, setNewSeconds] = useState('');
+
+  async function edit(fn: (current: TimerSettings) => EditResult<TimerSettings>): Promise<boolean> {
+    let failure: string | null = null;
+    try {
+      await db.runTransaction<Partial<TimerSettings>>(timerSettingsPath(eventId), (current) => {
+        const result = fn(normalizeTimers(current));
+        if (!result.ok) {
+          failure = result.error;
+          return undefined;
+        }
+        failure = null;
+        return result.value;
+      });
+      setError(failure);
+      return failure === null;
+    } catch (e) {
+      setError(errText(e));
+      return false;
+    }
+  }
+
+  async function onAdd(event: FormEvent) {
+    event.preventDefault();
+    if (await edit((t) => addTimer(t, newName, newSeconds))) {
+      setNewName('');
+      setNewSeconds('');
+    }
+  }
+
+  return (
+    <section className="scoring-section" aria-labelledby={id + '-title'}>
+      <h2 id={id + '-title'}>Timers</h2>
+      <p className="muted">Timer lengths in seconds, used by the game screens.</p>
+      {error ? (
+        <p role="alert" className="scoring-error">
+          {error}
+        </p>
+      ) : null}
+      <ul className="scoring-activity-list" aria-label="Timers">
+        {timers.timers.map((timer) => (
+          <TimerRow key={timer.id} timer={timer} edit={edit} />
+        ))}
+      </ul>
+      <form className="scoring-inline-form" onSubmit={onAdd}>
+        <label htmlFor={id + '-name'}>New timer name</label>
+        <input id={id + '-name'} value={newName} onChange={(e) => setNewName(e.target.value)} />
+        <label htmlFor={id + '-sec'}>Seconds for new timer</label>
+        <input
+          id={id + '-sec'}
+          className="scoring-points-input"
+          inputMode="numeric"
+          value={newSeconds}
+          onChange={(e) => setNewSeconds(e.target.value)}
+        />
+        <button type="submit" className="btn">
+          Add timer
+        </button>
+      </form>
+    </section>
+  );
+}
+
+function TimerRow({
+  timer,
+  edit,
+}: {
+  timer: { id: string; name: string; seconds: number };
+  edit: (fn: (current: TimerSettings) => EditResult<TimerSettings>) => Promise<boolean>;
+}) {
+  const id = useId();
+  const [name, setName] = useState(timer.name);
+  const [seconds, setSeconds] = useState(String(timer.seconds));
+  const [seen, setSeen] = useState({ name: timer.name, seconds: timer.seconds });
+  if (seen.name !== timer.name || seen.seconds !== timer.seconds) {
+    setSeen({ name: timer.name, seconds: timer.seconds });
+    setName(timer.name);
+    setSeconds(String(timer.seconds));
+  }
+  const dirty = name !== timer.name || seconds !== String(timer.seconds);
+
+  async function onSave(event: FormEvent) {
+    event.preventDefault();
+    await edit((t) => updateTimer(t, timer.id, name, seconds));
+  }
+
+  return (
+    <li className="scoring-activity-row">
+      <form className="scoring-inline-form" onSubmit={onSave}>
+        <input value={name} onChange={(e) => setName(e.target.value)} aria-label={'Name of timer ' + timer.name} />
+        <input
+          id={id + '-sec'}
+          className="scoring-points-input"
+          inputMode="numeric"
+          value={seconds}
+          onChange={(e) => setSeconds(e.target.value)}
+          aria-label={'Seconds for timer ' + timer.name}
+        />
+        <button type="submit" className="btn" disabled={!dirty} aria-label={'Save timer ' + timer.name}>
+          Save
+        </button>
+      </form>
+    </li>
   );
 }
