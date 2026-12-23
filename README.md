@@ -2,7 +2,7 @@
 
 Game-night scoring app for SPOT Church events: team check-in, live scoring, emoji Bible puzzles, scrambled verse, Family Feud and a projector leaderboard.
 
-Status: planning. Work is tracked as small tickets (see `CONTRIBUTING.md`).
+Status: active development. Check-in, live scoring, emoji puzzles, scrambled verse, Family Feud, winners reveal, big-screen display, rehearsal mode, ready check, and volunteer guides are built. Work is tracked as small tickets (see `CONTRIBUTING.md`).
 
 ## Environments and branches
 

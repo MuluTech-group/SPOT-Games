@@ -61,6 +61,21 @@ a {
   text-decoration: none;
 }
 
+.app-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.app-help-link {
+  color: #fff;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-decoration: underline;
+  padding: 0.2rem 0.4rem;
+  white-space: nowrap;
+}
+
 .connection-badge {
   display: inline-flex;
   align-items: center;
