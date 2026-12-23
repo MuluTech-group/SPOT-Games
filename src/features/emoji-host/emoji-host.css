@@ -1,0 +1,137 @@
+/* Emoji Bible Puzzles: host page, projector view and leader panel. Mobile first. */
+.emoji-host .emoji-card {
+  border: 1px solid #d9d2c0;
+  border-radius: 10px;
+  padding: 12px;
+  margin: 12px 0;
+  background: #fff;
+}
+.emoji-emojis,
+.emoji-panel-emojis {
+  font-size: 2.5rem;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.emoji-options,
+.emoji-screen-options {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.emoji-options li,
+.emoji-screen-options li {
+  padding: 8px 10px;
+  border: 1px solid #d9d2c0;
+  border-radius: 8px;
+}
+.emoji-correct {
+  border-color: #0b6b45 !important;
+  background: #e3f5ec;
+  font-weight: 600;
+}
+.emoji-dim {
+  opacity: 0.55;
+}
+.emoji-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.emoji-buttons button,
+.emoji-list button {
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 1rem;
+}
+.emoji-list {
+  padding-left: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+.emoji-list button {
+  width: 100%;
+  text-align: left;
+}
+.emoji-selected button {
+  outline: 3px solid #c9a227;
+}
+.emoji-host textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: ui-monospace, monospace;
+}
+.emoji-errors {
+  color: #a02020;
+}
+.emoji-answers,
+.emoji-answers + * {
+  overflow-wrap: anywhere;
+}
+
+/* Leader panel */
+.emoji-panel-choices {
+  display: grid;
+  gap: 10px;
+}
+.emoji-choice {
+  min-height: 52px;
+  font-size: 1.1rem;
+  text-align: left;
+  padding: 10px 14px;
+  border-radius: 10px;
+}
+.emoji-choice-mine {
+  outline: 3px solid #c9a227;
+}
+.emoji-panel-timer {
+  text-align: center;
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+/* Projector view */
+.app-main:has(> .emoji-screen) {
+  max-width: none;
+}
+.emoji-screen {
+  min-height: 80vh;
+  padding: 2vh 4vw;
+  text-align: center;
+}
+.emoji-screen h1 {
+  font-size: clamp(1.6rem, 4vw, 3.5rem);
+}
+.emoji-screen-emojis {
+  font-size: clamp(3rem, 14vw, 12rem);
+  line-height: 1.2;
+  margin: 2vh 0;
+  overflow-wrap: anywhere;
+}
+.emoji-screen-timer {
+  font-size: clamp(2rem, 8vw, 6rem);
+  font-weight: 800;
+  margin: 1vh 0;
+}
+.emoji-screen-options {
+  grid-template-columns: 1fr;
+  font-size: clamp(1.2rem, 3.5vw, 3rem);
+  text-align: left;
+  max-width: 1400px;
+  margin: 0 auto;
+}
+@media (min-width: 900px) {
+  .emoji-screen-options {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.emoji-screen-answer {
+  font-size: clamp(1.4rem, 4vw, 3.5rem);
+  font-weight: 700;
+}
+.emoji-screen-wait {
+  font-size: clamp(1.4rem, 4vw, 3rem);
+}

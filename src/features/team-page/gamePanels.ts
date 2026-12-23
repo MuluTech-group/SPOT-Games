@@ -1,5 +1,6 @@
 import type { GamePanelEntry } from './GameArea';
 import DemoPanel, { DEMO_GAME_ID } from './DemoPanel';
+import EmojiPanel from '../emoji-panel';
 
 /**
  * Registry of game panels on the leader page.
@@ -8,4 +9,5 @@ import DemoPanel, { DEMO_GAME_ID } from './DemoPanel';
  */
 export const gamePanels: GamePanelEntry[] = [
   { id: DEMO_GAME_ID, label: 'Demo game', Panel: DemoPanel },
+  { id: 'emoji', label: 'Emoji Bible Puzzles', Panel: EmojiPanel },
 ];

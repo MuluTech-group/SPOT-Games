@@ -1,0 +1,343 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { createMemoryDb } from '../../lib/db/memoryDb';
+import { db as appDb, EVENT_ID as APP_EVENT_ID } from '../../lib/db';
+import type { Db } from '../../lib/db/types';
+import { seedDemoEvent } from '../../lib/domain/seed';
+import { undoScore } from '../../lib/domain/score';
+import { hashPin, markUnlocked } from '../auth/pin';
+import type { ScoreEntry } from '../../lib/domain/types';
+import GameArea from '../team-page/GameArea';
+import { gamePanels } from '../team-page/gamePanels';
+import {
+  FAKE_EMOJI_QUESTIONS,
+  phaseOf,
+  emojiTimerSeconds,
+  levelScoring,
+  validateEmojiContent,
+} from './emojiData';
+import { lockQuestion, nextQuestion, openQuestion, revealQuestion, submitAnswer } from './emojiGame';
+import EmojiHostPage from './index';
+import EmojiPanel from '../emoji-panel';
+
+const EVENT = 'emoji-test';
+const base = 'events/' + EVENT;
+
+let db: Db;
+let teamIds: string[];
+
+async function setup() {
+  db = createMemoryDb();
+  await seedDemoEvent(db, { teams: 3, eventId: EVENT });
+  teamIds = Object.keys((await db.get<Record<string, unknown>>(base + '/teams')) ?? {}).sort();
+  await db.set(base + '/content/emoji', FAKE_EMOJI_QUESTIONS);
+  await db.set(base + '/scoreLog', null);
+}
+
+async function log(): Promise<Record<string, ScoreEntry>> {
+  return (await db.get<Record<string, ScoreEntry>>(base + '/scoreLog')) ?? {};
+}
+
+beforeEach(setup);
+
+describe('question validator', () => {
+  const fake = () => JSON.parse(JSON.stringify(FAKE_EMOJI_QUESTIONS)) as Record<string, unknown>[];
+
+  it('accepts the fake sample list', () => {
+    const r = validateEmojiContent(JSON.stringify(FAKE_EMOJI_QUESTIONS));
+    expect(r.ok).toBe(true);
+    expect(r.questions).toHaveLength(4);
+  });
+
+  it('rejects invalid JSON and non-arrays', () => {
+    expect(validateEmojiContent('{nope').ok).toBe(false);
+    expect(validateEmojiContent('{"a":1}').ok).toBe(false);
+    expect(validateEmojiContent('[]').ok).toBe(false);
+  });
+
+  it('requires exactly four options', () => {
+    const list = fake();
+    list[0].options = { A: 'Fake A', B: 'Fake B', C: 'Fake C' };
+    const r = validateEmojiContent(JSON.stringify(list));
+    expect(r.ok).toBe(false);
+    expect(r.errors.join(' ')).toMatch(/exactly four options/);
+    const five = fake();
+    five[1].options = { A: 'a', B: 'b', C: 'c', D: 'd', E: 'e' };
+    expect(validateEmojiContent(JSON.stringify(five)).ok).toBe(false);
+  });
+
+  it('requires the answer to be one of A-D', () => {
+    const list = fake();
+    list[2].answer = 'E';
+    const r = validateEmojiContent(JSON.stringify(list));
+    expect(r.ok).toBe(false);
+    expect(r.errors.join(' ')).toMatch(/answer must be one of A, B, C, D/);
+  });
+
+  it('rejects an empty emoji string', () => {
+    const list = fake();
+    list[1].emojis = '   ';
+    const r = validateEmojiContent(JSON.stringify(list));
+    expect(r.ok).toBe(false);
+    expect(r.errors.join(' ')).toMatch(/emojis must not be empty/);
+  });
+
+  it('rejects duplicate ids and unknown levels', () => {
+    const list = fake();
+    list[1].id = list[0].id;
+    list[2].level = 'impossible';
+    const r = validateEmojiContent(JSON.stringify(list));
+    expect(r.ok).toBe(false);
+    expect(r.errors.join(' ')).toMatch(/duplicate id/);
+    expect(r.errors.join(' ')).toMatch(/level must be/);
+  });
+});
+
+describe('settings lookups', () => {
+  it('reads points per level and the timer from settings', async () => {
+    const scoring = await db.get<never>(base + '/settings/scoring');
+    expect(levelScoring(scoring, 'easy').points).toBe(1);
+    expect(levelScoring(scoring, 'medium').points).toBe(2);
+    expect(levelScoring(scoring, 'hard').points).toBe(3);
+    expect(levelScoring(scoring, 'extreme').points).toBe(5);
+    expect(emojiTimerSeconds(await db.get(base + '/settings/timers'))).toBe(20);
+    expect(emojiTimerSeconds({ timers: [{ id: 'x', name: 'Emoji puzzle', seconds: 35 }] })).toBe(35);
+  });
+});
+
+describe('scoring on reveal', () => {
+  it('scores only correct teams, with points from the level setting', async () => {
+    await openQuestion(db, EVENT, 'fake-2', 1000); // medium, answer B, 2 points
+    expect(await submitAnswer(db, EVENT, 'fake-2', teamIds[0], 'B', () => 2000)).toBe('saved');
+    expect(await submitAnswer(db, EVENT, 'fake-2', teamIds[1], 'B', () => 2000)).toBe('saved');
+    expect(await submitAnswer(db, EVENT, 'fake-2', teamIds[2], 'C', () => 2000)).toBe('saved');
+    const r = await revealQuestion(db, EVENT, 30000);
+    expect(r.scoredTeamIds.sort()).toEqual([teamIds[0], teamIds[1]].sort());
+    const entries = Object.values(await log());
+    expect(entries).toHaveLength(2);
+    for (const e of entries) {
+      expect(e.points).toBe(2);
+      expect(e.categoryId).toBe('games');
+      expect(e.reason).toContain('Emoji puzzle medium');
+      expect(e.byRole).toBe('host');
+    }
+    expect(phaseOf((await db.get<{ status: unknown }>(base + '/games/emoji'))?.status)).toBe('revealed');
+  });
+
+  it('uses the hard level points', async () => {
+    await openQuestion(db, EVENT, 'fake-3', 1000);
+    await submitAnswer(db, EVENT, 'fake-3', teamIds[0], 'C', () => 2000);
+    await revealQuestion(db, EVENT, 30000);
+    expect(Object.values(await log()).map((e) => e.points)).toEqual([3]);
+  });
+
+  it('revealing twice does not double the points', async () => {
+    await openQuestion(db, EVENT, 'fake-1', 1000);
+    await submitAnswer(db, EVENT, 'fake-1', teamIds[0], 'A', () => 2000);
+    await revealQuestion(db, EVENT, 30000);
+    const second = await revealQuestion(db, EVENT, 31000);
+    expect(second.alreadyScored).toBe(true);
+    expect(Object.values(await log())).toHaveLength(1);
+  });
+
+  it('does not re-score after the points were undone', async () => {
+    await openQuestion(db, EVENT, 'fake-1', 1000);
+    await submitAnswer(db, EVENT, 'fake-1', teamIds[0], 'A', () => 2000);
+    await revealQuestion(db, EVENT, 30000);
+    const id = Object.keys(await log())[0];
+    await undoScore(db, id, { eventId: EVENT });
+    await revealQuestion(db, EVENT, 32000);
+    const entries = Object.values(await log());
+    expect(entries.filter((e) => !e.undone && !e.undoOf)).toHaveLength(0);
+  });
+
+  it('does not count a late answer', async () => {
+    await openQuestion(db, EVENT, 'fake-1', 1000); // ends at 21000
+    await db.set(base + '/games/emoji/answers/fake-1/' + teamIds[0], { choice: 'A', at: 25000 });
+    await revealQuestion(db, EVENT, 30000);
+    expect(Object.values(await log())).toHaveLength(0);
+  });
+});
+
+describe('lock-in rules', () => {
+  it('a second tap by the same team does not change its answer', async () => {
+    await openQuestion(db, EVENT, 'fake-1', 1000);
+    expect(await submitAnswer(db, EVENT, 'fake-1', teamIds[0], 'C', () => 2000)).toBe('saved');
+    expect(await submitAnswer(db, EVENT, 'fake-1', teamIds[0], 'A', () => 3000)).toBe('already-answered');
+    expect(await db.get(base + '/games/emoji/answers/fake-1/' + teamIds[0])).toEqual({ choice: 'C', at: 2000 });
+  });
+
+  it('rejects answers after the timer ends', async () => {
+    await openQuestion(db, EVENT, 'fake-1', 1000);
+    expect(await submitAnswer(db, EVENT, 'fake-1', teamIds[0], 'A', () => 21001)).toBe('late');
+    expect(await db.get(base + '/games/emoji/answers/fake-1/' + teamIds[0])).toBeNull();
+  });
+
+  it('rejects answers when the question is locked or not current', async () => {
+    await openQuestion(db, EVENT, 'fake-1', 1000);
+    await lockQuestion(db, EVENT);
+    expect(await submitAnswer(db, EVENT, 'fake-1', teamIds[0], 'A', () => 2000)).toBe('not-open');
+    expect(await submitAnswer(db, EVENT, 'fake-2', teamIds[0], 'A', () => 2000)).toBe('not-open');
+  });
+
+  it('timer length changes in settings apply to the next question', async () => {
+    await openQuestion(db, EVENT, 'fake-1', 1000);
+    expect((await db.get<{ endsAt: number }>(base + '/games/emoji'))?.endsAt).toBe(21000);
+    await db.set(base + '/settings/timers', { timers: [{ id: 'emoji', name: 'Emoji puzzle', seconds: 45 }] });
+    expect((await db.get<{ endsAt: number }>(base + '/games/emoji'))?.endsAt).toBe(21000);
+    await revealQuestion(db, EVENT, 22000);
+    await nextQuestion(db, EVENT);
+    await openQuestion(db, EVENT, undefined, 50000);
+    const s = await db.get<{ endsAt: number; currentQuestionId: string }>(base + '/games/emoji');
+    expect(s?.currentQuestionId).toBe('fake-2');
+    expect(s?.endsAt).toBe(95000);
+  });
+});
+
+describe('leader panel', () => {
+  const team = () => ({ id: teamIds[0], color: 'blue', number: 1, name: 'Blue', code: 'AAAAAA', leaderGuestId: null, createdAt: 0 });
+
+  it('is registered in the game panel registry', () => {
+    expect(gamePanels.map((p) => p.id)).toContain('emoji');
+  });
+
+  it('locks in the first tap and shows the result after reveal', async () => {
+    const user = userEvent.setup();
+    await openQuestion(db, EVENT, 'fake-1');
+    render(<EmojiPanel team={team()} eventId={EVENT} db={db} />);
+    const group = await screen.findByRole('group', { name: 'Answers' });
+    const buttons = within(group).getAllByRole('button');
+    expect(buttons).toHaveLength(4);
+    await user.click(buttons[0]); // A, correct
+    expect(await screen.findByText('Answer locked in')).toBeInTheDocument();
+    expect(within(group).getAllByRole('button').every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
+    await user.click(buttons[1]);
+    expect(await db.get<{ choice: string }>(base + '/games/emoji/answers/fake-1/' + teamIds[0])).toMatchObject({ choice: 'A' });
+
+    await act(async () => {
+      await revealQuestion(db, EVENT);
+    });
+    const result = await screen.findByTestId('emoji-panel-result');
+    expect(await within(result).findByText(/Correct! You earned 1 point/)).toBeInTheDocument();
+  });
+
+  it('stays visible on the team page while locked and after reveal, and hides when closed', async () => {
+    // GameArea renders panels without a db prop, so the panel uses the app-wide db.
+    const EVENT_ID = APP_EVENT_ID;
+    const appBase = 'events/' + EVENT_ID;
+    await appDb.set('events', null);
+    await seedDemoEvent(appDb, { teams: 3, eventId: EVENT_ID });
+    await appDb.set(appBase + '/content/emoji', FAKE_EMOJI_QUESTIONS);
+    const id = Object.keys((await appDb.get<Record<string, unknown>>(appBase + '/teams')) ?? {}).sort()[0];
+    render(<GameArea team={{ ...team(), id }} eventId={EVENT_ID} db={appDb} />);
+    await screen.findByText('No game is open right now.');
+    await act(async () => {
+      await openQuestion(appDb, EVENT_ID, 'fake-1');
+    });
+    expect(await screen.findByTestId('emoji-panel')).toBeInTheDocument();
+    await act(async () => {
+      await lockQuestion(appDb, EVENT_ID);
+    });
+    expect(await screen.findByText('Answers are locked.')).toBeInTheDocument();
+    await act(async () => {
+      await revealQuestion(appDb, EVENT_ID);
+    });
+    expect(await screen.findByTestId('emoji-panel-result')).toBeInTheDocument();
+    await act(async () => {
+      await nextQuestion(appDb, EVENT_ID);
+    });
+    await screen.findByText('No game is open right now.');
+    expect(screen.queryByTestId('emoji-panel')).not.toBeInTheDocument();
+  });
+
+  it('follows the game through the team page game area while open', async () => {
+    await db.set(base + '/games/emoji', { status: 'closed', currentQuestionId: null, opensAt: null, endsAt: null });
+    render(<GameArea team={team()} eventId={EVENT} db={db} />);
+    expect(await screen.findByText('No game is open right now.')).toBeInTheDocument();
+    await act(async () => {
+      await openQuestion(db, EVENT, 'fake-1');
+    });
+    expect(await screen.findByTestId('emoji-panel')).toBeInTheDocument();
+  });
+});
+
+describe('host page', () => {
+  async function setPin() {
+    sessionStorage.clear();
+    await db.update(base + '/settings', { staffPinHash: await hashPin('2468') });
+  }
+
+  async function unlockWithPin() {
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('PIN'), '2468');
+    await user.click(screen.getByRole('button', { name: /unlock/i }));
+  }
+
+  async function unlockSession() {
+    markUnlocked(await hashPin('2468'));
+  }
+
+  it('is behind the staff PIN and imports content with a preview', async () => {
+    const user = userEvent.setup();
+    await db.set(base + '/content/emoji', null);
+    await setPin();
+    render(
+      <MemoryRouter initialEntries={['/host/emoji']}>
+        <EmojiHostPage db={db} eventId={EVENT} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByLabelText('PIN')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Import content' })).not.toBeInTheDocument();
+    await unlockWithPin();
+    expect(await screen.findByRole('heading', { name: 'Emoji puzzles' })).toBeInTheDocument();
+
+    const box = screen.getByLabelText('Questions JSON');
+    await user.click(box);
+    await user.paste(JSON.stringify([{ id: 'bad', level: 'easy', emojis: '', options: { A: 'a', B: 'b', C: 'c' }, answer: 'Z' }]));
+    await user.click(screen.getByRole('button', { name: 'Check' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+
+    await user.clear(box);
+    await user.click(box);
+    await user.paste(JSON.stringify(FAKE_EMOJI_QUESTIONS));
+    await user.click(screen.getByRole('button', { name: 'Check' }));
+    expect(await screen.findByTestId('emoji-import-preview')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save questions' }));
+    await screen.findByText('Saved 4 question(s).');
+    expect(await db.get(base + '/content/emoji')).toHaveLength(4);
+  });
+
+  it('runs Open, Lock, Reveal and Next, and the projector view follows', async () => {
+    const user = userEvent.setup();
+    await setPin();
+    await unlockSession();
+    const host = render(
+      <MemoryRouter initialEntries={['/host/emoji']}>
+        <EmojiHostPage db={db} eventId={EVENT} />
+      </MemoryRouter>,
+    );
+    await screen.findByRole('heading', { name: 'Emoji puzzles' });
+    await user.click(screen.getByRole('button', { name: 'Open' }));
+    await screen.findByText('Question opened for 20 seconds.');
+    expect(screen.getByTestId('emoji-status')).toHaveTextContent('open');
+    host.unmount();
+
+    render(
+      <MemoryRouter initialEntries={['/host/emoji?view=screen']}>
+        <EmojiHostPage db={db} eventId={EVENT} />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByTestId('emoji-screen-emojis')).toHaveTextContent('1');
+    expect(screen.queryByTestId('emoji-screen-answer')).not.toBeInTheDocument();
+    await act(async () => {
+      await lockQuestion(db, EVENT);
+    });
+    expect(await screen.findByText('Answers locked')).toBeInTheDocument();
+    await act(async () => {
+      await revealQuestion(db, EVENT);
+    });
+    expect(await screen.findByTestId('emoji-screen-answer')).toHaveTextContent('Answer: A. Fake A');
+  });
+});
