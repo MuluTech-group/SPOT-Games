@@ -110,18 +110,18 @@ function nextTeamNumber(colorName: string, existingTeams: readonly Team[], color
 export async function createTeam(db: Db, color: TeamColor, eventId: string): Promise<CreatedTeam> {
   let teamId = newKey('team-');
   let created: Team | null = null;
-  await db.get(`events/${eventId}`); // warm the local cache before the transaction
-  // Transaction on the whole event so the numbering also sees retired teams in
-  // /removedTeams: a retired team's number is never used again.
-  const result = await db.runTransaction<EventData>(`events/${eventId}`, (current) => {
-    const event: EventData = { ...(current ?? {}) };
-    const teams: TeamMap = { ...(event.teams ?? {}) };
-    const everUsed: Team[] = [...Object.values(teams), ...Object.values(event.removedTeams ?? {}).filter((t) => t != null)];
+  // Retired teams are read just before the transaction on /teams, so a retired
+  // team's number, code and id are never used again.
+  const removedTeams = (await db.get<TeamMap>(`events/${eventId}/removedTeams`)) ?? {};
+  const removed = Object.values(removedTeams).filter((t) => t != null);
+  const result = await db.runTransaction<TeamMap>(`events/${eventId}/teams`, (current) => {
+    const teams: TeamMap = { ...(current ?? {}) };
+    const everUsed: Team[] = [...Object.values(teams), ...removed];
     const number = nextTeamNumber(color.name, everUsed, color.id);
     const usedCodes = new Set(everUsed.map((t) => t.code));
     let code = generateTeamCode();
     for (let tries = 0; usedCodes.has(code) && tries < 1000; tries++) code = generateTeamCode();
-    while (teamId in teams || (event.removedTeams != null && teamId in event.removedTeams)) teamId = newKey('team-');
+    while (teamId in teams || teamId in removedTeams) teamId = newKey('team-');
     const team: Team = {
       color: color.id,
       number,
@@ -132,7 +132,7 @@ export async function createTeam(db: Db, color: TeamColor, eventId: string): Pro
     };
     teams[teamId] = team;
     created = team;
-    return { ...event, teams };
+    return teams;
   });
   if (!result.committed || created === null) throw new Error('Could not create team');
   return { teamId, team: created };
@@ -170,65 +170,55 @@ export function placeGuests(openTeams: readonly OpenTeam[], groupSize: number, t
  * result flags `possibleDuplicate` when the same full name already exists.
  */
 export async function addGuest(db: Db, fullName: string, teamId: string): Promise<AddedGuest> {
-  const base = `events/${EVENT_ID}`;
+  const eventId = EVENT_ID;
   const name = fullName.trim();
-  const guestId = newKey('guest-');
+  const guests = await readGuests(db, eventId);
+  const key = normalizeName(name);
+  const possibleDuplicate = Object.values(guests).some((g) => g != null && normalizeName(g.fullName ?? '') === key);
   const guest: Guest = { fullName: name, teamId, isLeader: false, checkedInAt: Date.now() };
-  let possibleDuplicate = false;
-  let missingTeam = false;
-  await db.get(base); // warm the local cache before the transaction
-  // One transaction on the whole event, shared with retireTeam and moveGuest, so a
-  // guest can never be added to a team that is being retired at the same moment.
-  const result = await db.runTransaction<EventData>(base, (current) => {
-    missingTeam = false;
-    possibleDuplicate = false;
-    if (current == null) return current as unknown as EventData; // not loaded yet, or no event: let it retry / stay unchanged
-    const teams = current.teams ?? {};
-    if (!teams[teamId]) {
-      missingTeam = true;
-      return undefined;
-    }
-    const guests: GuestMap = { ...(current.guests ?? {}) };
-    const key = normalizeName(name);
-    possibleDuplicate = Object.values(guests).some((g) => g != null && normalizeName(g.fullName ?? '') === key);
-    guests[guestId] = guest;
-    return { ...current, guests };
-  });
-  if (missingTeam) throw new Error('That team was retired or no longer exists. Choose another team.');
-  if (!result.committed || result.value?.guests?.[guestId] == null) throw new Error('Could not add guest');
+  const guestId = newKey('guest-');
+  // Write first, then check again: if the team is being retired at the same
+  // moment, either this check sees the team gone, or the retire's second check
+  // sees this guest. At worst both are refused, never a guest on a missing team.
+  await db.set(`events/${eventId}/guests/${guestId}`, guest);
+  if ((await db.get<Team>(`events/${eventId}/teams/${teamId}`)) == null) {
+    await db.set(`events/${eventId}/guests/${guestId}`, null);
+    throw new Error(TEAM_GONE_MESSAGE);
+  }
   return { guestId, possibleDuplicate };
 }
 
 /** Moves a guest to another team (and clears their leader flag if they led the old team). */
 export async function moveGuest(db: Db, guestId: string, toTeamId: string): Promise<void> {
   const base = `events/${EVENT_ID}`;
-  let problem: string | null = null;
-  await db.get(base); // warm the local cache before the transaction
-  // Same shared event transaction as retireTeam and addGuest (see addGuest).
-  const result = await db.runTransaction<EventData>(base, (current) => {
-    problem = null;
-    if (current == null) return current as unknown as EventData;
-    const guest = current.guests?.[guestId];
-    if (!guest) {
-      problem = `Guest ${guestId} not found`;
-      return undefined;
+  const guest = await db.get<Guest>(`${base}/guests/${guestId}`);
+  if (!guest) throw new Error(`Guest ${guestId} not found`);
+  if (guest.teamId === toTeamId) return;
+  if ((await db.get<Team>(`${base}/teams/${toTeamId}`)) == null) throw new Error(TEAM_GONE_MESSAGE);
+  const updates: Record<string, unknown> = {
+    [`guests/${guestId}/teamId`]: toTeamId,
+    [`guests/${guestId}/isLeader`]: false,
+  };
+  const oldTeam = guest.teamId ? await db.get<Team>(`${base}/teams/${guest.teamId}`) : null;
+  const clearedOldLeader = Boolean(oldTeam && oldTeam.leaderGuestId === guestId);
+  if (clearedOldLeader) {
+    // null removes the value; readers treat a missing leaderGuestId as "no leader".
+    updates[`teams/${guest.teamId}/leaderGuestId`] = null;
+  }
+  await db.update(base, updates);
+  // Write first, then check again (see addGuest).
+  if ((await db.get<Team>(`${base}/teams/${toTeamId}`)) == null) {
+    const undo: Record<string, unknown> = {
+      [`guests/${guestId}/teamId`]: guest.teamId ?? '',
+      [`guests/${guestId}/isLeader`]: Boolean(guest.isLeader),
+    };
+    if (clearedOldLeader && (await db.get<Team>(`${base}/teams/${guest.teamId}`)) != null) {
+      const oldNow = await db.get<Team>(`${base}/teams/${guest.teamId}`);
+      if (!oldNow?.leaderGuestId) undo[`teams/${guest.teamId}/leaderGuestId`] = guestId;
     }
-    if (guest.teamId === toTeamId) return current;
-    if (!current.teams?.[toTeamId]) {
-      problem = 'That team was retired or no longer exists. Choose another team.';
-      return undefined;
-    }
-    const guests: GuestMap = { ...current.guests, [guestId]: { ...guest, teamId: toTeamId, isLeader: false } };
-    const next: EventData = { ...current, guests };
-    const oldTeam = guest.teamId ? current.teams?.[guest.teamId] : undefined;
-    if (oldTeam && oldTeam.leaderGuestId === guestId) {
-      // null removes the value; readers treat a missing leaderGuestId as "no leader".
-      next.teams = { ...current.teams, [guest.teamId]: { ...oldTeam, leaderGuestId: null } };
-    }
-    return next;
-  });
-  if (problem) throw new Error(problem);
-  if (!result.committed) throw new Error('Could not move guest');
+    await db.update(base, undo);
+    throw new Error(TEAM_GONE_MESSAGE);
+  }
 }
 
 /** Makes a guest the leader of a team that has no leader yet. */
@@ -275,18 +265,8 @@ export async function swapLeader(db: Db, teamId: string, newGuestId: string): Pr
   await db.update(base, updates);
 }
 
-/**
- * The whole event record. retireTeam, addGuest, moveGuest and createTeam run
- * transactions on this shared root, so writes that touch /teams and /guests
- * together are atomic on both the in-memory db and Firebase Realtime Database.
- */
-interface EventData {
-  teams?: TeamMap;
-  guests?: GuestMap;
-  removedTeams?: Record<string, Team>;
-  scoreLog?: Record<string, { teamId?: string }>;
-  [key: string]: unknown;
-}
+/** Error shown when a guest would be placed on a team that was retired or no longer exists. */
+export const TEAM_GONE_MESSAGE = 'That team was retired or no longer exists. Choose another team.';
 
 // ---- Check-in corrections (T23, #46). Added functions only; existing signatures unchanged. ----
 
@@ -372,8 +352,8 @@ export async function restoreGuest(db: Db, guestId: string, eventId: string = EV
   const updates: Record<string, unknown> = {
     ['removedGuests/' + guestId]: null,
   };
+  const leaderAgain = Boolean(team) && wasLeaderOf === removed.teamId && !team?.leaderGuestId;
   if (team) {
-    const leaderAgain = wasLeaderOf === removed.teamId && !team.leaderGuestId;
     updates['guests/' + guestId] = { ...guest, isLeader: leaderAgain };
     if (leaderAgain) updates['teams/' + removed.teamId + '/leaderGuestId'] = guestId;
   } else {
@@ -381,6 +361,11 @@ export async function restoreGuest(db: Db, guestId: string, eventId: string = EV
     updates['guests/' + guestId] = { ...guest, teamId: '', isLeader: false };
   }
   await db.update(base, updates);
+  // Write first, then check again (see addGuest): if the team was retired while
+  // the guest was being put back, keep the guest without a team.
+  if (team && (await db.get<Team>(base + '/teams/' + removed.teamId)) == null) {
+    await db.update(base, { ['guests/' + guestId]: { ...guest, teamId: '', isLeader: false } });
+  }
   return true;
 }
 
@@ -412,34 +397,25 @@ export async function retireTeam(
   now: number = Date.now(),
 ): Promise<void> {
   const base = eventBase(eventId);
-  let problem: string | null = null;
-  await db.get(base); // warm the local cache before the transaction
-  // Checks and moves the team in ONE transaction on the whole event, the same
-  // root that addGuest and moveGuest write, so a guest added or moved onto the
-  // team at the same moment is either seen here (retire refused) or refused
-  // because the team is already retired.
-  const result = await db.runTransaction<EventData>(base, (current) => {
-    problem = null;
-    if (current == null) return current as unknown as EventData;
-    const team = current.teams?.[teamId];
-    if (!team) {
-      problem = 'Team ' + teamId + ' not found';
-      return undefined;
-    }
-    const blocked = retireBlockedReason(teamId, current.guests ?? {}, current.scoreLog);
-    if (blocked) {
-      problem = blocked;
-      return undefined;
-    }
-    const removed: RemovedTeam = { ...team, removedAt: now };
-    const teams: TeamMap = { ...current.teams };
-    delete teams[teamId];
-    return {
-      ...current,
-      teams,
-      removedTeams: { ...(current.removedTeams ?? {}), [teamId]: removed },
-    };
+  const team = await db.get<Team>(base + '/teams/' + teamId);
+  if (!team) throw new Error('Team ' + teamId + ' not found');
+  const guests = (await db.get<GuestMap>(base + '/guests')) ?? {};
+  const scoreLog = await db.get<Record<string, { teamId?: string }>>(base + '/scoreLog');
+  const blocked = retireBlockedReason(teamId, guests, scoreLog);
+  if (blocked) throw new Error(blocked);
+  const removed: RemovedTeam = { ...team, removedAt: now };
+  await db.update(base, {
+    ['teams/' + teamId]: null,
+    ['removedTeams/' + teamId]: removed,
   });
-  if (problem) throw new Error(problem);
-  if (!result.committed || result.value?.teams?.[teamId] != null) throw new Error('Could not retire team');
+  // Write first, then check again (see addGuest): a guest added, moved or put
+  // back onto the team at the same moment is seen here, and the team is put back.
+  const guestsAfter = (await db.get<GuestMap>(base + '/guests')) ?? {};
+  if (Object.values(guestsAfter).some((g) => g != null && g.teamId === teamId)) {
+    await db.update(base, {
+      ['teams/' + teamId]: team,
+      ['removedTeams/' + teamId]: null,
+    });
+    throw new Error('This team still has members.');
+  }
 }

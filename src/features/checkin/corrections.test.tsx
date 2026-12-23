@@ -6,7 +6,9 @@ import { AppRoutes } from '../../routes';
 import { db } from '../../lib/db';
 import { EVENT_ID } from '../../lib/db/event';
 import { defaultSettings } from '../../lib/domain/seed';
+import { readFileSync } from 'node:fs';
 import { addGuest, createTeam, moveGuest, removeGuest, renameGuest, restoreGuest, retireTeam, setLeader } from '../../lib/domain/teams';
+import type { Db } from '../../lib/db/types';
 import type { Guest, Team } from '../../lib/domain/types';
 import { hashPin, markUnlocked } from '../auth/pin';
 
@@ -164,11 +166,16 @@ describe('check-in corrections: review fixes', () => {
     for (let i = 0; i < 10; i++) {
       const green = (await createTeam(db, { id: 'green', name: 'Green', hex: '#15803d' }, EVENT_ID)).teamId;
       const results = await Promise.allSettled([retireTeam(db, green, EVENT_ID), addGuest(db, 'Test Guest A ' + i, green)]);
-      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      // Both write first and check after: at least one sees the other. The worst case is both refused, never both succeeding.
+      expect(results.filter((r) => r.status === 'fulfilled').length).toBeLessThanOrEqual(1);
       await assertEveryGuestOnExistingTeam();
       const added = Object.values(await guests()).find((g) => g.fullName === 'Test Guest A ' + i);
-      if ((await teams())[green]) expect(added?.teamId).toBe(green);
-      else expect(added).toBeUndefined();
+      if (added) {
+        // The add succeeded, so the team must still exist and hold the guest.
+        expect(results[1].status).toBe('fulfilled');
+        expect((await teams())[green]).toBeDefined();
+        expect(added.teamId).toBe(green);
+      }
     }
   });
 
@@ -177,11 +184,13 @@ describe('check-in corrections: review fixes', () => {
       const yellow = (await createTeam(db, { id: 'yellow', name: 'Yellow', hex: '#eab308' }, EVENT_ID)).teamId;
       const mover = (await addGuest(db, 'Test Guest 2 ' + i, teamB)).guestId;
       const results = await Promise.allSettled([retireTeam(db, yellow, EVENT_ID), moveGuest(db, mover, yellow)]);
-      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      // See the addGuest race above: at most one of the two succeeds.
+      expect(results.filter((r) => r.status === 'fulfilled').length).toBeLessThanOrEqual(1);
       await assertEveryGuestOnExistingTeam();
       const after = (await guests())[mover].teamId;
-      if ((await teams())[yellow]) expect(after).toBe(yellow);
+      if (results[1].status === 'fulfilled') expect(after).toBe(yellow);
       else expect(after).toBe(teamB);
+      if (after === yellow) expect((await teams())[yellow]).toBeDefined();
     }
   });
 
@@ -255,5 +264,68 @@ describe('check-in corrections: review fixes', () => {
     open();
     await screen.findByTestId('guest-' + ids['Demo Other']);
     expect(screen.queryByRole('button', { name: /Undo removal of/ })).toBeNull();
+  });
+});
+
+/** Records every path a transaction is started on. */
+function recordingDb(paths: string[]): Db {
+  return {
+    get: (path) => db.get(path),
+    set: (path, value) => db.set(path, value),
+    update: (path, values) => db.update(path, values),
+    push: (path, value) => db.push(path, value),
+    subscribe: (path, listener) => db.subscribe(path, listener),
+    runTransaction: (path, updater) => {
+      paths.push(path.replace(/\/+$/, ''));
+      return db.runTransaction(path, updater);
+    },
+    subscribeConnection: (listener) => db.subscribeConnection(listener),
+    now: () => db.now(),
+  };
+}
+
+describe('check-in corrections: no transactions on the whole event', () => {
+  it('no function in teams.ts starts a transaction on events/{eventId} itself', async () => {
+    const paths: string[] = [];
+    const rec = recordingDb(paths);
+    const t = (await createTeam(rec, blue, EVENT_ID)).teamId;
+    const g = (await addGuest(rec, 'Demo Extra', t)).guestId;
+    await moveGuest(rec, g, teamB);
+    await moveGuest(rec, g, t);
+    await setLeader(rec, t, g);
+    await renameGuest(rec, g, 'Demo Extra Renamed', EVENT_ID);
+    await removeGuest(rec, g, EVENT_ID);
+    await restoreGuest(rec, g, EVENT_ID);
+    await removeGuest(rec, g, EVENT_ID);
+    await retireTeam(rec, t, EVENT_ID);
+    expect(paths.length).toBeGreaterThan(0);
+    for (const p of paths) {
+      expect(p, 'transaction on ' + p).not.toBe(base);
+      expect(p, 'transaction on ' + p).not.toBe('events');
+    }
+    // Static check too, so a function not exercised above cannot hide one.
+    const source = readFileSync('src/lib/domain/teams.ts', 'utf8');
+    const calls = [...source.matchAll(/runTransaction[^(]*\(\s*([^,]+),/g)].map((m) => m[1].trim());
+    expect(calls.length).toBeGreaterThan(0);
+    for (const arg of calls) {
+      expect(arg).not.toMatch(/^`events\/\$\{[^}]+\}`$/);
+      expect(arg).not.toMatch(/^(base|eventBase\([^)]*\))$/);
+      expect(arg).not.toBe("'events'");
+    }
+  });
+
+  it('never leaves a guest on a retired team when retireTeam and restoreGuest (undo) run at the same moment', async () => {
+    for (let i = 0; i < 10; i++) {
+      const white = (await createTeam(db, { id: 'white', name: 'White', hex: '#f8fafc' }, EVENT_ID)).teamId;
+      const g = (await addGuest(db, 'Test Guest C ' + i, white)).guestId;
+      await removeGuest(db, g, EVENT_ID);
+      await Promise.allSettled([retireTeam(db, white, EVENT_ID), restoreGuest(db, g, EVENT_ID)]);
+      expect((await guests())[g]).toBeDefined();
+      await assertEveryGuestOnExistingTeam();
+      const after = (await guests())[g].teamId;
+      // Undo may bring the guest back on the team, or without a team if the team was retired meanwhile.
+      expect([white, '']).toContain(after);
+      if (after === white) expect((await teams())[white]).toBeDefined();
+    }
   });
 });
