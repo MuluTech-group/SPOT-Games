@@ -387,14 +387,25 @@ async function runNight(ports) {
     }
     await sleep(1500);
 
-    // ---- emoji: 5 questions
+    // ---- emoji: 5 questions (T48 step-by-step flow)
     let scoringMs = 0;
     let revealMs = 0;
+    const revealLatencies = [];
     const lateAttempts = [];
     for (let qi = 0; qi < EMOJI.length; qi++) {
       const q = EMOJI[qi];
-      const opened = await hostA.call('emojiOpen', qi === 0 ? { questionId: q.id } : {});
-      if (!opened.ok) throw new Error('emoji open failed: ' + opened.message);
+      if (qi === 0) {
+        const started = await hostA.call('emojiStart');
+        if (!started.ok) throw new Error('emoji start failed: ' + started.message);
+        const cdState = await admin.call('get', { path: ev('games/emoji') });
+        if (cdState.question) failures.push('Emoji leaked question during countdown.');
+        await sleep(5200);
+      } else {
+        const shownState = await admin.call('get', { path: ev('games/emoji') });
+        if (shownState.question) failures.push('Emoji leaked question during step 2 (shown) for ' + q.id);
+      }
+      const opened = await hostA.call('emojiStartAnswers');
+      if (!opened.ok) throw new Error('emoji startAnswers failed: ' + opened.message);
       const state = await admin.call('get', { path: ev('games/emoji') });
       const qid = state.currentQuestionId;
       if (qid !== q.id) throw new Error('emoji opened ' + qid + ', expected ' + q.id);
@@ -453,10 +464,18 @@ async function runNight(ports) {
       } else {
         reveal = await hostA.call('emojiReveal');
       }
+      // Verify points visible on leaderboard and phones within 1 second of reveal
+      const [logAfterEmoji, phoneGameEmoji] = await Promise.all([
+        admin.call('get', { path: ev('scoreLog') }),
+        leaders[0].call('get', { path: ev('games/emoji') }),
+      ]);
       const took = Date.now() - ts;
       revealMs += took;
       scoringMs += took;
+      revealLatencies.push({ game: 'emoji', qid, ms: took });
       if (!reveal.ok) throw new Error('emoji reveal failed: ' + reveal.message);
+      if (!logAfterEmoji || !phoneGameEmoji?.question?.answer) failures.push('Emoji reveal did not propagate for ' + qid);
+      if (took >= 1000) failures.push('Emoji ' + qid + ' reveal took ' + took + ' ms (>= 1000 ms).');
 
       teamIds.forEach((id, i) => {
         if (answers[i] !== null && answers[i] === q.answer) expected[id] += LEVEL_POINTS[q.level];
@@ -465,11 +484,25 @@ async function runNight(ports) {
       await hostA.call('emojiNext');
     }
 
-    // ---- Family Feud: 3 questions (10, 8 and 4 answers)
+    // ---- Family Feud: 3 questions (10, 8 and 4 answers, T48 step-by-step flow)
     for (let qi = 0; qi < FEUD.length; qi++) {
       const q = FEUD[qi];
+      if (qi === 0) {
+        const start = await hostA.call('feudPress');
+        if (!start.ok) throw new Error('feud start failed: ' + start.message);
+        const cdState = await admin.call('get', { path: ev('games/family-feud') });
+        if (cdState.questionText || cdState.boxCount || cdState.wordList) {
+          failures.push('Family Feud leaked public question fields during countdown.');
+        }
+        await sleep(5200);
+      } else {
+        const shownState = await admin.call('get', { path: ev('games/family-feud') });
+        if (shownState.questionText || shownState.boxCount || shownState.wordList) {
+          failures.push('Family Feud leaked public question fields during step 2 (shown) for ' + q.id);
+        }
+      }
       const open = await hostA.call('feudPress');
-      if (!open.ok) throw new Error('feud open failed: ' + open.message);
+      if (!open.ok) throw new Error('feud startAnswers failed: ' + open.message);
       const state = await admin.call('get', { path: ev('games/family-feud') });
       if (state.questionId !== q.id) throw new Error('feud opened ' + state.questionId + ', expected ' + q.id);
       const n = q.answers.length;
@@ -499,6 +532,18 @@ async function runNight(ports) {
         notes.push('Late Family Feud answer after the end of ' + q.id + ': ' + r);
       }
 
+      // Verify no results or points exist before the last answer is revealed.
+      const subBefore = await leaders[0].call('get', { path: ev('submissions/family-feud/' + q.id + '/' + teamIds[0]) });
+      if (subBefore?.result) failures.push('Family Feud wrote submission result before reveal for ' + q.id);
+      if (qi === 0) {
+        // Mixed-order partial reveal: rank 7 then rank 2; still no results or points written!
+        const r7 = await hostA.call('feudRevealAnswer', { rank: 7 });
+        const r2 = await hostA.call('feudRevealAnswer', { rank: 2 });
+        if (!r7.ok || !r2.ok) throw new Error('feud mixed-order reveal failed');
+        const subMid = await leaders[0].call('get', { path: ev('submissions/family-feud/' + q.id + '/' + teamIds[0]) });
+        if (subMid?.result) failures.push('Family Feud wrote submission result mid-reveal for ' + q.id);
+      }
+
       const ts = Date.now();
       let reveal;
       if (qi === 2) {
@@ -508,10 +553,20 @@ async function runNight(ports) {
       } else {
         reveal = await hostA.call('feudPress');
       }
+      // Measure time until points are visible on leaderboard (scoreLog) AND leader phones (submission.result)
+      const [logAfterFeud, phoneSubAfter] = await Promise.all([
+        admin.call('get', { path: ev('scoreLog') }),
+        leaders[leaders.length - 1].call('get', { path: ev('submissions/family-feud/' + q.id + '/' + teamIds[teamIds.length - 1]) }),
+      ]);
       const took = Date.now() - ts;
       revealMs += took;
       scoringMs += took;
+      revealLatencies.push({ game: 'feud', qid: q.id, ms: took });
       if (!reveal.ok) throw new Error('feud reveal failed: ' + reveal.message);
+      if (!logAfterFeud?.['feud-' + q.id + '-' + teamIds[0]] || !phoneSubAfter?.result) {
+        failures.push('Family Feud final reveal did not propagate points/results for ' + q.id);
+      }
+      if (took >= 1000) failures.push('Family Feud ' + q.id + ' 30-team reveal took ' + took + ' ms (>= 1000 ms).');
       teamIds.forEach((id, i) => {
         let pts = 0;
         for (let b = 0; b < found[i]; b++) pts += RANK_POINTS[b];
@@ -520,9 +575,15 @@ async function runNight(ports) {
       await hostA.call('feudPress'); // Next
     }
 
-    // ---- scrambled verse
-    await hostA.call('verseStatus', { status: 'open' });
-    await sleep(500); // let every leader see that the verse is open
+    // ---- scrambled verse (T48 5-second countdown)
+    await hostA.call('verseStart');
+    const earlyVerse = await leaders[0].call('verseSubmit', {
+      teamId: teamIds[0],
+      reference: VERSE.reference,
+      text: VERSE.text,
+    });
+    if (earlyVerse?.ok) failures.push('Scrambled verse accepted a submission during the 5-second countdown.');
+    await sleep(5200); // wait for countdown to finish and open on phones
     const verseResults = await Promise.all(
       leaders.map((d, i) =>
         d.call('verseSubmit', {
@@ -575,6 +636,7 @@ async function runNight(ports) {
     }
     scoringMs += Date.now() - ts;
     notes.push('Verse: ' + approved + ' approved.');
+    notes.push('30-team reveal latencies (ms): ' + revealLatencies.map((x) => x.game + ':' + x.qid + '=' + x.ms + 'ms').join(', '));
 
     // ---- winners
     const prep = await hostA.call('winnersPrepare');

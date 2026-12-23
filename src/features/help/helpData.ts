@@ -43,8 +43,8 @@ export const GUIDES: readonly Guide[] = [
         text: 'Start on the Host page to check what is next, control the big screen, and jump into each game.',
       },
       {
-        lead: 'Run each question:',
-        text: 'For emoji and Family Feud, on the game host page tap "Open" to start the timer, "Lock" to stop answers early if needed, "Reveal" to show and score it, and "Next" to move on. For Scrambled verse, tap "Open game" to let teams submit and "Close game" to stop submissions, and approve each submission with "Approve" (or tap "Reject").',
+        lead: 'Run each game step by step:',
+        text: 'Share /screen on the projector (never share the host page). For emoji and Family Feud, tap the main button step by step: "Start game" (5-second countdown, then question appears on the big screen only), "Start answers" (unlocks phones and starts the timer), wait for 0:00 or tap "End time early", then reveal ("Reveal answer" for Emoji, or reveal Family Feud answers in any order with "Reveal" / "Reveal all the rest"), then "Next question" (no countdown between questions) or "End game". For Scrambled verse, tap "Start game" (5-second countdown, then phones open), "Close game" to stop submissions, and approve or reject each submission.',
       },
       {
         lead: 'Hide the board before winners:',
@@ -104,7 +104,7 @@ export const TROUBLESHOOTING: readonly { problem: string; fix: string }[] = [
   },
   {
     problem: 'A game is stuck',
-    fix: 'For emoji or Family Feud, go to the game host page: tap "Lock" if the question is open, then "Reveal", then "Next". For Scrambled verse, tap "Close game" on the Host page or the verse host page.',
+    fix: 'For emoji or Family Feud, go to the game host page and follow the large main button ("End time early", then reveal, then "Next question" or "End game"). For Scrambled verse, tap "Close game" on the Host page or the verse host page.',
   },
 ];
 

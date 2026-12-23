@@ -82,11 +82,19 @@ const handlers: Record<string, (a: Args) => Promise<unknown>> = {
     });
   },
   // Emoji
+  async emojiStart() {
+    await db.get(eventPath('games/emoji', eventId));
+    return emoji.startGame(db, eventId);
+  },
+  async emojiStartAnswers() {
+    await db.get(eventPath('games/emoji', eventId));
+    return emoji.startAnswers(db, eventId);
+  },
   async emojiOpen(a) {
     return emoji.openQuestion(db, eventId, typeof a.questionId === 'string' ? a.questionId : undefined);
   },
   async emojiLock() {
-    return emoji.lockQuestion(db, eventId);
+    return emoji.endTimeEarly(db, eventId);
   },
   async emojiReveal() {
     return emoji.revealQuestion(db, eventId);
@@ -102,7 +110,11 @@ const handlers: Record<string, (a: Args) => Promise<unknown>> = {
     // The host page keeps games/family-feud subscribed; read it first so this device's cache is warm
     // before a transaction runs (a cold cache makes the first transaction pass see null).
     await db.get(eventPath('games/family-feud', eventId));
-    return feud.pressMainButton(db, eventId, a.expected as feud.ExpectedStep | undefined);
+    return feud.pressMainButton(db, eventId, db.now(), a.expected as feud.ExpectedStep | undefined);
+  },
+  async feudRevealAnswer(a) {
+    await db.get(eventPath('games/family-feud', eventId));
+    return feud.revealAnswer(db, eventId, Number(a.rank));
   },
   async feudSave(a) {
     try {
@@ -116,6 +128,10 @@ const handlers: Record<string, (a: Args) => Promise<unknown>> = {
     }
   },
   // Verse
+  async verseStart() {
+    await verse.startVerseGame(db, eventId);
+    return true;
+  },
   async verseStatus(a) {
     await verse.setVerseStatus(db, s(a, 'status') as 'open' | 'closed', eventId);
     return true;
