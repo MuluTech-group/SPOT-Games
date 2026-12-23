@@ -23,11 +23,13 @@ Rules:
 
 | Environment | Branch | Firebase project | `VITE_EVENT_ID` | Site URL | Used for |
 | ----------- | ------ | ---------------- | --------------- | -------- | -------- |
-| dev | `dev` | Non-production Firebase | `dev` | https://spot-games-dev.netlify.app/ | Integration of feature work; target site for the test plan on a `dev` into `test` promotion |
-| test | `test` | Non-production Firebase | `test` | https://spot-games-test.netlify.app/ | Rehearsals and QA; target site for the test plan on a `test` into `main` promotion |
+| dev | `dev` | Non-production Firebase | `dev` | https://spot-games-<branch>.netlify.app/ | Integration of feature work; target site for the test plan on a `dev` into `test` promotion |
+| test | `test` | Non-production Firebase | `test` | https://spot-games-<branch>.netlify.app/ | Rehearsals and QA; target site for the test plan on a `test` into `main` promotion |
 | production | `main` | Production Firebase | default (`nye-2026`) | (owner will fill in) | Live event |
 
 ## Environment variables
+
+Do not write the full test site address in the repo: Netlify's secret scan matches it with a Firebase setting and stops the build.
 
 Each environment needs these variables. The names are also listed in `.env.example`.
 
