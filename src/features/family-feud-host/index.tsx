@@ -10,6 +10,14 @@ import type { Team } from '../../lib/domain/types';
 import {
   PRACTICE_FEUD_QUESTION,
   PRACTICE_LABEL,
+  bestThisRound,
+  readBoard,
+  readOneByOneChoice,
+  readPracticeBoard,
+  resultTotal,
+  saveOneByOneChoice,
+  scoresHidden,
+  type RoundTeam,
   feudContentPath,
   feudGamePath,
   isPractice,
@@ -27,6 +35,8 @@ import {
 import {
   countAs,
   groupNotMatched,
+  revealNextAnswer,
+  revealProgress,
   mainButtonLabel,
   pressMainButton,
   scoreIfDue,
@@ -92,6 +102,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const mainInFlight = useRef(false);
   const mainCooldownUntil = useRef(0);
   const mainTimer = useRef<number | null>(null);
+  const [oneByOne, setOneByOne] = useState<boolean>(() => readOneByOneChoice());
 
   useEffect(
     () => () => {
@@ -111,7 +122,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
     mainInFlight.current = true;
     setMainBusy(true);
     const expected = { status: state.status, questionId: state.questionId };
-    pressMainButton(db, eventId, expected)
+    pressMainButton(db, eventId, expected, { oneByOne })
       .then((r) => setMessage(r.message))
       .catch(() => setMessage('Could not save. Check the connection and try again.'))
       .finally(() => {
@@ -149,6 +160,10 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   // A practice question closed before its reveal (for example with Close game on /host,
   // which writes only status 'closed' and keeps opensAt). Starting practice again here
   // would clear the unrevealed practice answers, so hide Start practice.
+  // One by one: answers of the revealed board that are not shown yet.
+  const progress =
+    state.status === 'revealed' && current ? revealProgress(rawGame, current.answers.length, practice) : { shown: 0, total: 0 };
+  const pendingReveal = state.status === 'revealed' && progress.shown < progress.total;
   const practiceClosedUnrevealed =
     practice && state.status === 'closed' && state.questionId !== null && state.opensAt !== null;
 
@@ -201,6 +216,28 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
           >
             {label}
           </button>
+          {pendingReveal ? (
+            <div className="feud-buttons feud-reveal-steps" data-testid="feud-reveal-steps">
+              <button type="button" className="btn" data-testid="feud-reveal-next" onClick={() => run(revealNextAnswer(db, eventId))}>
+                Reveal next ({progress.shown} of {progress.total} shown)
+              </button>
+              <button type="button" className="btn" data-testid="feud-show-all" onClick={() => run(revealNextAnswer(db, eventId, true))}>
+                Show all
+              </button>
+            </div>
+          ) : null}
+          <label className="feud-one-by-one">
+            <input
+              type="checkbox"
+              data-testid="feud-one-by-one"
+              checked={oneByOne}
+              onChange={(e) => {
+                setOneByOne(e.target.checked);
+                saveOneByOneChoice(e.target.checked);
+              }}
+            />
+            Reveal one by one
+          </label>
           {state.status !== 'open' && state.status !== 'locked' && !practiceClosedUnrevealed ? (
             <div className="feud-buttons">
               <button type="button" className="btn" data-testid="feud-start-practice" onClick={() => run(startPractice(db, eventId))}>
@@ -300,19 +337,43 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
   const rawGame = useValue<Record<string, unknown>>(db, feudGamePath(eventId));
   const practice = isPractice(rawGame);
   const current = practice ? PRACTICE_FEUD_QUESTION : realCurrent;
+  const display = useValue<unknown>(db, eventPath('display', eventId));
+  const teams = useValue<Record<string, Team>>(db, eventPath('teams', eventId)) ?? {};
+  const subs =
+    useValue<Record<string, FeudSubmission>>(
+      db,
+      state.questionId && !practice ? feudSubmissionsPath(eventId, state.questionId) : feudSubmissionsPath(eventId, '_none'),
+    ) ?? {};
   const now = useNow(db, 250);
   const left = secondsLeft(state.endsAt, now);
   const revealed = state.status === 'revealed';
   const visible = state.questionId !== null && state.status !== 'closed';
-  // The practice board is only copied to the public state at the reveal.
-  const board = rawGame?.practiceBoard;
-  const answers = practice
-    ? revealed && Array.isArray(board)
-      ? board.map((t) => ({ text: String(t) }))
-      : PRACTICE_FEUD_QUESTION.answers.map(() => ({ text: '' }))
-    : (current?.answers ?? []);
+  // Answers come only from the public state, which gets them at the reveal (T37).
+  // One by one: an answer not shown yet is not in the public state, so its slot shows the number only.
+  const shownText = new Map<number, string>();
+  if (revealed) {
+    if (practice) {
+      const pb = readPracticeBoard(rawGame?.practiceBoard);
+      if (pb) pb.forEach((t, i) => t && shownText.set(i + 1, t));
+      else PRACTICE_FEUD_QUESTION.answers.forEach((a, i) => shownText.set(i + 1, a.text));
+    } else if (rawGame && rawGame.board !== undefined && rawGame.board !== null) {
+      for (const e of readBoard(rawGame.board)) shownText.set(e.rank, e.text);
+    } else {
+      // A board revealed before this version has no public copy: show it from the question.
+      (current?.answers ?? []).forEach((a, i) => shownText.set(i + 1, a.text));
+    }
+  }
+  const count = practice ? PRACTICE_FEUD_QUESTION.answers.length : (current?.answers.length ?? state.boxCount);
   // Reveal from the last rank up to number 1.
-  const fromBottom = answers.map((a, i) => ({ ...a, rank: i + 1 })).reverse();
+  const fromBottom = Array.from({ length: count }, (_, i) => ({ rank: i + 1, text: shownText.get(i + 1) ?? '' })).reverse();
+  const fact = revealed && !practice && typeof rawGame?.fact === 'string' ? rawGame.fact : '';
+  const source = revealed && !practice && typeof rawGame?.source === 'string' ? rawGame.source : '';
+  const hideScores = scoresHidden(display);
+  const roundTeams: RoundTeam[] = Object.entries(teams).flatMap(([teamId, t]) => {
+    const points = resultTotal(subs[teamId]);
+    return points === null ? [] : [{ teamId, name: t?.name ?? teamId, points }];
+  });
+  const best = revealed && !practice && !hideScores ? bestThisRound(roundTeams) : [];
 
   return (
     <section className="feud-screen" data-testid="feud-screen">
@@ -328,21 +389,35 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
             <p className="feud-screen-timer" data-testid="feud-screen-timer">{left === 0 ? "Time's up" : left}</p>
           ) : null}
           {state.status === 'locked' ? <p className="feud-screen-timer">Answers locked</p> : null}
-          {revealed ? (
-            <ol className="feud-screen-board" data-testid="feud-screen-board">
-              {fromBottom.map((a) => (
-                <li key={a.rank}>
-                  <strong>{a.rank}</strong> {a.text}
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <ol className="feud-screen-board" aria-label="Hidden answers">
-              {answers.map((_, i) => (
-                <li key={i}>{i + 1}</li>
-              ))}
-            </ol>
-          )}
+          <ol className={'feud-screen-board' + (count > 5 ? ' feud-screen-board-wide' : '')} data-testid={revealed ? 'feud-screen-board' : undefined} aria-label={revealed ? undefined : 'Hidden answers'}>
+            {fromBottom.map((a) => (
+              <li key={a.rank} data-shown={revealed && a.text ? 'true' : 'false'}>
+                <strong>{a.rank}</strong> {revealed ? a.text : null}
+              </li>
+            ))}
+          </ol>
+          {revealed && (fact || best.length > 0) ? (
+            <div className="feud-screen-after" data-testid="feud-screen-after">
+              {fact ? (
+                <div className="feud-screen-fact" data-testid="feud-screen-fact">
+                  <p className="feud-screen-fact-text">{fact}</p>
+                  {source ? <p className="feud-screen-source" data-testid="feud-screen-source">{source}</p> : null}
+                </div>
+              ) : null}
+              {best.length > 0 ? (
+                <div className="feud-screen-best" data-testid="feud-screen-best">
+                  <h2>Best this round</h2>
+                  <ol>
+                    {best.map((t) => (
+                      <li key={t.teamId}>
+                        <strong>{t.place}.</strong> {t.name} <span className="feud-screen-best-points">{t.points}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </>
       ) : null}
     </section>
