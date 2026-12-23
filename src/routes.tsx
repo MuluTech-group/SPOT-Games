@@ -9,6 +9,7 @@ import BoardPage from './features/board';
 import TeamPage from './features/team-page';
 import NotFoundPage from './features/not-found';
 import EmojiHostPage from './features/emoji-host';
+import EarlyBirdPage from './features/earlybird';
 
 /** All app routes, registered once. */
 export function AppRoutes() {
@@ -18,6 +19,7 @@ export function AppRoutes() {
       <Route path="/checkin" element={<CheckinPage />} />
       <Route path="/score" element={<ScorePage />} />
       <Route path="/score/settings" element={<ScoreSettingsPage />} />
+      <Route path="/earlybird" element={<EarlyBirdPage />} />
       <Route path="/host" element={<HostPage />} />
       <Route path="/host/emoji" element={<EmojiHostPage />} />
       <Route path="/settings" element={<SettingsPage />} />
