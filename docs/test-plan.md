@@ -333,6 +333,27 @@ Use made-up questions, facts and team names only.
     - Expected: After the reveal the projector shows the 10 answers exactly as the board alone does: the fact, the source and "Best this round" are not added below the board, so they do not push any answer off the screen. On the fun fact and top teams stage, the fact, the source and "Best this round" fit on the screen and are readable, with no scrolling and nothing cut off. The host button works at 360px wide.
     - Result: PASS / FAIL
 
+## 22b. Pass leadership from the phone (T46)
+
+76. Open a team's `/t/:code` page on Phone A (the leader), tap "Pass leadership", pick another team member, and tap "Confirm".
+    - Expected: Phone A shows the team QR code with "Ask the new leader to scan this" and "Cancel". Phone A can still answer open games until the new leader accepts.
+    - Result: PASS / FAIL
+77. Open the `/t/:code` link on Phone B (a second browser context / phone).
+    - Expected: Phone B asks "Type your full name to become the team leader." without showing or hinting who was picked, and hides the member list. Typing a different name or only the first name is refused with "That name does not match. Check with your team leader.".
+    - Result: PASS / FAIL
+78. Type the chosen member's full name on Phone B (ignoring case, extra spaces, accents, and punctuation) and submit.
+    - Expected: Phone B becomes the active leader page, the "Leader" tag moves to the new leader on the team page, check-in, host page, and CSV export. Phone A shows "You passed leadership to <name>", shows only score, rank, and members, and cannot answer in any game.
+    - Result: PASS / FAIL
+79. Pass leadership back from Phone B to the original leader on Phone A, then test "Cancel" and the 10-minute expiry limit.
+    - Expected: Phone A sees the name form, types their full name, and becomes active leader again while Phone B becomes view-only. Cancelling a pass or waiting 10 minutes ends the pending pass without changing the leader.
+    - Result: PASS / FAIL
+80. On `/checkin`, tap "Make leader" for a member of that team; also test scanning a team QR on a new phone when no pass is pending (dead/lost phone).
+    - Expected: "Make leader" at check-in cancels any pending pass, clears the leadership record, and makes every phone of that team active again. With no pending pass, scanning the QR opens the active leader page immediately as before.
+    - Result: PASS / FAIL
+81. Check the pass-leadership picker, QR code, and name form at 360px wide.
+    - Expected: Everything fits cleanly with no horizontal overflow and all buttons are at least 44px tall.
+    - Result: PASS / FAIL
+
 ## 23. Route coverage
 
 Every route in `src/routes.tsx` and the items that test it. When a route is added to `src/routes.tsx`, add it here and give it numbered items above.
@@ -340,7 +361,7 @@ Every route in `src/routes.tsx` and the items that test it. When a route is adde
 | Route | Items |
 | ----- | ----- |
 | `/` | 1, 2, 5, 26 |
-| `/checkin` | 2, 3, 6-11, 62-64 |
+| `/checkin` | 2, 3, 6-11, 62-64, 80 |
 | `/score` | 2, 3, 16-19, section 22 (steps 9, 10) |
 | `/score/settings` | 2, 18, 30 |
 | `/earlybird` | 68 |
@@ -357,7 +378,7 @@ Every route in `src/routes.tsx` and the items that test it. When a route is adde
 | `/settings/event` | 60-61 |
 | `/board` | 2, 5, 20-22 |
 | `/screen` | 54-56 |
-| `/t/:code` | 2, 5, 12-15, 29-45, 65-67 |
+| `/t/:code` | 2, 5, 12-15, 29-45, 65-67, 76-81 |
 | any unknown address | 2 |
 
 ## 10b. Automated full night on the Firebase emulator (T39)

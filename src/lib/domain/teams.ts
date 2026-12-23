@@ -1,6 +1,6 @@
 import type { Db } from '../db/types';
 import { EVENT_ID } from '../db/event';
-import type { Guest, Team, TeamColor } from './types';
+import type {Guest, Team, TeamColor, TeamLeadership } from './types';
 
 /** A team record together with its id (the key under /events/{eventId}/teams). */
 export interface TeamWithId extends Team {
@@ -199,11 +199,19 @@ export async function moveGuest(db: Db, guestId: string, toTeamId: string): Prom
     [`guests/${guestId}/teamId`]: toTeamId,
     [`guests/${guestId}/isLeader`]: false,
   };
-  const oldTeam = guest.teamId ? await db.get<Team>(`${base}/teams/${guest.teamId}`) : null;
+  const [oldTeam, oldLeadership] = guest.teamId
+    ? await Promise.all([
+        db.get<Team>(`${base}/teams/${guest.teamId}`),
+        db.get<TeamLeadership>(`${base}/leadership/${guest.teamId}`),
+      ])
+    : [null, null];
   const clearedOldLeader = Boolean(oldTeam && oldTeam.leaderGuestId === guestId);
   if (clearedOldLeader) {
     // null removes the value; readers treat a missing leaderGuestId as "no leader".
     updates[`teams/${guest.teamId}/leaderGuestId`] = null;
+  }
+  if (oldLeadership?.transfer?.toGuestId === guestId) {
+    updates[`leadership/${guest.teamId}/transfer`] = null;
   }
   await db.update(base, updates);
   // Write first, then check again (see addGuest).
@@ -231,6 +239,7 @@ export async function setLeader(db: Db, teamId: string, guestId: string): Promis
   const updates: Record<string, unknown> = {
     [`teams/${teamId}/leaderGuestId`]: guestId,
     [`guests/${guestId}/isLeader`]: true,
+    [`leadership/${teamId}`]: null,
   };
   for (const [id, g] of Object.entries(guests)) {
     if (id !== guestId && g.teamId === teamId && g.isLeader) updates[`guests/${id}/isLeader`] = false;
@@ -254,6 +263,7 @@ export async function swapLeader(db: Db, teamId: string, newGuestId: string): Pr
   const updates: Record<string, unknown> = {
     [`teams/${teamId}/leaderGuestId`]: newGuestId,
     [`guests/${newGuestId}/isLeader`]: true,
+    [`leadership/${teamId}`]: null,
   };
   if (team?.leaderGuestId && team.leaderGuestId !== newGuestId && guests[team.leaderGuestId]) {
     updates[`guests/${team.leaderGuestId}/isLeader`] = false;
@@ -325,14 +335,24 @@ export async function removeGuest(
   const base = eventBase(eventId);
   const guest = await db.get<Guest>(base + '/guests/' + guestId);
   if (!guest) throw new Error('Guest ' + guestId + ' not found');
-  const team = guest.teamId ? await db.get<Team>(base + '/teams/' + guest.teamId) : null;
-  const wasLeader = Boolean(guest.isLeader || (team && team.leaderGuestId === guestId));
+  const [team, leadership] = guest.teamId
+    ? await Promise.all([
+        db.get<Team>(base + '/teams/' + guest.teamId),
+        db.get<TeamLeadership>(base + '/leadership/' + guest.teamId),
+      ])
+    : [null, null];
+  const wasLeader = Boolean(
+    guest.isLeader ||
+      (team && team.leaderGuestId === guestId) ||
+      leadership?.current?.guestId === guestId,
+  );
   const removed: RemovedGuest = { ...guest, isLeader: wasLeader, removedAt: now, wasLeaderOf: wasLeader ? guest.teamId : null };
   const updates: Record<string, unknown> = {
     ['removedGuests/' + guestId]: removed,
     ['guests/' + guestId]: null,
   };
-  if (wasLeader && team) updates['teams/' + guest.teamId + '/leaderGuestId'] = null;
+  if (wasLeader && team && team.leaderGuestId === guestId) updates['teams/' + guest.teamId + '/leaderGuestId'] = null;
+  if (leadership?.transfer?.toGuestId === guestId) updates['leadership/' + guest.teamId + '/transfer'] = null;
   await db.update(base, updates);
   return { guest, wasLeader, teamId: guest.teamId };
 }
