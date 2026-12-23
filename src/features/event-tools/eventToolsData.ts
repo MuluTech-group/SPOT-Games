@@ -1,3 +1,4 @@
+import { resetNightPlanStatuses } from '../host/nightPlanData';
 import type { Db } from '../../lib/db/types';
 
 /** Parts of the event that Start fresh archives and then clears. */
@@ -72,7 +73,7 @@ export async function startFresh(db: Db, eventId: string, now: number = db.now()
   while ((await db.get('events/' + archiveEventId(eventId, timestamp))) !== null) timestamp += 1;
   const archiveId = archiveEventId(eventId, timestamp);
   const counts = countsOf(event);
-  const settings = event.settings as { name?: unknown } | undefined;
+  const settings = event.settings as { name?: unknown; nightPlan?: unknown } | undefined;
 
   const updates: Record<string, unknown> = {};
   for (const key of ARCHIVE_KEYS) {
@@ -82,6 +83,9 @@ export async function startFresh(db: Db, eventId: string, now: number = db.now()
   }
   updates[archiveId + '/archivedAt'] = timestamp;
   if (settings !== undefined) updates[archiveId + '/settings'] = settings;
+  if (settings?.nightPlan !== undefined && settings?.nightPlan !== null) {
+    updates[eventId + '/settings/nightPlan'] = resetNightPlanStatuses(settings.nightPlan);
+  }
   const entry: ArchiveIndexEntry = {
     archiveEventId: archiveId,
     archivedAt: timestamp,

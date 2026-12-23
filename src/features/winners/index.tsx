@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
+import { NightPlanBackLink } from '../host/NightPlanBackLink';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
@@ -71,6 +72,7 @@ function WinnersHost({ db, eventId }: { db: Db; eventId: string }) {
   return (
     <section className="page winners-host">
       <h1>Winners</h1>
+      <NightPlanBackLink db={db} eventId={eventId} currentPath="/host/winners" />
       <p>
         <Link to="/host">Back to host</Link> ·{' '}
         <a href="/winners" target="_blank" rel="noreferrer">
