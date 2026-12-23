@@ -4,18 +4,19 @@ import { versePhaseOf } from '../verse-panel/verseData';
 import { normalizePublic } from '../winners/winnersData';
 
 /** What the host chose for the big screen, stored at /events/{eventId}/display/screen. */
-export type ScreenMode = 'automatic' | 'leaderboard' | 'blank';
+export type ScreenMode = 'automatic' | 'leaderboard' | 'blank' | 'welcome';
 
-export const SCREEN_MODES: readonly ScreenMode[] = ['automatic', 'leaderboard', 'blank'];
+export const SCREEN_MODES: readonly ScreenMode[] = ['automatic', 'leaderboard', 'welcome', 'blank'];
 
 export const SCREEN_MODE_LABELS: Record<ScreenMode, string> = {
   automatic: 'Automatic',
   leaderboard: 'Leaderboard',
   blank: 'Blank',
+  welcome: 'Welcome',
 };
 
 /** What the /screen page shows. */
-export type ScreenView = 'emoji' | 'family-feud' | 'verse' | 'winners' | 'leaderboard' | 'blank';
+export type ScreenView = 'emoji' | 'family-feud' | 'verse' | 'winners' | 'leaderboard' | 'blank' | 'welcome';
 
 export const VERSE_SCREEN_TITLE = 'Scrambled verse';
 export const VERSE_SCREEN_MESSAGE = "Submit on your leader's phone";
@@ -23,7 +24,7 @@ export const OFFLINE_BADGE_TEXT = 'Offline';
 
 /** Reads display/screen. Anything missing or unknown means Automatic. */
 export function normalizeScreenMode(raw: unknown): ScreenMode {
-  return raw === 'leaderboard' || raw === 'blank' ? raw : 'automatic';
+  return raw === 'leaderboard' || raw === 'blank' || raw === 'welcome' ? raw : 'automatic';
 }
 
 /** Inputs of the Automatic choice, as stored in the database. */
@@ -53,5 +54,6 @@ export function automaticView(inputs: AutomaticInputs): ScreenView {
 export function resolveScreenView(mode: ScreenMode, inputs: AutomaticInputs): ScreenView {
   if (mode === 'leaderboard') return 'leaderboard';
   if (mode === 'blank') return 'blank';
+  if (mode === 'welcome') return 'welcome';
   return automaticView(inputs);
 }

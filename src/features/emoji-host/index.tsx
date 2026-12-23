@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ProjectorBrand } from '../../components/brand/ProjectorBrand';
 import { useSearchParams } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
 import { NightPlanBackLink } from '../host/NightPlanBackLink';
@@ -428,6 +429,7 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
           ) : null}
         </>
       ) : null}
+      <ProjectorBrand />
     </section>
   );
 }

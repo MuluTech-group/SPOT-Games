@@ -88,6 +88,7 @@
 
   .app:has(.help-page) > .app-header,
   .app:has(.help-page) > .app-border,
+  .app:has(.help-page) > .pattern-band,
   .app:has(.help-page) > .demo-banner,
   .help-top,
   .help-nav {
