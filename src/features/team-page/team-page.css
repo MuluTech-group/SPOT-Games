@@ -240,10 +240,19 @@
   border-radius: 8px;
   border: 1px solid var(--color-border);
   background: var(--color-surface);
-  color: var(--color-ink);
+  /* Dark text of its own: the banner sets white text on dark team colors, which
+     would make the tip unreadable on its light background. */
+  color: var(--color-text);
   font-size: 0.9rem;
 }
 
 .team-tip p {
   margin: 0;
+}
+
+.team-tip button {
+  flex: none;
+  color: var(--color-text);
+  background: var(--color-surface);
+  white-space: nowrap;
 }

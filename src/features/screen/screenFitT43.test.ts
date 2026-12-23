@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+
+// T43 (#103): layout rules that keep the leader tip readable and the projector
+// views inside the window. jsdom has no layout, so the real sizes are checked
+// in a browser; these tests only guard the CSS rules.
+const read = (p: string) => readFileSync(p, 'utf8');
+const rule = (css: string, selector: string) => {
+  const i = css.lastIndexOf('\n' + selector + ' {');
+  if (i < 0) return '';
+  return css.slice(i, css.indexOf('}', i));
+};
+
+describe('T43 screen fit', () => {
+  it('gives the leader tip and its button a dark text color and keeps "Got it" on one line', () => {
+    const css = read('src/features/team-page/team-page.css');
+    const tip = rule(css, '.team-tip');
+    expect(tip).toContain('color: var(--color-text)');
+    expect(tip).not.toContain('--color-ink');
+    const btn = rule(css, '.team-tip button');
+    expect(btn).toContain('color: var(--color-text)');
+    expect(btn).toContain('white-space: nowrap');
+    // The color variable used must exist.
+    expect(read('src/styles/index.css')).toContain('--color-text:');
+  });
+
+  it('sizes the emoji projector view by width and height and keeps the emojis on one line', () => {
+    const css = read('src/features/emoji-host/emoji-host.css');
+    const emojis = rule(css, '.emoji-screen-emojis');
+    expect(emojis).toMatch(/font-size: min\([^)]*vw[^)]*vh[^)]*\)/);
+    expect(emojis).toContain('white-space: nowrap');
+    expect(rule(css, '.emoji-screen-options')).toMatch(/font-size: min\([^)]*vh[^)]*\)/);
+    expect(rule(css, '.emoji-screen')).toContain('position: fixed');
+  });
+
+  it('sizes the Family Feud projector view by height and uses two balanced columns', () => {
+    const css = read('src/features/family-feud-host/family-feud.css');
+    expect(rule(css, '.feud-screen')).toContain('position: fixed');
+    const board = rule(css, '.feud-screen-board');
+    expect(board).toMatch(/font-size: min\([^)]*vh[^)]*\)/);
+    expect(board).toContain('columns: 2');
+    expect(rule(css, '.feud-screen-question')).toMatch(/font-size: min\([^)]*vh[^)]*\)/);
+  });
+});
