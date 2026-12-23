@@ -246,4 +246,38 @@ describe('addScore and undoScore', () => {
     // Unknown entry id is rejected.
     await expect(undoScore(db, 'missing-id', { eventId: 'test-evt' })).rejects.toThrow(/not found/i);
   });
+
+  it('undoScore works when undoOf is missing (Firebase RTDB drops null fields)', async () => {
+    const db = createMemoryDb();
+    const added = await addScore(db, {
+      teamId: 'team-1',
+      points: 4,
+      categoryId: 'games',
+      activityId: 'emoji-hard',
+      reason: 'Round 1',
+      eventId: 'test-evt',
+    });
+    const path = scoreLogPath('test-evt');
+
+    // Simulate Firebase RTDB: a stored null is a deletion, so undoOf is absent.
+    const stored = await db.get<ScoreEntry>(path + '/' + added.id);
+    const withoutUndoOf = { ...stored } as Partial<ScoreEntry>;
+    delete withoutUndoOf.undoOf;
+    await db.set(path + '/' + added.id, withoutUndoOf);
+    const reread = await db.get<Record<string, unknown>>(path + '/' + added.id);
+    expect(reread && 'undoOf' in reread).toBe(false);
+
+    const undone = await undoScore(db, added.id, { eventId: 'test-evt' });
+    expect(undone.undoneId).toBe(added.id);
+    expect(undone.entry.undoOf).toBe(added.id);
+
+    const log = await db.get<Record<string, ScoreEntry>>(path);
+    expect(log?.[added.id].undone).toBe(true);
+    expect(log?.[undone.id].undoOf).toBe(added.id);
+    expect(computeTotals(log)).toEqual({});
+
+    // A second undo is still rejected, and the audit entry cannot be undone.
+    await expect(undoScore(db, added.id, { eventId: 'test-evt' })).rejects.toThrow(/already been undone/i);
+    await expect(undoScore(db, undone.id, { eventId: 'test-evt' })).rejects.toThrow(/cannot undo an undo entry/i);
+  });
 });

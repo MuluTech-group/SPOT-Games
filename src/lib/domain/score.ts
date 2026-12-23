@@ -163,16 +163,20 @@ export async function undoScore(
   const basePath = scoreLogPath(options.eventId);
   const entryPath = basePath + '/' + trimmedId;
 
+  // Firebase RTDB does not store null, so an entry read back from Firebase
+  // has no undoOf field at all. Treat missing/undefined the same as null.
+  const isUndoEntry = (entry: ScoreEntry) => entry.undoOf != null;
+
   const tx = await db.runTransaction<ScoreEntry>(entryPath, (current) => {
     if (!current) return undefined;
-    if (current.undoOf !== null || current.undone) return undefined;
+    if (isUndoEntry(current) || current.undone) return undefined;
     return { ...current, undone: true };
   });
 
   if (!tx.value) {
     throw new Error('Score entry not found.');
   }
-  if (tx.value.undoOf !== null) {
+  if (isUndoEntry(tx.value)) {
     throw new Error('Cannot undo an undo entry.');
   }
   if (!tx.committed) {
