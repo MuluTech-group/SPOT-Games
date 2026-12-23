@@ -180,6 +180,13 @@ describe('gathering activities', () => {
     expect(Object.keys(await log())).toHaveLength(0);
   });
 
+  it.each([-3, 0, 2.5])('rejects %s gathering points in the domain function', async (points) => {
+    await expect(addGatheringPoints(db, cats, { teamId: 'team-01', activityId: 'icebreaker', points })).rejects.toThrow(
+      /positive whole number/,
+    );
+    expect(Object.keys(await log())).toHaveLength(0);
+  });
+
   it('writes a Gathering entry and only undoes entries added from this page', async () => {
     const { id } = await addGatheringPoints(db, cats, { teamId: 'team-01', activityId: 'photo-booth', points: 2 });
     const e = (await log())[id];
@@ -241,7 +248,7 @@ describe('early-bird page', () => {
     await screen.findByRole('button', { name: 'Calculate early-bird points' });
     await user.selectOptions(screen.getByLabelText('Team'), 'team-a');
     await user.selectOptions(screen.getByLabelText('Activity'), 'gratitude-wall');
-    await waitFor(() => expect(screen.getByLabelText('Points')).toHaveValue('2'));
+    await waitFor(() => expect(screen.getByLabelText('Points')).toHaveValue(2));
     await user.click(screen.getByRole('button', { name: 'Add points' }));
     await screen.findByText(/Added 2 points to Blue/);
     const list = screen.getByRole('list', { name: 'Recent entries from this page' });
@@ -259,7 +266,7 @@ describe('early-bird page', () => {
     await screen.findByRole('button', { name: 'Calculate early-bird points' });
     await user.selectOptions(screen.getByLabelText('Team'), 'team-a');
     await user.selectOptions(screen.getByLabelText('Activity'), 'gratitude-wall');
-    await waitFor(() => expect(screen.getByLabelText('Points')).toHaveValue('2'));
+    await waitFor(() => expect(screen.getByLabelText('Points')).toHaveValue(2));
     const button = screen.getByRole('button', { name: 'Add points' });
     // Two taps in the same tick, before React can re-render with busy.
     await act(async () => {
@@ -290,6 +297,23 @@ describe('early-bird page', () => {
     await waitFor(async () => {
       expect(await pageEntries()).toHaveLength(2);
     });
+  });
+
+  it.each(['-3', '0', '2.5'])('rejects %s gathering points on the page', async (value) => {
+    const user = userEvent.setup();
+    await setupGuests();
+    open();
+    await screen.findByRole('button', { name: 'Calculate early-bird points' });
+    const points = screen.getByLabelText('Points');
+    expect(points).toHaveAttribute('min', '1');
+    expect(points).toHaveAttribute('step', '1');
+    await user.selectOptions(screen.getByLabelText('Team'), 'team-a');
+    await user.selectOptions(screen.getByLabelText('Activity'), 'icebreaker');
+    await user.clear(points);
+    await user.type(points, value);
+    await user.click(screen.getByRole('button', { name: 'Add points' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Points must be a positive whole number.');
+    expect(Object.keys(await log())).toHaveLength(0);
   });
 
   it('saves the cutoff and points per guest through the Db', async () => {

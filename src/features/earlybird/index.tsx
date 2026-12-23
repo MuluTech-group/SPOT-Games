@@ -153,6 +153,7 @@ function EarlyBirdContent({ db, eventId }: { db: Db; eventId: string }) {
     if (!activityId) return setError('Pick an activity.');
     const points = Number(pointsText);
     if (pointsText.trim() === '' || !Number.isFinite(points)) return setError('Enter the points as a number.');
+    if (!Number.isInteger(points) || points <= 0) return setError('Points must be a positive whole number.');
     setBusy(true);
     try {
       await addGatheringPoints(db, scoring.categories, { teamId, activityId, points, categoryId: gathering?.category.id }, eventId);
@@ -278,7 +279,10 @@ function EarlyBirdContent({ db, eventId }: { db: Db; eventId: string }) {
         <label htmlFor={id + '-points'}>Points</label>
         <input
           id={id + '-points'}
-          inputMode="decimal"
+          type="number"
+          min="1"
+          step="1"
+          inputMode="numeric"
           value={pointsText}
           onChange={(e) => {
             setPointsText(e.target.value);

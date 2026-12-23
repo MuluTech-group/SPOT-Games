@@ -279,6 +279,10 @@ export async function addGatheringPoints(
   }
   if (!input.teamId) throw new Error('Pick a team.');
   if (!Number.isFinite(input.points)) throw new Error('Enter the points as a number.');
+  // Gathering activities on this page only award points; penalties and adjustments belong on /score.
+  if (!Number.isInteger(input.points) || input.points <= 0) {
+    throw new Error('Points must be a positive whole number.');
+  }
   return addScore(db, {
     teamId: input.teamId,
     points: input.points,
