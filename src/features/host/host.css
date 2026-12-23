@@ -28,7 +28,7 @@
 
 .host-page .btn {
   justify-self: start;
-  min-height: 2.5rem;
+  min-height: 44px;
 }
 
 .host-error {

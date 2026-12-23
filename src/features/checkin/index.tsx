@@ -401,8 +401,12 @@ function TeamQrPanel({
       {hasLeader ? (
         <div className="print-card" data-testid="print-card">
           <p className="print-card-title">SPOT Games</p>
-          <p className="print-card-team" style={{ color: color?.hex }}>{team.name}</p>
-          {color ? <p className="print-card-color">Color: {color.name}</p> : null}
+          <p className="print-card-team">{team.name}</p>
+          {color ? (
+            <p className="print-card-color">
+              <span className="checkin-swatch" style={{ backgroundColor: color.hex }} aria-hidden="true" /> Color: {color.name}
+            </p>
+          ) : null}
           <QrCode value={link} size={220} label={'QR code for team ' + team.name} />
           <p className="print-card-code">
             Code: <strong data-testid="team-code">{team.code}</strong>
