@@ -231,7 +231,8 @@ describe('BoardPage', () => {
     const db = await seededDb();
     renderBoard(db, '?hide=1');
     expect(await screen.findByTestId('board-hidden')).toBeInTheDocument();
-    expect(screen.getByText(HIDDEN_MESSAGE)).toBeInTheDocument();
+    expect(HIDDEN_MESSAGE).toBe('Scores are hidden until the winners are announced');
+    expect(screen.getByText('Scores are hidden until the winners are announced')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'SPOT Games' })).toBeInTheDocument();
     expect(screen.queryAllByTestId('board-row')).toHaveLength(0);
     expect(screen.queryByText('Red')).not.toBeInTheDocument();

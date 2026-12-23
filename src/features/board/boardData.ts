@@ -5,7 +5,7 @@ import type { Team, TeamColor } from '../../lib/domain/types';
 export const DEFAULT_TOP = 10;
 
 /** Message shown in "hide ranking" mode. */
-export const HIDDEN_MESSAGE = 'Scores are hidden - winners at midnight';
+export const HIDDEN_MESSAGE = 'Scores are hidden until the winners are announced';
 
 /** A ranked team with its color chip. */
 export interface BoardRow extends RankedTeam {
