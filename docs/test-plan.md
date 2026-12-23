@@ -28,6 +28,8 @@ Numbered checklist the tester runs on the **target environment** before approvin
 4. Enter a wrong PIN once, then enter the correct staff PIN.
    - Expected: the wrong PIN shows an error and does not unlock. The correct PIN unlocks the page, and the unlock lasts for the rest of the browser session.
    - Result: PASS / FAIL
+   - Extra check A: press the "Lock this device" button. Expected: the staff pages ask for the PIN again. Result: PASS / FAIL
+   - Extra check B: turn the connection off (airplane mode) and try to sign in with the correct PIN. Expected: the page shows "No connection. Try again." and does not unlock. Turn the connection back on and sign in. Result: PASS / FAIL
 5. Open `/board` and a valid `/t/<code>` without entering a PIN.
    - Expected: both pages load without asking for a PIN.
    - Result: PASS / FAIL
@@ -141,13 +143,13 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 32. Set a phone's answer after the timer ends (open the leader page late).
     - Expected: A late answer is refused and does not score.
     - Result: PASS / FAIL
-33. Close a question early with the host button.
-    - Expected: Teams that answered keep their points. Nobody loses points, and the log shows who closed it and when.
+33. Lock a question before the timer ends, then reveal it.
+    - Expected: Answers sent before the lock still score. Nobody loses points.
     - Result: PASS / FAIL
 
 ## 11. Scrambled verse (`/host/verse`, leader page)
 
-34. Open `/host/verse`, set the verse for the round and open the game. On a leader phone, type the verse in order and press Submit.
+34. Open `/host/verse`, mark a verse Ready on the question board (or import it on `/host/verse`) and open the game. On a leader phone, type the verse in order and press Submit.
     - Expected: The submission shows as pending on the host page. The leader sees that it was sent and cannot send a second pending one.
     - Result: PASS / FAIL
 35. Approve the first correct submission, then a second one, and mark a third as wrong order.
@@ -159,8 +161,8 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 
 ## 12. Family Feud (`/host/family-feud`, leader page)
 
-37. Open a Family Feud question with 10 answer boxes. On a leader phone, fill all 10 boxes and press Submit.
-    - Expected: All 10 boxes are saved. The host sees "X of N teams answered".
+37. Open a Family Feud question with 10 answer boxes. On a leader phone, fill all 10 boxes. There is no Submit button: the page says "Your answers save automatically."
+    - Expected: All 10 boxes are saved. The host sees "X of N teams answering".
     - Result: PASS / FAIL
 38. Open a question with 8 answers (8 boxes on the board).
     - Expected: The leader phone shows only as many boxes as the question has answers (8), not 10.
@@ -174,7 +176,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 41. Type the same answer in two boxes.
     - Expected: It scores once. The second box shows as a duplicate and gets 0.
     - Result: PASS / FAIL
-42. Type answers but do not press Submit. Let the timer run out.
+42. Type answers and let the timer run out.
     - Expected: The last typed words are still counted (grace of 3 seconds after time runs out). Teams that typed nothing get 0.
     - Result: PASS / FAIL
 43. Refresh the leader phone in the middle of the round.
@@ -211,7 +213,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Expected: The host page shows the top teams. `/winners` shows nothing about the result until the host reveals it.
     - Result: PASS / FAIL
 52. Reveal the winners step by step on the host page.
-    - Expected: `/winners` follows the host: the top 10 and the winners appear in the order the host chooses. With no scores it shows "No scores yet".
+    - Expected: `/winners` follows the host: the order is fixed: Prepare, 3rd, 2nd, 1st, then the top 10. Before the reveal it shows "Winners coming soon..." or "And the winners are...". "No scores yet" is expected only when no team has any points.
     - Result: PASS / FAIL
 53. Tie two teams for a place.
     - Expected: Both teams show the same rank and the page does not hide either.
@@ -237,8 +239,8 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 58. Switch Play along on and run an emoji question and a Family Feud question.
     - Expected: The pretend teams answer after a random delay. The host only presses buttons. The page shows "X of N teams answered".
     - Result: PASS / FAIL
-59. Open `/host/rehearsal` on the production site (or with a production event id).
-    - Expected: It shows "Not available" and writes nothing.
+59. Check by reading the code (or the automated test, if there is one) that `/host/rehearsal` shows "Not available" and writes nothing when the event id is production. Do not open it on production.
+    - Expected: The code refuses production. Mark PASS only when you have read it.
     - Result: PASS / FAIL
 
 ## 17. Event reset and tools (`/settings/event`)
@@ -252,7 +254,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 
 ## 18. Check-in corrections (`/checkin`)
 
-62. Rename a team and rename a guest on `/checkin`.
+62. Rename a guest on `/checkin` (teams cannot be renamed).
     - Expected: The new name shows on `/checkin`, on `/board` and on the team's leader page, without a refresh.
     - Result: PASS / FAIL
 63. Remove a guest who was checked in by mistake. If the guest was the leader, check who becomes leader.
@@ -264,8 +266,8 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 
 ## 19. Leader presence
 
-65. Open a leader page, then close it. Watch `/host` and the check-in list.
-    - Expected: A leader with the page open shows as connected. After closing, the leader shows as not connected within about a minute.
+65. Open a leader page, then close it. Watch `/host`.
+    - Expected: A leader with the page open shows as connected. After closing, the leader shows as not connected within about 90 seconds. Only `/host` shows this, not the check-in list.
     - Result: PASS / FAIL
 66. Open the same team's page on two phones.
     - Expected: Both work, and the team is shown once as connected.
@@ -288,7 +290,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 Run this once, in order, on the target site with made-up names only. Mark each step on its own line. It is one pass from check-in to winners.
 
 - [ ] Step 1. Check-in: create teams and check in about 30 test guests. Result: PASS / FAIL
-- [ ] Step 2. Check-in corrections: rename one team, remove one guest, retire one empty team. Result: PASS / FAIL
+- [ ] Step 2. Check-in corrections: rename one guest, remove one guest, retire one empty team. Result: PASS / FAIL
 - [ ] Step 3. Early bird: record early arrivals on `/earlybird`. Result: PASS / FAIL
 - [ ] Step 4. Open the leader pages for several teams from the QR codes and keep them open. Result: PASS / FAIL
 - [ ] Step 5. Rehearsal mode: on the dev or test site add pretend teams and switch Play along on. Result: PASS / FAIL
@@ -310,7 +312,7 @@ Every route in `src/routes.tsx` and the items that test it. When a route is adde
 | ----- | ----- |
 | `/` | 1, 2, 5, 26 |
 | `/checkin` | 2, 3, 6-11, 62-64 |
-| `/score` | 2, 3, 16-19, 22 (steps 9, 10) |
+| `/score` | 2, 3, 16-19, section 22 (steps 9, 10) |
 | `/score/settings` | 2, 18, 30 |
 | `/earlybird` | 68 |
 | `/host` | 2, 3, 65 |
