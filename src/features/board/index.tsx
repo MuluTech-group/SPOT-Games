@@ -13,6 +13,7 @@ import {
   type BoardRow,
 } from './boardData';
 import { useDbValue, useFlipReorder, usePrefersReducedMotion } from './useBoard';
+import { ProjectorBrand } from '../../components/brand/ProjectorBrand';
 import './board.css';
 
 export const BOARD_TITLE = 'Leaderboard';
@@ -115,6 +116,7 @@ export default function BoardPage({ db = appDb, eventId = EVENT_ID }: BoardPageP
           )}
         </>
       )}
+      <ProjectorBrand saintPaul={hidden} />
       <footer className="board-footer">
         <span className="board-event-name" data-testid="board-event-name">
           {eventName}

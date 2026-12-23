@@ -17,7 +17,21 @@ import {
   type ScreenView,
 } from './screenData';
 import { useDisplayWakeLock } from './useWakeLock';
+import { BigScreenBrandScope, BrandChrome } from '../../components/brand/ProjectorBrand';
+import { BrandLogo, SaintPaulIcon } from '../../components/brand/BrandLogo';
+import { normalizePublic } from '../winners/winnersData';
+import type { Settings } from '../../lib/domain/types';
 import './screen.css';
+
+function isHiddenFlag(value: unknown): boolean {
+  return value === true || value === 'true' || value === 1 || value === '1';
+}
+
+/** Saint Paul on the winners view before the first reveal (idle, prepared) and at the end (top 10). */
+function winnersShowSaintPaul(raw: unknown): boolean {
+  const step = normalizePublic(raw as Parameters<typeof normalizePublic>[0]).step;
+  return step === 'idle' || step === 'prepared' || step === 'top10';
+}
 
 export interface ScreenPageProps {
   db?: Db;
@@ -33,12 +47,30 @@ function VerseScreen() {
   );
 }
 
+function WelcomeScreen({ db, eventId }: { db: Db; eventId: string }) {
+  const settings = useDbValue<Settings>(db, eventPath('settings', eventId));
+  const eventName = typeof settings.value?.name === 'string' ? settings.value.name : '';
+  return (
+    <section className="screen-welcome" data-testid="screen-welcome">
+      <BrandLogo tone="dark" className="brand-logo-welcome" />
+      <h1 className="screen-welcome-title">SPOT Games</h1>
+      {eventName ? (
+        <p className="screen-welcome-event" data-testid="screen-welcome-event">
+          {eventName}
+        </p>
+      ) : null}
+      <SaintPaulIcon className="saint-paul-welcome" />
+    </section>
+  );
+}
+
 function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
   const mode = useDbValue<unknown>(db, eventPath('display/screen', eventId));
   const emoji = useDbValue<unknown>(db, eventPath('games/emoji/status', eventId));
   const feud = useDbValue<unknown>(db, eventPath('games/family-feud/status', eventId));
   const verse = useDbValue<unknown>(db, eventPath('games/verse/status', eventId));
   const winners = useDbValue<unknown>(db, eventPath('games/winners', eventId));
+  const display = useDbValue<{ boardHidden?: unknown }>(db, eventPath('display', eventId));
   const online = useOnline(db);
   useDisplayWakeLock(true);
 
@@ -56,7 +88,13 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
   const view = shown;
 
   return (
-    <div className="screen-page" data-testid="screen-page" data-view={view ?? 'loading'} data-online={online}>
+    <div
+      className="screen-page"
+      data-testid="screen-page"
+      data-view={view ?? 'loading'}
+      data-online={online}
+    >
+      <BigScreenBrandScope>
       <div className="screen-view" data-testid="screen-view">
         {view === null ? <p className="screen-loading muted">Loading…</p> : null}
         {view === 'emoji' ? <EmojiProjectorView db={db} eventId={eventId} /> : null}
@@ -64,8 +102,20 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
         {view === 'verse' ? <VerseScreen /> : null}
         {view === 'winners' ? <WinnersScreen db={db} eventId={eventId} /> : null}
         {view === 'leaderboard' ? <BoardView db={db} eventId={eventId} /> : null}
+        {view === 'welcome' ? <WelcomeScreen db={db} eventId={eventId} /> : null}
         {view === 'blank' ? <div className="screen-blank" data-testid="screen-blank" aria-hidden="true" /> : null}
       </div>
+      </BigScreenBrandScope>
+      {view !== null && view !== 'blank' ? (
+        <BrandChrome
+          tone={view === 'winners' ? 'dark' : 'ivory'}
+          saintPaul={
+            view === 'verse' ||
+            (view === 'leaderboard' && isHiddenFlag(display.value?.boardHidden)) ||
+            (view === 'winners' && winnersShowSaintPaul(winners.value))
+          }
+        />
+      ) : null}
       {!online ? (
         <p className="screen-offline" role="status" data-testid="screen-offline">
           {OFFLINE_BADGE_TEXT}

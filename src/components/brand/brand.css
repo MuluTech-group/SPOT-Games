@@ -1,0 +1,190 @@
+/* Church branding (T44). Sacred art is never cropped, stretched, recolored or rotated. */
+
+.brand-logo {
+  display: block;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  max-width: 100%;
+}
+
+.saint-paul {
+  display: block;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  max-width: 100%;
+}
+
+/* Pattern band: green with a gold line and small diamonds. */
+.pattern-band {
+  height: 12px;
+  line-height: 0;
+  overflow: hidden;
+}
+.pattern-band-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Header: light logo beside "SPOT Games", one row even at 360px. */
+.app-header-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.app-header .brand-logo-header {
+  height: 2rem;
+  width: auto;
+  flex: 0 0 auto;
+}
+@media (max-width: 400px) {
+  .app-header {
+    gap: 0.4rem;
+    padding: 0.6rem 0.6rem;
+  }
+  .app-header .brand-logo-header {
+    height: 1.7rem;
+  }
+  .app-header .app-title {
+    font-size: 1.05rem;
+    white-space: nowrap;
+  }
+}
+
+/* Headings: elegant serif from fonts already on the device. */
+h1,
+.board-title,
+.board-spot-title,
+.emoji-screen h1,
+.feud-screen h1,
+.screen-verse-title,
+.winners-screen h1,
+.winners-wait {
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+/* Home page welcome area */
+.home-welcome {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  padding: 0.5rem 0 0.25rem;
+}
+.home-welcome-text {
+  min-width: 0;
+}
+.home-welcome .brand-logo-home {
+  width: min(260px, 70vw);
+  margin-bottom: 0.25rem;
+}
+.home-welcome h1 {
+  margin-top: 0.25rem;
+}
+.home-event-name {
+  margin: 0.25rem 0 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--color-emerald-dark);
+}
+.home-welcome .saint-paul-home {
+  height: clamp(120px, 26vw, 230px);
+  width: auto;
+}
+@media (max-width: 520px) {
+  .home-welcome {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .home-welcome .saint-paul-home {
+    height: 96px;
+  }
+  .home-welcome .brand-logo-home {
+    width: min(200px, 52vw);
+  }
+}
+
+/* Projector branding */
+.brand-chrome {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+}
+.brand-chrome .pattern-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: clamp(10px, 2.2vh, 24px);
+}
+.brand-chrome-top {
+  top: 0;
+}
+.brand-chrome-bottom {
+  bottom: 0;
+}
+.brand-corner-logo {
+  position: absolute;
+  left: 1.2vw;
+  bottom: calc(clamp(10px, 2.2vh, 24px) + 0.8vh);
+  height: clamp(18px, 4.2vh, 46px);
+  width: auto;
+  opacity: 0.92;
+}
+.brand-saint-side {
+  position: absolute;
+  right: 2vw;
+  top: 50%;
+  transform: translateY(-50%);
+  height: min(62vh, 70vw);
+  width: auto;
+}
+
+/* Keep projector content clear of the bands. */
+.board-page,
+.emoji-screen,
+.feud-screen,
+.winners-screen,
+.screen-verse,
+.screen-welcome {
+  padding-top: max(1.5vh, calc(clamp(10px, 2.2vh, 24px) + 0.6vh)) !important;
+  /* Room for the bottom band and the small corner logo, so the logo never covers text. */
+  padding-bottom: calc(clamp(10px, 2.2vh, 24px) + clamp(18px, 4.2vh, 46px) + 1.6vh) !important;
+}
+
+/* Welcome view on the big screen. */
+.screen-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2vh;
+  height: 100%;
+  box-sizing: border-box;
+  padding-left: 6vw;
+  padding-right: 6vw;
+  background: var(--color-ivory);
+  text-align: center;
+}
+.screen-welcome .brand-logo-welcome {
+  width: min(46vw, 70vh);
+}
+.screen-welcome-title {
+  margin: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(2rem, 8vh, 6rem);
+  color: var(--color-emerald-dark);
+}
+.screen-welcome-event {
+  margin: 0;
+  font-size: clamp(1.2rem, 4.5vh, 3.2rem);
+  font-weight: 600;
+}
+.screen-welcome .saint-paul-welcome {
+  position: absolute;
+  right: 4vw;
+  bottom: calc(clamp(10px, 2.2vh, 24px) + 2vh);
+  height: min(58vh, 40vw);
+}

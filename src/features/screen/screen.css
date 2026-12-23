@@ -6,7 +6,8 @@ body:has(.screen-root) {
 }
 .app:has(.screen-root) > .demo-banner,
 .app:has(.screen-root) > .app-header,
-.app:has(.screen-root) > .app-border {
+.app:has(.screen-root) > .app-border,
+.app:has(.screen-root) > .pattern-band {
   display: none;
 }
 .app-main:has(.screen-root) {

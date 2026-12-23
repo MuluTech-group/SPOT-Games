@@ -43,7 +43,8 @@ body:has(.winners-screen) {
 }
 .app:has(.winners-screen) > .demo-banner,
 .app:has(.winners-screen) > .app-header,
-.app:has(.winners-screen) > .app-border {
+.app:has(.winners-screen) > .app-border,
+.app:has(.winners-screen) > .pattern-band {
   display: none;
 }
 .app-main:has(> .winners-screen) {

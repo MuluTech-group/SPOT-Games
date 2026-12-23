@@ -17,17 +17,18 @@ export interface DisplaySettings {
 }
 
 /** Choices of the host control "Big screen". */
-export type ScreenMode = 'automatic' | 'leaderboard' | 'blank';
+export type ScreenMode = 'automatic' | 'leaderboard' | 'welcome' | 'blank';
 
 export const SCREEN_MODES: readonly { id: ScreenMode; label: string }[] = [
   { id: 'automatic', label: 'Automatic' },
   { id: 'leaderboard', label: 'Leaderboard' },
+  { id: 'welcome', label: 'Welcome' },
   { id: 'blank', label: 'Blank' },
 ];
 
 /** Reads display/screen. Anything missing or unknown means Automatic. */
 export function normalizeScreenMode(raw: unknown): ScreenMode {
-  return raw === 'leaderboard' || raw === 'blank' ? raw : 'automatic';
+  return raw === 'leaderboard' || raw === 'blank' || raw === 'welcome' ? raw : 'automatic';
 }
 
 export const DEFAULT_DISPLAY: DisplaySettings = { boardHidden: false, boardTopN: 10, screen: 'automatic' };
