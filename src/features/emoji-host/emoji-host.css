@@ -135,7 +135,7 @@ body:has(.emoji-screen) {
  */
 .emoji-screen-emojis {
   --emoji-count: 6;
-  font-size: min(22vh, calc(90vw / (var(--emoji-count) * 1.35)));
+  font-size: min(16vh, calc(90vw / (var(--emoji-count) * 1.35)));
   line-height: 1.15;
   margin: 0.8vh 0;
   max-width: 94vw;
@@ -166,6 +166,15 @@ body:has(.emoji-screen) {
 .emoji-screen-options li {
   padding: 0.7vh 1vw;
 }
+/*
+ * Steps 3 and 4 add the big timer, so with 4 long choices the T45 choice size
+ * (min(3.3vw, 4.3vh)) runs past the bottom at 1280x720 and 1920x1080.
+ * Use the largest size that still fits there; steps 2 and 5 keep the T45 size.
+ */
+.emoji-screen[data-phase='open'] .emoji-screen-options,
+.emoji-screen[data-phase='locked'] .emoji-screen-options {
+  font-size: min(3.3vw, 3.5vh);
+}
 @media (min-width: 900px) {
   .emoji-screen-options {
     grid-template-columns: 1fr 1fr;
@@ -190,4 +199,84 @@ body:has(.emoji-screen) {
   border: 2px dashed currentColor;
   border-radius: 0.4rem;
   font-size: 1.1rem;
+}
+
+.host-projector-warning {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fff5d6;
+  border: 1px solid #c9a227;
+  color: #5b4100;
+  margin: 8px 0;
+}
+.emoji-main-button {
+  min-height: 52px;
+  min-width: 180px;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.emoji-all-answered {
+  background: #0b6b45 !important;
+  color: #fff !important;
+  border-color: #0b6b45 !important;
+}
+.emoji-panel-countdown {
+  text-align: center;
+  padding: 12px 0;
+}
+.emoji-panel-countdown-num {
+  font-size: 4rem;
+  font-weight: 800;
+  line-height: 1;
+  margin: 8px 0;
+}
+.emoji-panel-look {
+  text-align: center;
+  font-size: 1.35rem;
+  font-weight: 700;
+  padding: 16px 0;
+}
+.emoji-screen-progress {
+  margin: 0 0 0.4vh;
+  font-size: min(2.4vw, 3.6vh);
+  font-weight: 700;
+}
+.emoji-screen-countdown-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5vh;
+}
+.emoji-screen-countdown {
+  margin: 0;
+  font-size: min(28vw, 42vh);
+  font-weight: 900;
+  line-height: 1;
+}
+
+/*
+ * Step 5 (reveal) adds the answer line under the 4 choices. With the church
+ * branding bands and corner logo (#114) there is less height, so with 4 long
+ * choices the title runs into the top band and the answer line reaches the
+ * corner logo at 1280x720 and 1920x1080. Only when the branding is on the
+ * page, make the emoji row and the gaps in step 5 smaller; the choices, the
+ * answer line and the other steps keep their size. Without the branding
+ * nothing changes.
+ */
+:is(.emoji-screen[data-phase='revealed']:has(.brand-chrome), .screen-page:has(.brand-chrome) .emoji-screen[data-phase='revealed']) h1 {
+  margin-bottom: 0.3vh;
+}
+:is(.emoji-screen[data-phase='revealed']:has(.brand-chrome), .screen-page:has(.brand-chrome) .emoji-screen[data-phase='revealed']) .emoji-screen-emojis {
+  font-size: min(10vh, calc(90vw / (var(--emoji-count) * 1.35)));
+  margin: 0.3vh 0;
+}
+:is(.emoji-screen[data-phase='revealed']:has(.brand-chrome), .screen-page:has(.brand-chrome) .emoji-screen[data-phase='revealed']) .emoji-screen-emojis-two {
+  font-size: min(7.5vh, calc(90vw / (var(--emoji-count) * 1.35)));
+}
+:is(.emoji-screen[data-phase='revealed']:has(.brand-chrome), .screen-page:has(.brand-chrome) .emoji-screen[data-phase='revealed']) .emoji-screen-options {
+  margin-top: 0.4vh;
+}
+:is(.emoji-screen[data-phase='revealed']:has(.brand-chrome), .screen-page:has(.brand-chrome) .emoji-screen[data-phase='revealed']) .emoji-screen-answer {
+  margin-top: 0.5vh;
 }

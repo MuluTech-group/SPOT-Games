@@ -260,6 +260,24 @@ async function run() {
   await expectWrite('anon cannot save feud boxes when locked', anon, e + '/submissions/family-feud/f1/t2', { boxes: ['x'], updatedAt: now }, false, 'update');
   await expectWrite('anon cannot submit verse when closed', anon, e + '/submissions/verse/t1/sub-g', verseOk, false);
 
+
+  console.log('# T48 step-by-step countdown and shown steps');
+  await expectRead('anon cannot read emoji content', anon, e + '/content/emoji', false);
+  await expectRead('anon cannot read feud content', anon, e + '/content/feud', false);
+  await expectRead('anon cannot read verse content', anon, e + '/content/verse', false);
+  await adminSet('events/' + EVENT + '/games/emoji', { status: { status: 'countdown', state: 'open' }, currentQuestionId: 'q1', countdownEndsAt: Date.now() + 5000 });
+  await expectWrite('anon cannot answer emoji during countdown', anon, e + '/submissions/emoji/q1/t1', { choice: 'A', at: now }, false);
+  await adminSet('events/' + EVENT + '/games/emoji', { status: { status: 'shown', state: 'open' }, currentQuestionId: 'q1' });
+  await expectWrite('anon cannot answer emoji during step 2 (shown)', anon, e + '/submissions/emoji/q1/t1', { choice: 'A', at: now }, false);
+  await adminSet('events/' + EVENT + '/games/family-feud', { status: { status: 'countdown', state: 'open' }, questionId: 'f1', countdownEndsAt: Date.now() + 5000 });
+  await expectWrite('anon cannot save feud boxes during countdown', anon, e + '/submissions/family-feud/f1/t2', { boxes: ['x'], updatedAt: now }, false, 'update');
+  await adminSet('events/' + EVENT + '/games/family-feud', { status: { status: 'shown', state: 'open' }, questionId: 'f1' });
+  await expectWrite('anon cannot save feud boxes during step 2 (shown)', anon, e + '/submissions/family-feud/f1/t2', { boxes: ['x'], updatedAt: now }, false, 'update');
+  await adminSet('events/' + EVENT + '/games/verse/status', { status: 'countdown', state: 'open', countdownEndsAt: Date.now() + 5000 });
+  await expectWrite('anon cannot submit verse during countdown', anon, e + '/submissions/verse/t1/sub-cd-1', verseOk, false);
+  await adminSet('events/' + EVENT + '/games/verse/status', { status: 'countdown', state: 'open', countdownEndsAt: Date.now() - 1000 });
+  await expectWrite('anon can submit verse once countdown ends', anon, e + '/submissions/verse/t1/sub-cd-2', verseOk, true);
+
   console.log('# Staff');
   await expectRead('staff can read the event root', staff, e, true);
   await expectRead('staff can read content', staff, e + '/content', true);

@@ -271,6 +271,7 @@ describe('no answer before reveal', () => {
 
   it('emoji: the next question starts without the previous answer', async () => {
     await act(async () => void (await openEmoji(db, EVENT, 'fake-1')));
+    await act(async () => void (await lockEmoji(db, EVENT)));
     await act(async () => void (await revealEmoji(db, EVENT)));
     renderScreen();
     await viewIs('emoji');

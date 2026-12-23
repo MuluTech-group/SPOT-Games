@@ -4,6 +4,8 @@ import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
 import { useDbValue, useOnline } from '../board/useBoard';
+import { useNow } from '../../lib/db/useNow';
+import { verseCountdownSecondsLeft, versePhaseOf } from '../verse-panel/verseData';
 import { BoardView } from '../board';
 import { EmojiProjectorView } from '../emoji-host';
 import { FeudProjectorView } from '../family-feud-host';
@@ -27,11 +29,22 @@ export interface ScreenPageProps {
   eventId?: string;
 }
 
-function VerseScreen() {
+function VerseScreen({ db, status }: { db: Db; status: unknown }) {
+  const now = useNow(db, 250);
+  const phase = versePhaseOf(status, now);
   return (
-    <section className="screen-verse" data-testid="screen-verse">
+    <section className="screen-verse" data-testid="screen-verse" data-phase={phase}>
       <h1 className="screen-verse-title">{VERSE_SCREEN_TITLE}</h1>
-      <p className="screen-verse-message">{VERSE_SCREEN_MESSAGE}</p>
+      {phase === 'countdown' ? (
+        <div className="screen-verse-countdown-wrap" data-testid="screen-verse-countdown-wrap">
+          <p className="screen-verse-message" data-testid="screen-verse-get-ready">Get ready</p>
+          <p className="screen-verse-countdown" data-testid="screen-verse-countdown">
+            {verseCountdownSecondsLeft(status, now)}
+          </p>
+        </div>
+      ) : (
+        <p className="screen-verse-message">{VERSE_SCREEN_MESSAGE}</p>
+      )}
     </section>
   );
 }
@@ -86,7 +99,7 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
         {view === null ? <p className="screen-loading muted">Loading…</p> : null}
         {view === 'emoji' ? <EmojiProjectorView db={db} eventId={eventId} /> : null}
         {view === 'family-feud' ? <FeudProjectorView db={db} eventId={eventId} /> : null}
-        {view === 'verse' ? <VerseScreen /> : null}
+        {view === 'verse' ? <VerseScreen db={db} status={verse.value} /> : null}
         {view === 'winners' ? <WinnersScreen db={db} eventId={eventId} /> : null}
         {view === 'leaderboard' ? <BoardView db={db} eventId={eventId} /> : null}
         {view === 'welcome' ? <WelcomeScreen db={db} eventId={eventId} /> : null}

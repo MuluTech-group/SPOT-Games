@@ -29,6 +29,7 @@ import {
   flattenSubmissions,
   listSubmissions,
   verseContentPath,
+  versePhaseOf,
   verseStatusPath,
   verseSubmissionsPath,
   verseTeamSubmissionsPath,
@@ -156,7 +157,7 @@ export function noteVerseStatus(db: Db, eventId: string, status: unknown, now: n
     verseRounds.set(db, byEvent);
   }
   const prev = byEvent.get(eventId);
-  const open = status === 'open';
+  const open = versePhaseOf(status, now) === 'open';
   if (!prev) byEvent.set(eventId, { open, round: open ? 1 : 0, at: now });
   else if (open && !prev.open) byEvent.set(eventId, { open, round: prev.round + 1, at: now });
   else if (!open && prev.open) byEvent.set(eventId, { ...prev, open });

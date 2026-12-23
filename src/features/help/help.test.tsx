@@ -94,15 +94,16 @@ describe('Help review fixes', () => {
     expect(text).toContain('Undo removal of <guest name>');
     expect(text).not.toMatch(/tap "Undo"/);
     expect(text).toContain('For emoji and Family Feud');
-    expect(text).toContain('"Open game"');
-    expect(text).toContain('"Approve"');
+    expect(text).toContain('"Start game"');
+    expect(text).toContain('"Start answers"');
+    expect(text).toContain('"End time early"');
     expect(text).toContain('Offline - changes will sync');
     expect(text).not.toContain('shows "offline"');
     const stuck = TROUBLESHOOTING.find((t) => t.problem === 'A game is stuck')!.fix;
     expect(stuck).toContain('game host page');
-    expect(stuck).toContain('"Lock"');
-    expect(stuck).toContain('"Reveal"');
-    expect(stuck).toContain('"Next"');
+    expect(stuck).toContain('"End time early"');
+    expect(stuck).toContain('"Next question"');
+    expect(stuck).toContain('"End game"');
     expect(stuck).toContain('Scrambled verse');
   });
 

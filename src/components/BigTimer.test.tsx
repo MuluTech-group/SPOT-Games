@@ -136,8 +136,8 @@ describe('T42 big screen timer', () => {
 
     const qid = Object.keys(FAKE_FEUD_QUESTIONS)[0];
     await openFeudQuestion(db, EVENT, qid, db.now());
-    await db.set(feudSubmissionsPath(EVENT, qid) + '/' + teamIds[0], { boxes: ['fake', '', ''], updatedAt: SERVER });
-    await db.set(feudSubmissionsPath(EVENT, qid) + '/' + teamIds[1], { boxes: ['', ''], updatedAt: SERVER });
+    await db.set(feudSubmissionsPath(EVENT, qid) + '/' + teamIds[0], { boxes: ['a', 'b', 'c', 'd', 'e'], updatedAt: SERVER });
+    await db.set(feudSubmissionsPath(EVENT, qid) + '/' + teamIds[1], { boxes: ['only one', '', '', '', ''], updatedAt: SERVER });
     render(<FeudProjectorView db={db} eventId={EVENT} />);
     expect(await screen.findByTestId('big-timer-answered')).toHaveTextContent('1 of 4 teams answered');
   });

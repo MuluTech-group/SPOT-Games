@@ -143,14 +143,14 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 32. Set a phone's answer after the timer ends (open the leader page late).
     - Expected: A late answer is refused and does not score.
     - Result: PASS / FAIL
-33. Lock a question before the timer ends, then reveal it.
-    - Expected: Answers sent before the lock still score. Nobody loses points.
+33. Run an emoji game step by step: tap "Start game" (5-second countdown, question appears on /screen only while phones show "Look at the big screen"), tap "Start answers" (phones unlock and timer starts), end time early with "End time early" (no reveal button before time is up), tap "Reveal answer", then "Next question" (shows question 2 directly with no countdown) and "End game" after the last question.
+    - Expected: Phones cannot see the question or choices before "Start answers", answers sent before "End time early" still score once, and nobody loses points.
     - Result: PASS / FAIL
 
 ## 11. Scrambled verse (`/host/verse`, leader page)
 
-34. Open `/host/verse`, mark a verse Ready on the question board (or import it on `/host/verse`) and open the game. On a leader phone, type the verse in order and press Submit.
-    - Expected: The submission shows as pending on the host page. The leader sees that it was sent and cannot send a second pending one.
+34. Open `/host/verse`, mark a verse Ready on the question board (or import it on `/host/verse`) and tap "Start game". Watch the 5-second countdown on /screen and the leader phone, then type the verse in order and press Submit once phones open.
+    - Expected: Submissions are blocked during the countdown, the big screen never shows the verse, the submission shows as pending on the host page after the countdown, and the leader cannot send a second pending one.
     - Result: PASS / FAIL
 35. Approve the first correct submission, then a second one, and mark a third as wrong order.
     - Expected: First gets the first-place points, second gets the second-place points, wrong order gets the negative points from settings. Each entry is in the score log with who and when.
@@ -182,8 +182,8 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 43. Refresh the leader phone in the middle of the round.
     - Expected: The boxes show what was typed before the refresh. Nothing is lost.
     - Result: PASS / FAIL
-44. Reveal the answers and look at the score log for the round.
-    - Expected: Each team's points are one log entry. Scoring for 30 teams finishes within 5 seconds of the timer ending. Pressing reveal a second time does not add points again.
+44. Run a Family Feud round step by step ("Start game" -> 5s countdown -> question on /screen only -> "Start answers" -> "End time early" or 0:00). Reveal a few answers in mixed order (for example #7, #2) and then tap "Reveal all the rest". Look at the score log and leader phones.
+    - Expected: No reveal buttons exist before time is up. Each revealed answer shows its points and team count ("No team", "1 team", "N teams"). Points are written once only when the last answer is revealed (within 1 second for 30 teams). Pressing reveal a second time or from two host pages does not add points again.
     - Result: PASS / FAIL
 45. Open a question with a 2x multiplier and edit the points of one answer on the question board before the round.
     - Expected: The edited answer is worth its own points and the multiplier applies to it. Answers that were not edited follow the points-by-rank setting.

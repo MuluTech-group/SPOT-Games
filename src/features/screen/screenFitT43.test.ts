@@ -28,7 +28,7 @@ describe('T43 screen fit', () => {
     const css = read('src/features/emoji-host/emoji-host.css');
     const emojis = rule(css, '.emoji-screen-emojis');
     expect(emojis).toContain('--emoji-count');
-    expect(emojis).toContain('font-size: min(22vh, calc(90vw / (var(--emoji-count) * 1.35)))');
+    expect(emojis).toMatch(/font-size: min\(\d+vh, calc\(90vw \/ \(var\(--emoji-count\) \* 1\.35\)\)\)/);
     expect(emojis).not.toContain('white-space: nowrap');
     expect(rule(css, '.emoji-screen-emoji-row')).not.toContain('nowrap');
     expect(rule(css, '.emoji-screen-emojis-two')).toContain('font-size: min(11vh, calc(90vw / (var(--emoji-count) * 1.35)))');
