@@ -16,6 +16,8 @@ import EmojiHostPage from '../emoji-host';
 import FamilyFeudHostPage from '../family-feud-host';
 import VerseHostPage from '../verse-host';
 import VersePanel from '../verse-panel';
+import EmojiPanel from '../emoji-panel';
+import FamilyFeudPanel from '../family-feud-panel';
 import ScreenPage from './index';
 import * as emojiGame from '../emoji-host/emojiGame';
 import * as feudGame from '../family-feud-host/feudGame';
@@ -331,4 +333,299 @@ describe('T48 Scrambled Verse flow after the countdown', () => {
     
     
   });
+});
+
+const flat = (c: HTMLElement) => (c.textContent ?? '').replace(/\s+/g, ' ');
+
+async function scoreCount(): Promise<number> {
+  return Object.values(await log()).filter((e) => !e.undone && !e.undoOf).length;
+}
+
+describe('T48 must keep working: refresh in each step (Emoji and Family Feud)', () => {
+  it('refresh (unmount and remount) of the host page, /screen and the leader phone in each Emoji step lands in the same step, leaks nothing, and writes no double points', async () => {
+    await db.set(p('display/screen'), 'automatic');
+    const emojiText = 'A traveler builds a wooden boat';
+    const steps: { name: string; go: () => Promise<unknown>; hostPhase: string; phone: (c: HTMLElement) => void; big: (c: HTMLElement) => void }[] = [
+      {
+        name: 'countdown',
+        go: () => emojiGame.startGame(db, EVENT),
+        hostPhase: 'countdown',
+        phone: (c) => {
+          expect(within(c).getByTestId('emoji-panel')).toHaveAttribute('data-phase', 'countdown');
+          expect(flat(c)).not.toContain(emojiText);
+          expect(within(c).queryByRole('button', { name: /^A/ })).toBeNull();
+        },
+        big: (c) => expect(flat(c)).toContain('Get ready'),
+      },
+      {
+        name: 'shown',
+        go: () => db.update(p('games/emoji'), { countdownEndsAt: Date.now() - 100 }),
+        hostPhase: 'shown',
+        phone: (c) => {
+          expect(within(c).getByTestId('emoji-panel-look')).toHaveTextContent('Look at the big screen');
+          expect(flat(c)).not.toContain(emojiText);
+          expect(within(c).queryByTestId('emoji-panel-emojis')).toBeNull();
+        },
+        big: (c) => expect(flat(c)).toContain(emojiText),
+      },
+      {
+        name: 'open',
+        go: () => emojiGame.startAnswers(db, EVENT),
+        hostPhase: 'open',
+        phone: (c) => {
+          expect(within(c).getByTestId('emoji-panel')).toHaveAttribute('data-phase', 'open');
+          expect(flat(c)).not.toContain('Correct');
+        },
+        big: (c) => expect(c.querySelector('[data-testid="big-timer"]')).not.toBeNull(),
+      },
+      {
+        name: 'locked',
+        go: async () => {
+          expect(await emojiGame.submitAnswer(db, EVENT, 'eq1', 't1', 'A')).toBe('saved');
+          await emojiGame.endTimeEarly(db, EVENT);
+        },
+        hostPhase: 'locked',
+        phone: (c) => {
+          expect(within(c).getByTestId('emoji-panel-locked')).toHaveTextContent('Answers locked. Watch the big screen.');
+          expect(within(c).queryByTestId('emoji-panel-result')).toBeNull();
+        },
+        big: (c) => {
+          expect(flat(c)).toContain("Time's up");
+          expect(flat(c)).not.toContain('Answer: A.');
+        },
+      },
+      {
+        name: 'revealed',
+        go: () => emojiGame.revealQuestion(db, EVENT),
+        hostPhase: 'revealed',
+        phone: (c) => expect(within(c).getByTestId('emoji-panel-result')).toBeInTheDocument(),
+        big: (c) => expect(flat(c)).toContain('Answer: A.'),
+      },
+    ];
+    for (const s of steps) {
+      await act(async () => {
+        await s.go();
+      });
+      const scoresBefore = await scoreCount();
+      if (s.name === 'revealed') expect(scoresBefore).toBe(1);
+      else expect(scoresBefore).toBe(0);
+      for (let round = 0; round < 2; round++) {
+        const host = wrap(<EmojiHostPage db={db} eventId={EVENT} />, '/host/emoji');
+        await waitFor(() => expect(within(host.container).getByTestId('emoji-status'), s.name).toHaveTextContent(s.hostPhase));
+        if (s.hostPhase === 'open' || s.hostPhase === 'countdown' || s.hostPhase === 'shown') {
+          expect(within(host.container).queryByRole('button', { name: /Reveal/ }), s.name).toBeNull();
+        }
+        host.unmount();
+        const big = wrap(<ScreenPage db={db} eventId={EVENT} />, '/screen');
+        await waitFor(() => s.big(big.container));
+        big.unmount();
+        const phone = wrap(<EmojiPanel db={db} eventId={EVENT} team={TEAM_1} />);
+        await waitFor(() => s.phone(phone.container));
+        phone.unmount();
+      }
+      expect(await scoreCount(), s.name).toBe(scoresBefore);
+    }
+    // Reveal again after the refreshes: still one entry.
+    await emojiGame.revealQuestion(db, EVENT);
+    expect(await scoreCount()).toBe(1);
+  });
+
+  it('refresh (unmount and remount) of the host page, /screen and the leader phone in each Family Feud step lands in the same step, leaks nothing, and writes no double points', async () => {
+    const q = 'Name a fake thing on the table';
+    const steps: { name: string; go: () => Promise<unknown>; hostPhase: string; phonePhase: string; phone: (c: HTMLElement) => void; big: (c: HTMLElement) => void }[] = [
+      {
+        name: 'countdown',
+        go: () => feudGame.startGame(db, EVENT),
+        hostPhase: 'countdown',
+        phonePhase: 'countdown',
+        phone: (c) => {
+          expect(flat(c)).not.toContain(q);
+          expect(within(c).queryAllByRole('textbox')).toHaveLength(0);
+        },
+        big: (c) => expect(flat(c)).toContain('Get ready'),
+      },
+      {
+        name: 'shown',
+        go: () => db.update(p('games/family-feud'), { countdownEndsAt: Date.now() - 100 }),
+        hostPhase: 'shown',
+        phonePhase: 'shown',
+        phone: (c) => {
+          expect(flat(c)).toContain('Look at the big screen');
+          expect(flat(c)).not.toContain(q);
+          expect(within(c).queryAllByRole('textbox')).toHaveLength(0);
+        },
+        big: (c) => expect(flat(c)).toContain(q),
+      },
+      {
+        name: 'open',
+        go: async () => {
+          await feudGame.startAnswers(db, EVENT);
+          await db.set(p('submissions/family-feud/fq1/t1'), { boxes: ['Fake bread', 'Fake nuts', '', ''], updatedAt: db.now() });
+        },
+        hostPhase: 'open',
+        phonePhase: 'open',
+        phone: (c) => {
+          expect(within(c).getAllByRole('textbox')[0]).toHaveValue('Fake bread');
+          expect(within(c).queryByTestId('feud-total')).toBeNull();
+        },
+        big: (c) => expect(flat(c)).not.toContain('Fake bread'),
+      },
+      {
+        name: 'locked',
+        go: () => feudGame.endTimeEarly(db, EVENT),
+        hostPhase: 'locked',
+        phonePhase: 'locked',
+        phone: (c) => {
+          expect(flat(c)).toContain('Answers locked. Watch the big screen.');
+          expect(within(c).queryByTestId('feud-total')).toBeNull();
+        },
+        big: (c) => {
+          expect(flat(c)).toContain("Time's up");
+          expect(flat(c)).not.toContain('Fake bread');
+        },
+      },
+      {
+        name: 'partly revealed',
+        go: () => feudGame.revealAnswer(db, EVENT, 3),
+        hostPhase: 'locked',
+        phonePhase: 'locked',
+        phone: (c) => expect(within(c).queryByTestId('feud-total')).toBeNull(),
+        big: (c) => {
+          expect(flat(c)).toContain('Fake nuts');
+          expect(flat(c)).not.toContain('Fake bread');
+        },
+      },
+      {
+        name: 'revealed',
+        go: () => feudGame.revealAllRemaining(db, EVENT),
+        hostPhase: 'revealed',
+        phonePhase: 'revealed',
+        phone: (c) => expect(within(c).getByTestId('feud-total')).toBeInTheDocument(),
+        big: (c) => expect(flat(c)).toContain('Fake bread'),
+      },
+    ];
+    for (const s of steps) {
+      await act(async () => {
+        await s.go();
+      });
+      const scoresBefore = activeFeud(await log()).length;
+      if (s.name === 'revealed') expect(scoresBefore).toBe(2);
+      else expect(scoresBefore, s.name).toBe(0);
+      for (let round = 0; round < 2; round++) {
+        const host = wrap(<FamilyFeudHostPage db={db} eventId={EVENT} />, '/host/family-feud');
+        await waitFor(() => expect(within(host.container).getByTestId('feud-status'), s.name).toHaveTextContent(s.hostPhase));
+        host.unmount();
+        const big = wrap(<ScreenPage db={db} eventId={EVENT} />, '/screen');
+        await waitFor(() => s.big(big.container));
+        big.unmount();
+        const phone = wrap(<FamilyFeudPanel db={db} eventId={EVENT} team={TEAM_1} />);
+        await waitFor(() => expect(within(phone.container).getByTestId('feud-panel'), s.name).toHaveAttribute('data-phase', s.phonePhase));
+        await waitFor(() => s.phone(phone.container));
+        phone.unmount();
+      }
+      expect(activeFeud(await log()).length, s.name).toBe(scoresBefore);
+    }
+    expect((await log())['feud-fq1-t1']?.points).toBe(10 + 8);
+  });
+});
+
+describe('T48 must keep working: a phone that joins or reconnects in each step', () => {
+  it('an Emoji phone that joins or reconnects in each step shows that step, with no question before Start answers and no result before the reveal', async () => {
+    const emojiText = 'A traveler builds a wooden boat';
+    const check = async (phase: string, fn: (c: HTMLElement) => void) => {
+      const phone = wrap(<EmojiPanel db={db} eventId={EVENT} team={TEAM_2} />);
+      await waitFor(() => expect(within(phone.container).getByTestId('emoji-panel')).toHaveAttribute('data-phase', phase));
+      fn(phone.container);
+      phone.unmount();
+    };
+    await emojiGame.startGame(db, EVENT);
+    await check('countdown', (c) => expect(flat(c)).not.toContain(emojiText));
+    await db.update(p('games/emoji'), { countdownEndsAt: Date.now() - 100 });
+    await check('shown', (c) => {
+      expect(within(c).getByTestId('emoji-panel-look')).toBeInTheDocument();
+      expect(within(c).queryByTestId('emoji-panel-emojis')).toBeNull();
+    });
+    await emojiGame.startAnswers(db, EVENT);
+    await check('open', (c) => expect(within(c).getByTestId('emoji-panel-emojis')).toBeInTheDocument());
+    await emojiGame.submitAnswer(db, EVENT, 'eq1', 't1', 'A');
+    await emojiGame.endTimeEarly(db, EVENT);
+    await check('locked', (c) => {
+      expect(within(c).getByTestId('emoji-panel-locked')).toBeInTheDocument();
+      expect(within(c).queryByTestId('emoji-panel-result')).toBeNull();
+    });
+    // Team 2 joins late, after the lock: it cannot answer now.
+    expect(await emojiGame.submitAnswer(db, EVENT, 'eq1', 't2', 'A')).not.toBe('saved');
+    await emojiGame.revealQuestion(db, EVENT);
+    await check('revealed', (c) => expect(within(c).getByTestId('emoji-panel-result')).toBeInTheDocument());
+    expect(await scoreCount()).toBe(1);
+  });
+
+  it('a Family Feud phone that joins or reconnects in each step shows that step, keeps its saved boxes, and sees no result before the last reveal', async () => {
+    const q = 'Name a fake thing on the table';
+    await db.set(p('submissions/family-feud/fq1/t1'), { boxes: ['Fake bread', 'Fake nuts', '', ''], updatedAt: db.now() });
+    const check = async (phase: string, fn: (c: HTMLElement) => void | Promise<void>) => {
+      const phone = wrap(<FamilyFeudPanel db={db} eventId={EVENT} team={TEAM_1} />);
+      await waitFor(() => expect(within(phone.container).getByTestId('feud-panel')).toHaveAttribute('data-phase', phase));
+      await fn(phone.container);
+      phone.unmount();
+    };
+    await feudGame.startGame(db, EVENT);
+    await check('countdown', (c) => expect(flat(c)).not.toContain(q));
+    await db.update(p('games/family-feud'), { countdownEndsAt: Date.now() - 100 });
+    await check('shown', (c) => {
+      expect(flat(c)).toContain('Look at the big screen');
+      expect(within(c).queryAllByRole('textbox')).toHaveLength(0);
+    });
+    // Boxes saved earlier in this question are not shown before Start answers, but come back when open.
+    await feudGame.startAnswers(db, EVENT);
+    await db.set(p('submissions/family-feud/fq1/t1'), { boxes: ['Fake bread', 'Fake nuts', '', ''], updatedAt: db.now() });
+    await check('open', async (c) => {
+      await waitFor(() => expect(within(c).getAllByRole('textbox')[0]).toHaveValue('Fake bread'));
+      expect(within(c).getAllByRole('textbox')[1]).toHaveValue('Fake nuts');
+    });
+    await feudGame.endTimeEarly(db, EVENT);
+    await check('locked', (c) => {
+      expect(flat(c)).toContain('Answers locked. Watch the big screen.');
+      expect(within(c).queryByTestId('feud-total')).toBeNull();
+    });
+    await feudGame.revealAnswer(db, EVENT, 3);
+    await check('locked', (c) => expect(within(c).queryByTestId('feud-total')).toBeNull());
+    expect(activeFeud(await log())).toHaveLength(0);
+    await feudGame.revealAllRemaining(db, EVENT);
+    await check('revealed', async (c) => {
+      expect(await within(c).findByTestId('feud-total')).toHaveTextContent(/Team total:\s*18/);
+    });
+    expect(activeFeud(await log())).toHaveLength(2);
+  });
+});
+
+describe('T48 must keep working: Family Feud answers typed offline', () => {
+  it('answers typed offline are kept on the phone, survive the reconnect, are saved, and count at the reveal', async () => {
+    await feudGame.startGame(db, EVENT, Date.now() - COUNTDOWN_MS - 100);
+    await feudGame.startAnswers(db, EVENT);
+    const phone = wrap(<FamilyFeudPanel db={db} eventId={EVENT} team={TEAM_1} />);
+    await waitFor(() => expect(within(phone.container).getAllByRole('textbox')).toHaveLength(4));
+    phone.unmount();
+
+    // Typed while offline: kept on the phone only, never reached the database.
+    const key = 'spot-games:feud:' + EVENT + ':fq1:t1';
+    window.localStorage.setItem(key, JSON.stringify({ boxes: ['Fake bread', 'Fake honey', '', ''], at: db.now() + 5 }));
+    expect(await db.get(p('submissions/family-feud/fq1/t1'))).toBeNull();
+
+    // Reconnect: the panel mounts again and restores the offline text, then saves it.
+    const again = wrap(<FamilyFeudPanel db={db} eventId={EVENT} team={TEAM_1} />);
+    await waitFor(() => expect(within(again.container).getAllByRole('textbox')[0]).toHaveValue('Fake bread'));
+    expect(within(again.container).getAllByRole('textbox')[1]).toHaveValue('Fake honey');
+    await waitFor(async () => {
+      const sub = await db.get<FeudSubmission>(p('submissions/family-feud/fq1/t1'));
+      expect(sub?.boxes?.slice(0, 2)).toEqual(['Fake bread', 'Fake honey']);
+    }, { timeout: 8000 });
+
+    await feudGame.endTimeEarly(db, EVENT);
+    await feudGame.revealAnswer(db, EVENT, 1);
+    expect(activeFeud(await log())).toHaveLength(0);
+    await feudGame.revealAllRemaining(db, EVENT);
+    await waitFor(() => expect(within(again.container).getByTestId('feud-total')).toHaveTextContent(/Team total:\s*17/));
+    expect((await log())['feud-fq1-t1']?.points).toBe(17);
+  }, 15000);
 });
