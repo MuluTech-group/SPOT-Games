@@ -1,0 +1,294 @@
+.checkin {
+  display: grid;
+  gap: 1rem;
+}
+
+.checkin h2 {
+  margin: 0 0 0.6rem;
+  font-size: 1.1rem;
+  color: var(--color-emerald-dark);
+}
+
+.checkin-card {
+  background: #fff;
+  border: 1px solid var(--color-ivory-dark);
+  border-radius: var(--radius);
+  padding: 0.9rem;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.checkin label {
+  font-weight: 600;
+}
+
+.checkin input[type='text'],
+.checkin input[type='search'],
+.checkin select {
+  width: 100%;
+  font: inherit;
+  font-size: 1rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid #c9c1ad;
+  border-radius: 8px;
+  background: #fff;
+  min-height: 44px;
+}
+
+.checkin button {
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0.55rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid var(--color-emerald);
+  background: #fff;
+  color: var(--color-emerald-dark);
+  cursor: pointer;
+}
+
+.checkin button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.checkin .btn-primary {
+  background: var(--color-emerald);
+  color: #fff;
+}
+
+.checkin .btn-small {
+  min-height: 40px;
+  padding: 0.35rem 0.7rem;
+  font-size: 0.9rem;
+}
+
+.checkin-counters {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.checkin-counters > div {
+  background: #fff;
+  border-top: 4px solid var(--color-gold);
+  border-radius: var(--radius);
+  padding: 0.5rem;
+  text-align: center;
+}
+
+.checkin-counters dt {
+  font-size: 0.75rem;
+  color: var(--color-muted);
+}
+
+.checkin-counters dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.checkin-names {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.checkin-name-row {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.checkin-leader-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-weight: 500;
+  margin-top: 0.25rem;
+}
+
+.checkin-leader-check input {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.checkin fieldset {
+  border: 1px solid var(--color-ivory-dark);
+  border-radius: 8px;
+  padding: 0.5rem 0.7rem;
+  margin: 0;
+}
+
+.checkin-color-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.checkin-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: 1px solid #c9c1ad;
+  border-radius: 999px;
+  padding: 0.35rem 0.7rem;
+  min-height: 40px;
+  font-weight: 500;
+}
+
+.checkin-color.is-selected {
+  border-color: var(--color-emerald);
+  box-shadow: 0 0 0 2px var(--color-emerald) inset;
+}
+
+.checkin-swatch {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  flex: none;
+}
+
+.checkin-team-options,
+.checkin-teams,
+.checkin-guests {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.checkin-team-options label {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 500;
+  min-height: 40px;
+}
+
+.checkin-teams > li,
+.checkin-guests > li {
+  border-top: 1px solid var(--color-ivory-dark);
+  padding-top: 0.5rem;
+}
+
+.checkin-team-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.checkin-guest-actions,
+.checkin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.3rem;
+}
+
+.checkin-guest-actions select {
+  width: auto;
+  flex: 1 1 9rem;
+}
+
+.checkin-leader-tag {
+  margin-left: 0.4rem;
+  background: var(--color-gold);
+  border-radius: 999px;
+  padding: 0 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.checkin-warning {
+  color: #7a4b00;
+  background: #fff4d6;
+  border-left: 4px solid var(--color-gold);
+  padding: 0.4rem 0.6rem;
+  margin: 0.3rem 0 0;
+}
+
+.checkin-error {
+  color: var(--color-crimson);
+  font-weight: 600;
+}
+
+.checkin-notice {
+  color: var(--color-emerald-dark);
+  font-weight: 600;
+}
+
+.checkin-qr {
+  justify-items: start;
+}
+
+.print-card {
+  background: #fff;
+  border: 2px dashed var(--color-ivory-dark);
+  border-radius: var(--radius);
+  padding: 0.8rem;
+  text-align: center;
+  max-width: 100%;
+}
+
+.print-card p {
+  margin: 0.2rem 0;
+}
+
+.print-card-team {
+  font-size: 1.8rem;
+  font-weight: 800;
+}
+
+.print-card-link {
+  font-size: 0.85rem;
+  word-break: break-all;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (min-width: 720px) {
+  .checkin {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .checkin h1,
+  .checkin-counters,
+  .checkin-notice,
+  .checkin-error,
+  .checkin-warning {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Print card: only the one team card is printed. */
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  .print-card,
+  .print-card * {
+    visibility: visible !important;
+  }
+
+  .print-card {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100%;
+    border: none;
+  }
+}
