@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNow } from '../../lib/db/useNow';
 import { useSearchParams } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
+import { NightPlanBackLink } from '../host/NightPlanBackLink';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID, isDemoMode } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
@@ -108,6 +109,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   return (
     <section className="page emoji-host">
       <h1>Emoji puzzles</h1>
+      <NightPlanBackLink db={db} eventId={eventId} currentPath="/host/emoji" />
       <p>
         <a href="?view=screen" target="_blank" rel="noreferrer">Open projector view</a>
       </p>

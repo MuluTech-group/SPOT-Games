@@ -27,6 +27,7 @@ const FamilyFeudHostPage = lazyWithRetry(() => import('./features/family-feud-ho
 const RehearsalPage = lazyWithRetry(() => import('./features/rehearsal'));
 const ScreenPage = lazyWithRetry(() => import('./features/screen'));
 const ReadyPage = lazyWithRetry(() => import('./features/ready'));
+const HelpPage = lazyWithRetry(() => import('./features/help'));
 
 /** All app routes, registered once. */
 export function AppRoutes() {
@@ -51,6 +52,7 @@ export function AppRoutes() {
         <Route path="/settings/event" element={<EventToolsPage />} />
         <Route path="/board" element={<BoardPage />} />
         <Route path="/screen" element={<ScreenPage />} />
+        <Route path="/help" element={<HelpPage />} />
         <Route path="/t/:code" element={<TeamPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

@@ -1,5 +1,6 @@
-import { Link, matchPath, useLocation } from 'react-router-dom';
+import { Link, matchPath, useLocation, useSearchParams } from 'react-router-dom';
 import type { Db } from '../lib/db/types';
+import { staffHelpHref } from '../features/help/helpData';
 import { ConnectionBadge } from './ConnectionBadge';
 
 /**
@@ -10,8 +11,12 @@ import { ConnectionBadge } from './ConnectionBadge';
  */
 export function AppHeader({ db }: { db: Pick<Db, 'subscribeConnection'> }) {
   const { pathname } = useLocation();
+  const [params] = useSearchParams();
+  // Projector views (?view=screen) are shown to the audience, so they never show Help.
+  const screenView = params.get('view') === 'screen';
   if (matchPath('/board', pathname)) return null;
   const isTeamPage = matchPath('/t/:code', pathname) !== null;
+  const helpHref = isTeamPage || screenView ? null : staffHelpHref(pathname);
   return (
     <>
       <header className={isTeamPage ? 'app-header is-guest' : 'app-header'}>
@@ -22,7 +27,14 @@ export function AppHeader({ db }: { db: Pick<Db, 'subscribeConnection'> }) {
             SPOT Games
           </Link>
         )}
-        <ConnectionBadge db={db} />
+        <div className="app-header-right">
+          {helpHref ? (
+            <Link to={helpHref} className="app-help-link">
+              Help
+            </Link>
+          ) : null}
+          <ConnectionBadge db={db} />
+        </div>
       </header>
       <div className="app-border" aria-hidden="true" />
     </>

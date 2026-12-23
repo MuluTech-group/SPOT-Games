@@ -36,6 +36,8 @@ import {
   type ScoreLogMap,
   type TeamMap,
 } from './hostData';
+import { NightPlanCard } from './NightPlanCard';
+import { AutoBackupSwitch } from '../event-tools/AutoBackupSwitch';
 import './host.css';
 
 export interface HostPageProps {
@@ -126,6 +128,8 @@ function HostContent({
           {status}
         </p>
       ) : null}
+
+      <NightPlanCard db={db} eventId={eventId} />
 
       <section className="host-section" aria-labelledby={id + '-overview'}>
         <h2 id={id + '-overview'}>Overview</h2>
@@ -225,6 +229,8 @@ function HostContent({
           Export
         </button>
       </section>
+
+      <AutoBackupSwitch db={db} eventId={eventId} />
     </section>
   );
 }
