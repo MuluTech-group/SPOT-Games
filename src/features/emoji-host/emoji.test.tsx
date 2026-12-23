@@ -455,7 +455,7 @@ describe('host page', () => {
     await act(async () => {
       await lockQuestion(db, EVENT);
     });
-    expect(await screen.findByTestId('emoji-screen-time-up')).toHaveTextContent("Time's up");
+    expect(await screen.findByTestId('big-timer-number')).toHaveTextContent("Time's up");
     await act(async () => {
       await revealQuestion(db, EVENT);
     });

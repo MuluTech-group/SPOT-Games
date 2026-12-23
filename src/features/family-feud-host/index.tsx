@@ -7,44 +7,52 @@ import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
 import { useNow } from '../../lib/db/useNow';
 import { BigTimer } from '../../components/BigTimer';
+import { answerPoints } from '../../lib/domain/feudMatch';
 import type { Team } from '../../lib/domain/types';
 import {
+  HOST_PROJECTOR_WARNING,
   PRACTICE_FEUD_QUESTION,
   PRACTICE_LABEL,
   bestThisRound,
-  readBoard,
-  readOneByOneChoice,
-  readPracticeBoard,
-  resultTotal,
-  saveOneByOneChoice,
-  scoresHidden,
-  type RoundTeam,
+  boxCountOf,
+  countdownSecondsLeft,
+  effectivePhase,
   feudContentPath,
   feudGamePath,
-  isPractice,
-  feudSubmissionsPath,
   feudPracticeSubmissionsPath,
+  feudRankPointsPath,
+  feudSubmissionsPath,
+  formatTeamCount,
+  isPractice,
+  isTeamAnswered,
   normalizeGameState,
   playOrder,
+  readBoard,
+  readRankPoints,
   readStoredQuestions,
-  scoringDueAt,
+  resultTotal,
+  scoresHidden,
   secondsLeft,
-  toList,
+  type FeudBoardEntry,
   type FeudContentQuestion,
   type FeudGameState,
   type FeudSubmission,
+  type RoundTeam,
 } from './feudData';
 import {
   countAs,
-  groupNotMatched,
-  revealNextAnswer,
-  revealProgress,
-  setResultsShown,
+  groupNotMatchedFromScored,
   mainButtonLabel,
   pressMainButton,
-  scoreIfDue,
+  revealAllRemaining,
+  revealAnswer,
+  revealProgress,
+  scoreAllTeams,
   selectQuestion,
+  setResultsShown,
   startPractice,
+  teamCountsByRank,
+  type ActionResult,
 } from './feudGame';
 import './family-feud.css';
 
@@ -77,29 +85,14 @@ function useGame(db: Db, eventId: string) {
   const questions = useMemo(() => readStoredQuestions(rawContent), [rawContent]);
   const list = useMemo(() => playOrder(questions), [questions]);
   const current = state.questionId ? questions.find((q) => q.id === state.questionId) ?? null : null;
-  return { state, questions, list, current };
-}
-
-function useSubmissions(db: Db, eventId: string, questionId: string | null) {
-  return (
-    useValue<Record<string, FeudSubmission>>(
-      db,
-      questionId ? feudSubmissionsPath(eventId, questionId) : feudSubmissionsPath(eventId, '_none'),
-    ) ?? {}
-  );
+  return { rawState, state, questions, list, current };
 }
 
 /** After a main-button step finishes, taps are ignored for this long, so a quick second tap cannot hit the next step. */
 export const MAIN_BUTTON_COOLDOWN_MS = 700;
 
-/** After a one-by-one reveal tap finishes, ignore taps for this long so a double tap cannot reveal two answers. */
-export const REVEAL_BUTTON_COOLDOWN_MS = 400;
-
-/**
- * After "Reveal next" or "Show all" is tapped, changes to "Reveal one by one" are ignored for this long:
- * those buttons disappear once every answer is shown, so the second tap of a double tap can land on the checkbox.
- */
-export const ONE_BY_ONE_IGNORE_MS = 600;
+/** After an individual reveal tap finishes, ignore taps briefly to prevent accidental double taps. */
+export const REVEAL_BUTTON_COOLDOWN_MS = 300;
 
 /** Teams with a saved result for the current question; empty while scores are hidden. */
 function revealedRoundTeams(
@@ -115,258 +108,306 @@ function revealedRoundTeams(
 }
 
 function HostView({ db, eventId }: { db: Db; eventId: string }) {
-  const { state, list, current: realCurrent } = useGame(db, eventId);
-  const rawGame = useValue<Record<string, unknown>>(db, feudGamePath(eventId));
+  const { rawState, state, list, current: realCurrent } = useGame(db, eventId);
+  const rawGame = rawState as Record<string, unknown> | null;
   const practice = isPractice(rawGame);
   const current = practice ? PRACTICE_FEUD_QUESTION : realCurrent;
-  const teams = useValue<Record<string, Team>>(db, eventPath('teams', eventId)) ?? {};
-  const subs = useSubmissions(db, eventId, state.questionId);
   const display = useValue<unknown>(db, eventPath('display', eventId));
+  const teamsRaw = useValue<Record<string, Team>>(db, eventPath('teams', eventId));
+  const teams = useMemo(() => teamsRaw ?? {}, [teamsRaw]);
+  const rankRaw = useValue<unknown>(db, feudRankPointsPath(eventId));
+  const rankPoints = useMemo(() => readRankPoints(rankRaw), [rankRaw]);
+  const subsRaw = useValue<Record<string, FeudSubmission>>(
+    db,
+    practice
+      ? feudPracticeSubmissionsPath(eventId)
+      : state.questionId
+        ? feudSubmissionsPath(eventId, state.questionId)
+        : feudSubmissionsPath(eventId, '_none'),
+  );
+  const subs = useMemo(() => subsRaw ?? {}, [subsRaw]);
   const now = useNow(db, 250);
-  const [message, setMessage] = useState<string | null>(null);
-  const [mainBusy, setMainBusy] = useState(false);
-  const mainInFlight = useRef(false);
-  const mainCooldownUntil = useRef(0);
-  const mainTimer = useRef<number | null>(null);
-  const [revealBusy, setRevealBusy] = useState(false);
-  const revealInFlight = useRef(false);
-  const revealCooldownUntil = useRef(0);
-  const revealTimer = useRef<number | null>(null);
-  const revealStepTappedAt = useRef(Number.NEGATIVE_INFINITY);
-  const [oneByOne, setOneByOne] = useState<boolean>(() => readOneByOneChoice());
+  const phase = effectivePhase(state, now);
 
-  useEffect(
-    () => () => {
-      if (mainTimer.current !== null) window.clearTimeout(mainTimer.current);
-      if (revealTimer.current !== null) window.clearTimeout(revealTimer.current);
-    },
-    [],
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const cooldownUntil = useRef(0);
+  const revealCooldownUntil = useRef(0);
+
+  const run = async (action: Promise<ActionResult>) => {
+    setBusy(true);
+    try {
+      const r = await action;
+      setMessage(r.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runMain = async () => {
+    if (busy || Date.now() < cooldownUntil.current) return;
+    setBusy(true);
+    try {
+      const r = await pressMainButton(db, eventId, db.now(), {
+        status: phase,
+        questionId: state.questionId,
+      });
+      setMessage(r.message);
+    } finally {
+      cooldownUntil.current = Date.now() + MAIN_BUTTON_COOLDOWN_MS;
+      setBusy(false);
+    }
+  };
+
+  const runRevealRank = async (rank: number) => {
+    if (busy || Date.now() < revealCooldownUntil.current) return;
+    setBusy(true);
+    try {
+      const r = await revealAnswer(db, eventId, rank, db.now());
+      setMessage(r.message);
+    } finally {
+      revealCooldownUntil.current = Date.now() + REVEAL_BUTTON_COOLDOWN_MS;
+      setBusy(false);
+    }
+  };
+
+  const runRevealAll = async () => {
+    if (busy || Date.now() < revealCooldownUntil.current) return;
+    setBusy(true);
+    try {
+      const r = await revealAllRemaining(db, eventId, db.now());
+      setMessage(r.message);
+    } finally {
+      revealCooldownUntil.current = Date.now() + REVEAL_BUTTON_COOLDOWN_MS;
+      setBusy(false);
+    }
+  };
+
+  const teamIds = useMemo(() => Object.keys(teams).sort(), [teams]);
+  const totalTeams = teamIds.length;
+  const boxCount = current ? boxCountOf(current) : state.boxCount;
+  const answeredTeamCount = teamIds.filter((id) => isTeamAnswered(subs[id], boxCount)).length;
+  const allTeamsAnswered = phase === 'open' && totalTeams > 0 && answeredTeamCount >= totalTeams;
+
+  // Compute results in memory on the host page once time is up (without writing to DB until the last reveal).
+  const board = useMemo(() => readBoard(rawGame?.board), [rawGame?.board]);
+  const revealedRanks = useMemo(() => new Set(board.map((e) => e.rank)), [board]);
+  const answerCount = current?.answers.length ?? 0;
+  const progress = revealProgress(rawGame, answerCount);
+  const allRevealed = answerCount > 0 && progress.shown >= progress.total && phase === 'revealed';
+
+  const closedEarly =
+    !practice &&
+    phase === 'closed' &&
+    Boolean(state.questionId) &&
+    state.opensAt !== null &&
+    progress.shown < answerCount;
+
+  const canRevealAnswers = (phase === 'locked' || closedEarly) && Boolean(current);
+
+  const liveScored = useMemo(() => {
+    if (!current || (phase !== 'locked' && phase !== 'revealed' && !closedEarly)) return [];
+    return scoreAllTeams(current, teamIds, subs, rankPoints);
+  }, [current, phase, closedEarly, teamIds, subs, rankPoints]);
+
+  const counts = useMemo(
+    () => (current ? teamCountsByRank(liveScored, current.answers.length) : []),
+    [current, liveScored],
   );
 
-  const run = (p: Promise<{ message: string }>) => {
-    p.then((r) => setMessage(r.message)).catch(() => setMessage('Could not save. Check the connection and try again.'));
-  };
+  const notMatched = useMemo(
+    () => (practice ? [] : groupNotMatchedFromScored(liveScored)),
+    [practice, liveScored],
+  );
 
-  // One tap, one step: ignore taps while a step is running and for a short cooldown after it,
-  // and send the step the button was showing so the action does nothing if the game already moved on.
-  const tapMainButton = () => {
-    if (mainInFlight.current || Date.now() < mainCooldownUntil.current) return;
-    mainInFlight.current = true;
-    setMainBusy(true);
-    const expected = { status: state.status, questionId: state.questionId };
-    pressMainButton(db, eventId, expected, { oneByOne })
-      .then((r) => setMessage(r.message))
-      .catch(() => setMessage('Could not save. Check the connection and try again.'))
-      .finally(() => {
-        mainInFlight.current = false;
-        mainCooldownUntil.current = Date.now() + MAIN_BUTTON_COOLDOWN_MS;
-        if (mainTimer.current !== null) window.clearTimeout(mainTimer.current);
-        mainTimer.current = window.setTimeout(() => {
-          mainTimer.current = null;
-          setMainBusy(false);
-        }, MAIN_BUTTON_COOLDOWN_MS);
-      });
-  };
+  const currentIndex = !practice && current ? list.findIndex((q) => q.id === current.id) : -1;
+  const isLastQuestion = !practice && currentIndex >= 0 && currentIndex >= list.length - 1;
+  const activeStep = phase === 'countdown' || phase === 'shown' || phase === 'open' || phase === 'locked';
+  const mainLabel = mainButtonLabel(phase, isLastQuestion, practice, closedEarly);
+  const mainDisabled =
+    busy ||
+    phase === 'countdown' ||
+    (phase === 'closed' && !closedEarly && list.length === 0);
 
-  const tapRevealStep = (showAll: boolean) => {
-    revealStepTappedAt.current = Date.now();
-    if (revealInFlight.current || Date.now() < revealCooldownUntil.current) return;
-    revealInFlight.current = true;
-    setRevealBusy(true);
-    revealNextAnswer(db, eventId, showAll)
-      .then((r) => setMessage(r.message))
-      .catch(() => setMessage('Could not save. Check the connection and try again.'))
-      .finally(() => {
-        revealInFlight.current = false;
-        revealCooldownUntil.current = Date.now() + REVEAL_BUTTON_COOLDOWN_MS;
-        if (revealTimer.current !== null) window.clearTimeout(revealTimer.current);
-        revealTimer.current = window.setTimeout(() => {
-          revealTimer.current = null;
-          setRevealBusy(false);
-        }, REVEAL_BUTTON_COOLDOWN_MS);
-      });
-  };
-
-  // The host device scores every team by itself once the time (plus grace) is over.
-  const due = scoringDueAt(state);
-  useEffect(() => {
-    if (due === null || now < due) return;
-    scoreIfDue(db, eventId).catch(() => undefined);
-  }, [db, eventId, due, now]);
-
-  const teamIds = Object.keys(teams);
-  const answering = teamIds.filter((id) => {
-    const boxes = toList<unknown>(subs[id]?.boxes);
-    return boxes.some((b) => typeof b === 'string' && b.trim() !== '');
-  }).length;
-  const index = state.questionId ? list.findIndex((q) => q.id === state.questionId) : -1;
-  // After Next on the last question, the state is closed with that question still selected and its times kept.
-  const allPlayed =
-    state.status === 'closed' && list.length > 0 && index === list.length - 1 && state.opensAt !== null;
-  const label = allPlayed ? 'All questions played' : mainButtonLabel(state.status);
-  const busy = state.status === 'open' || state.status === 'locked';
-  const left = secondsLeft(state.endsAt, now);
-  const scored = state.status === 'locked' || state.status === 'revealed';
-  const notMatched = scored ? groupNotMatched(subs) : [];
-  // A practice question closed before its reveal (for example with Close game on /host,
-  // which writes only status 'closed' and keeps opensAt). Starting practice again here
-  // would clear the unrevealed practice answers, so hide Start practice.
-  // One by one: answers of the revealed board that are not shown yet.
-  const progress =
-    state.status === 'revealed' && current ? revealProgress(rawGame, current.answers.length, practice) : { shown: 0, total: 0 };
-  const pendingReveal = state.status === 'revealed' && progress.shown < progress.total;
-  // T37 stage: the fun fact and "Best this round" replace the board on the projector when the host asks.
-  const resultsShown = rawGame?.resultsShown === true;
-  const hostBest = bestThisRound(revealedRoundTeams(teams, subs, scoresHidden(display)));
-  const hasResults =
-    state.status === 'revealed' &&
+  const hideScores = scoresHidden(display);
+  const roundTeams = revealedRoundTeams(teams, subs, hideScores);
+  const hasResultsStage =
+    allRevealed &&
     !practice &&
-    current !== null &&
-    Boolean(current.fact || current.source || hostBest.length > 0);
-  const practiceClosedUnrevealed =
-    practice && state.status === 'closed' && state.questionId !== null && state.opensAt !== null;
+    Boolean(current?.fact || current?.source || bestThisRound(roundTeams).length > 0);
+  const resultsShown = rawGame?.resultsShown === true;
 
   return (
     <section className="page feud-host">
-      <h1>Family Feud</h1>
+      <h1>Family Feud host</h1>
       <NightPlanBackLink db={db} eventId={eventId} currentPath="/host/family-feud" />
-      <p>
-        <a href="?view=screen" target="_blank" rel="noreferrer">Open projector view</a>
+      <p className="host-projector-warning" data-testid="host-projector-warning">
+        <strong>{HOST_PROJECTOR_WARNING}</strong>
       </p>
-      {message ? <p role="status" className="feud-message">{message}</p> : null}
+      <p className="muted">
+        <a href="/screen" target="_blank" rel="noreferrer">Open big screen (/screen)</a>
+        {' · '}
+        <a href="/host/family-feud?view=screen" target="_blank" rel="noreferrer">Open game screen</a>
+      </p>
+      {message ? <p role="status" data-testid="feud-message">{message}</p> : null}
 
       <section className="feud-card" aria-labelledby="feud-current-title">
         <h2 id="feud-current-title">Current question</h2>
         {practice ? (
           <p className="feud-practice-label" data-testid="feud-practice-label"><strong>{PRACTICE_LABEL}</strong></p>
         ) : null}
-        <p data-testid="feud-status">
-          Status: <strong>{state.status}</strong>
-          {state.status === 'open' ? <span data-testid="feud-countdown"> · {left === 0 ? "Time's up" : left + ' s'}</span> : null}
+        <p>
+          Status: <strong data-testid="feud-status">{phase}</strong>
+          {phase === 'countdown' ? (
+            <span data-testid="feud-host-countdown"> · {countdownSecondsLeft(state.countdownEndsAt, now)} s</span>
+          ) : null}
+          {phase === 'open' ? (
+            <span data-testid="feud-host-timer"> · {secondsLeft(state.endsAt, now)} s</span>
+          ) : null}
+          {!practice && currentIndex >= 0 ? (
+            <span> · Question {currentIndex + 1} of {list.length}</span>
+          ) : null}
         </p>
+
         {current ? (
-          <div>
-            <p className="feud-question" data-testid="feud-current-text">{current.text}</p>
-            <p className="muted">
-              {practice ? 'Practice: 4 plain boxes, no word list' : current.answers.length + ' answer(s) · multiplier x' + current.multiplier}
+          <>
+            <p className="feud-question" data-testid="feud-current-question">
+              {current.text}
+              {current.multiplier !== 1 ? ' (x' + current.multiplier + ')' : ''}
             </p>
-            <ol className="feud-board">
-              {current.answers.map((a, i) => (
-                <li key={i}>
-                  {i + 1}. {a.text}
-                </li>
-              ))}
-            </ol>
-          </div>
+            <p className="muted">
+              {boxCount} boxes · {answeredTeamCount} of {totalTeams} teams filled all boxes
+            </p>
+          </>
         ) : (
-          <p className="muted">No question selected.</p>
+          <p className="muted">No ready Family Feud questions yet.</p>
         )}
-        <p data-testid="feud-answering">
-          {answering} of {teamIds.length} teams answering
-        </p>
+
+        {closedEarly ? (
+          <p role="alert" data-testid="feud-reveal-first">
+            Reveal all answers so team points are saved.
+          </p>
+        ) : null}
+
         <div className="feud-buttons">
           <button
             type="button"
-            className="btn btn-primary feud-main-button"
+            className={'feud-main-button' + (allTeamsAnswered ? ' feud-all-answered' : '')}
             data-testid="feud-main-button"
-            onClick={tapMainButton}
-            disabled={(list.length === 0 && !practice) || (allPlayed && !practice) || mainBusy}
-            aria-busy={mainBusy}
+            data-all-answered={allTeamsAnswered ? 'true' : 'false'}
+            onClick={runMain}
+            disabled={mainDisabled}
           >
-            {label}
+            {mainLabel}
+            {allTeamsAnswered ? ' — All teams answered' : ''}
           </button>
-          {pendingReveal ? (
-            <div className="feud-buttons feud-reveal-steps" data-testid="feud-reveal-steps">
-              <button
-                type="button"
-                className="btn"
-                data-testid="feud-reveal-next"
-                onClick={() => tapRevealStep(false)}
-                disabled={revealBusy}
-                aria-busy={revealBusy}
-              >
-                Reveal next ({progress.shown} of {progress.total} shown)
-              </button>
-              <button
-                type="button"
-                className="btn"
-                data-testid="feud-show-all"
-                onClick={() => tapRevealStep(true)}
-                disabled={revealBusy}
-                aria-busy={revealBusy}
-              >
-                Show all
-              </button>
-            </div>
-          ) : null}
-          {hasResults && !pendingReveal ? (
+          {!activeStep && !closedEarly ? (
             <button
               type="button"
-              className="btn feud-results-toggle"
-              data-testid="feud-results-toggle"
-              aria-pressed={resultsShown}
-              onClick={() => run(setResultsShown(db, eventId, !resultsShown))}
+              data-testid="feud-start-practice"
+              onClick={() => run(startPractice(db, eventId))}
+              disabled={busy}
             >
-              {resultsShown ? 'Show the board on the projector' : 'Show fun fact and top teams'}
+              Start practice (no points)
             </button>
           ) : null}
-          <label className="feud-one-by-one">
-            <input
-              type="checkbox"
-              data-testid="feud-one-by-one"
-              checked={oneByOne}
-              onChange={(e) => {
-                if (Date.now() - revealStepTappedAt.current < ONE_BY_ONE_IGNORE_MS) {
-                  // Stray second tap of a double tap: keep the choice and put the checkbox back.
-                  e.target.checked = oneByOne;
-                  return;
-                }
-                setOneByOne(e.target.checked);
-                saveOneByOneChoice(e.target.checked);
-              }}
-            />
-            Reveal one by one
-          </label>
-          {state.status !== 'open' && state.status !== 'locked' && !practiceClosedUnrevealed ? (
-            <div className="feud-buttons">
-              <button type="button" className="btn" data-testid="feud-start-practice" onClick={() => run(startPractice(db, eventId))}>
-                Start practice
-              </button>
-            </div>
+          {hasResultsStage ? (
+            <button
+              type="button"
+              className="feud-results-toggle"
+              data-testid="feud-results-toggle"
+              onClick={() => run(setResultsShown(db, eventId, !resultsShown))}
+              disabled={busy}
+            >
+              {resultsShown ? 'Back to board' : 'Show fun fact and top teams'}
+            </button>
           ) : null}
         </div>
+
+        {current ? (
+          <div className="feud-host-answers" data-testid="feud-host-answers">
+            <h3>
+              Board answers {canRevealAnswers || allRevealed ? `(${progress.shown} of ${progress.total} revealed)` : ''}
+            </h3>
+            <ol className="feud-reveal-list" data-testid="feud-reveal-list">
+              {current.answers.map((ans, idx) => {
+                const rank = idx + 1;
+                const pts = answerPoints(ans, idx, rankPoints) * current.multiplier;
+                const isShown = revealedRanks.has(rank);
+                const teamCount = counts[idx] ?? 0;
+                return (
+                  <li key={rank} className={'feud-reveal-row' + (isShown ? ' feud-reveal-row-shown' : '')} data-testid={'feud-answer-row-' + rank}>
+                    <span className="feud-reveal-info">
+                      <strong>{rank}.</strong> {ans.text} <span className="muted">({pts} pt)</span>
+                      {canRevealAnswers || allRevealed ? (
+                        <span className="feud-reveal-count" data-testid={'feud-answer-count-' + rank}>
+                          {' · '}{formatTeamCount(teamCount)}
+                        </span>
+                      ) : null}
+                    </span>
+                    {canRevealAnswers ? (
+                      isShown ? (
+                        <span className="feud-revealed-badge" data-testid={'feud-revealed-' + rank}>Revealed</span>
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid={'feud-reveal-btn-' + rank}
+                          onClick={() => runRevealRank(rank)}
+                          disabled={busy}
+                        >
+                          Reveal
+                        </button>
+                      )
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ol>
+            {canRevealAnswers && progress.shown < progress.total ? (
+              <p className="feud-reveal-steps">
+                <button
+                  type="button"
+                  data-testid="feud-reveal-all"
+                  onClick={runRevealAll}
+                  disabled={busy}
+                >
+                  Reveal all the rest
+                </button>
+              </p>
+            ) : null}
+          </div>
+        ) : null}
       </section>
 
-      {scored && current ? (
-        <section className="feud-card" aria-labelledby="feud-scores-title">
-          <h2 id="feud-scores-title">Scores</h2>
-          <ul className="feud-scores">
-            {teamIds
-              .filter((id) => subs[id]?.result)
-              .sort((a, b) => (subs[b]?.result?.total ?? 0) - (subs[a]?.result?.total ?? 0))
-              .map((id) => (
-                <li key={id}>
-                  {teams[id]?.name ?? id}: {subs[id]?.result?.total ?? 0}
-                </li>
+      {current && (canRevealAnswers || allRevealed) && !practice ? (
+        <section className="feud-card" aria-labelledby="feud-notmatched-title">
+          <h2 id="feud-notmatched-title">Not matched ({notMatched.length})</h2>
+          {notMatched.length === 0 ? (
+            <p className="muted">Every typed answer matched a board answer.</p>
+          ) : (
+            <ul className="feud-notmatched" data-testid="feud-notmatched">
+              {notMatched.map((g) => (
+                <NotMatchedRow
+                  key={g.key}
+                  text={g.text}
+                  count={g.count}
+                  answers={current.answers.map((a) => a.text)}
+                  onCount={(rank) => run(countAs(db, eventId, current.id, g.text, rank))}
+                />
               ))}
-          </ul>
+            </ul>
+          )}
         </section>
       ) : null}
 
-      {scored && current && !practice ? (
-        <section className="feud-card" aria-labelledby="feud-notmatched-title">
-          <h2 id="feud-notmatched-title">Not matched</h2>
-          <p className="muted">Optional: count a missed text as one of the answers. Every team is rescored once.</p>
-          {notMatched.length === 0 ? <p className="muted">Every typed answer matched.</p> : null}
-          <ul className="feud-notmatched">
-            {notMatched.map((g) => (
-              <NotMatchedRow
-                key={g.key}
-                text={g.text}
-                count={g.count}
-                answers={current.answers.map((a) => a.text)}
-                onCount={(rank) => run(countAs(db, eventId, current.id, g.text, rank))}
-              />
+      {current && (canRevealAnswers || allRevealed) ? (
+        <section className="feud-card" aria-labelledby="feud-scores-title">
+          <h2 id="feud-scores-title">Team results {allRevealed ? '(saved)' : '(preview — saved on last reveal)'}</h2>
+          <ul className="feud-scores" data-testid="feud-scores">
+            {liveScored.map((s) => (
+              <li key={s.teamId}>
+                <strong>{teams[s.teamId]?.name ?? s.teamId}</strong>: {s.total} pt
+              </li>
             ))}
           </ul>
         </section>
@@ -378,7 +419,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
         <ol className="feud-list">
           {list.map((q, i) => (
             <li key={q.id} className={q.id === state.questionId ? 'feud-selected' : ''}>
-              <button type="button" onClick={() => run(selectQuestion(db, eventId, q.id))} disabled={busy}>
+              <button type="button" onClick={() => run(selectQuestion(db, eventId, q.id))} disabled={busy || activeStep || closedEarly}>
                 {i + 1}. {q.text} <span className="muted">({q.answers.length} answers)</span>
               </button>
             </li>
@@ -420,20 +461,19 @@ function NotMatchedRow({
   );
 }
 
-/** Projector view of Family Feud (also used by the big screen, /screen). */
+/**
+ * Projector view of Family Feud (also used by the big screen, /screen).
+ * Runs behind PinGate (staff auth), so it reads content/feud for step 2
+ * while phones still have no access to the question, box count, word list, or answers.
+ */
 export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) {
-  const { state, current: realCurrent } = useGame(db, eventId);
-  const rawGame = useValue<Record<string, unknown>>(db, feudGamePath(eventId));
+  const { rawState, state, list, current: realCurrent } = useGame(db, eventId);
+  const rawGame = rawState as Record<string, unknown> | null;
   const practice = isPractice(rawGame);
   const current = practice ? PRACTICE_FEUD_QUESTION : realCurrent;
   const display = useValue<unknown>(db, eventPath('display', eventId));
   const teams = useValue<Record<string, Team>>(db, eventPath('teams', eventId)) ?? {};
   const subs =
-    useValue<Record<string, FeudSubmission>>(
-      db,
-      state.questionId && !practice ? feudSubmissionsPath(eventId, state.questionId) : feudSubmissionsPath(eventId, '_none'),
-    ) ?? {};
-  const answerSubs =
     useValue<Record<string, FeudSubmission>>(
       db,
       practice
@@ -442,29 +482,26 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
           ? feudSubmissionsPath(eventId, state.questionId)
           : feudSubmissionsPath(eventId, '_none'),
     ) ?? {};
-  const answeredTeams = Object.keys(answerSubs).filter((id) =>
-    toList<unknown>(answerSubs[id]?.boxes).some((b) => typeof b === 'string' && b.trim() !== ''),
-  );
-  const revealed = state.status === 'revealed';
-  const visible = state.questionId !== null && state.status !== 'closed';
-  // Answers come only from the public state, which gets them at the reveal (T37).
-  // One by one: an answer not shown yet is not in the public state, so its slot shows the number only.
-  const shownText = new Map<number, string>();
-  if (revealed) {
-    if (practice) {
-      const pb = readPracticeBoard(rawGame?.practiceBoard);
-      if (pb) pb.forEach((t, i) => t && shownText.set(i + 1, t));
-      else PRACTICE_FEUD_QUESTION.answers.forEach((a, i) => shownText.set(i + 1, a.text));
-    } else if (rawGame && rawGame.board !== undefined && rawGame.board !== null) {
-      for (const e of readBoard(rawGame.board)) shownText.set(e.rank, e.text);
-    } else {
-      // A board revealed before this version has no public copy: show it from the question.
-      (current?.answers ?? []).forEach((a, i) => shownText.set(i + 1, a.text));
-    }
-  }
-  const count = practice ? PRACTICE_FEUD_QUESTION.answers.length : (current?.answers.length ?? state.boxCount);
-  // Reveal from the last rank up to number 1.
-  const fromBottom = Array.from({ length: count }, (_, i) => ({ rank: i + 1, text: shownText.get(i + 1) ?? '' })).reverse();
+  const now = useNow(db, 250);
+  const phase = effectivePhase(state, now);
+
+  const count = current ? current.answers.length : state.boxCount;
+  const boxCount = current ? boxCountOf(current) : state.boxCount;
+  const teamIds = Object.keys(teams);
+  const answeredCount = teamIds.filter((id) => isTeamAnswered(subs[id], boxCount)).length;
+
+  const board = readBoard(rawGame?.board);
+  const shownByRank = new Map<number, FeudBoardEntry>();
+  for (const e of board) shownByRank.set(e.rank, e);
+
+  const revealed = phase === 'revealed';
+  const showQuestion = Boolean(current) && (phase === 'shown' || phase === 'open' || phase === 'locked' || phase === 'revealed');
+  const showBoard = (phase === 'locked' && board.length > 0) || phase === 'revealed';
+
+  const currentIndex = !practice && current ? list.findIndex((q) => q.id === current.id) : -1;
+  const questionLabel =
+    !practice && currentIndex >= 0 ? `Question ${currentIndex + 1} of ${list.length}` : null;
+
   const fact = revealed && !practice && typeof rawGame?.fact === 'string' ? rawGame.fact : '';
   const source = revealed && !practice && typeof rawGame?.source === 'string' ? rawGame.source : '';
   const hideScores = scoresHidden(display);
@@ -473,31 +510,40 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
     return points === null ? [] : [{ teamId, name: t?.name ?? teamId, points }];
   });
   const best = revealed && !practice && !hideScores ? bestThisRound(roundTeams) : [];
-  // After the reveal the projector shows the board only. The fun fact and top teams come
-  // after the board, as their own stage INSTEAD of the board, when the host shows them (#102 review).
   const resultsStage = revealed && !practice && rawGame?.resultsShown === true && Boolean(fact || source || best.length > 0);
+  const questionText = current?.text || state.questionText;
 
   return (
-    <section className="feud-screen" data-testid="feud-screen">
+    <section className="feud-screen" data-testid="feud-screen" data-phase={phase}>
       <h1>Family Feud</h1>
-      {practice && visible ? (
+      {practice && phase !== 'closed' ? (
         <p className="feud-practice-label" data-testid="feud-screen-practice"><strong>{PRACTICE_LABEL}</strong></p>
       ) : null}
-      {!visible ? <p className="feud-screen-wait">Get ready…</p> : null}
-      {visible ? (
+      {phase === 'closed' ? <p className="feud-screen-wait">Get ready…</p> : null}
+      {phase === 'countdown' ? (
+        <div className="feud-screen-countdown-wrap" data-testid="feud-screen-countdown-wrap">
+          <p className="feud-screen-wait" data-testid="feud-screen-get-ready">Get ready</p>
+          <p className="feud-screen-countdown" data-testid="feud-screen-countdown">
+            {countdownSecondsLeft(state.countdownEndsAt, now)}
+          </p>
+        </div>
+      ) : null}
+      {showQuestion && current ? (
         <>
-          <p className="feud-screen-question" data-testid="feud-screen-question">{state.questionText}</p>
-          {state.status === 'open' ? (
+          {questionLabel ? (
+            <p className="feud-screen-progress" data-testid="feud-screen-progress">{questionLabel}</p>
+          ) : null}
+          <p className="feud-screen-question" data-testid="feud-screen-question">{questionText}</p>
+          {phase === 'open' || (phase === 'locked' && board.length === 0) ? (
             <BigTimer
               db={db}
               opensAt={state.opensAt}
               endsAt={state.endsAt}
-              running={state.status === 'open'}
-              answered={answeredTeams.filter((id) => id in teams).length}
-              totalTeams={Object.keys(teams).length}
+              running={phase === 'open'}
+              answered={answeredCount}
+              totalTeams={teamIds.length}
             />
           ) : null}
-          {state.status === 'locked' ? <p className="feud-screen-timer">Answers locked</p> : null}
           {resultsStage ? (
             <div className="feud-results-stage" data-testid="feud-results-stage">
               {fact || source ? (
@@ -524,21 +570,32 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
                 </div>
               ) : null}
             </div>
-          ) : revealed ? (
+          ) : showBoard ? (
             <ol className="feud-screen-board" data-testid="feud-screen-board">
-              {fromBottom.map((a) => (
-                <li key={a.rank} data-shown={a.text ? 'true' : 'false'}>
-                  <strong>{a.rank}</strong> {a.text}
-                </li>
-              ))}
+              {Array.from({ length: count }, (_, i) => {
+                const rank = i + 1;
+                const entry = shownByRank.get(rank);
+                return (
+                  <li key={rank} data-shown={entry ? 'true' : 'false'} data-rank={rank}>
+                    <strong>{rank}</strong>
+                    {entry ? (
+                      <>
+                        <span className="feud-slot-text">{entry.text}</span>
+                        <span className="feud-slot-meta">
+                          {typeof entry.points === 'number' ? entry.points + ' pt' : ''}
+                          {typeof entry.teamCount === 'number'
+                            ? (typeof entry.points === 'number' ? ' · ' : '') + formatTeamCount(entry.teamCount)
+                            : ''}
+                        </span>
+                      </>
+                    ) : (
+                      <span className="feud-slot-hidden" aria-hidden="true">—</span>
+                    )}
+                  </li>
+                );
+              })}
             </ol>
-          ) : (
-            <ol className="feud-screen-board" aria-label="Hidden answers">
-              {Array.from({ length: count }, (_, i) => (
-                <li key={i}>{i + 1}</li>
-              ))}
-            </ol>
-          )}
+          ) : null}
         </>
       ) : null}
     </section>

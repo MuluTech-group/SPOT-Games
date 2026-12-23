@@ -225,7 +225,7 @@ export function gameStatusPath(eventId: string, gameId: string): string {
   return eventPath('games/' + gameId + '/status', eventId);
 }
 
-export type GamePhase = 'open' | 'locked' | 'revealed' | 'closed';
+export type GamePhase = 'countdown' | 'shown' | 'open' | 'locked' | 'revealed' | 'closed';
 
 /**
  * Reads a stored game status. Accepts 'open'/'closed', true/false, or the
@@ -236,7 +236,7 @@ export function gamePhase(status: unknown): GamePhase {
   if (status === 'open' || status === true) return 'open';
   if (status && typeof status === 'object') {
     const s = status as Record<string, unknown>;
-    if (s.status === 'locked' || s.status === 'revealed') return s.status;
+    if (s.status === 'countdown' || s.status === 'shown' || s.status === 'locked' || s.status === 'revealed') return s.status;
     if (s.open === true || s.state === 'open' || s.status === 'open') return 'open';
   }
   return 'closed';

@@ -133,13 +133,13 @@ body:has(.feud-screen) {
   flex: 1 1 auto;
   min-height: 0;
   margin: 1vh auto 0;
-  font-size: min(4.4vh, 2.8vw);
+  font-size: min(3.4vh, 2.2vw);
   line-height: 1.2;
 }
 .feud-screen-board li {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
   gap: 0.6em;
   break-inside: avoid;
   box-sizing: border-box;
@@ -249,4 +249,90 @@ body:has(.feud-screen) {
 }
 .feud-results-stage-points {
   font-weight: 700;
+}
+
+.feud-all-answered {
+  background: #0b6b45 !important;
+  color: #fff !important;
+  border-color: #0b6b45 !important;
+}
+.feud-reveal-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  display: grid;
+  gap: 6px;
+}
+.feud-reveal-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #d9d2c0;
+  border-radius: 8px;
+  background: #faf8f3;
+}
+.feud-reveal-row-shown {
+  border-color: #0b6b45;
+  background: #e3f5ec;
+}
+.feud-reveal-row button {
+  min-height: 40px;
+  min-width: 88px;
+}
+.feud-revealed-badge {
+  font-weight: 700;
+  color: #0b6b45;
+}
+.feud-panel-countdown {
+  text-align: center;
+  padding: 12px 0;
+}
+.feud-panel-countdown-num {
+  font-size: 4rem;
+  font-weight: 800;
+  line-height: 1;
+  margin: 8px 0;
+}
+.feud-panel-look {
+  text-align: center;
+  font-size: 1.35rem;
+  font-weight: 700;
+  padding: 16px 0;
+}
+.feud-screen-progress {
+  margin: 0 0 0.3vh;
+  font-size: min(2.2vw, 3.2vh);
+  font-weight: 700;
+}
+.feud-screen-countdown-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  gap: 1.5vh;
+}
+.feud-screen-countdown {
+  margin: 0;
+  font-size: min(28vw, 42vh);
+  font-weight: 900;
+  line-height: 1;
+}
+.feud-slot-text {
+  flex: 1 1 auto;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.feud-slot-meta {
+  flex: none;
+  font-size: 0.72em;
+  font-weight: 700;
+  color: #0b6b45;
+  white-space: nowrap;
+}
+.feud-slot-hidden {
+  opacity: 0.35;
 }

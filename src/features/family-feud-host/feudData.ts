@@ -34,31 +34,78 @@ export interface FeudContentQuestion {
   source?: string;
 }
 
-/** One answer copied to the public state at the reveal. Rank is 1 based. */
+/** Length of the game-start countdown in milliseconds (5, 4, 3, 2, 1). */
+export const COUNTDOWN_MS = 5000;
+
+/** Warning shown on every host page so nobody shares it on the projector. */
+export const HOST_PROJECTOR_WARNING = 'Do not share this page on the projector. Share /screen.';
+
+/** One answer copied to the public state as it is revealed. Rank is 1 based. */
 export interface FeudBoardEntry {
   rank: number;
   text: string;
+  points?: number;
+  teamCount?: number;
 }
 
-export type FeudStatus = 'closed' | 'open' | 'locked' | 'revealed';
+export type FeudStatus = 'closed' | 'countdown' | 'shown' | 'open' | 'locked' | 'revealed';
 
 /**
- * Value stored at games/family-feud/status. Locked and revealed are stored as
- * objects the team page treats as open, so leaders still see the locked boxes
- * and their results (same trick as the emoji game).
+ * Value stored at games/family-feud/status. Countdown, shown, locked and revealed
+ * are stored as objects the team page treats as open, so leaders see the right step
+ * screen (countdown, "Look at the big screen", locked, and results after reveal).
  */
+export const COUNTDOWN_STATUS = { status: 'countdown', state: 'open' } as const;
+export const SHOWN_STATUS = { status: 'shown', state: 'open' } as const;
 export const LOCKED_STATUS = { status: 'locked', state: 'open' } as const;
 export const REVEALED_STATUS = { status: 'revealed', state: 'open' } as const;
 
 export function phaseOf(raw: unknown): FeudStatus {
   const v = raw && typeof raw === 'object' ? (raw as { status?: unknown }).status : raw;
-  return v === 'open' || v === 'locked' || v === 'revealed' ? v : 'closed';
+  return v === 'countdown' || v === 'shown' || v === 'open' || v === 'locked' || v === 'revealed' ? v : 'closed';
 }
 
 export function storedStatus(phase: FeudStatus): unknown {
+  if (phase === 'countdown') return { ...COUNTDOWN_STATUS };
+  if (phase === 'shown') return { ...SHOWN_STATUS };
   if (phase === 'locked') return { ...LOCKED_STATUS };
   if (phase === 'revealed') return { ...REVEALED_STATUS };
   return phase;
+}
+
+/**
+ * Effective step at time `now` on the shared clock:
+ * - countdown becomes 'shown' once countdownEndsAt is reached
+ * - open becomes 'locked' once endsAt is reached
+ */
+export function effectivePhase(state: FeudGameState, now: number): FeudStatus {
+  if (state.status === 'countdown' && state.countdownEndsAt !== null && now >= state.countdownEndsAt) {
+    return 'shown';
+  }
+  if (state.status === 'open' && state.endsAt !== null && now >= state.endsAt) {
+    return 'locked';
+  }
+  return state.status;
+}
+
+/** Countdown number (5, 4, 3, 2, 1) during step 1, or 0 once finished. */
+export function countdownSecondsLeft(countdownEndsAt: number | null, now: number): number {
+  if (countdownEndsAt === null) return 0;
+  return Math.max(0, Math.ceil((countdownEndsAt - now) / 1000));
+}
+
+/** Human-readable count of teams that matched a revealed answer ("No team", "1 team", "12 teams"). */
+export function formatTeamCount(count: number): string {
+  if (count <= 0) return 'No team';
+  if (count === 1) return '1 team';
+  return count + ' teams';
+}
+
+/** True when a team has filled every box for the current question. */
+export function isTeamAnswered(sub: Partial<FeudSubmission> | null | undefined, boxCount: number): boolean {
+  if (boxCount <= 0) return false;
+  const boxes = readBoxes(sub, boxCount);
+  return boxes.length >= boxCount && boxes.every((b) => b.trim().length > 0);
 }
 
 /**
@@ -72,6 +119,7 @@ export interface FeudGameState {
   questionText: string;
   boxCount: number;
   wordList: string | null;
+  countdownEndsAt: number | null;
   opensAt: number | null;
   endsAt: number | null;
   lockedAt: number | null;
@@ -108,6 +156,7 @@ export const CLOSED_STATE: FeudGameState = {
   questionText: '',
   boxCount: 0,
   wordList: null,
+  countdownEndsAt: null,
   opensAt: null,
   endsAt: null,
   lockedAt: null,
@@ -123,6 +172,7 @@ export function normalizeGameState(raw: Partial<Record<keyof FeudGameState, unkn
     questionText: typeof raw.questionText === 'string' ? raw.questionText : '',
     boxCount: Math.max(0, Math.min(MAX_BOXES, Math.floor(num(raw.boxCount) ?? 0))),
     wordList: typeof raw.wordList === 'string' && raw.wordList ? raw.wordList : null,
+    countdownEndsAt: num(raw.countdownEndsAt),
     opensAt: num(raw.opensAt),
     endsAt: num(raw.endsAt),
     lockedAt: num(raw.lockedAt),
@@ -185,7 +235,13 @@ export function readBoard(raw: unknown): FeudBoardEntry[] {
       if (!e || typeof e !== 'object') return null;
       const o = e as Record<string, unknown>;
       const rank = num(o.rank);
-      return rank !== null && typeof o.text === 'string' ? { rank, text: o.text } : null;
+      if (rank === null || typeof o.text !== 'string') return null;
+      const entry: FeudBoardEntry = { rank, text: o.text };
+      const pts = num(o.points);
+      const tc = num(o.teamCount);
+      if (pts !== null) entry.points = pts;
+      if (tc !== null) entry.teamCount = tc;
+      return entry;
     })
     .filter((e): e is FeudBoardEntry => e !== null)
     .sort((a, b) => a.rank - b.rank);

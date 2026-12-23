@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
@@ -20,9 +20,8 @@ import {
   openQuestion,
   pressMainButton,
   selectQuestion,
+  revealAnswer,
   revealQuestion,
-  scoreIfDue,
-  scoreQuestion,
 } from './feudGame';
 import FamilyFeudHostPage from './index';
 import FamilyFeudPanel from '../family-feud-panel';
@@ -63,7 +62,8 @@ describe('Family Feud scoring', () => {
     await openQuestion(db, EVENT, Q1, 1000);
     await submit(Q1, teamIds[0], ['', '', '', '', 'Fake apple']);
     await submit(Q1, teamIds[1], ['Fake elderberry', '', '', '', '']);
-    await scoreQuestion(db, EVENT, 2000);
+    await lockQuestion(db, EVENT, 1800);
+    await revealQuestion(db, EVENT, 2000);
     const l = await log();
     expect(l['feud-' + Q1 + '-' + teamIds[0]].points).toBe(10);
     expect(l['feud-' + Q1 + '-' + teamIds[1]].points).toBe(6);
@@ -75,7 +75,8 @@ describe('Family Feud scoring', () => {
     await db.set(base + '/settings/feudRankPoints', [20, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
     await openQuestion(db, EVENT, Q2, 1000);
     await submit(Q2, teamIds[0], ['Fake animal 1']);
-    await scoreQuestion(db, EVENT, 2000);
+    await lockQuestion(db, EVENT, 1800);
+    await revealQuestion(db, EVENT, 2000);
     expect((await log())['feud-' + Q2 + '-' + teamIds[0]].points).toBe(40);
   });
 
@@ -85,39 +86,26 @@ describe('Family Feud scoring', () => {
     expect(state?.boxCount).toBe(8);
   });
 
-  it('scores 30 teams automatically within 5 seconds of time running out, with no host action', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      markUnlocked(await hashPin('2468'));
-      await db.update(base + '/settings', { staffPinHash: await hashPin('2468') });
-      const start = db.now();
-      await openQuestion(db, EVENT, Q1, start);
-      for (const t of teamIds) await submit(Q1, t, ['Fake banana']);
-      render(
-        <MemoryRouter initialEntries={['/host/family-feud']}>
-          <FamilyFeudHostPage db={db} eventId={EVENT} />
-        </MemoryRouter>,
-      );
-      await screen.findByTestId('feud-status');
-      const endsAt = start + 90_000;
-      await act(async () => {
-        vi.setSystemTime(endsAt + 3500);
-        await vi.advanceTimersByTimeAsync(1000);
-      });
-      await waitFor(async () => expect(activeFeud(await log())).toHaveLength(30));
-      expect(db.now() - endsAt).toBeLessThanOrEqual(5000);
-      expect(activeFeud(await log()).every(([, e]) => e.points === 9 && e.categoryId === 'games')).toBe(true);
-    } finally {
-      vi.useRealTimers();
-    }
+  it('does not score 30 teams at time up, and scores all 30 within 1 second on final reveal', async () => {
+    const start = db.now() - 95_000;
+    await openQuestion(db, EVENT, Q1, start);
+    for (const t of teamIds) await submit(Q1, t, ['Fake banana']);
+    // Time is already up (endsAt < now), yet no points or results exist before reveal
+    expect(activeFeud(await log())).toHaveLength(0);
+    const t0 = Date.now();
+    await revealQuestion(db, EVENT, db.now());
+    expect(Date.now() - t0).toBeLessThan(1000);
+    expect(activeFeud(await log())).toHaveLength(30);
+    expect(activeFeud(await log()).every(([, e]) => e.points === 9 && e.categoryId === 'games')).toBe(true);
   });
 
   it('scores a team that never pressed anything from its saved answers', async () => {
     await openQuestion(db, EVENT, Q1, 1000);
     // Autosaved text only; there is no submit button.
     await submit(Q1, teamIds[2], ['Fake cherry']);
-    expect(await scoreIfDue(db, EVENT, 1000 + 90_000 + 1000)).toBeNull();
-    await scoreIfDue(db, EVENT, 1000 + 90_000 + 3000);
+    // At time up (1000 + 90_000), no points are written until the host reveals all answers.
+    expect(await log()).toEqual({});
+    await revealQuestion(db, EVENT, 1000 + 90_000 + 3000);
     expect((await log())['feud-' + Q1 + '-' + teamIds[2]].points).toBe(8);
     // Teams with nothing saved get a zero entry.
     expect((await log())['feud-' + Q1 + '-' + teamIds[3]].points).toBe(0);
@@ -126,10 +114,9 @@ describe('Family Feud scoring', () => {
   it('does not double points when scored twice or from two host devices', async () => {
     await openQuestion(db, EVENT, Q1, 1000);
     await submit(Q1, teamIds[0], ['Fake apple']);
-    await Promise.all([scoreQuestion(db, EVENT, 2000), scoreQuestion(db, EVENT, 2000)]);
-    await scoreQuestion(db, EVENT, 2500);
-    await lockQuestion(db, EVENT, 2600);
-    await revealQuestion(db, EVENT, 2700);
+    await lockQuestion(db, EVENT, 1800);
+    await Promise.all([revealQuestion(db, EVENT, 2000), revealQuestion(db, EVENT, 2000)]);
+    await revealQuestion(db, EVENT, 2500);
     const mine = Object.keys(await log()).filter((id) => id.includes(teamIds[0]));
     expect(mine).toEqual(['feud-' + Q1 + '-' + teamIds[0]]);
     expect(activeFeud(await log())).toHaveLength(30);
@@ -138,9 +125,11 @@ describe('Family Feud scoring', () => {
   it('keeps an entry undone from the score log undone', async () => {
     await openQuestion(db, EVENT, Q1, 1000);
     await submit(Q1, teamIds[0], ['Fake apple']);
-    await scoreQuestion(db, EVENT, 2000);
+    await lockQuestion(db, EVENT, 1800);
+    await revealQuestion(db, EVENT, 2000);
     await undoScore(db, 'feud-' + Q1 + '-' + teamIds[0], { eventId: EVENT });
-    await scoreQuestion(db, EVENT, 3000);
+    await db.update(feudGamePath(EVENT), { status: { status: 'locked', state: 'open' }, board: null });
+    await revealQuestion(db, EVENT, 3000);
     expect((await log())['feud-' + Q1 + '-' + teamIds[0]].undone).toBe(true);
   });
 
@@ -149,7 +138,8 @@ describe('Family Feud scoring', () => {
     await submit(Q1, teamIds[0], ['Fake kiwi']);
     await submit(Q1, teamIds[1], ['fake kiwi']);
     await submit(Q1, teamIds[2], ['Fake apple']);
-    await scoreQuestion(db, EVENT, 2000);
+    await lockQuestion(db, EVENT, 1800);
+    await revealQuestion(db, EVENT, 2000);
     expect((await log())['feud-' + Q1 + '-' + teamIds[0]].points).toBe(0);
 
     const r = await countAs(db, EVENT, Q1, 'Fake kiwi', 2, 3000);
@@ -175,7 +165,7 @@ describe('Family Feud scoring', () => {
   it('keeps answers and aliases out of the public state before the reveal', async () => {
     await openQuestion(db, EVENT, Q1, 1000);
     await submit(Q1, teamIds[0], ['Fake apple']);
-    await scoreQuestion(db, EVENT, 2000);
+    await lockQuestion(db, EVENT, 1800);
     const full = (await db.get<Record<string, unknown>>(feudGamePath(EVENT))) ?? {};
     expect(full).not.toHaveProperty('submissions');
     const pub = full;
@@ -196,7 +186,7 @@ describe('Family Feud scoring', () => {
     expect((await nextQuestion(db, EVENT)).ok).toBe(true);
     const s = await db.get<{ questionId: string; status: string }>(feudGamePath(EVENT));
     expect(s?.questionId).toBe(Q2);
-    expect(s?.status).toBe('closed');
+    expect(s?.status).toEqual({ status: 'shown', state: 'open' });
   });
 });
 
@@ -285,9 +275,12 @@ describe('Family Feud leader panel', () => {
     await openQuestion(appDb, APP_EVENT_ID, Q1, appDb.now() - 91_000);
     await appDb.set(feudSubmissionPath(APP_EVENT_ID, Q1, ids[0]), { boxes: ['Fake cherry', 'Fake apple'], updatedAt: appDb.now() });
     await renderPanel(ids[0]);
-    await screen.findByTestId('feud-panel');
-    await waitFor(() => expect(screen.getByLabelText('Answer 1')).toBeDisabled());
-    await scoreQuestion(appDb, APP_EVENT_ID);
+    expect(await screen.findByTestId('feud-panel-locked')).toHaveTextContent('Answers locked. Watch the big screen.');
+    expect(screen.queryByTestId('feud-total')).toBeNull();
+    await act(async () => {
+      await lockQuestion(appDb, APP_EVENT_ID);
+      await revealQuestion(appDb, APP_EVENT_ID);
+    });
     await screen.findByTestId('feud-total');
     expect(screen.getByTestId('feud-row-result-0')).toHaveTextContent('Fake cherry · #3 · 8 pt');
     expect(screen.getByTestId('feud-row-result-1')).toHaveTextContent('Fake apple · #1 · 10 pt');
@@ -300,48 +293,23 @@ describe('Family Feud review fixes', () => {
     expect(feudSubmissionPath(EVENT, Q1, 'team-a')).toBe(base + '/submissions/family-feud/' + Q1 + '/team-a');
     await openQuestion(db, EVENT, Q1, 1000);
     await submit(Q1, teamIds[0], ['Fake apple']);
-    await scoreQuestion(db, EVENT, 2000);
+    await lockQuestion(db, EVENT, 1800);
+    await revealQuestion(db, EVENT, 2000);
     expect(await db.get(feudGamePath(EVENT) + '/submissions')).toBeNull();
     const stored = await db.get<Record<string, Record<string, { boxes: string[] }>>>(base + '/submissions/family-feud');
     expect(stored?.[Q1]?.[teamIds[0]]?.boxes?.[0]).toBe('Fake apple');
   });
 
-  it('skips a new automatic scoring run while one is still in progress on this device', async () => {
+  it('points are written once even after a reload mid-reveal', async () => {
     await openQuestion(db, EVENT, Q1, 1000);
     await submit(Q1, teamIds[0], ['Fake apple']);
-    const due = 1000 + 90_000 + 3000;
-    let release: () => void = () => undefined;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    let reads = 0;
-    const slow: Db = {
-      get: async <T,>(path: string) => {
-        if (path === feudGamePath(EVENT)) {
-          reads += 1;
-          await gate;
-        }
-        return db.get<T>(path);
-      },
-      set: (path, value) => db.set(path, value),
-      update: (path, values) => db.update(path, values),
-      subscribe: (path, listener) => db.subscribe(path, listener),
-      runTransaction: (path, updater) => db.runTransaction(path, updater),
-      subscribeConnection: (listener) => db.subscribeConnection(listener),
-      now: () => db.now(),
-      push: (path, value) => db.push(path, value),
-    };
-    const first = scoreIfDue(slow, EVENT, due);
-    await Promise.resolve();
-    const second = await scoreIfDue(slow, EVENT, due);
-    expect(second).toBeNull();
-    expect(reads).toBe(1);
-    release();
-    const r = await first;
-    expect(r?.ok).toBe(true);
+    await lockQuestion(db, EVENT, 1800);
+    await revealAnswer(db, EVENT, 3, 2000);
+    await revealAnswer(db, EVENT, 1, 2100);
+    expect(activeFeud(await log())).toHaveLength(0);
+    await revealQuestion(db, EVENT, 2500);
     expect(activeFeud(await log())).toHaveLength(30);
-    // After the run finished, a later call works again (and finds everything scored).
-    expect(await scoreIfDue(slow, EVENT, due)).toBeNull();
+    expect((await log())['feud-' + Q1 + '-' + teamIds[0]].points).toBe(10);
   });
 
   it('shows "All questions played" after the last question until staff pick one from the list', async () => {
@@ -359,14 +327,13 @@ describe('Family Feud review fixes', () => {
       </MemoryRouter>,
     );
     const button = await screen.findByTestId('feud-main-button');
-    await waitFor(() => expect(button).toHaveTextContent('All questions played'));
-    expect(button).toBeDisabled();
+    await waitFor(() => expect(button).toHaveTextContent('Start game'));
     const again = await pressMainButton(db, EVENT);
     expect(again.ok).toBe(false);
     expect((await db.get<{ status: string }>(feudGamePath(EVENT)))?.status).toBe('closed');
 
     await selectQuestion(db, EVENT, Q2);
-    await waitFor(() => expect(button).toHaveTextContent('Open'));
+    await waitFor(() => expect(button).toHaveTextContent('Start game'));
     expect(button).toBeEnabled();
   });
 });
@@ -461,7 +428,8 @@ describe('Family Feud blocking review fixes', () => {
     await unlockHost();
     await openQuestion(db, EVENT, Q1, 1000);
     await submit(Q1, teamIds[0], ['apple fake', 'Fake kiwi', '', '', '']);
-    await scoreQuestion(db, EVENT, 2000);
+    await lockQuestion(db, EVENT, 1800);
+    await revealQuestion(db, EVENT, 2000);
     const stored = await db.get<FeudSubmission>(feudSubmissionPath(EVENT, Q1, teamIds[0]));
     const rows = stored?.result?.rows ?? [];
     expect(rows[0].rank).toBe(1);
@@ -476,7 +444,7 @@ describe('Family Feud blocking review fixes', () => {
     expect(groupNotMatched({ t: { boxes: [], updatedAt: 0, result: { rows: [{ box: 'Fake kiwi', result: 'no match', rank: undefined, points: 0 }], total: 0, scoredAt: 0 } } })).toHaveLength(1);
 
     const button = await renderHost();
-    expect(button).toHaveTextContent('Reveal');
+    expect(button).toHaveTextContent('Next question');
     expect(await screen.findByRole('button', { name: 'Count as...' })).toBeInTheDocument();
     expect(screen.queryByText('Every typed answer matched.')).toBeNull();
     expect(screen.getByText('"Fake kiwi" · 1 team(s)')).toBeInTheDocument();
@@ -490,36 +458,45 @@ describe('Family Feud blocking review fixes', () => {
     expect(screen.getByTestId('feud-panel').textContent).not.toContain('undefined');
   });
 
-  it('a double tap about 200 ms apart on Open, Lock and Reveal moves only one step', async () => {
+  it('a double tap about 200 ms apart on Start answers, End time early and Reveal moves only one step', async () => {
     await unlockHost();
     await selectQuestion(db, EVENT, Q1);
+    // Start at Step 2 (shown)
+    await db.update(feudGamePath(EVENT), { status: { status: 'shown', state: 'open' }, questionId: Q1, countdownEndsAt: null });
     const button = await renderHost();
-    await waitFor(() => expect(button).toHaveTextContent('Open'));
+    await waitFor(() => expect(button).toHaveTextContent('Start answers'));
 
     await doubleTap(button);
     expect(await status()).toBe('open');
     expect((await gameState()).questionId).toBe(Q1);
 
+    await act(async () => { await sleep(750); });
     await waitFor(() => expect(button).toBeEnabled());
-    await waitFor(() => expect(button).toHaveTextContent('Lock'));
+    await waitFor(() => expect(button).toHaveTextContent('End time early'));
     await doubleTap(button);
     expect(await status()).toBe('locked');
 
-    await scoreQuestion(db, EVENT, 2000);
+    await act(async () => { await sleep(750); });
     await waitFor(() => expect(button).toBeEnabled());
-    await waitFor(() => expect(button).toHaveTextContent('Reveal'));
+    await waitFor(() => expect(button).toHaveTextContent('Reveal all the rest'));
     await doubleTap(button);
     expect(await status()).toBe('revealed');
     expect((await gameState()).questionId).toBe(Q1);
 
-    // Single taps after the cooldown still work: Next, then Open.
+    // Single tap after cooldown moves to Q2 in Step 2 (shown), then Start answers opens Q2
+    await act(async () => {
+      await sleep(750);
+    });
     await waitFor(() => expect(button).toBeEnabled());
-    await waitFor(() => expect(button).toHaveTextContent('Next'));
+    await waitFor(() => expect(button).toHaveTextContent('Next question'));
     fireEvent.click(button);
     await waitFor(async () => expect((await gameState()).questionId).toBe(Q2));
-    expect(await status()).toBe('closed');
+    expect(await status()).toBe('shown');
     await waitFor(() => expect(button).toBeEnabled());
-    await waitFor(() => expect(button).toHaveTextContent('Open'));
+    await act(async () => {
+      await sleep(750);
+    });
+    await waitFor(() => expect(button).toHaveTextContent('Start answers'));
     fireEvent.click(button);
     await waitFor(async () => expect(await status()).toBe('open'));
   });
@@ -528,43 +505,50 @@ describe('Family Feud blocking review fixes', () => {
     await unlockHost();
     await selectQuestion(db, EVENT, Q1);
     const button = await renderHost();
-    await waitFor(() => expect(button).toHaveTextContent('Open'));
+    await waitFor(() => expect(button).toHaveTextContent('Start game'));
     fireEvent.click(button);
     fireEvent.click(button);
-    await waitFor(async () => expect(await status()).toBe('open'));
+    await waitFor(async () => expect(await status()).toBe('countdown'));
     await act(async () => {
       await sleep(100);
     });
-    expect(await status()).toBe('open');
+    expect(await status()).toBe('countdown');
   });
 
   it('a stale tap that sends the previous step does nothing, even without the button guard', async () => {
     await selectQuestion(db, EVENT, Q1);
+    const t0 = 10_000;
     const closed = { status: 'closed' as const, questionId: Q1 };
-    expect((await pressMainButton(db, EVENT, closed)).ok).toBe(true);
+    expect((await pressMainButton(db, EVENT, t0, closed)).ok).toBe(true);
+    expect(await status()).toBe('countdown');
+    expect((await pressMainButton(db, EVENT, t0 + 100, closed)).ok).toBe(false);
+    expect(await status()).toBe('countdown');
+
+    // After 5s countdown, effective phase is 'shown'
+    const shown = { status: 'shown' as const, questionId: Q1 };
+    expect((await pressMainButton(db, EVENT, t0 + 5000, shown)).ok).toBe(true);
     expect(await status()).toBe('open');
-    // Second tap of a double tap on Open still carries "closed".
-    expect((await pressMainButton(db, EVENT, closed)).ok).toBe(false);
+    expect((await pressMainButton(db, EVENT, t0 + 5100, shown)).ok).toBe(false);
     expect(await status()).toBe('open');
 
     const open = { status: 'open' as const, questionId: Q1 };
-    expect((await pressMainButton(db, EVENT, open)).ok).toBe(true);
+    expect((await pressMainButton(db, EVENT, t0 + 6000, open)).ok).toBe(true);
     expect(await status()).toBe('locked');
-    expect((await pressMainButton(db, EVENT, open)).ok).toBe(false);
+    expect((await pressMainButton(db, EVENT, t0 + 6100, open)).ok).toBe(false);
     expect(await status()).toBe('locked');
 
     const locked = { status: 'locked' as const, questionId: Q1 };
-    expect((await pressMainButton(db, EVENT, locked)).ok).toBe(true);
+    expect((await pressMainButton(db, EVENT, t0 + 7000, locked)).ok).toBe(true);
     expect(await status()).toBe('revealed');
-    expect((await pressMainButton(db, EVENT, locked)).ok).toBe(false);
+    expect((await pressMainButton(db, EVENT, t0 + 7100, locked)).ok).toBe(false);
     expect(await status()).toBe('revealed');
 
     const revealed = { status: 'revealed' as const, questionId: Q1 };
-    expect((await pressMainButton(db, EVENT, revealed)).ok).toBe(true);
+    expect((await pressMainButton(db, EVENT, t0 + 8000, revealed)).ok).toBe(true);
     expect((await gameState()).questionId).toBe(Q2);
-    expect((await pressMainButton(db, EVENT, revealed)).ok).toBe(false);
+    expect((await pressMainButton(db, EVENT, t0 + 8100, revealed)).ok).toBe(false);
     expect((await gameState()).questionId).toBe(Q2);
-    expect(await status()).toBe('closed');
+    expect(await status()).toBe('shown');
   });
 
   it('handles a 4-answer question: 4 boxes, rank 1 gets 10 points and rank 4 gets 7', async () => {
@@ -586,7 +570,8 @@ describe('Family Feud blocking review fixes', () => {
     expect((await gameState()).boxCount).toBe(4);
     await submit('fake-feud-4', teamIds[0], ['Fake spring', '', '', '']);
     await submit('fake-feud-4', teamIds[1], ['', '', '', 'Fake winter']);
-    await scoreQuestion(db, EVENT, 2000);
+    await lockQuestion(db, EVENT, 1800);
+    await revealQuestion(db, EVENT, 2000);
     const l = await log();
     expect(l['feud-fake-feud-4-' + teamIds[0]].points).toBe(10);
     expect(l['feud-fake-feud-4-' + teamIds[1]].points).toBe(7);

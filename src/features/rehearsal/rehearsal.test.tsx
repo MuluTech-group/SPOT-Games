@@ -10,13 +10,12 @@ import { computeTotals } from '../../lib/domain/score';
 import { hashPin, markUnlocked } from '../auth/pin';
 import type { Guest, ScoreEntry, Team } from '../../lib/domain/types';
 import { FAKE_EMOJI_QUESTIONS } from '../emoji-host/emojiData';
-import { openQuestion as openEmoji, revealQuestion as revealEmoji } from '../emoji-host/emojiGame';
+import { lockQuestion as lockEmoji, openQuestion as openEmoji, revealQuestion as revealEmoji } from '../emoji-host/emojiGame';
 import { FAKE_FEUD_QUESTIONS, feudSubmissionsPath, scoreEntryId, type FeudSubmission } from '../family-feud-host/feudData';
 import {
   nextQuestion as nextFeud,
   openQuestion as openFeud,
   revealQuestion as revealFeud,
-  scoreIfDue,
 } from '../family-feud-host/feudGame';
 import {
   FAKE_VERSE,
@@ -220,6 +219,7 @@ describe('play along with 30 pretend teams', () => {
     await sleep(300);
     expect(await db.get(base + '/submissions/emoji/' + q.id)).toEqual(answers);
 
+    await lockEmoji(db, EVENT);
     const r = await revealEmoji(db, EVENT);
     expect(r.ok).toBe(true);
     await waitFor(() => expect(screen.getByTestId('rehearsal-line-emoji')).toHaveTextContent('Revealed and scored'));
@@ -250,23 +250,18 @@ describe('play along with 30 pretend teams', () => {
     }
     expect(all.some((b) => b === '')).toBe(true);
 
-    // Time runs out; the host page scores by itself (scoreIfDue) after the grace.
+    // Time runs out; no points written until the host reveals all answers.
     const endsAt = openedAt + 4000;
-    while (db.now() < endsAt + 3000) await sleep(50);
-    await scoreIfDue(db, EVENT);
-    const log = (await db.get<Record<string, ScoreEntry>>(base + '/scoreLog')) ?? {};
-    const scoredAtDone = db.now();
-    for (const t of ids) expect(log[scoreEntryId('fake-feud-1', t)]).toBeTruthy();
-    expect(scoredAtDone - endsAt).toBeLessThan(5000);
+    while (db.now() < endsAt + 50) await sleep(50);
+    const logBefore = (await db.get<Record<string, ScoreEntry>>(base + '/scoreLog')) ?? {};
+    expect(Object.keys(logBefore)).toHaveLength(0);
 
-    await waitFor(() => expect(screen.getByTestId('rehearsal-line-feud')).toHaveTextContent(/Scored in .* after time ran out/));
-    const line = screen.getByTestId('rehearsal-line-feud').textContent ?? '';
-    const m = /Scored in ([\d.]+) (ms|s)/.exec(line);
-    expect(m).toBeTruthy();
-    const ms = m![2] === 's' ? Number(m![1]) * 1000 : Number(m![1]);
-    expect(ms).toBeLessThan(5000);
-
+    const revealStart = db.now();
     await revealFeud(db, EVENT);
+    const revealElapsed = db.now() - revealStart;
+    const log = (await db.get<Record<string, ScoreEntry>>(base + '/scoreLog')) ?? {};
+    for (const t of ids) expect(log[scoreEntryId('fake-feud-1', t)]).toBeTruthy();
+    expect(revealElapsed).toBeLessThan(1000);
     await nextFeud(db, EVENT);
   }, 20000);
 

@@ -403,18 +403,15 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
             <p className="emoji-screen-progress" data-testid="emoji-screen-progress">{questionLabel}</p>
           ) : null}
           <EmojiRow emojis={current.emojis} />
-          {phase === 'open' ? (
+          {phase === 'open' || phase === 'locked' ? (
             <BigTimer
               db={db}
               opensAt={state.opensAt}
               endsAt={state.endsAt}
-              running={true}
+              running={phase === 'open'}
               answered={Object.keys(teams).filter((id) => id in answers).length}
               totalTeams={Object.keys(teams).length}
             />
-          ) : null}
-          {phase === 'locked' ? (
-            <p className="emoji-screen-timer" data-testid="emoji-screen-time-up">Time's up</p>
           ) : null}
           <ol className="emoji-screen-options">
             {CHOICES.map((c) => (
