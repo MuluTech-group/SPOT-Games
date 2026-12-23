@@ -437,6 +437,14 @@ function FeudForm({
               value={a.points}
               onChange={(e) => setAnswer(i, { points: e.target.value })}
             />
+            {a.points.trim() !== '' && Number(a.points) !== (rankPoints[i] ?? 0) ? (
+              <span className="qb-feud-edited" data-testid={'qb-feud-edited-' + i}>
+                edited{' '}
+                <button type="button" className="btn" onClick={() => setAnswer(i, { points: String(rankPoints[i] ?? 0) })}>
+                  Reset
+                </button>
+              </span>
+            ) : null}
             <button
               type="button"
               className="btn qb-danger"

@@ -22,6 +22,7 @@ import {
   planListWords,
   readWordLists,
   tryAnswer,
+  saveFeudQuestion,
   type WordListMap,
 } from './feudBoardData';
 
@@ -180,7 +181,19 @@ describe('Family Feud tab: import and export', () => {
     expect((await importFeud(db, EVENT, parsed)).ok).toBe(true);
     const out = JSON.parse(exportFeud(await questions(), await lists()));
     const byOrder = [...data.questions].sort((a, b) => a.order - b.order);
-    expect(out.questions).toEqual(byOrder);
+    // Points equal to the points-by-rank setting are left out on import (ticket #80); edited ones stay.
+    const expected = byOrder.map((q) => ({
+      ...q,
+      answers: q.answers.map((a: { points?: number }, i: number) => {
+        if (a.points !== undefined && a.points === (RANK_POINTS[i] ?? 0)) {
+          const { points: _p, ...rest } = a;
+          void _p;
+          return rest;
+        }
+        return a;
+      }),
+    }));
+    expect(out.questions).toEqual(expected);
     expect(out.wordLists).toEqual(data.wordLists);
 
     // Through the page: paste the export back, import, export again.
@@ -220,6 +233,47 @@ describe('Family Feud tab: import and export', () => {
     expect(parseFeudImport('[]').ok).toBe(false);
     expect(parseFeudImport(JSON.stringify({ questions: [] })).ok).toBe(false);
     expect(parseFeudImport(JSON.stringify({ questions: [{ id: 'a', text: '' }] })).ok).toBe(false);
+  });
+});
+
+describe('Edited answer points', () => {
+  const rp = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+  const withEdit = (extra: Partial<FeudContentQuestion> = {}) => {
+    const q = fakeQuestion(1, 5, extra);
+    q.answers[4] = { ...q.answers[4], points: 9 };
+    return q;
+  };
+  const live = (q: FeudContentQuestion, rank: number[], typed: string) =>
+    scoreAllTeams(q, ['t1'], { t1: { boxes: [typed], updatedAt: 0 } }, rank)[0].rows[0].points;
+
+  it('rank 5 edited to 9 gives 9 in the live score, the Try it box and a rescore', () => {
+    const q = withEdit();
+    expect(live(q, rp, 'Fake thing 1-5')).toBe(9);
+    expect(tryAnswer('Fake thing 1-5', q, rp).points).toBe(9);
+    expect(live(q, rp, 'Fake thing 1-4')).toBe(7);
+  });
+
+  it('a change to the points-by-rank setting moves answers without their own points only', () => {
+    const q = withEdit();
+    const changed = [20, 18, 16, 14, 12, 10, 8, 6, 4, 2];
+    expect(live(q, changed, 'Fake thing 1-4')).toBe(14);
+    expect(live(q, changed, 'Fake thing 1-5')).toBe(9);
+  });
+
+  it('a 2x question doubles an edited value', () => {
+    const q = withEdit({ multiplier: 2 });
+    expect(live(q, rp, 'Fake thing 1-5')).toBe(18);
+    expect(tryAnswer('Fake thing 1-5', q, rp).points).toBe(18);
+  });
+
+  it('saving leaves out points that equal the setting and keeps edited ones', async () => {
+    const q = fakeQuestion(1, 5);
+    q.answers[0] = { ...q.answers[0], points: 10 };
+    q.answers[4] = { ...q.answers[4], points: 9 };
+    expect((await saveFeudQuestion(db, EVENT, q, null)).ok).toBe(true);
+    const [saved] = await questions();
+    expect(saved.answers[0].points).toBeUndefined();
+    expect(saved.answers[4].points).toBe(9);
   });
 });
 
