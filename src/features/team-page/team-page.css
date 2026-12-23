@@ -196,3 +196,177 @@
     padding: 0.65rem 0.75rem;
   }
 }
+
+/*
+ * While a game is open the game area moves right after the team banner
+ * (score and rank, then members and score history follow it). The DOM order
+ * stays the same and only the visual order changes, so the game panels are not
+ * remounted and typed text is kept.
+ */
+.team-page--game-first .team-banner {
+  order: 1;
+}
+
+.team-page--game-first .game-area {
+  order: 2;
+}
+
+.team-page--game-first .team-stats {
+  order: 3;
+}
+
+.team-page--game-first .team-members-section {
+  order: 4;
+}
+
+.team-page--game-first .team-history-section {
+  order: 5;
+}
+
+.team-stat-value.team-rank-hidden {
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--color-muted);
+}
+
+.team-tip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  /* Dark text of its own: the banner sets white text on dark team colors, which
+     would make the tip unreadable on its light background. */
+  color: var(--color-text);
+  font-size: 0.9rem;
+}
+
+.team-tip p {
+  margin: 0;
+}
+
+.team-tip button {
+  flex: none;
+  color: var(--color-text);
+  background: var(--color-surface);
+  white-space: nowrap;
+}
+
+/* ---- Pass leadership (T46) ---- */
+
+.pass-leadership-trigger-wrap {
+  display: flex;
+}
+
+.pass-leadership-btn {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.6rem 1rem;
+  font-size: 1rem;
+}
+
+.pass-leadership-form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.pass-leadership-prompt {
+  font-weight: 600;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+.pass-leadership-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.55rem 0.75rem;
+  font-size: 1rem;
+  border: 1px solid var(--color-border, #ccc);
+  border-radius: var(--radius);
+}
+
+.pass-leadership-error {
+  margin: 0;
+  color: var(--color-crimson);
+  font-weight: 600;
+}
+
+.pass-leadership-passed {
+  border-left: 4px solid var(--color-gold);
+}
+
+.pass-leadership-notice-text {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.pass-leadership-qr {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: center;
+  text-align: center;
+}
+
+.pass-leadership-qr-wrap {
+  display: flex;
+  justify-content: center;
+  max-width: 100%;
+}
+
+.pass-leadership-qr-wrap .qr-code {
+  max-width: 100%;
+  height: auto;
+}
+
+.pass-leadership-link {
+  margin: 0;
+  font-size: 0.85rem;
+  word-break: break-all;
+}
+
+.pass-leadership-candidates {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.pass-leadership-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 44px;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--color-ivory-dark);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.pass-leadership-choice.is-selected {
+  border-color: var(--color-emerald-dark);
+  background: var(--color-ivory, #f9f7f2);
+  font-weight: 600;
+}
+
+.pass-leadership-choice input[type='radio'] {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.pass-leadership-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.team-page--game-first .pass-leadership-section,
+.team-page--game-first .pass-leadership-trigger-wrap {
+  order: 4;
+}

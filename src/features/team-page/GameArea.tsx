@@ -1,10 +1,14 @@
-import { useEffect, useState, type ComponentType } from 'react';
+import { useEffect, useRef, useState, type ComponentType } from 'react';
 import type { Db } from '../../lib/db/types';
 import type { Team } from '../../lib/domain/types';
+import { ErrorBoundary } from '../../components/ErrorBoundary';
 import type { WithId } from './teamPageData';
 import { gamePanels } from './gamePanels';
 import { gameStatusPath, isGameOpen } from './gameStatus';
+import { useOnline } from './useDbValue';
 
+export const GAME_PANEL_OFFLINE_MESSAGE =
+  'Offline. Your answers are saved on this phone and will be sent when you are back.';
 
 /** Props every game panel receives. */
 export interface GamePanelProps {
@@ -25,14 +29,17 @@ export interface GameAreaProps {
   db: Db;
   /** Registry to use (defaults to gamePanels from gamePanels.ts). */
   panels?: readonly GamePanelEntry[];
+  /** Called whenever whether any game is open changes (and with false on unmount). */
+  onAnyOpenChange?: (anyOpen: boolean) => void;
 }
 
 /** Subscribes to one game's status and renders its panel only while the game is open. */
-function GameSlot({ entry, team, eventId, db, onOpenChange }: {
+function GameSlot({ entry, team, eventId, db, online, onOpenChange }: {
   entry: GamePanelEntry;
   team: WithId<Team>;
   eventId: string;
   db: Db;
+  online: boolean;
   onOpenChange: (id: string, open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -55,20 +62,52 @@ function GameSlot({ entry, team, eventId, db, onOpenChange }: {
   const { Panel } = entry;
   return (
     <section className="game-slot" aria-label={entry.label} data-game-id={entry.id}>
-      <Panel team={team} eventId={eventId} />
+      {!online ? (
+        <p
+          className="game-panel-offline"
+          role="status"
+          aria-live="polite"
+          data-testid="game-panel-offline"
+        >
+          {GAME_PANEL_OFFLINE_MESSAGE}
+        </p>
+      ) : null}
+      <ErrorBoundary>
+        <Panel team={team} eventId={eventId} />
+      </ErrorBoundary>
     </section>
   );
 }
 
 /** Shows every registered game panel whose game is open, or a message when none is. */
-export default function GameArea({ team, eventId, db, panels = gamePanels }: GameAreaProps) {
+export default function GameArea({
+  team,
+  eventId,
+  db,
+  panels = gamePanels,
+  onAnyOpenChange,
+}: GameAreaProps) {
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
+  const online = useOnline(db);
 
   const [onOpenChange] = useState(() => (id: string, open: boolean) => {
     setOpenIds((prev) => (Boolean(prev[id]) === open ? prev : { ...prev, [id]: open }));
   });
 
   const anyOpen = panels.some((p) => openIds[p.id]);
+
+  const notifyRef = useRef(onAnyOpenChange);
+  useEffect(() => {
+    notifyRef.current = onAnyOpenChange;
+  });
+
+  useEffect(() => {
+    notifyRef.current?.(anyOpen);
+  }, [anyOpen]);
+
+  useEffect(() => {
+    return () => notifyRef.current?.(false);
+  }, []);
 
   return (
     <section className="game-area" aria-labelledby="game-area-title">
@@ -80,6 +119,7 @@ export default function GameArea({ team, eventId, db, panels = gamePanels }: Gam
           team={team}
           eventId={eventId}
           db={db}
+          online={online}
           onOpenChange={onOpenChange}
         />
       ))}

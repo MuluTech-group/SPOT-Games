@@ -41,6 +41,17 @@ There is a single active event id in `VITE_EVENT_ID` (default `nye-2026`). All d
 
 `{ fullName, teamId, isLeader, checkedInAt }`
 
+### Content and games
+
+- `content/emoji`, `content/verse`, `content/feud`: the questions staff keep on the question board.
+- `wordLists/{id}`: `{ label, words }` suggestion word lists for Family Feud.
+- `games/{gameId}/status` (and `endsAt`, `lockedAt`, `questionId` for Family Feud): the state of each game. Leaders may read `status` only.
+- `submissions/emoji/{questionId}/{teamId}`, `submissions/family-feud/{questionId}/{teamId}`, `submissions/verse/{teamId}/{submissionId}`: what leader phones send.
+- `settings/feudRankPoints`: points by rank for Family Feud. An answer's own `points` is stored only when it differs from this setting.
+- `display`: what the big screen and the board show.
+- `presence/{teamId}`: a number written by an open leader page.
+- `removedGuests`, `removedTeams`, `archives`: removals and Start fresh keep their data here; nothing is deleted.
+
 ### `/events/{eventId}/scoreLog/{id}`
 
 `{ teamId, points, categoryId, activityId, reason, at, byRole, undone, undoOf }`
@@ -68,9 +79,20 @@ The first team of a color is the color name (Blue), the next is Blue-2, then Blu
 | `/checkin` | Check-in | Staff PIN |
 | `/score` | Scoring | Staff PIN |
 | `/score/settings` | Score settings | Staff PIN |
+| `/earlybird` | Early bird | Staff PIN |
 | `/host` | Host | Staff PIN |
+| `/host/ready` | Ready for tonight check page | Staff PIN |
+| `/host/rehearsal` | Rehearsal mode (dev and test only) | Staff PIN |
+| `/host/verse` | Scrambled verse host | Staff PIN |
+| `/host/emoji` | Emoji game host | Staff PIN |
+| `/host/questions` | Question board (emoji, verse, Family Feud, word lists) | Staff PIN |
+| `/host/winners` | Winners host | Staff PIN |
+| `/host/family-feud` | Family Feud host | Staff PIN |
 | `/settings` | Settings (PIN, colors) | Staff PIN |
+| `/settings/event` | Event tools (start fresh) | Staff PIN |
 | `/board` | Projector leaderboard | Public, read-only |
+| `/winners` | Winners screen | Public, read-only |
+| `/screen` | One big-screen page that follows the night | Public, read-only |
 | `/t/:code` | Team leader page | Public, no login |
 
 `/checkin`, `/score`, `/host` and `/settings` require the staff PIN; they are separate pages so check-in cannot change scores. `/board` is public read-only. `/t/:code` is the leader page and needs no login.
@@ -83,6 +105,8 @@ The first team of a color is the color name (Blue), the next is Blue-2, then Blu
 - `memoryDb`: in-memory, used in tests and in DEMO MODE.
 
 `src/lib/db/index.ts` selects the implementation and exports the app-wide `db`.
+
+Game timers and deadlines use the shared server clock: Db.now() (Firebase: Date.now() plus .info/serverTimeOffset; in-memory: Date.now() plus a test offset), and countdowns use useNow(db, everyMs) from src/lib/db/useNow.ts, so they do not depend on each phone's own clock.
 
 ## Shared contracts (owned by T1, #6)
 

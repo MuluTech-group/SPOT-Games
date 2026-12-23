@@ -11,13 +11,13 @@ describe('App shell', () => {
     });
   });
 
-  it('shows the home page, and the DEMO MODE banner when no Firebase env vars are set', () => {
+  it('shows the home page, and the DEMO MODE banner when no Firebase env vars are set', async () => {
     render(
       <MemoryRouter initialEntries={['/']}>
         <App />
       </MemoryRouter>,
     );
-    expect(screen.getByRole('heading', { level: 1, name: 'SPOT Games' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'SPOT Games' })).toBeInTheDocument();
     if (isDemoMode) {
       expect(screen.getByText('DEMO MODE - data not saved')).toBeInTheDocument();
     } else {
@@ -25,12 +25,13 @@ describe('App shell', () => {
     }
   });
 
-  it('shows the offline badge in the header when the network goes off', () => {
+  it('shows the offline badge in the header when the network goes off', async () => {
     render(
       <MemoryRouter initialEntries={['/']}>
         <App />
       </MemoryRouter>,
     );
+    await screen.findByRole('heading', { level: 1, name: 'SPOT Games' });
     expect(screen.getByRole('status')).toHaveTextContent('Online');
     act(() => {
       window.dispatchEvent(new Event('offline'));

@@ -3,8 +3,135 @@
     ".read": false,
     ".write": false,
     "events": {
-      ".read": "auth != null",
-      ".write": "auth != null"
+      "$eventId": {
+        ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+        ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+        "content": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'"
+        },
+        "settings": {
+          ".read": "auth != null && !$eventId.contains('-archive-')",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'"
+        },
+        "teams": {
+          ".read": "auth != null && !$eventId.contains('-archive-')",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'"
+        },
+        "guests": {
+          ".read": "auth != null && !$eventId.contains('-archive-')",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'"
+        },
+        "scoreLog": {
+          ".read": "auth != null && !$eventId.contains('-archive-')",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'"
+        },
+        "display": {
+          ".read": "auth != null && !$eventId.contains('-archive-')",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'"
+        },
+        "wordLists": {
+          ".read": "auth != null && !$eventId.contains('-archive-')",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'"
+        },
+        "games": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+          "$gameId": {
+            ".read": "auth != null && !$eventId.contains('-archive-') && $gameId != 'verse'",
+            ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+            "status": {
+              ".read": "auth != null && !$eventId.contains('-archive-')"
+            },
+            "submissions": {
+              ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+              ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'"
+            }
+          }
+        },
+        "presence": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+          "$teamId": {
+            ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && newData.isNumber() && root.child('events/' + $eventId + '/teams/' + $teamId).exists())",
+            ".validate": "newData.isNumber()"
+          }
+        },
+        "removedGuests": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'"
+        },
+        "removedTeams": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'"
+        },
+        "archives": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'"
+        },
+        "submissions": {
+          ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+          "emoji": {
+            "$questionId": {
+              "$teamId": {
+                ".read": "auth != null && !$eventId.contains('-archive-')",
+                ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && !data.exists() && newData.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && root.child('events/' + $eventId + '/games/emoji/status').val() == 'open' && root.child('events/' + $eventId + '/games/emoji/currentQuestionId').val() == $questionId && (!root.child('events/' + $eventId + '/games/emoji/endsAt').exists() || now <= root.child('events/' + $eventId + '/games/emoji/endsAt').val()) && newData.hasChildren(['choice', 'at']) && newData.child('choice').val().matches(/^[ABCD]$/) && newData.child('at').isNumber())",
+                "$other": {
+                  ".validate": "$other == 'choice' || $other == 'at'"
+                }
+              }
+            }
+          },
+          "family-feud": {
+            "$questionId": {
+              "$teamId": {
+                ".read": "auth != null && !$eventId.contains('-archive-')",
+                ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && newData.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && ((root.child('events/' + $eventId + '/games/family-feud/status').val() == 'open' && (!root.child('events/' + $eventId + '/games/family-feud/endsAt').exists() || now <= root.child('events/' + $eventId + '/games/family-feud/endsAt').val() + 3000)) || (root.child('events/' + $eventId + '/games/family-feud/status/status').val() == 'locked' && root.child('events/' + $eventId + '/games/family-feud/lockedAt').isNumber() && now <= root.child('events/' + $eventId + '/games/family-feud/lockedAt').val() + 3000)) && root.child('events/' + $eventId + '/games/family-feud/questionId').val() == $questionId && newData.hasChildren(['boxes', 'updatedAt']) && newData.child('updatedAt').isNumber() && !newData.child('boxes').child('20').exists() && newData.child('result').val() == data.child('result').val())",
+                "boxes": {
+                  "$box": {
+                    ".validate": "newData.isString() && newData.val().length <= 100"
+                  }
+                },
+                "$other": {
+                  ".validate": "$other == 'boxes' || $other == 'updatedAt' || $other == 'result'"
+                }
+              }
+            }
+          },
+          "verse": {
+            "$teamId": {
+              ".read": "auth != null && !$eventId.contains('-archive-')",
+              "$submissionId": {
+                ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && !data.exists() && newData.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && (root.child('events/' + $eventId + '/games/verse/status').val() == 'open' || (root.child('events/' + $eventId + '/games/verse/status/status').val() == 'countdown' && root.child('events/' + $eventId + '/games/verse/status/countdownEndsAt').isNumber() && now >= root.child('events/' + $eventId + '/games/verse/status/countdownEndsAt').val())) && newData.hasChildren(['teamId', 'reference', 'text', 'at', 'status', 'awardedPoints']) && newData.child('teamId').val() == $teamId && newData.child('reference').isString() && newData.child('reference').val().length > 0 && newData.child('reference').val().length <= 200 && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 2000 && newData.child('at').isNumber() && newData.child('status').val() == 'pending' && newData.child('awardedPoints').val() === 0)",
+                "$other": {
+                  ".validate": "$other == 'teamId' || $other == 'reference' || $other == 'text' || $other == 'at' || $other == 'status' || $other == 'awardedPoints' || $other == 'scoreEntryId'"
+                }
+              }
+            }
+          }
+        },
+        "leadership": {
+          ".read": "auth != null && !$eventId.contains('-archive-')",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+          "$teamId": {
+            "transfer": {
+              ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && !$eventId.contains('-archive-') && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && (!newData.exists() || (newData.hasChildren(['toGuestId', 'at']) && newData.child('toGuestId').isString() && root.child('events/' + $eventId + '/guests/' + newData.child('toGuestId').val() + '/teamId').val() == $teamId && newData.child('at').isNumber())))",
+              "$other": {
+                ".validate": "$other == 'toGuestId' || $other == 'at'"
+              }
+            },
+            "current": {
+              ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && !$eventId.contains('-archive-') && newData.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && data.parent().child('transfer/toGuestId').isString() && data.parent().child('transfer/at').isNumber() && now - data.parent().child('transfer/at').val() < 600000 && newData.hasChildren(['guestId', 'at']) && newData.child('guestId').val() == data.parent().child('transfer/toGuestId').val() && root.child('events/' + $eventId + '/guests/' + newData.child('guestId').val() + '/teamId').val() == $teamId && newData.child('at').isNumber() && !newData.parent().child('transfer').exists())",
+              "$other": {
+                ".validate": "$other == 'guestId' || $other == 'at'"
+              }
+            },
+            "$other": {
+              ".validate": "$other == 'transfer' || $other == 'current'"
+            }
+          }
+        }
+      }
     }
   }
 }

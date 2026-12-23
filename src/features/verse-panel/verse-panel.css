@@ -1,0 +1,52 @@
+.verse-panel {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.verse-form {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.verse-form input,
+.verse-form textarea {
+  width: 100%;
+  font: inherit;
+  padding: 0.5rem;
+}
+
+.verse-form button {
+  justify-self: start;
+  min-height: 44px;
+}
+
+.verse-status {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  background: #f1f5f9;
+}
+
+.verse-approved {
+  background: #dcfce7;
+}
+
+.verse-rejected {
+  background: #fee2e2;
+}
+
+.verse-error {
+  color: #b91c1c;
+  margin: 0;
+}
+
+.verse-panel-countdown {
+  text-align: center;
+  padding: 12px 0;
+}
+.verse-panel-countdown-num {
+  font-size: 4rem;
+  font-weight: 800;
+  line-height: 1;
+  margin: 8px 0;
+}

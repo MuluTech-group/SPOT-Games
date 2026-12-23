@@ -9,5 +9,7 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // Page tests type and click a lot. Shared CI runners can be 5 times slower than a laptop.
+    testTimeout: 20_000,
   },
 });

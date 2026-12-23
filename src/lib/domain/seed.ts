@@ -56,6 +56,8 @@ export function defaultSettings(): Settings {
             { id: 'emoji-medium', name: 'Emoji puzzle medium', points: 2 },
             { id: 'emoji-hard', name: 'Emoji puzzle hard', points: 3 },
             { id: 'emoji-extreme', name: 'Emoji puzzle extreme', points: 5 },
+            { id: 'emoji-riddle', name: 'Emoji puzzle riddle', points: 3 },
+            { id: 'emoji-orthodox', name: 'Emoji puzzle orthodox', points: 3 },
             { id: 'verse-first', name: 'Scrambled verse first', points: 10 },
             { id: 'verse-second', name: 'Scrambled verse second', points: 5 },
             { id: 'verse-wrong-order', name: 'Scrambled verse wrong order', points: -2 },
@@ -73,7 +75,7 @@ export function defaultSettings(): Settings {
       timers: [
         { id: 'emoji', name: 'Emoji puzzle', seconds: 20 },
         { id: 'verse', name: 'Scrambled verse', seconds: 600 },
-        { id: 'family-feud', name: 'Family Feud', seconds: 600 },
+        { id: 'family-feud', name: 'Family Feud', seconds: 90 },
       ],
     },
   };

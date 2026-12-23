@@ -1,0 +1,111 @@
+/* Big screen (/screen): one full-screen page that follows the night. Mobile first. */
+
+/* Hide the app shell (demo banner, header, pattern border) on /screen only. */
+body:has(.screen-root) {
+  overflow: hidden;
+}
+.app:has(.screen-root) > .demo-banner,
+.app:has(.screen-root) > .app-header,
+.app:has(.screen-root) > .app-border,
+.app:has(.screen-root) > .pattern-band {
+  display: none;
+}
+.app-main:has(.screen-root) {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.screen-page {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--color-ivory);
+  color: var(--color-text);
+}
+
+.screen-view {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.screen-loading {
+  padding: 1rem;
+  text-align: center;
+}
+
+/* The embedded projector views fill the big screen instead of the app shell. */
+.screen-view > .board-page,
+.screen-view > .emoji-screen,
+.screen-view > .feud-screen {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Scrambled verse: only the game name and where to submit, never the verse. */
+.screen-verse {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2vh;
+  height: 100%;
+  padding: 2vh 5vw;
+  text-align: center;
+}
+.screen-verse-title {
+  margin: 0;
+  font-size: clamp(2rem, 9vw, 7rem);
+  color: var(--color-emerald-dark);
+}
+.screen-verse-message {
+  margin: 0;
+  font-size: clamp(1.3rem, 5.5vw, 4rem);
+  font-weight: 600;
+}
+
+/* Blank: a dark, empty screen. */
+.screen-blank {
+  width: 100%;
+  height: 100%;
+  background: #000;
+}
+.screen-page[data-view='blank'] {
+  background: #000;
+}
+
+/* Small offline badge; the last view stays on screen. */
+.screen-offline {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.6rem;
+  z-index: 20;
+  margin: 0;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: var(--color-crimson);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.screen-verse-countdown-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.5vh;
+}
+.screen-verse-countdown {
+  margin: 0;
+  font-size: min(28vw, 42vh);
+  font-weight: 900;
+  line-height: 1;
+}

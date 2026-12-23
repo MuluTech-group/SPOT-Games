@@ -17,9 +17,9 @@ Numbered checklist the tester runs on the **target environment** before approvin
 ## 1. Smoke
 
 1. Open `/` on the target site.
-   - Expected: the home page loads with the "SPOT Games" heading and links to the other pages. There is no "DEMO MODE - data not saved" banner on the target site (the target site must use a non-production Firebase project; the dev site also uses the non-production Firebase project with `VITE_EVENT_ID=dev`).
+   - Expected: the home page loads with the "SPOT Games" heading and links to the other pages. There is no "DEMO MODE - data not saved" banner on the target site (the target site must use a non-production Firebase project, and dev and test may share the same one; the dev site also uses the non-production Firebase project with `VITE_EVENT_ID=dev`).
    - Result: PASS / FAIL
-2. Open each route directly by typing its address: `/`, `/checkin`, `/score`, `/score/settings`, `/host`, `/settings`, `/board`, and `/t/<code>` for a team created during check-in.
+2. Open each route directly by typing its address: `/`, `/checkin`, `/score`, `/score/settings`, `/host`, `/settings`, `/board`, and `/t/<code>` for a team created during check-in. The other routes are opened in sections 10 to 21; section 23 lists every route and the items that cover it.
    - Expected: every route loads its page (no blank page, no Netlify 404). An unknown address shows the app's "not found" page.
    - Result: PASS / FAIL
 3. In a fresh browser session, open `/checkin`, `/score`, `/host` and `/settings`.
@@ -28,6 +28,8 @@ Numbered checklist the tester runs on the **target environment** before approvin
 4. Enter a wrong PIN once, then enter the correct staff PIN.
    - Expected: the wrong PIN shows an error and does not unlock. The correct PIN unlocks the page, and the unlock lasts for the rest of the browser session.
    - Result: PASS / FAIL
+   - Extra check A: press the "Lock this device" button. Expected: the staff pages ask for the PIN again. Result: PASS / FAIL
+   - Extra check B: turn the connection off (airplane mode) and try to sign in with the correct PIN. Expected: the page shows "No connection. Try again." and does not unlock. Turn the connection back on and sign in. Result: PASS / FAIL
 5. Open `/board` and a valid `/t/<code>` without entering a PIN.
    - Expected: both pages load without asking for a PIN.
    - Result: PASS / FAIL
@@ -94,7 +96,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Expected: `?top=5` shows 5 teams. With no option, the top 10 are shown.
     - Result: PASS / FAIL
 22. Open `/board?hide=1`.
-    - Expected: no scores or ranking are shown. The page shows "Scores are hidden - winners at midnight" with the SPOT title.
+    - Expected: no scores or ranking are shown. The page shows "Scores are hidden until the winners are announced" with the SPOT title.
     - Result: PASS / FAIL
 
 ## 6. Offline
@@ -125,4 +127,262 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Result: PASS / FAIL
 28. Look at the target environment while testing.
     - Expected: guest names in the test data are made-up test names, not real guests. No secret values are visible on any page.
+    - Result: PASS / FAIL
+
+## 10. Emoji game (`/host/emoji`, leader page)
+
+29. Open `/host/emoji` (staff PIN). Open one emoji question, then open a team's `/t/<code>` page on a phone.
+    - Expected: The leader page shows the emojis and four options A to D. The answer is not visible on any leader page. The timer counts down from the same second on the host and the phone.
+    - Result: PASS / FAIL
+30. Pick an answer on two leader phones (one right, one wrong), then lock the question and reveal it.
+    - Expected: Only the right team gets the points for the question's level (easy, medium, hard, extreme, riddle or orthodox, from `/score/settings`). The wrong team gets none. Revealing twice does not give the points twice.
+    - Result: PASS / FAIL
+31. Press Undo on the emoji entries in the score log, then reveal again.
+    - Expected: The points go away and are not given again.
+    - Result: PASS / FAIL
+32. Set a phone's answer after the timer ends (open the leader page late).
+    - Expected: A late answer is refused and does not score.
+    - Result: PASS / FAIL
+33. Run an emoji game step by step: tap "Start game" (5-second countdown, question appears on /screen only while phones show "Look at the big screen"), tap "Start answers" (phones unlock and timer starts), end time early with "End time early" (no reveal button before time is up), tap "Reveal answer", then "Next question" (shows question 2 directly with no countdown) and "End game" after the last question.
+    - Expected: Phones cannot see the question or choices before "Start answers", answers sent before "End time early" still score once, and nobody loses points.
+    - Result: PASS / FAIL
+
+## 11. Scrambled verse (`/host/verse`, leader page)
+
+34. Open `/host/verse`, mark a verse Ready on the question board (or import it on `/host/verse`) and tap "Start game". Watch the 5-second countdown on /screen and the leader phone, then type the verse in order and press Submit once phones open.
+    - Expected: Submissions are blocked during the countdown, the big screen never shows the verse, the submission shows as pending on the host page after the countdown, and the leader cannot send a second pending one.
+    - Result: PASS / FAIL
+35. Approve the first correct submission, then a second one, and mark a third as wrong order.
+    - Expected: First gets the first-place points, second gets the second-place points, wrong order gets the negative points from settings. Each entry is in the score log with who and when.
+    - Result: PASS / FAIL
+36. Refresh the leader phone in the middle of typing.
+    - Expected: The typed text is kept after the refresh (or the page says clearly that it was sent). Nothing is lost.
+    - Result: PASS / FAIL
+
+## 12. Family Feud (`/host/family-feud`, leader page)
+
+37. Open a Family Feud question with 10 answer boxes. On a leader phone, fill all 10 boxes. There is no Submit button: the page says "Your answers save automatically."
+    - Expected: All 10 boxes are saved. The host sees "X of N teams answering".
+    - Result: PASS / FAIL
+38. Open a question with 8 answers (8 boxes on the board).
+    - Expected: The leader phone shows only as many boxes as the question has answers (8), not 10.
+    - Result: PASS / FAIL
+39. Type the same answers in a different order of boxes on one phone and in the board's order on another.
+    - Expected: Both teams get the same points. The order of the boxes never matters.
+    - Result: PASS / FAIL
+40. Type a misspelled answer (one or two letters wrong) in a box.
+    - Expected: It is matched to the right answer and scores like the correct spelling. A word that is clearly different is not matched.
+    - Result: PASS / FAIL
+41. Type the same answer in two boxes.
+    - Expected: It scores once. The second box shows as a duplicate and gets 0.
+    - Result: PASS / FAIL
+42. Type answers and let the timer run out.
+    - Expected: The last typed words are still counted (grace of 3 seconds after time runs out). Teams that typed nothing get 0.
+    - Result: PASS / FAIL
+43. Refresh the leader phone in the middle of the round.
+    - Expected: The boxes show what was typed before the refresh. Nothing is lost.
+    - Result: PASS / FAIL
+44. Run a Family Feud round step by step ("Start game" -> 5s countdown -> question on /screen only -> "Start answers" -> "End time early" or 0:00). Reveal a few answers in mixed order (for example #7, #2) and then tap "Reveal all the rest". Look at the score log and leader phones.
+    - Expected: No reveal buttons exist before time is up. Each revealed answer shows its points and team count ("No team", "1 team", "N teams"). Points are written once only when the last answer is revealed (within 1 second for 30 teams). Pressing reveal a second time or from two host pages does not add points again.
+    - Result: PASS / FAIL
+45. Open a question with a 2x multiplier and edit the points of one answer on the question board before the round.
+    - Expected: The edited answer is worth its own points and the multiplier applies to it. Answers that were not edited follow the points-by-rank setting.
+    - Result: PASS / FAIL
+
+## 13. Question board and suggestions (`/host/questions`)
+
+46. Open `/host/questions` (staff PIN). Add, edit, move, duplicate and delete a question in each tab (emoji, verse, Family Feud).
+    - Expected: Each change is saved and shown at once. A question that is live in a game cannot be changed and says so. Use made-up questions only.
+    - Result: PASS / FAIL
+47. Export a tab, then import the file back. Try a file with a bad level or an empty question list.
+    - Expected: The good file imports and the data is the same. The bad file is refused with a clear message and nothing is changed.
+    - Result: PASS / FAIL
+48. In the emoji tab, use the level filter. Look at the count line for each level.
+    - Expected: The list shows only the chosen level. Each level shows a line like "Medium: 7 of 11 selected" that matches the list.
+    - Result: PASS / FAIL
+49. In the Family Feud tab, open Word lists. Add a list, import a lists file and export the lists.
+    - Expected: The lists are saved, the import adds lists without erasing others, and a file without questions still imports lists.
+    - Result: PASS / FAIL
+50. Use the suggestion word lists on a Family Feud question.
+    - Expected: Words from the list are added to "Not on the board". Words that match a real answer ask for confirmation first.
+    - Result: PASS / FAIL
+
+## 14. Winners (`/host/winners` and `/winners`)
+
+51. Open `/host/winners` (staff PIN) after the teams have scores. Open `/winners` on the projector.
+    - Expected: The host page shows the top teams. `/winners` shows nothing about the result until the host reveals it.
+    - Result: PASS / FAIL
+52. Reveal the winners step by step on the host page.
+    - Expected: `/winners` follows the host: the order is fixed: Prepare, 3rd, 2nd, 1st, then the top 10. Before the reveal it shows "Winners coming soon..." or "And the winners are...". "No scores yet" is expected only when no team has any points.
+    - Result: PASS / FAIL
+53. Tie two teams for a place.
+    - Expected: Both teams show the same rank and the page does not hide either.
+    - Result: PASS / FAIL
+
+## 15. Big screen (`/screen`)
+
+54. Open `/screen` on a second device. On the host page, change what the night is showing (leaderboard, a game, winners).
+    - Expected: The big screen follows the host without a refresh and shows the leaderboard, the current game or the winners.
+    - Result: PASS / FAIL
+55. Open the screen page of a game with `?view=screen` (for example `/host/family-feud?view=screen`) on the projector.
+    - Expected: The projector view shows the game without staff controls, and the answers are not shown before the reveal.
+    - Result: PASS / FAIL
+56. Look at `/screen` on a staff-mode device.
+    - Expected: There is no "Lock this device" button on the projector.
+    - Result: PASS / FAIL
+
+## 16. Rehearsal mode (`/host/rehearsal`)
+
+57. Open `/host/rehearsal` on the dev or test site. Add 30 pretend teams.
+    - Expected: 30 teams are created with made-up "Test Team" members and a leader each. A double tap does not add twice.
+    - Result: PASS / FAIL
+58. Switch Play along on and run an emoji question and a Family Feud question.
+    - Expected: The pretend teams answer after a random delay. The host only presses buttons. The page shows "X of N teams answered".
+    - Result: PASS / FAIL
+59. Check by reading the code (or the automated test, if there is one) that `/host/rehearsal` shows "Not available" and writes nothing when the event id is production. Do not open it on production.
+    - Expected: The code refuses production. Mark PASS only when you have read it.
+    - Result: PASS / FAIL
+
+## 17. Event reset and tools (`/settings/event`)
+
+60. Open `/settings/event` (staff PIN). Run Start fresh after reading what it says.
+    - Expected: It asks for confirmation. After it, teams, guests and scores are cleared for the event, the old data is kept in an archive, and the staff PIN settings stay.
+    - Result: PASS / FAIL
+61. Press Start fresh twice quickly, or on a site where it is not allowed.
+    - Expected: It does not run twice, and it is refused where the page says it is not allowed.
+    - Result: PASS / FAIL
+
+## 18. Check-in corrections (`/checkin`)
+
+62. Rename a guest on `/checkin` (teams cannot be renamed).
+    - Expected: The new name shows on `/checkin` and in the member list on the team's leader page, without a refresh. (`/board` lists team names only, so it is not checked here.)
+    - Result: PASS / FAIL
+63. Remove a guest who was checked in by mistake. If the guest was the leader, check who becomes leader.
+    - Expected: The guest is gone from the list. The team has a valid leader or none, never two. The removal is kept in the removed-guests record.
+    - Result: PASS / FAIL
+64. Retire an empty team. Try to retire a team that still has members or points.
+    - Expected: An empty team can be retired. A team with members or points is refused with a message.
+    - Result: PASS / FAIL
+
+## 19. Leader presence
+
+65. Open a leader page, then close it. Watch `/host`.
+    - Expected: A leader with the page open shows as connected. After closing, the leader shows as not connected within about 90 seconds. Only `/host` shows this, not the check-in list.
+    - Result: PASS / FAIL
+66. Open the same team's page on two phones.
+    - Expected: Both work, and the team is shown once as connected.
+    - Result: PASS / FAIL
+
+## 20. Phones with a wrong clock
+
+67. Set one phone's clock 10 minutes ahead and another 10 minutes behind (turn off automatic time). Run an emoji question and a Family Feud round on both.
+    - Expected: Both phones show the same countdown as the host. Answers are accepted and refused at the same moment for every phone. Nobody gets extra time or loses time because of a wrong clock.
+    - Result: PASS / FAIL
+
+## 21. Early bird (`/earlybird`)
+
+68. Open `/earlybird` (staff PIN) as guests arrive and record the early arrivals.
+    - Expected: The early-bird points are saved as score log entries with who and when, and each can be undone.
+    - Result: PASS / FAIL
+
+## 21b. Ready for tonight (`/host/ready`)
+
+69. Open `/host/ready` (staff PIN), read the "Before guests arrive" and "During the event" checks, then press "Check again".
+    - Expected: each check shows a clear status and the page shows a summary and a "Last checked" time. Pressing "Check again" refreshes the checks. "Back to Host" returns to `/host`. Nothing on this page changes scores or event data.
+    - Result: PASS / FAIL
+
+## 22. Full rehearsal of the night
+
+Run this once, in order, on the target site with made-up names only. Mark each step on its own line. It is one pass from check-in to winners.
+
+- [ ] Step 1. Check-in: create teams and check in about 30 test guests. Result: PASS / FAIL
+- [ ] Step 2. Check-in corrections: rename one guest, remove one guest, retire one empty team. Result: PASS / FAIL
+- [ ] Step 3. Early bird: record early arrivals on `/earlybird`. Result: PASS / FAIL
+- [ ] Step 4. Open the leader pages for several teams from the QR codes and keep them open. Result: PASS / FAIL
+- [ ] Step 5. Rehearsal mode: on the dev or test site add pretend teams and switch Play along on. Result: PASS / FAIL
+- [ ] Step 6. Emoji game: run one question of each level you have, with a reveal and an undo. Result: PASS / FAIL
+- [ ] Step 7. Scrambled verse: run a round and approve first, second and wrong order. Result: PASS / FAIL
+- [ ] Step 8. Family Feud: run a round and reveal. Check the 3 second grace for last typed words. Result: PASS / FAIL
+- [ ] Step 9. Scoring: add one manual adjustment with a reason and undo one entry. Result: PASS / FAIL
+- [ ] Step 10. Offline: turn one scoring device offline for 60 seconds, add a score, reconnect. Result: PASS / FAIL
+- [ ] Step 11. Big screen: show the leaderboard, a game and the winners on `/screen` and `/winners`. Result: PASS / FAIL
+- [ ] Step 12. Winners: reveal the winners from `/host/winners`. Result: PASS / FAIL
+- [ ] Step 13. Paper backup: export from `/host` and check it matches the scores on `/board`. Result: PASS / FAIL
+- [ ] Step 14. Event reset: run Start fresh on the dev or test site and check the old data is archived. Result: PASS / FAIL
+
+## 12b. Family Feud fun fact and team results (T37)
+
+Use made-up questions, facts and team names only.
+
+70. On `/host/questions`, Family Feud tab, edit a question and fill in "Fun fact" and "Fact source". Save it, export the tab and import the export again. Also import a file with older questions that have no fact or source.
+    - Expected: The fact and source are saved and are still there after the export and import. Older questions without them import and play as before.
+    - Result: PASS / FAIL
+71. Open that question on `/host/family-feud` and look at the projector (`/host/family-feud?view=screen` or `/screen`) before the reveal.
+    - Expected: The projector shows the question and numbered empty slots. No answer, fact or source is shown before the reveal.
+    - Result: PASS / FAIL
+72. Reveal the board and look at the projector. Then, on the host page, tap "Show fun fact and top teams" and look at the projector again. Tap "Show the board on the projector".
+    - Expected: Right after the reveal the projector shows the revealed board only, with no fact, source or teams below it. After the host tap, the projector shows the fact, the source in small print, and "Best this round" with the top 3 teams and their points for this question instead of the board. Tied teams share a place (for example 1, 1, 3). The second tap brings the board back. With "Reveal one by one", the host button appears only when every answer is shown. Next clears the stage, so the next reveal starts with the board.
+    - Result: PASS / FAIL
+73. Hide the scores (board hidden), reveal a question and tap "Show fun fact and top teams".
+    - Expected: The fact and source are shown, but "Best this round" and the team names are not.
+    - Result: PASS / FAIL
+74. On the host page, tick "Reveal one by one" and reveal a question. Tap "Reveal next" a few times, then "Show all". Refresh the host page.
+    - Expected: The reveal shows only the last rank first. Each tap on "Reveal next" shows the next answer up, and "Show all" shows the rest. The projector never shows an answer that is not shown yet. The choice is still ticked after the refresh. Teams are scored at the reveal, not when every answer is shown. The choice works at 360px wide.
+    - Result: PASS / FAIL
+75. Show the revealed board with 10 answers and a two-line fact on `/screen` and on `/host/family-feud?view=screen` at 1280x720 and at 1920x1080, then tap "Show fun fact and top teams" on the host page.
+    - Expected: After the reveal the projector shows the 10 answers exactly as the board alone does: the fact, the source and "Best this round" are not added below the board, so they do not push any answer off the screen. On the fun fact and top teams stage, the fact, the source and "Best this round" fit on the screen and are readable, with no scrolling and nothing cut off. The host button works at 360px wide.
+    - Result: PASS / FAIL
+
+## 22b. Pass leadership from the phone (T46)
+
+76. Open a team's `/t/:code` page on Phone A (the leader), tap "Pass leadership", pick another team member, and tap "Confirm".
+    - Expected: Phone A shows the team QR code with "Ask the new leader to scan this" and "Cancel". Phone A can still answer open games until the new leader accepts.
+    - Result: PASS / FAIL
+77. Open the `/t/:code` link on Phone B (a second browser context / phone).
+    - Expected: Phone B asks "Type your full name to become the team leader." without showing or hinting who was picked, and hides the member list. Typing a different name or only the first name is refused with "That name does not match. Check with your team leader.".
+    - Result: PASS / FAIL
+78. Type the chosen member's full name on Phone B (ignoring case, extra spaces, accents, and punctuation) and submit.
+    - Expected: Phone B becomes the active leader page, the "Leader" tag moves to the new leader on the team page, check-in, host page, and CSV export. Phone A shows "You passed leadership to <name>", shows only score, rank, and members, and cannot answer in any game.
+    - Result: PASS / FAIL
+79. Pass leadership back from Phone B to the original leader on Phone A, then test "Cancel" and the 10-minute expiry limit.
+    - Expected: Phone A sees the name form, types their full name, and becomes active leader again while Phone B becomes view-only. Cancelling a pass or waiting 10 minutes ends the pending pass without changing the leader.
+    - Result: PASS / FAIL
+80. On `/checkin`, tap "Make leader" for a member of that team; also test scanning a team QR on a new phone when no pass is pending (dead/lost phone).
+    - Expected: "Make leader" at check-in cancels any pending pass, clears the leadership record, and makes every phone of that team active again. With no pending pass, scanning the QR opens the active leader page immediately as before.
+    - Result: PASS / FAIL
+81. Check the pass-leadership picker, QR code, and name form at 360px wide.
+    - Expected: Everything fits cleanly with no horizontal overflow and all buttons are at least 44px tall.
+    - Result: PASS / FAIL
+
+## 23. Route coverage
+
+Every route in `src/routes.tsx` and the items that test it. When a route is added to `src/routes.tsx`, add it here and give it numbered items above.
+
+| Route | Items |
+| ----- | ----- |
+| `/` | 1, 2, 5, 26 |
+| `/checkin` | 2, 3, 6-11, 62-64, 80 |
+| `/score` | 2, 3, 16-19, section 22 (steps 9, 10) |
+| `/score/settings` | 2, 18, 30 |
+| `/earlybird` | 68 |
+| `/host` | 2, 3, 65 |
+| `/host/ready` | 69 |
+| `/host/rehearsal` | 57-59 |
+| `/host/verse` | 34-36 |
+| `/host/emoji` | 29-33 |
+| `/host/questions` | 46-50, 70 |
+| `/host/winners` | 51-53 |
+| `/winners` | 51-53 |
+| `/host/family-feud` | 37-45, 71-75 |
+| `/settings` | 2, 3, 26 |
+| `/settings/event` | 60-61 |
+| `/board` | 2, 5, 20-22 |
+| `/screen` | 54-56 |
+| `/t/:code` | 2, 5, 12-15, 29-45, 65-67, 76-81 |
+| any unknown address | 2 |
+
+## 10b. Automated full night on the Firebase emulator (T39)
+
+29a. Run `npm run test:night` (needs Java 25 or newer and `npm ci`). It starts the Firebase Realtime Database and Auth emulators with `database.rules.json` and a `demo-` project id, then plays a whole night with the app's own functions and `firebaseDb`: 300 made-up guests checked in by 3 staff clients at once, 30 teams, 30 anonymous leader clients, 5 emoji questions, 3 Family Feud questions (10, 8 and 4 answers), the scrambled verse and the winners. It also disconnects 5 leaders in the middle of a question, lets 2 host devices press the same button at the same moment, and sends one answer after the end.
+    - Expected: the run finishes in under 5 minutes and ends with "All checks passed": every guest is on one team, no two teams share a name or a code, each team's total equals the points it should have, no team is scored twice, late answers are not stored, and the winners match the totals. It prints how long check-in, scoring and reveal took. The workflow "Full night" runs the same script on every push to `dev` and on demand; it is not a required check. A bug it finds gets its own issue.
     - Result: PASS / FAIL

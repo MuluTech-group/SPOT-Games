@@ -1,8 +1,12 @@
+import { useCallback, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
-import type { Guest, ScoreEntry, Settings, Team } from '../../lib/domain/types';
+import type { Guest, ScoreEntry, Settings, Team, TeamLeadership } from '../../lib/domain/types';
+import { LoadingMessage } from '../../components/LoadingMessage';
 import GameArea from './GameArea';
+import PassLeadership from './PassLeadership';
+import { useTeamLeadershipState } from './useTeamLeadership';
 import { useDbValue, useOnline } from './useDbValue';
 import {
   activityLabel,
@@ -17,8 +21,28 @@ import {
   type TeamMap,
 } from './teamPageData';
 import './team-page.css';
+import { isBoardHidden, useLeaderPresence, useScreenWakeLock } from './leaderPresence';
 
 export const TEAM_NOT_FOUND_MESSAGE = 'Team not found - ask check-in';
+export const RANK_HIDDEN_MESSAGE = 'Rank hidden until the winners are announced';
+export const LEADER_TIP_STORAGE_KEY = 'spot-games:leader-tip-dismissed';
+export const LEADER_TIP_MESSAGE = 'Keep this page open. Games appear here.';
+
+function isLeaderTipDismissed(): boolean {
+  try {
+    return window.localStorage.getItem(LEADER_TIP_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function saveLeaderTipDismissed(): void {
+  try {
+    window.localStorage.setItem(LEADER_TIP_STORAGE_KEY, '1');
+  } catch {
+    // Ignore storage errors; component state still hides the tip for this session.
+  }
+}
 
 export interface TeamPageProps {
   /** Database to use (defaults to the app-wide db). */
@@ -41,9 +65,38 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
   const base = 'events/' + eventId;
   const teams = useDbValue<Record<string, Team>>(db, base + '/teams');
   const guests = useDbValue<Record<string, Guest>>(db, base + '/guests');
+  const leadership = useDbValue<Record<string, TeamLeadership>>(db, base + '/leadership');
   const scoreLog = useDbValue<Record<string, ScoreEntry>>(db, base + '/scoreLog');
   const settings = useDbValue<Settings>(db, base + '/settings');
+  const display = useDbValue<unknown>(db, base + '/display');
   const online = useOnline(db);
+  const [gameOpen, setGameOpen] = useState(false);
+  const [tipDismissed, setTipDismissed] = useState<boolean>(() => isLeaderTipDismissed());
+  const onAnyOpenChange = useCallback((open: boolean) => setGameOpen(open), []);
+  const dismissTip = () => {
+    saveLeaderTipDismissed();
+    setTipDismissed(true);
+  };
+
+  const loadedTeam = teams.loaded ? findTeamByCode(teams.value as TeamMap, code) : null;
+  const teamLeadership = loadedTeam ? (leadership.value?.[loadedTeam.id] ?? null) : null;
+  const leadershipReady = teams.loaded && guests.loaded && leadership.loaded;
+  const leadershipState = useTeamLeadershipState(
+    db,
+    eventId,
+    loadedTeam,
+    teamLeadership,
+    guests.value as GuestMap,
+    leadershipReady,
+  );
+
+  // Presence and the wake lock only apply to an active leader phone.
+  const activeLeaderTeamId =
+    loadedTeam && leadershipReady && !leadershipState.isViewOnly && !leadershipState.showNameForm
+      ? loadedTeam.id
+      : null;
+  useLeaderPresence(db, eventId, activeLeaderTeamId);
+  useScreenWakeLock(activeLeaderTeamId !== null && gameOpen);
 
   const offlineBadge = online ? null : (
     <span className="team-offline-badge" role="status" data-testid="offline-badge">
@@ -55,12 +108,12 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
     return (
       <section className="page team-page">
         <h1>Team page</h1>
-        <p className="muted">Loading…</p>
+        <LoadingMessage />
       </section>
     );
   }
 
-  const team = findTeamByCode(teams.value as TeamMap, code);
+  const team = loadedTeam;
   if (!team) {
     return (
       <section className="page team-page team-not-found">
@@ -73,15 +126,22 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
     );
   }
 
-  const members = teamMembers(guests.value as GuestMap, team);
+  const members = teamMembers(guests.value as GuestMap, team, teamLeadership);
   const standing = teamStanding(teams.value as TeamMap, scoreLog.value, team.id);
   const history = teamScoreHistory(scoreLog.value as ScoreLogMap, team.id, 10);
   const color = teamColor(settings.value?.teamColors, team.color);
   const bannerBg = color?.hex ?? '#0f6b4f';
   const bannerFg = readableTextColor(bannerBg);
+  const rankHidden = isBoardHidden(display.value);
+
+  const canPlay = !leadershipState.isViewOnly && !leadershipState.showNameForm;
 
   return (
-    <section className="page team-page">
+    <section
+      className={'page team-page' + (canPlay && gameOpen ? ' team-page--game-first' : '')}
+      data-game-open={canPlay && gameOpen ? 'true' : 'false'}
+      data-view-only={leadershipState.isViewOnly ? 'true' : 'false'}
+    >
       <header
         className="team-banner"
         style={{ backgroundColor: bannerBg, color: bannerFg }}
@@ -94,64 +154,96 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
         </div>
         <h1 className="team-name">{team.name}</h1>
         {color ? <p className="team-color-name">{color.name}</p> : null}
+        {canPlay && !tipDismissed ? (
+          <aside className="team-tip" role="note" data-testid="leader-tip">
+            <p>{LEADER_TIP_MESSAGE}</p>
+            <button type="button" className="btn-small" onClick={dismissTip}>
+              Got it
+            </button>
+          </aside>
+        ) : null}
       </header>
 
-      <div className="team-stats">
-        <div className="team-stat">
-          <span className="team-stat-label">Score</span>
-          <span className="team-stat-value" data-testid="team-score" aria-live="polite">
-            {standing.total}
-          </span>
-        </div>
-        <div className="team-stat">
-          <span className="team-stat-label">Rank</span>
-          <span className="team-stat-value" data-testid="team-rank" aria-live="polite">
-            {standing.rank} <small>of {standing.teamCount}</small>
-          </span>
-        </div>
-      </div>
+      {leadershipState.showNameForm ? (
+        <PassLeadership team={team} members={members} state={leadershipState} />
+      ) : (
+        <>
+          {leadershipState.isViewOnly ? (
+            <PassLeadership team={team} members={members} state={leadershipState} />
+          ) : null}
 
-      <section className="team-section" aria-labelledby="team-members-title">
-        <h2 id="team-members-title">Team members</h2>
-        {members.length === 0 ? (
-          <p className="muted">No members yet.</p>
-        ) : (
-          <ul className="team-members">
-            {members.map((m) => (
-              <li key={m.id}>
-                <span className="team-member-name">{m.fullName}</span>
-                {m.isLeader ? <span className="team-leader-tag">Leader</span> : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <GameArea team={team} eventId={eventId} db={db} />
-
-      <section className="team-section" aria-labelledby="team-history-title">
-        <h2 id="team-history-title">Score history</h2>
-        {history.length === 0 ? (
-          <p className="muted">No score entries yet.</p>
-        ) : (
-          <ol className="team-history">
-            {history.map((e) => (
-              <li key={e.id} className={e.undone ? 'is-undone' : undefined}>
-                <span className={'team-history-points' + (e.points < 0 ? ' is-negative' : '')}>
-                  {formatPoints(e.points)}
+          <div className="team-stats">
+            <div className="team-stat">
+              <span className="team-stat-label">Score</span>
+              <span className="team-stat-value" data-testid="team-score" aria-live="polite">
+                {standing.total}
+              </span>
+            </div>
+            <div className="team-stat">
+              <span className="team-stat-label">Rank</span>
+              {rankHidden ? (
+                <span className="team-stat-value team-rank-hidden" data-testid="team-rank-hidden" aria-live="polite">
+                  {RANK_HIDDEN_MESSAGE}
                 </span>
-                <span className="team-history-activity">
-                  {activityLabel(settings.value?.scoring, e)}
-                  {e.undone ? <span className="team-history-undone"> (undone)</span> : null}
+              ) : (
+                <span className="team-stat-value" data-testid="team-rank" aria-live="polite">
+                  {standing.rank} <small>of {standing.teamCount}</small>
                 </span>
-                <time className="team-history-time" dateTime={new Date(e.at).toISOString()}>
-                  {formatTime(e.at)}
-                </time>
-              </li>
-            ))}
-          </ol>
-        )}
-      </section>
+              )}
+            </div>
+          </div>
+
+          {leadership.loaded || guests.loaded ? (
+          <section className="team-section team-members-section" aria-labelledby="team-members-title">
+            <h2 id="team-members-title">Team members</h2>
+            {members.length === 0 ? (
+              <p className="muted">No members yet.</p>
+            ) : (
+              <ul className="team-members">
+                {members.map((m) => (
+                  <li key={m.id}>
+                    <span className="team-member-name">{m.fullName}</span>
+                    {m.isLeader ? <span className="team-leader-tag">Leader</span> : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+          ) : null}
+
+          {canPlay ? <PassLeadership team={team} members={members} state={leadershipState} /> : null}
+
+          {canPlay ? (
+            <>
+              <GameArea team={team} eventId={eventId} db={db} onAnyOpenChange={onAnyOpenChange} />
+
+              <section className="team-section team-history-section" aria-labelledby="team-history-title">
+                <h2 id="team-history-title">Score history</h2>
+                {history.length === 0 ? (
+                  <p className="muted">No score entries yet.</p>
+                ) : (
+                  <ol className="team-history">
+                    {history.map((e) => (
+                      <li key={e.id} className={e.undone ? 'is-undone' : undefined}>
+                        <span className={'team-history-points' + (e.points < 0 ? ' is-negative' : '')}>
+                          {formatPoints(e.points)}
+                        </span>
+                        <span className="team-history-activity">
+                          {activityLabel(settings.value?.scoring, e)}
+                          {e.undone ? <span className="team-history-undone"> (undone)</span> : null}
+                        </span>
+                        <time className="team-history-time" dateTime={new Date(e.at).toISOString()}>
+                          {formatTime(e.at)}
+                        </time>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
+            </>
+          ) : null}
+        </>
+      )}
     </section>
   );
 }

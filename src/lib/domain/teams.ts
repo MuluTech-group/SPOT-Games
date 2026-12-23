@@ -1,6 +1,6 @@
 import type { Db } from '../db/types';
 import { EVENT_ID } from '../db/event';
-import type { Guest, Team, TeamColor } from './types';
+import type {Guest, Team, TeamColor, TeamLeadership } from './types';
 
 /** A team record together with its id (the key under /events/{eventId}/teams). */
 export interface TeamWithId extends Team {
@@ -110,13 +110,18 @@ function nextTeamNumber(colorName: string, existingTeams: readonly Team[], color
 export async function createTeam(db: Db, color: TeamColor, eventId: string): Promise<CreatedTeam> {
   let teamId = newKey('team-');
   let created: Team | null = null;
+  // Retired teams are read just before the transaction on /teams, so a retired
+  // team's number, code and id are never used again.
+  const removedTeams = (await db.get<TeamMap>(`events/${eventId}/removedTeams`)) ?? {};
+  const removed = Object.values(removedTeams).filter((t) => t != null);
   const result = await db.runTransaction<TeamMap>(`events/${eventId}/teams`, (current) => {
     const teams: TeamMap = { ...(current ?? {}) };
-    const number = nextTeamNumber(color.name, Object.values(teams), color.id);
-    const usedCodes = new Set(Object.values(teams).map((t) => t.code));
+    const everUsed: Team[] = [...Object.values(teams), ...removed];
+    const number = nextTeamNumber(color.name, everUsed, color.id);
+    const usedCodes = new Set(everUsed.map((t) => t.code));
     let code = generateTeamCode();
     for (let tries = 0; usedCodes.has(code) && tries < 1000; tries++) code = generateTeamCode();
-    while (teamId in teams) teamId = newKey('team-');
+    while (teamId in teams || teamId in removedTeams) teamId = newKey('team-');
     const team: Team = {
       color: color.id,
       number,
@@ -169,9 +174,17 @@ export async function addGuest(db: Db, fullName: string, teamId: string): Promis
   const name = fullName.trim();
   const guests = await readGuests(db, eventId);
   const key = normalizeName(name);
-  const possibleDuplicate = Object.values(guests).some((g) => normalizeName(g.fullName ?? '') === key);
+  const possibleDuplicate = Object.values(guests).some((g) => g != null && normalizeName(g.fullName ?? '') === key);
   const guest: Guest = { fullName: name, teamId, isLeader: false, checkedInAt: Date.now() };
-  const guestId = await db.push(`events/${eventId}/guests`, guest);
+  const guestId = newKey('guest-');
+  // Write first, then check again: if the team is being retired at the same
+  // moment, either this check sees the team gone, or the retire's second check
+  // sees this guest. At worst both are refused, never a guest on a missing team.
+  await db.set(`events/${eventId}/guests/${guestId}`, guest);
+  if ((await db.get<Team>(`events/${eventId}/teams/${teamId}`)) == null) {
+    await db.set(`events/${eventId}/guests/${guestId}`, null);
+    throw new Error(TEAM_GONE_MESSAGE);
+  }
   return { guestId, possibleDuplicate };
 }
 
@@ -181,16 +194,39 @@ export async function moveGuest(db: Db, guestId: string, toTeamId: string): Prom
   const guest = await db.get<Guest>(`${base}/guests/${guestId}`);
   if (!guest) throw new Error(`Guest ${guestId} not found`);
   if (guest.teamId === toTeamId) return;
+  if ((await db.get<Team>(`${base}/teams/${toTeamId}`)) == null) throw new Error(TEAM_GONE_MESSAGE);
   const updates: Record<string, unknown> = {
     [`guests/${guestId}/teamId`]: toTeamId,
     [`guests/${guestId}/isLeader`]: false,
   };
-  const oldTeam = await db.get<Team>(`${base}/teams/${guest.teamId}`);
-  if (oldTeam && oldTeam.leaderGuestId === guestId) {
+  const [oldTeam, oldLeadership] = guest.teamId
+    ? await Promise.all([
+        db.get<Team>(`${base}/teams/${guest.teamId}`),
+        db.get<TeamLeadership>(`${base}/leadership/${guest.teamId}`),
+      ])
+    : [null, null];
+  const clearedOldLeader = Boolean(oldTeam && oldTeam.leaderGuestId === guestId);
+  if (clearedOldLeader) {
     // null removes the value; readers treat a missing leaderGuestId as "no leader".
     updates[`teams/${guest.teamId}/leaderGuestId`] = null;
   }
+  if (oldLeadership?.transfer?.toGuestId === guestId) {
+    updates[`leadership/${guest.teamId}/transfer`] = null;
+  }
   await db.update(base, updates);
+  // Write first, then check again (see addGuest).
+  if ((await db.get<Team>(`${base}/teams/${toTeamId}`)) == null) {
+    const undo: Record<string, unknown> = {
+      [`guests/${guestId}/teamId`]: guest.teamId ?? '',
+      [`guests/${guestId}/isLeader`]: Boolean(guest.isLeader),
+    };
+    if (clearedOldLeader && (await db.get<Team>(`${base}/teams/${guest.teamId}`)) != null) {
+      const oldNow = await db.get<Team>(`${base}/teams/${guest.teamId}`);
+      if (!oldNow?.leaderGuestId) undo[`teams/${guest.teamId}/leaderGuestId`] = guestId;
+    }
+    await db.update(base, undo);
+    throw new Error(TEAM_GONE_MESSAGE);
+  }
 }
 
 /** Makes a guest the leader of a team that has no leader yet. */
@@ -203,6 +239,7 @@ export async function setLeader(db: Db, teamId: string, guestId: string): Promis
   const updates: Record<string, unknown> = {
     [`teams/${teamId}/leaderGuestId`]: guestId,
     [`guests/${guestId}/isLeader`]: true,
+    [`leadership/${teamId}`]: null,
   };
   for (const [id, g] of Object.entries(guests)) {
     if (id !== guestId && g.teamId === teamId && g.isLeader) updates[`guests/${id}/isLeader`] = false;
@@ -226,6 +263,7 @@ export async function swapLeader(db: Db, teamId: string, newGuestId: string): Pr
   const updates: Record<string, unknown> = {
     [`teams/${teamId}/leaderGuestId`]: newGuestId,
     [`guests/${newGuestId}/isLeader`]: true,
+    [`leadership/${teamId}`]: null,
   };
   if (team?.leaderGuestId && team.leaderGuestId !== newGuestId && guests[team.leaderGuestId]) {
     updates[`guests/${team.leaderGuestId}/isLeader`] = false;
@@ -235,4 +273,176 @@ export async function swapLeader(db: Db, teamId: string, newGuestId: string): Pr
     if (id !== newGuestId && g.teamId === teamId && g.isLeader) updates[`guests/${id}/isLeader`] = false;
   }
   await db.update(base, updates);
+}
+
+/** Error shown when a guest would be placed on a team that was retired or no longer exists. */
+export const TEAM_GONE_MESSAGE = 'That team was retired or no longer exists. Choose another team.';
+
+// ---- Check-in corrections (T23, #46). Added functions only; existing signatures unchanged. ----
+
+function eventBase(eventId: string | undefined): string {
+  return 'events/' + (eventId ?? EVENT_ID);
+}
+
+/**
+ * Renames a guest. Flags possibleDuplicate when another checked-in guest has
+ * the same full name (ignoring case and extra spaces), like adding a guest.
+ */
+export async function renameGuest(
+  db: Db,
+  guestId: string,
+  fullName: string,
+  eventId: string = EVENT_ID,
+): Promise<{ possibleDuplicate: boolean }> {
+  const base = eventBase(eventId);
+  const name = fullName.trim().replace(/\s+/g, ' ');
+  if (!name) throw new Error('Enter a name.');
+  const guest = await db.get<Guest>(base + '/guests/' + guestId);
+  if (!guest) throw new Error('Guest ' + guestId + ' not found');
+  const guests = (await db.get<Record<string, Guest>>(base + '/guests')) ?? {};
+  const key = normalizeName(name);
+  const possibleDuplicate = Object.entries(guests).some(
+    ([id, g]) => id !== guestId && g != null && normalizeName(g.fullName ?? '') === key,
+  );
+  await db.update(base, { ['guests/' + guestId + '/fullName']: name });
+  return { possibleDuplicate };
+}
+
+export interface RemovedGuest extends Guest {
+  removedAt: number;
+  /** Team whose leaderGuestId pointed at this guest when removed, or null. */
+  wasLeaderOf: string | null;
+}
+
+export interface RemoveGuestResult {
+  guest: Guest;
+  /** True when the guest was the team's leader, so the team now needs a new leader. */
+  wasLeader: boolean;
+  teamId: string;
+}
+
+/**
+ * Removes a guest by moving the record to /events/{eventId}/removedGuests/{guestId}
+ * in one multi-path update, so nothing is lost. If the guest led the team, the
+ * team's leader is cleared.
+ */
+export async function removeGuest(
+  db: Db,
+  guestId: string,
+  eventId: string = EVENT_ID,
+  now: number = Date.now(),
+): Promise<RemoveGuestResult> {
+  const base = eventBase(eventId);
+  const guest = await db.get<Guest>(base + '/guests/' + guestId);
+  if (!guest) throw new Error('Guest ' + guestId + ' not found');
+  const [team, leadership] = guest.teamId
+    ? await Promise.all([
+        db.get<Team>(base + '/teams/' + guest.teamId),
+        db.get<TeamLeadership>(base + '/leadership/' + guest.teamId),
+      ])
+    : [null, null];
+  const wasLeader = Boolean(
+    guest.isLeader ||
+      (team && team.leaderGuestId === guestId) ||
+      leadership?.current?.guestId === guestId,
+  );
+  const removed: RemovedGuest = { ...guest, isLeader: wasLeader, removedAt: now, wasLeaderOf: wasLeader ? guest.teamId : null };
+  const updates: Record<string, unknown> = {
+    ['removedGuests/' + guestId]: removed,
+    ['guests/' + guestId]: null,
+  };
+  if (wasLeader && team && team.leaderGuestId === guestId) updates['teams/' + guest.teamId + '/leaderGuestId'] = null;
+  if (leadership?.transfer?.toGuestId === guestId) updates['leadership/' + guest.teamId + '/transfer'] = null;
+  await db.update(base, updates);
+  return { guest, wasLeader, teamId: guest.teamId };
+}
+
+/** Result of {@link restoreGuest}. */
+export interface RestoreGuestResult {
+  /** False when there is no such removed guest. */
+  restored: boolean;
+  /** True when the guest was the leader of their team when they were removed. */
+  wasLeader: boolean;
+  /** Team the guest is on after the restore, or '' when they have no team (team retired). */
+  teamId: string;
+}
+
+/**
+ * Puts a removed guest back as a normal member, never as leader (architect
+ * decision for ticket #46): writes only guests/{guestId} (with isLeader: false)
+ * and removedGuests/{guestId}: null, and never writes under teams/, so it cannot
+ * recreate a retired team. After the write, the team is read again; if it is
+ * gone, the guest is kept without a team. Staff can choose the leader again
+ * with the leader button on the guest's row.
+ */
+export async function restoreGuest(db: Db, guestId: string, eventId: string = EVENT_ID): Promise<RestoreGuestResult> {
+  const base = eventBase(eventId);
+  const removed = await db.get<RemovedGuest>(base + '/removedGuests/' + guestId);
+  if (!removed) return { restored: false, wasLeader: false, teamId: '' };
+  const { removedAt: _removedAt, wasLeaderOf, ...guest } = removed;
+  void _removedAt;
+  const wasLeader = wasLeaderOf != null && wasLeaderOf === removed.teamId;
+  const teamId = removed.teamId || '';
+  await db.update(base, {
+    ['guests/' + guestId]: { ...guest, teamId, isLeader: false },
+    ['removedGuests/' + guestId]: null,
+  });
+  // Write first, then check again (see addGuest): if the team was retired while
+  // the guest was being put back, keep the guest without a team.
+  if (teamId && (await db.get<Team>(base + '/teams/' + teamId)) == null) {
+    await db.update(base, { ['guests/' + guestId + '/teamId']: '' });
+    return { restored: true, wasLeader, teamId: '' };
+  }
+  return { restored: true, wasLeader, teamId };
+}
+
+export interface RemovedTeam extends Team {
+  removedAt: number;
+}
+
+/** Why a team cannot be retired, or null when it can. */
+export function retireBlockedReason(
+  teamId: string,
+  guests: GuestMap,
+  scoreLog: Record<string, { teamId?: string }> | null | undefined,
+): string | null {
+  const members = Object.values(guests ?? {}).filter((g) => g != null && g.teamId === teamId).length;
+  if (members > 0) return 'This team still has members.';
+  const scores = Object.values(scoreLog ?? {}).filter((e) => e != null && e.teamId === teamId).length;
+  if (scores > 0) return 'This team has score entries.';
+  return null;
+}
+
+/**
+ * Retires an empty team (no members and no score entries) by moving it to
+ * /events/{eventId}/removedTeams/{teamId} in one multi-path update.
+ */
+export async function retireTeam(
+  db: Db,
+  teamId: string,
+  eventId: string = EVENT_ID,
+  now: number = Date.now(),
+): Promise<void> {
+  const base = eventBase(eventId);
+  const team = await db.get<Team>(base + '/teams/' + teamId);
+  if (!team) throw new Error('Team ' + teamId + ' not found');
+  const guests = (await db.get<GuestMap>(base + '/guests')) ?? {};
+  const scoreLog = await db.get<Record<string, { teamId?: string }>>(base + '/scoreLog');
+  const blocked = retireBlockedReason(teamId, guests, scoreLog);
+  if (blocked) throw new Error(blocked);
+  const removed: RemovedTeam = { ...team, removedAt: now };
+  await db.update(base, {
+    ['teams/' + teamId]: null,
+    ['removedTeams/' + teamId]: removed,
+  });
+  // Write first, then check again (see addGuest): a guest added, moved or put
+  // back onto the team at the same moment is seen here, and the team is put back.
+  const guestsAfter = (await db.get<GuestMap>(base + '/guests')) ?? {};
+  if (Object.values(guestsAfter).some((g) => g != null && g.teamId === teamId)) {
+    await db.update(base, {
+      ['teams/' + teamId]: team,
+      ['removedTeams/' + teamId]: null,
+    });
+    throw new Error('This team still has members.');
+  }
 }

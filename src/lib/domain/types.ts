@@ -52,6 +52,8 @@ export interface Settings {
   teamSize: number;
   scoring: ScoringSettings;
   timers: TimerSettings;
+  /** Family Feud points by rank (index 0 is rank 1). Default 10, 9, ... 1. */
+  feudRankPoints?: number[];
 }
 
 /** /events/{eventId}/teams/{teamId} */
@@ -96,4 +98,24 @@ export interface ScoreEntry {
   undone: boolean;
   /** Id of the entry this entry undoes, or null for a normal entry. */
   undoOf: string | null;
+}
+
+/** /events/{eventId}/leadership/{teamId}/transfer */
+export interface LeadershipTransfer {
+  toGuestId: string;
+  /** Milliseconds since epoch (shared clock). */
+  at: number;
+}
+
+/** /events/{eventId}/leadership/{teamId}/current */
+export interface LeadershipCurrent {
+  guestId: string;
+  /** Milliseconds since epoch (matches the accepted transfer's at). */
+  at: number;
+}
+
+/** /events/{eventId}/leadership/{teamId} */
+export interface TeamLeadership {
+  transfer?: LeadershipTransfer | null;
+  current?: LeadershipCurrent | null;
 }

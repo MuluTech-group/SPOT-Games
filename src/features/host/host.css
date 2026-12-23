@@ -1,0 +1,388 @@
+/* Host control panel (mobile first, 360px). */
+.host-section {
+  background: #fff;
+  border: 1px solid #e6dcc3;
+  border-radius: 10px;
+  padding: 0.75rem 1rem 1rem;
+  margin-bottom: 1rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.host-section h2 {
+  margin: 0.25rem 0;
+}
+
+.host-page input {
+  font: inherit;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid #b8ad92;
+  border-radius: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.host-page label {
+  font-weight: 600;
+}
+
+.host-page .btn {
+  justify-self: start;
+  min-height: 44px;
+}
+
+.host-error {
+  color: var(--color-crimson);
+  font-weight: 600;
+}
+
+.host-status {
+  color: var(--color-emerald-dark);
+  font-weight: 600;
+}
+
+.host-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.host-card {
+  background: var(--color-ivory);
+  border: 1px solid #e6dcc3;
+  border-radius: 8px;
+  padding: 0.5rem 0.6rem;
+}
+
+.host-card dt {
+  font-size: 0.85rem;
+  color: var(--color-muted);
+}
+
+.host-card dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.host-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.host-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.host-table th,
+.host-table td {
+  text-align: left;
+  padding: 0.35rem 0.4rem;
+  border-bottom: 1px solid #eee4cc;
+  vertical-align: top;
+}
+
+.host-table td:last-child,
+.host-table th:last-child {
+  text-align: right;
+}
+
+.host-chip {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  margin-right: 0.4rem;
+  vertical-align: middle;
+}
+
+.host-inline-form {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.host-games,
+.host-feed {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.host-game,
+.host-feed-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border: 1px solid #eee4cc;
+  border-radius: 8px;
+  padding: 0.5rem 0.6rem;
+}
+
+.host-game-main,
+.host-feed-main {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  flex: 1 1 10rem;
+}
+
+.host-game-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.host-feed-row.is-undone .host-feed-main strong {
+  text-decoration: line-through;
+  color: var(--color-muted);
+}
+
+.host-tag {
+  display: inline-block;
+  justify-self: start;
+  font-size: 0.8rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: var(--color-ivory-dark);
+}
+
+.host-tag.is-unavailable {
+  color: var(--color-muted);
+}
+
+.host-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  z-index: 20;
+}
+
+.host-dialog {
+  background: #fff;
+  border-radius: 10px;
+  padding: 1rem;
+  width: min(100%, 22rem);
+}
+
+.host-dialog-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+@media (min-width: 640px) {
+  .host-cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .host-inline-form {
+    grid-template-columns: auto 6rem auto;
+    align-items: center;
+  }
+}
+
+.host-leaders-connected {
+  margin: 0.5rem 0 0;
+  font-weight: 600;
+}
+
+.host-leader-connected {
+  font-weight: 600;
+  color: var(--color-emerald-dark);
+}
+
+.host-leader-page {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.78rem;
+  font-weight: 400;
+}
+/* Big screen choice (T29). Mobile first: options stack, then sit in a row. */
+.host-screen-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0.75rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-ivory-dark);
+  border-radius: var(--radius);
+}
+
+.host-screen-choice legend {
+  font-weight: 700;
+  padding: 0 0.25rem;
+}
+
+.host-screen-option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.host-screen-option input {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+@media (min-width: 640px) {
+  .host-screen-choice {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.25rem;
+  }
+}
+
+/* Night plan card (360px mobile-first) */
+.night-plan-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.night-plan-header h2 {
+  margin: 0;
+}
+.night-plan-focus {
+  margin: 0.75rem 0;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  border: 2px solid var(--accent, #2563eb);
+  background: var(--surface-alt, #f8fafc);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.night-plan-focus-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.night-plan-focus-name {
+  font-size: 1.05rem;
+}
+.night-plan-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.night-plan-step {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border, #d1d5db);
+  border-radius: 0.5rem;
+  background: var(--surface, #fff);
+}
+.night-plan-step-now {
+  border-color: var(--accent, #2563eb);
+}
+.night-plan-step-done .night-plan-name {
+  text-decoration: line-through;
+  opacity: 0.75;
+}
+.night-plan-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.night-plan-row-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.night-plan-name {
+  font-weight: 600;
+}
+.night-plan-time {
+  font-size: 0.9rem;
+}
+.night-plan-badge {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+}
+.night-plan-badge-now {
+  background: #dbeafe;
+  color: #1e40af;
+}
+.night-plan-badge-done {
+  background: #dcfce7;
+  color: #166534;
+}
+.night-plan-badge-not-started {
+  background: #f1f5f9;
+  color: #475569;
+}
+.night-plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+.night-plan-edit-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.night-plan-edit-fields {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.45rem;
+}
+.night-plan-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.night-plan-field input,
+.night-plan-field select {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.45rem 0.55rem;
+  font-size: 1rem;
+}
+.night-plan-add {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border, #d1d5db);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+.night-plan-add h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.night-plan-back {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 0.95rem;
+}
+@media (min-width: 600px) {
+  .night-plan-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .night-plan-edit-fields {
+    grid-template-columns: 2fr 1fr 1.2fr;
+  }
+}

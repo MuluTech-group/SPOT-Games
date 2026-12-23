@@ -1,0 +1,338 @@
+/* Family Feud: host page, projector view and leader panel. Mobile first. */
+.feud-host .feud-card {
+  border: 1px solid #d9d2c0;
+  border-radius: 10px;
+  padding: 12px;
+  margin: 12px 0;
+  background: #fff;
+}
+.feud-question {
+  font-size: 1.25rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.feud-timer {
+  font-size: 1.5rem;
+  font-weight: 700;
+  text-align: center;
+}
+.feud-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.feud-main-button {
+  min-height: 48px;
+  min-width: 140px;
+  font-size: 1.1rem;
+}
+.feud-board,
+.feud-scores,
+.feud-notmatched {
+  padding-left: 20px;
+}
+.feud-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.feud-list button {
+  width: 100%;
+  text-align: left;
+  min-height: 44px;
+}
+.feud-selected button {
+  border-color: #0b6b45;
+  font-weight: 600;
+}
+.feud-notmatched {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.feud-notmatched-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.feud-notmatched-row select {
+  max-width: 100%;
+  min-height: 40px;
+}
+.feud-boxes {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.feud-box {
+  display: grid;
+  grid-template-columns: 2rem 1fr;
+  align-items: center;
+  gap: 6px;
+}
+.feud-box input {
+  width: 100%;
+  min-height: 44px;
+  font-size: 1rem;
+}
+.feud-row-result {
+  grid-column: 2;
+  font-size: 0.95rem;
+}
+.feud-row-hit {
+  color: #0b6b45;
+  font-weight: 600;
+}
+.feud-total {
+  font-size: 1.15rem;
+}
+.feud-screen {
+  text-align: center;
+  padding: 1.5vh 2vw;
+  /* Fill the window (also when opened from the host page with ?view=screen, under
+     the app header), so the projector never needs scrolling. */
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--color-ivory);
+}
+body:has(.feud-screen) {
+  overflow: hidden;
+}
+.feud-screen-question {
+  margin: 0.4vh 0;
+  font-size: min(3.6vw, 5.6vh);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.feud-screen-timer {
+  margin: 0.4vh 0;
+  font-size: min(4.6vw, 7vh);
+  line-height: 1.1;
+}
+.feud-screen-board {
+  list-style: none;
+  padding: 0;
+  display: block;
+  /* Two columns that balance: 4 answers as 2 + 2, 8 as 4 + 4, 10 as 5 + 5. */
+  columns: 2;
+  column-gap: 2vw;
+  width: 100%;
+  max-width: none;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 1vh auto 0;
+  font-size: min(3.4vh, 2.2vw);
+  line-height: 1.2;
+}
+.feud-screen-board li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6em;
+  break-inside: avoid;
+  box-sizing: border-box;
+  height: calc((100% - 4 * 1vh) / 5);
+  margin: 0 0 1vh;
+  border: 2px solid #d9d2c0;
+  border-radius: 10px;
+  padding: 0.5vh 1vw;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+/* Keep a two-digit answer number (10) on one line. */
+.feud-screen-board li strong {
+  flex: none;
+  white-space: nowrap;
+}
+.feud-screen-wait {
+  font-size: min(2rem, 5vh);
+}
+.feud-screen .feud-practice-label {
+  font-size: min(1.1rem, 3vh);
+}
+
+.feud-practice-label {
+  display: inline-block;
+  padding: 0.25rem 0.6rem;
+  border: 2px dashed currentColor;
+  border-radius: 0.4rem;
+  font-size: 1.1rem;
+}
+
+.feud-one-by-one {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.feud-one-by-one input {
+  width: 24px;
+  height: 24px;
+}
+.feud-reveal-steps button {
+  min-height: 44px;
+}
+
+/* Host: button that switches the projector between the board and the fun fact / top teams stage. */
+.feud-results-toggle {
+  min-height: 44px;
+}
+
+/*
+ * T37 projector stage: the fun fact, its source and "Best this round", shown INSTEAD of the board
+ * when the host asks for it, so the new parts never push answers off the screen.
+ * These rules are separate from the existing .feud-screen rules (which #103 changes):
+ * nothing below selects or restyles .feud-screen itself.
+ */
+.feud-results-stage {
+  /* Size container: the text below is sized from the stage's own width (cqi), not the window,
+     because on /host/family-feud?view=screen the stage sits in the narrow app column (max 960 px)
+     while vh/vw keep growing with the window. */
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: min(3vh, 1.5rem) min(4vw, 3rem);
+  width: 100%;
+  margin-top: min(3vh, 1.5rem);
+  box-sizing: border-box;
+}
+.feud-results-stage-fact {
+  /* Side by side with "Best this round" while both fit; otherwise the fact takes the full width. */
+  flex: 1 1 22rem;
+  max-width: 100%;
+  min-width: 0;
+}
+.feud-results-stage-fact-text {
+  margin: 0;
+  font-size: clamp(1.25rem, min(5.5vh, 4vw, 4.5cqi), 3.75rem);
+  line-height: 1.25;
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+.feud-results-stage-source {
+  margin: min(1.2vh, 0.6rem) 0 0;
+  font-size: clamp(1rem, min(3vh, 2.2vw, 2.6cqi), 2rem);
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
+.feud-results-stage-best {
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-width: 0;
+}
+.feud-results-stage-best h2 {
+  margin: 0 0 min(1vh, 0.5rem);
+  font-size: clamp(1.15rem, min(4.5vh, 3.2vw, 3.8cqi), 3rem);
+}
+.feud-results-stage-best ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: clamp(1.15rem, min(4.5vh, 3.2vw, 3.8cqi), 3rem);
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.feud-results-stage-points {
+  font-weight: 700;
+}
+
+.feud-all-answered {
+  background: #0b6b45 !important;
+  color: #fff !important;
+  border-color: #0b6b45 !important;
+}
+.feud-reveal-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  display: grid;
+  gap: 6px;
+}
+.feud-reveal-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #d9d2c0;
+  border-radius: 8px;
+  background: #faf8f3;
+}
+.feud-reveal-row-shown {
+  border-color: #0b6b45;
+  background: #e3f5ec;
+}
+.feud-reveal-row button {
+  min-height: 40px;
+  min-width: 88px;
+}
+.feud-revealed-badge {
+  font-weight: 700;
+  color: #0b6b45;
+}
+.feud-panel-countdown {
+  text-align: center;
+  padding: 12px 0;
+}
+.feud-panel-countdown-num {
+  font-size: 4rem;
+  font-weight: 800;
+  line-height: 1;
+  margin: 8px 0;
+}
+.feud-panel-look {
+  text-align: center;
+  font-size: 1.35rem;
+  font-weight: 700;
+  padding: 16px 0;
+}
+.feud-screen-progress {
+  margin: 0 0 0.3vh;
+  font-size: min(2.2vw, 3.2vh);
+  font-weight: 700;
+}
+.feud-screen-countdown-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  gap: 1.5vh;
+}
+.feud-screen-countdown {
+  margin: 0;
+  font-size: min(28vw, 42vh);
+  font-weight: 900;
+  line-height: 1;
+}
+.feud-slot-text {
+  flex: 1 1 auto;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.feud-slot-meta {
+  flex: none;
+  font-size: 0.72em;
+  font-weight: 700;
+  color: #0b6b45;
+  white-space: nowrap;
+}
+.feud-slot-hidden {
+  opacity: 0.35;
+}
