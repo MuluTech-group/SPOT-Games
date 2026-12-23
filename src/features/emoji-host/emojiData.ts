@@ -1,0 +1,305 @@
+import type { ScoreEntry, ScoringSettings, TimerSettings } from '../../lib/domain/types';
+import { eventPath } from '../../lib/db/event';
+
+/** Difficulty levels of an emoji puzzle. */
+export type EmojiLevel = 'easy' | 'medium' | 'hard' | 'extreme';
+export const EMOJI_LEVELS: readonly EmojiLevel[] = ['easy', 'medium', 'hard', 'extreme'];
+
+export const CHOICES = ['A', 'B', 'C', 'D'] as const;
+export type Choice = (typeof CHOICES)[number];
+
+/** One question in /events/{eventId}/content/emoji. Never commit real questions. */
+export interface EmojiQuestion {
+  id: string;
+  level: EmojiLevel;
+  emojis: string;
+  options: Record<Choice, string>;
+  answer: Choice;
+  reference: string;
+  selected: boolean;
+}
+
+export type EmojiStatus = 'closed' | 'open' | 'locked' | 'revealed';
+
+/**
+ * Value stored at games/emoji/status. The team page game area only shows a panel
+ * while the game counts as open, and leaders must still see "locked" and the
+ * result after reveal, so locked and revealed are stored as objects that the
+ * game area treats as open. Readers use {@link phaseOf}.
+ */
+export type StoredEmojiStatus =
+  | 'closed'
+  | 'open'
+  | { status: 'locked'; state: 'open' }
+  | { status: 'revealed'; state: 'open' };
+
+export const LOCKED_STATUS = { status: 'locked', state: 'open' } as const;
+export const REVEALED_STATUS = { status: 'revealed', state: 'open' } as const;
+
+/** Reads the game phase from a stored status value (string or object). */
+export function phaseOf(raw: unknown): EmojiStatus {
+  const v = raw && typeof raw === 'object' ? (raw as { status?: unknown }).status : raw;
+  return v === 'open' || v === 'locked' || v === 'revealed' ? v : 'closed';
+}
+
+/** Stored status value for a phase. */
+export function storedStatus(phase: EmojiStatus): StoredEmojiStatus {
+  if (phase === 'locked') return { ...LOCKED_STATUS };
+  if (phase === 'revealed') return { ...REVEALED_STATUS };
+  return phase;
+}
+
+/** /events/{eventId}/games/emoji */
+export interface EmojiGameState {
+  status: EmojiStatus;
+  currentQuestionId: string | null;
+  opensAt: number | null;
+  endsAt: number | null;
+}
+
+/** /events/{eventId}/games/emoji/answers/{questionId}/{teamId} */
+export interface EmojiAnswer {
+  choice: Choice;
+  at: number;
+}
+
+export const EMOJI_GAME_ID = 'emoji';
+export const DEFAULT_EMOJI_TIMER_SECONDS = 20;
+
+export const emojiContentPath = (eventId: string) => eventPath('content/emoji', eventId);
+export const emojiGamePath = (eventId: string) => eventPath('games/emoji', eventId);
+export const emojiAnswersPath = (eventId: string, questionId: string) =>
+  eventPath('games/emoji/answers/' + questionId, eventId);
+export const emojiAnswerPath = (eventId: string, questionId: string, teamId: string) =>
+  emojiAnswersPath(eventId, questionId) + '/' + teamId;
+
+export const CLOSED_STATE: EmojiGameState = {
+  status: 'closed',
+  currentQuestionId: null,
+  opensAt: null,
+  endsAt: null,
+};
+
+/** Normalizes a stored game state. */
+export function normalizeGameState(raw: { status?: unknown; currentQuestionId?: unknown; opensAt?: unknown; endsAt?: unknown } | null | undefined): EmojiGameState {
+  if (!raw || typeof raw !== 'object') return { ...CLOSED_STATE };
+  return {
+    status: phaseOf(raw.status),
+    currentQuestionId: typeof raw.currentQuestionId === 'string' ? raw.currentQuestionId : null,
+    opensAt: typeof raw.opensAt === 'number' ? raw.opensAt : null,
+    endsAt: typeof raw.endsAt === 'number' ? raw.endsAt : null,
+  };
+}
+
+/** Turns a Firebase value that may be an array or an object keyed by index into an array. */
+export function toList<T>(value: unknown): T[] {
+  if (Array.isArray(value)) return value.filter((v) => v != null) as T[];
+  if (value && typeof value === 'object') {
+    return Object.keys(value as Record<string, unknown>)
+      .sort((a, b) => Number(a) - Number(b))
+      .map((k) => (value as Record<string, T>)[k])
+      .filter((v) => v != null);
+  }
+  return [];
+}
+
+function isChoice(v: unknown): v is Choice {
+  return typeof v === 'string' && (CHOICES as readonly string[]).includes(v);
+}
+
+export interface ValidationResult {
+  ok: boolean;
+  questions: EmojiQuestion[];
+  errors: string[];
+}
+
+/**
+ * Validates pasted question JSON: an array (or { questions: [...] }) of questions,
+ * each with a unique id, a valid level, a non-empty emoji string, exactly four
+ * options A-D, and an answer that is one of A-D.
+ */
+export function validateEmojiContent(text: string): ValidationResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { ok: false, questions: [], errors: ['The text is not valid JSON.'] };
+  }
+  if (parsed && typeof parsed === 'object' && !Array.isArray(parsed) && 'questions' in parsed) {
+    parsed = (parsed as { questions: unknown }).questions;
+  }
+  if (!Array.isArray(parsed)) {
+    return { ok: false, questions: [], errors: ['Expected a JSON array of questions.'] };
+  }
+  const list: unknown[] = parsed;
+  if (list.length === 0) return { ok: false, questions: [], errors: ['The list has no questions.'] };
+
+  const errors: string[] = [];
+  const questions: EmojiQuestion[] = [];
+  const seen = new Set<string>();
+
+  list.forEach((raw, index) => {
+    const label = 'Question ' + (index + 1);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      errors.push(label + ': must be an object.');
+      return;
+    }
+    const q = raw as Record<string, unknown>;
+    const id = typeof q.id === 'string' || typeof q.id === 'number' ? String(q.id).trim() : '';
+    if (!id) errors.push(label + ': missing id.');
+    else if (/[.#$/[\]]/.test(id)) errors.push(label + ': id contains an invalid character.');
+    else if (seen.has(id)) errors.push(label + ': duplicate id "' + id + '".');
+    seen.add(id);
+
+    const level = typeof q.level === 'string' ? q.level.trim().toLowerCase() : '';
+    if (!(EMOJI_LEVELS as readonly string[]).includes(level)) {
+      errors.push(label + ': level must be easy, medium, hard or extreme.');
+    }
+
+    const emojis = typeof q.emojis === 'string' ? q.emojis.trim() : '';
+    if (!emojis) errors.push(label + ': emojis must not be empty.');
+
+    const options: Record<Choice, string> = { A: '', B: '', C: '', D: '' };
+    let optionCount = 0;
+    const rawOptions = q.options;
+    if (Array.isArray(rawOptions)) {
+      optionCount = rawOptions.length;
+      CHOICES.forEach((c, i) => {
+        const v: unknown = rawOptions[i];
+        options[c] = typeof v === 'string' ? v.trim() : '';
+      });
+    } else if (rawOptions && typeof rawOptions === 'object') {
+      const obj = rawOptions as Record<string, unknown>;
+      const keys = Object.keys(obj);
+      optionCount = keys.length;
+      if (keys.some((k) => !(CHOICES as readonly string[]).includes(k))) optionCount = -1;
+      CHOICES.forEach((c) => {
+        const v = obj[c];
+        options[c] = typeof v === 'string' ? v.trim() : '';
+      });
+    }
+    if (optionCount !== 4) errors.push(label + ': must have exactly four options (A, B, C, D).');
+    else if (CHOICES.some((c) => !options[c])) errors.push(label + ': every option A-D must be a non-empty text.');
+
+    const answer = typeof q.answer === 'string' ? q.answer.trim().toUpperCase() : '';
+    if (!isChoice(answer)) errors.push(label + ': answer must be one of A, B, C, D.');
+
+    questions.push({
+      id,
+      level: (EMOJI_LEVELS as readonly string[]).includes(level) ? (level as EmojiLevel) : 'easy',
+      emojis,
+      options,
+      answer: isChoice(answer) ? answer : 'A',
+      reference: typeof q.reference === 'string' ? q.reference.trim() : '',
+      selected: q.selected === undefined || q.selected === null ? true : q.selected !== false,
+    });
+  });
+
+  return { ok: errors.length === 0, questions: errors.length === 0 ? questions : [], errors };
+}
+
+/** Reads stored content into questions (tolerant of Firebase array-to-object conversion). */
+export function readStoredContent(raw: unknown): EmojiQuestion[] {
+  return toList<EmojiQuestion>(raw).filter((q) => q && typeof q === 'object' && typeof q.id === 'string');
+}
+
+/** Selected questions, in stored (play) order. */
+export function playOrder(questions: readonly EmojiQuestion[]): EmojiQuestion[] {
+  return questions.filter((q) => q.selected !== false);
+}
+
+/** Timer length in seconds from settings.timers (timer named "Emoji puzzle"). */
+export function emojiTimerSeconds(timers: TimerSettings | null | undefined): number {
+  const list = toList<{ id?: string; name?: string; seconds?: number }>(timers?.timers);
+  const found =
+    list.find((t) => typeof t.name === 'string' && t.name.trim().toLowerCase() === 'emoji puzzle') ??
+    list.find((t) => t.id === 'emoji');
+  const seconds = Number(found?.seconds);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_EMOJI_TIMER_SECONDS;
+}
+
+export interface LevelScoring {
+  categoryId: string;
+  activityId: string;
+  points: number;
+  activityName: string;
+}
+
+/** Points for a level from scoring settings (category Games, activity "Emoji puzzle <level>"). */
+export function levelScoring(scoring: ScoringSettings | null | undefined, level: EmojiLevel): LevelScoring {
+  const categories = toList<{ id: string; name: string; activities: unknown }>(scoring?.categories);
+  const games =
+    categories.find((c) => typeof c.name === 'string' && c.name.trim().toLowerCase() === 'games') ??
+    categories.find((c) => c.id === 'games');
+  const activityName = 'Emoji puzzle ' + level;
+  const activities = toList<{ id: string; name: string; points: number }>(games?.activities);
+  const activity =
+    activities.find((a) => typeof a.name === 'string' && a.name.trim().toLowerCase() === activityName) ??
+    activities.find((a) => a.id === 'emoji-' + level);
+  return {
+    categoryId: games?.id ?? 'games',
+    activityId: activity?.id ?? 'emoji-' + level,
+    points: activity && Number.isFinite(Number(activity.points)) ? Number(activity.points) : 0,
+    activityName,
+  };
+}
+
+/** Marker stored in a score entry reason so entries of one question can be found again. */
+export function questionMarker(questionId: string): string {
+  return '[emoji:' + questionId + ']';
+}
+
+/** True when any score entry (undone or not, or an undo audit entry) belongs to this question. */
+export function hasQuestionEntries(
+  log: Record<string, ScoreEntry> | null | undefined,
+  questionId: string,
+): boolean {
+  if (!log) return false;
+  const marker = questionMarker(questionId);
+  return Object.values(log).some((e) => e && typeof e.reason === 'string' && e.reason.includes(marker));
+}
+
+/** Points this team earned for a question (counting entries only). */
+export function teamQuestionPoints(
+  log: Record<string, ScoreEntry> | null | undefined,
+  questionId: string,
+  teamId: string,
+): number {
+  if (!log) return 0;
+  const marker = questionMarker(questionId);
+  return Object.values(log)
+    .filter(
+      (e) =>
+        e &&
+        e.teamId === teamId &&
+        !e.undone &&
+        !e.undoOf &&
+        typeof e.reason === 'string' &&
+        e.reason.includes(marker),
+    )
+    .reduce((sum, e) => sum + (Number(e.points) || 0), 0);
+}
+
+/** True when an answer arrived in time: not before opensAt and not after endsAt. */
+export function isAnswerInTime(answer: EmojiAnswer | null | undefined, state: EmojiGameState): boolean {
+  if (!answer || typeof answer.at !== 'number') return false;
+  if (state.opensAt !== null && answer.at < state.opensAt) return false;
+  if (state.endsAt !== null && answer.at > state.endsAt) return false;
+  return true;
+}
+
+/** Seconds left on the countdown (0 when over). */
+export function secondsLeft(endsAt: number | null, now: number): number {
+  if (endsAt === null) return 0;
+  return Math.max(0, Math.ceil((endsAt - now) / 1000));
+}
+
+/**
+ * FAKE sample questions for tests and DEMO MODE only. Not real event content.
+ */
+export const FAKE_EMOJI_QUESTIONS: EmojiQuestion[] = [
+  { id: 'fake-1', level: 'easy', emojis: '1', options: { A: 'Fake A', B: 'Fake B', C: 'Fake C', D: 'Fake D' }, answer: 'A', reference: 'Fake 1:1', selected: true },
+  { id: 'fake-2', level: 'medium', emojis: '2', options: { A: 'Fake A', B: 'Fake B', C: 'Fake C', D: 'Fake D' }, answer: 'B', reference: 'Fake 1:2', selected: true },
+  { id: 'fake-3', level: 'hard', emojis: '3', options: { A: 'Fake A', B: 'Fake B', C: 'Fake C', D: 'Fake D' }, answer: 'C', reference: 'Fake 1:3', selected: true },
+  { id: 'fake-4', level: 'extreme', emojis: '4', options: { A: 'Fake A', B: 'Fake B', C: 'Fake C', D: 'Fake D' }, answer: 'D', reference: 'Fake 1:4', selected: false },
+];
