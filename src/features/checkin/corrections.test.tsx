@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../routes';
 import { db } from '../../lib/db';
 import { EVENT_ID } from '../../lib/db/event';
 import { defaultSettings } from '../../lib/domain/seed';
-import { addGuest, createTeam, removeGuest, renameGuest, restoreGuest, retireTeam, setLeader } from '../../lib/domain/teams';
+import { addGuest, createTeam, moveGuest, removeGuest, renameGuest, restoreGuest, retireTeam, setLeader } from '../../lib/domain/teams';
 import type { Guest, Team } from '../../lib/domain/types';
 import { hashPin, markUnlocked } from '../auth/pin';
 
@@ -149,5 +149,111 @@ describe('check-in corrections: page', () => {
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(50));
     await user.click(screen.getByRole('button', { name: 'Show all' }));
     await waitFor(() => expect(within(screen.getByTestId('guest-list')).getAllByRole('listitem')).toHaveLength(63));
+  });
+});
+
+async function assertEveryGuestOnExistingTeam() {
+  const [g, t] = await Promise.all([guests(), teams()]);
+  for (const guest of Object.values(g)) {
+    if (guest.teamId) expect(t[guest.teamId], guest.fullName + ' points at missing team ' + guest.teamId).toBeDefined();
+  }
+}
+
+describe('check-in corrections: review fixes', () => {
+  it('never leaves a guest on a retired team when retireTeam and addGuest run at the same moment', async () => {
+    for (let i = 0; i < 10; i++) {
+      const green = (await createTeam(db, { id: 'green', name: 'Green', hex: '#15803d' }, EVENT_ID)).teamId;
+      const results = await Promise.allSettled([retireTeam(db, green, EVENT_ID), addGuest(db, 'Test Guest A ' + i, green)]);
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      await assertEveryGuestOnExistingTeam();
+      const added = Object.values(await guests()).find((g) => g.fullName === 'Test Guest A ' + i);
+      if ((await teams())[green]) expect(added?.teamId).toBe(green);
+      else expect(added).toBeUndefined();
+    }
+  });
+
+  it('never leaves a guest on a retired team when retireTeam and moveGuest run at the same moment', async () => {
+    for (let i = 0; i < 10; i++) {
+      const yellow = (await createTeam(db, { id: 'yellow', name: 'Yellow', hex: '#eab308' }, EVENT_ID)).teamId;
+      const mover = (await addGuest(db, 'Test Guest 2 ' + i, teamB)).guestId;
+      const results = await Promise.allSettled([retireTeam(db, yellow, EVENT_ID), moveGuest(db, mover, yellow)]);
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      await assertEveryGuestOnExistingTeam();
+      const after = (await guests())[mover].teamId;
+      if ((await teams())[yellow]) expect(after).toBe(yellow);
+      else expect(after).toBe(teamB);
+    }
+  });
+
+  it('refuses to add or move a guest onto a team that was already retired', async () => {
+    await removeGuest(db, ids['Demo Other'], EVENT_ID);
+    await retireTeam(db, teamB, EVENT_ID);
+    await expect(addGuest(db, 'Late Guest', teamB)).rejects.toThrow(/retired/);
+    await expect(moveGuest(db, ids['Demo Member'], teamB)).rejects.toThrow(/retired/);
+    expect((await guests())[ids['Demo Member']].teamId).toBe(teamA);
+    await assertEveryGuestOnExistingTeam();
+  });
+
+  it('does not reuse a retired team number or code when creating a new team of the same color', async () => {
+    const b6 = await createTeam(db, blue, EVENT_ID);
+    expect(b6.team.name).toBe('Blue-3');
+    await retireTeam(db, b6.teamId, EVENT_ID);
+    const next = await createTeam(db, blue, EVENT_ID);
+    expect(next.team.name).toBe('Blue-4');
+    expect(next.team.number).toBe(4);
+    expect(next.team.code).not.toBe(b6.team.code);
+  });
+
+  it('shows the duplicate warning while typing a rename, ignoring case and spaces, excluding the guest itself', async () => {
+    const user = userEvent.setup();
+    open();
+    const row = await screen.findByTestId('guest-' + ids['Demo Member']);
+    await user.click(within(row).getByRole('button', { name: 'Rename' }));
+    const input = within(row).getByLabelText('New name for Demo Member');
+    await user.clear(input);
+    await user.type(input, 'DEMO   other');
+    expect(await within(row).findByText(/Possible duplicate: "DEMO other" is already checked in/)).toBeInTheDocument();
+    await user.clear(input);
+    await user.type(input, 'demo member');
+    expect(within(row).queryByText(/Possible duplicate/)).toBeNull();
+    expect((await guests())[ids['Demo Member']].fullName).toBe('Demo Member');
+  });
+
+  it('keeps "Undo removal of ..." after leaving /checkin and coming back', async () => {
+    const user = userEvent.setup();
+    const view = render(
+      <MemoryRouter initialEntries={['/checkin']}>
+        <Link to="/host">Go host</Link>
+        <Link to="/checkin">Go checkin</Link>
+        <AppRoutes />
+      </MemoryRouter>,
+    );
+    const row = await screen.findByTestId('guest-' + ids['Demo Other']);
+    await user.click(within(row).getByRole('button', { name: 'Remove' }));
+    await user.click(within(row).getByRole('button', { name: 'Yes, remove' }));
+    expect(await screen.findByRole('button', { name: 'Undo removal of Demo Other' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('link', { name: 'Go host' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Check-in' })).toBeNull());
+    await user.click(screen.getByRole('link', { name: 'Go checkin' }));
+    const undo = await screen.findByRole('button', { name: 'Undo removal of Demo Other' });
+    await user.click(undo);
+    await waitFor(async () => expect((await guests())[ids['Demo Other']]).toBeDefined());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Undo removal of Demo Other' })).toBeNull());
+
+    // Unmount and remount: a guest already put back is not offered again.
+    view.unmount();
+    open();
+    await screen.findByTestId('guest-' + ids['Demo Other']);
+    expect(screen.queryByRole('button', { name: /Undo removal of/ })).toBeNull();
+  });
+
+  it('does not offer undo after remount when the removed record no longer exists', async () => {
+    await removeGuest(db, ids['Demo Other'], EVENT_ID);
+    sessionStorage.setItem('spot-checkin-last-removed:' + EVENT_ID, JSON.stringify({ id: ids['Demo Other'], name: 'Demo Other' }));
+    await restoreGuest(db, ids['Demo Other'], EVENT_ID);
+    open();
+    await screen.findByTestId('guest-' + ids['Demo Other']);
+    expect(screen.queryByRole('button', { name: /Undo removal of/ })).toBeNull();
   });
 });

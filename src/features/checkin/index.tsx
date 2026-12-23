@@ -27,6 +27,7 @@ import {
   guestList,
   isPossibleDuplicate,
   memberCounts,
+  normalizeName,
   openTeams,
   searchGuests,
   teamLink,
@@ -544,6 +545,26 @@ function TeamsOverview({
 
 const GUEST_LIST_LIMIT = 50;
 
+function readLastRemoved(key: string): { id: string; name: string } | null {
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { id?: unknown; name?: unknown };
+    return typeof parsed?.id === 'string' && typeof parsed?.name === 'string' ? { id: parsed.id, name: parsed.name } : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLastRemoved(key: string, value: { id: string; name: string } | null): void {
+  try {
+    if (value) sessionStorage.setItem(key, JSON.stringify(value));
+    else sessionStorage.removeItem(key);
+  } catch {
+    // Storage unavailable: undo still works until the page is left.
+  }
+}
+
 function GuestList({
   db,
   eventId,
@@ -573,7 +594,20 @@ function GuestList({
   const [showAll, setShowAll] = useState(false);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
-  const [lastRemoved, setLastRemoved] = useState<{ id: string; name: string } | null>(null);
+  // The last removal is kept in sessionStorage so "Undo removal of ..." survives
+  // leaving /checkin and coming back (client-side navigation or reload).
+  const undoKey = 'spot-checkin-last-removed:' + eventId;
+  const [lastRemoved, setLastRemovedState] = useState<{ id: string; name: string } | null>(() => readLastRemoved(undoKey));
+  const removedGuests = useValue<Record<string, unknown>>(db, eventPath('removedGuests', eventId));
+  function setLastRemoved(value: { id: string; name: string } | null) {
+    setLastRemovedState(value);
+    writeLastRemoved(undoKey, value);
+  }
+  // Only offer undo while the removed guest record still exists in removedGuests.
+  const undoTarget =
+    lastRemoved && removedGuests.loaded && removedGuests.value != null && lastRemoved.id in removedGuests.value
+      ? lastRemoved
+      : null;
   const [message, setMessage] = useState<string | null>(null);
   const matches = searchGuests(guests, query);
   const limited = !query.trim() && !showAll && matches.length > GUEST_LIST_LIMIT;
@@ -610,7 +644,8 @@ function GuestList({
   }
 
   async function undoRemove() {
-    if (!lastRemoved) return;
+    if (!undoTarget) return;
+    const lastRemoved = undoTarget;
     try {
       onError(null);
       await restoreGuest(db, lastRemoved.id, eventId);
@@ -647,10 +682,10 @@ function GuestList({
       <label htmlFor={uid + '-search'}>Search guests</label>
       <input id={uid + '-search'} type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
       {message ? <p role="status">{message}</p> : null}
-      {lastRemoved ? (
+      {undoTarget ? (
         <p>
           <button type="button" className="btn-small" onClick={undoRemove}>
-            Undo removal of {lastRemoved.name}
+            Undo removal of {undoTarget.name}
           </button>
         </p>
       ) : null}
@@ -694,6 +729,14 @@ function GuestList({
                       <button type="button" className="btn-small" onClick={() => setEditing(null)}>
                         Cancel
                       </button>
+                      {editing.name.trim() &&
+                      guests.some(
+                        (o) => o.id !== g.id && normalizeName(o.fullName ?? '') === normalizeName(editing.name),
+                      ) ? (
+                        <p className="checkin-warning" role="alert">
+                          Possible duplicate: "{editing.name.trim()}" is already checked in.
+                        </p>
+                      ) : null}
                     </form>
                   ) : (
                     <>
