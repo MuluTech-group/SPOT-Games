@@ -16,6 +16,8 @@ import {
   resolveScreenView,
   type ScreenView,
 } from './screenData';
+import { SideLeaderboard } from './SideLeaderboard';
+import { shouldShowSideBoard } from './sideBoardData';
 import { useDisplayWakeLock } from './useWakeLock';
 import { BigScreenBrandScope, BrandChrome } from '../../components/brand/ProjectorBrand';
 import { BrandLogo, SaintPaulIcon } from '../../components/brand/BrandLogo';
@@ -67,10 +69,12 @@ function WelcomeScreen({ db, eventId }: { db: Db; eventId: string }) {
 function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
   const mode = useDbValue<unknown>(db, eventPath('display/screen', eventId));
   const emoji = useDbValue<unknown>(db, eventPath('games/emoji/status', eventId));
+  const emojiEndsAt = useDbValue<unknown>(db, eventPath('games/emoji/endsAt', eventId));
   const feud = useDbValue<unknown>(db, eventPath('games/family-feud/status', eventId));
+  const feudEndsAt = useDbValue<unknown>(db, eventPath('games/family-feud/endsAt', eventId));
   const verse = useDbValue<unknown>(db, eventPath('games/verse/status', eventId));
   const winners = useDbValue<unknown>(db, eventPath('games/winners', eventId));
-  const display = useDbValue<{ boardHidden?: unknown }>(db, eventPath('display', eventId));
+  const display = useDbValue<{ boardHidden?: unknown; sideBoard?: unknown }>(db, eventPath('display', eventId));
   const online = useOnline(db);
   useDisplayWakeLock(true);
 
@@ -87,30 +91,59 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
   if (loaded && (online || shown === null) && shown !== target) setShown(target);
   const view = shown;
 
+  const showSideBoard = shouldShowSideBoard(view, display.value?.sideBoard);
+  const timerStatus = view === 'emoji' ? emoji.value : view === 'family-feud' ? feud.value : null;
+  const timerEndsAt = view === 'emoji' ? emojiEndsAt.value : view === 'family-feud' ? feudEndsAt.value : null;
+
+  const mainView = (
+    <>
+      {view === null ? <p className="screen-loading muted">Loading…</p> : null}
+      {view === 'emoji' ? <EmojiProjectorView db={db} eventId={eventId} /> : null}
+      {view === 'family-feud' ? <FeudProjectorView db={db} eventId={eventId} /> : null}
+      {view === 'verse' ? <VerseScreen /> : null}
+      {view === 'winners' ? <WinnersScreen db={db} eventId={eventId} /> : null}
+      {view === 'leaderboard' ? <BoardView db={db} eventId={eventId} /> : null}
+      {view === 'welcome' ? <WelcomeScreen db={db} eventId={eventId} /> : null}
+      {view === 'blank' ? <div className="screen-blank" data-testid="screen-blank" aria-hidden="true" /> : null}
+    </>
+  );
+
   return (
     <div
       className="screen-page"
       data-testid="screen-page"
       data-view={view ?? 'loading'}
       data-online={online}
+      data-side-board={showSideBoard}
     >
       <BigScreenBrandScope>
-      <div className="screen-view" data-testid="screen-view">
-        {view === null ? <p className="screen-loading muted">Loading…</p> : null}
-        {view === 'emoji' ? <EmojiProjectorView db={db} eventId={eventId} /> : null}
-        {view === 'family-feud' ? <FeudProjectorView db={db} eventId={eventId} /> : null}
-        {view === 'verse' ? <VerseScreen /> : null}
-        {view === 'winners' ? <WinnersScreen db={db} eventId={eventId} /> : null}
-        {view === 'leaderboard' ? <BoardView db={db} eventId={eventId} /> : null}
-        {view === 'welcome' ? <WelcomeScreen db={db} eventId={eventId} /> : null}
-        {view === 'blank' ? <div className="screen-blank" data-testid="screen-blank" aria-hidden="true" /> : null}
-      </div>
+        <div
+          className={'screen-view' + (showSideBoard ? ' has-side-board' : '')}
+          data-testid="screen-view"
+          data-side-board={showSideBoard}
+        >
+          {showSideBoard ? (
+            <>
+              <div className="screen-game-area" data-testid="screen-game-area">
+                {mainView}
+              </div>
+              <SideLeaderboard
+                db={db}
+                eventId={eventId}
+                timerStatus={timerStatus}
+                timerEndsAt={timerEndsAt}
+              />
+            </>
+          ) : (
+            mainView
+          )}
+        </div>
       </BigScreenBrandScope>
       {view !== null && view !== 'blank' ? (
         <BrandChrome
           tone={view === 'winners' ? 'dark' : 'ivory'}
           saintPaul={
-            view === 'verse' ||
+            (view === 'verse' && !showSideBoard) ||
             (view === 'leaderboard' && isHiddenFlag(display.value?.boardHidden)) ||
             (view === 'winners' && winnersShowSaintPaul(winners.value))
           }

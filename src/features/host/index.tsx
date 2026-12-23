@@ -25,6 +25,7 @@ import {
   setBoardHidden,
   setBoardTopN,
   setScreenMode,
+  setSideBoard,
   SCREEN_MODES,
   type ScreenMode,
   setGameOpen,
@@ -206,6 +207,7 @@ function HostContent({
         hidden={display.boardHidden}
         topN={display.boardTopN}
         screen={display.screen}
+        sideBoard={display.sideBoard}
         onError={setError}
         onStatus={setStatus}
       />
@@ -243,6 +245,7 @@ function DisplayControls({
   hidden,
   topN,
   screen,
+  sideBoard,
   onError,
   onStatus,
 }: {
@@ -251,6 +254,7 @@ function DisplayControls({
   hidden: boolean;
   topN: number;
   screen: ScreenMode;
+  sideBoard: boolean;
   onError: (m: string | null) => void;
   onStatus: (m: string | null) => void;
 }) {
@@ -286,6 +290,20 @@ function DisplayControls({
       await setScreenMode(db, eventId, mode);
       const label = SCREEN_MODES.find((m) => m.id === mode)?.label ?? mode;
       onStatus('Big screen: ' + label + '.');
+    } catch (e) {
+      onError('Could not change the big screen: ' + errText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleSideBoard(enabled: boolean) {
+    onError(null);
+    onStatus(null);
+    setBusy(true);
+    try {
+      await setSideBoard(db, eventId, enabled);
+      onStatus(enabled ? 'Leaderboard beside the game: shown.' : 'Leaderboard beside the game: hidden.');
     } catch (e) {
       onError('Could not change the big screen: ' + errText(e));
     } finally {
@@ -361,6 +379,16 @@ function DisplayControls({
             {m.label}
           </label>
         ))}
+        <label className="host-screen-option host-side-board-option">
+          <input
+            type="checkbox"
+            checked={sideBoard}
+            disabled={busy}
+            onChange={(e) => void toggleSideBoard(e.target.checked)}
+            data-testid="host-side-board-toggle"
+          />
+          Show leaderboard beside the game
+        </label>
       </fieldset>
       <p className="muted">
         A board opened with ?top=N or ?hide=1 in its address uses those values instead.

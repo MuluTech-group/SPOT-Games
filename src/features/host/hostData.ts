@@ -15,6 +15,8 @@ export interface DisplaySettings {
   boardTopN: number;
   /** Big screen (/screen) choice, stored at display/screen. */
   screen: ScreenMode;
+  /** Show the side leaderboard beside games on /screen, stored at display/sideBoard (on by default). */
+  sideBoard: boolean;
 }
 
 /** Choices of the host control "Big screen". */
@@ -32,7 +34,7 @@ export function normalizeScreenMode(raw: unknown): ScreenMode {
   return raw === 'leaderboard' || raw === 'blank' || raw === 'welcome' ? raw : 'automatic';
 }
 
-export const DEFAULT_DISPLAY: DisplaySettings = { boardHidden: false, boardTopN: 10, screen: 'automatic' };
+export const DEFAULT_DISPLAY: DisplaySettings = { boardHidden: false, boardTopN: 10, screen: 'automatic', sideBoard: true };
 export const MAX_TOP_N = 200;
 export const FEED_LIMIT = 20;
 
@@ -44,13 +46,18 @@ function truthy(value: unknown): boolean {
   return value === true || value === 'true' || value === 1 || value === '1';
 }
 
+function normalizeSideBoard(raw: unknown): boolean {
+  if (raw === false || raw === 'false' || raw === 0 || raw === '0') return false;
+  return true;
+}
+
 /** Reads stored display settings, falling back to "show top 10". */
 export function normalizeDisplay(raw: unknown): DisplaySettings {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_DISPLAY };
   const r = raw as Record<string, unknown>;
   const n = Number(r.boardTopN);
   const boardTopN = Number.isInteger(n) && n >= 1 ? Math.min(n, MAX_TOP_N) : DEFAULT_DISPLAY.boardTopN;
-  return { boardHidden: truthy(r.boardHidden), boardTopN, screen: normalizeScreenMode(r.screen) };
+  return { boardHidden: truthy(r.boardHidden), boardTopN, screen: normalizeScreenMode(r.screen), sideBoard: normalizeSideBoard(r.sideBoard) };
 }
 
 /** Parses a "top N" input: a whole number from 1 to MAX_TOP_N, or null when invalid. */
@@ -74,6 +81,11 @@ export async function setBoardTopN(db: Db, eventId: string, topN: number): Promi
 /** Saves the big screen choice at display/screen. Writes only that field. */
 export async function setScreenMode(db: Db, eventId: string, mode: ScreenMode): Promise<void> {
   await db.update(displayPath(eventId), { screen: mode });
+}
+
+/** Saves the side leaderboard toggle at display/sideBoard. Writes only that field. */
+export async function setSideBoard(db: Db, eventId: string, enabled: boolean): Promise<void> {
+  await db.update(displayPath(eventId), { sideBoard: enabled });
 }
 
 export interface TeamRow {

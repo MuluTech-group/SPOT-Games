@@ -124,9 +124,14 @@ describe('CSV builders', () => {
 
 describe('host data helpers', () => {
   it('normalizes display settings and parses top N', () => {
-    expect(normalizeDisplay(null)).toEqual({ boardHidden: false, boardTopN: 10, screen: 'automatic' });
-    expect(normalizeDisplay({ boardHidden: true, boardTopN: 5 })).toEqual({ boardHidden: true, boardTopN: 5, screen: 'automatic' });
-    expect(normalizeDisplay({ boardTopN: 0 })).toEqual({ boardHidden: false, boardTopN: 10, screen: 'automatic' });
+    expect(normalizeDisplay(null)).toEqual({ boardHidden: false, boardTopN: 10, screen: 'automatic', sideBoard: true });
+    expect(normalizeDisplay({ boardHidden: true, boardTopN: 5, sideBoard: false })).toEqual({
+      boardHidden: true,
+      boardTopN: 5,
+      screen: 'automatic',
+      sideBoard: false,
+    });
+    expect(normalizeDisplay({ boardTopN: 0 })).toEqual({ boardHidden: false, boardTopN: 10, screen: 'automatic', sideBoard: true });
     expect(parseTopN('7')).toBe(7);
     expect(parseTopN('0')).toBeNull();
     expect(parseTopN('abc')).toBeNull();
@@ -338,5 +343,29 @@ describe('HostPage', () => {
     });
     await waitFor(() => expect(screen.getAllByTestId('host-feed-row')[0].dataset.entry).toBe('zz-new'));
     expect(screen.getAllByTestId('host-feed-row').length).toBe(Math.min(20, before + 1));
+  });
+});
+
+describe('Host side leaderboard switch (T49)', () => {
+  it('defaults to on and updates display/sideBoard immediately when toggled', async () => {
+    const db = await unlockedDb();
+    const user = userEvent.setup();
+    renderHost(db);
+
+    const toggle = (await screen.findByTestId('host-side-board-toggle')) as HTMLInputElement;
+    expect(toggle).toBeChecked();
+    expect(screen.getByLabelText('Show leaderboard beside the game')).toBe(toggle);
+
+    await user.click(toggle);
+    await waitFor(async () => {
+      expect(await db.get(base + '/display/sideBoard')).toBe(false);
+    });
+    expect(toggle).not.toBeChecked();
+
+    await user.click(toggle);
+    await waitFor(async () => {
+      expect(await db.get(base + '/display/sideBoard')).toBe(true);
+    });
+    expect(toggle).toBeChecked();
   });
 });

@@ -91,8 +91,10 @@
   font-size: 1.15rem;
 }
 .feud-screen {
+  container-type: inline-size;
   text-align: center;
   padding: 1.5vh 2vw;
+  padding: 1.5vh 2cqi;
   /* Fill the window (also when opened from the host page with ?view=screen, under
      the app header), so the projector never needs scrolling. */
   position: fixed;
@@ -113,12 +115,14 @@ body:has(.feud-screen) {
 .feud-screen-question {
   margin: 0.4vh 0;
   font-size: min(3.6vw, 5.6vh);
+  font-size: min(3.6cqi, 5.6vh);
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
 .feud-screen-timer {
   margin: 0.4vh 0;
   font-size: min(4.6vw, 7vh);
+  font-size: min(4.6cqi, 7vh);
   line-height: 1.1;
 }
 .feud-screen-board {
@@ -128,12 +132,14 @@ body:has(.feud-screen) {
   /* Two columns that balance: 4 answers as 2 + 2, 8 as 4 + 4, 10 as 5 + 5. */
   columns: 2;
   column-gap: 2vw;
+  column-gap: 2cqi;
   width: 100%;
   max-width: none;
   flex: 1 1 auto;
   min-height: 0;
   margin: 1vh auto 0;
   font-size: min(4.4vh, 2.8vw);
+  font-size: min(4.4vh, 2.8cqi);
   line-height: 1.2;
 }
 .feud-screen-board li {
@@ -148,6 +154,7 @@ body:has(.feud-screen) {
   border: 2px solid #d9d2c0;
   border-radius: 10px;
   padding: 0.5vh 1vw;
+  padding: 0.5vh 1cqi;
   background: #fff;
   overflow-wrap: anywhere;
 }
