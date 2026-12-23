@@ -76,54 +76,84 @@ async function findJavaEnv() {
   throw new Error('Java 25 or newer is needed for the Firebase emulators.');
 }
 
+// The emulator process and its temp folder, so they can be cleaned up on any exit (also Ctrl-C).
+let emuChild = null;
+let emuDir = null;
+let stopping = null;
+
+function killEmulator(signal) {
+  if (!emuChild || emuChild.exitCode !== null || emuChild.signalCode !== null) return;
+  try {
+    if (process.platform !== 'win32') process.kill(-emuChild.pid, signal);
+    else emuChild.kill(signal);
+  } catch {
+    /* already stopped */
+  }
+}
+
+function removeEmuDir() {
+  if (emuDir) rmSync(emuDir, { recursive: true, force: true });
+  emuDir = null;
+}
+
+/** Stops the emulator (if it runs) and removes its temp folder. Safe to call more than once. */
+function stopEmulators() {
+  if (stopping) return stopping;
+  stopping = (async () => {
+    const child = emuChild;
+    killEmulator('SIGINT');
+    if (child && child.exitCode === null && child.signalCode === null) {
+      await Promise.race([new Promise((r) => child.on('close', r)), sleep(10_000)]);
+    }
+    killEmulator('SIGKILL');
+    removeEmuDir();
+    emuChild = null;
+  })();
+  return stopping;
+}
+
 async function startEmulators() {
   const dbPort = Number(process.env.NIGHT_DB_PORT) || (await freePort());
   const authPort = Number(process.env.NIGHT_AUTH_PORT) || (await freePort());
   const dir = mkdtempSync(join(tmpdir(), 'spot-night-'));
-  copyFileSync(join(ROOT, 'database.rules.json'), join(dir, 'database.rules.json'));
-  const config = {
-    database: { rules: 'database.rules.json' },
-    emulators: {
-      database: { host: '127.0.0.1', port: dbPort },
-      auth: { host: '127.0.0.1', port: authPort },
-      ui: { enabled: false },
-      singleProjectMode: true,
-    },
-  };
-  const { writeFileSync } = await import('node:fs');
-  writeFileSync(join(dir, 'firebase.json'), JSON.stringify(config, null, 2));
-  const bin = join(ROOT, 'node_modules', '.bin', process.platform === 'win32' ? 'firebase.cmd' : 'firebase');
-  const javaEnv = await findJavaEnv();
-  const child = spawn(
-    bin,
-    ['emulators:start', '--only', 'database,auth', '--project', PROJECT_ID, '--config', join(dir, 'firebase.json')],
-    { cwd: dir, env: { ...process.env, ...javaEnv }, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' },
-  );
-  let output = '';
-  child.stdout.on('data', (d) => (output += d));
-  child.stderr.on('data', (d) => (output += d));
-  const deadline = Date.now() + 120_000;
-  while (!/All emulators ready/.test(output)) {
-    if (child.exitCode !== null) throw new Error('Emulators stopped:\n' + output);
-    if (Date.now() > deadline) throw new Error('Emulators did not start in 2 minutes:\n' + output);
-    await sleep(250);
+  emuDir = dir;
+  try {
+    // Throws before the emulator starts when no suitable Java is found; the folder is removed below.
+    const javaEnv = await findJavaEnv();
+    copyFileSync(join(ROOT, 'database.rules.json'), join(dir, 'database.rules.json'));
+    const config = {
+      database: { rules: 'database.rules.json' },
+      emulators: {
+        database: { host: '127.0.0.1', port: dbPort },
+        auth: { host: '127.0.0.1', port: authPort },
+        ui: { enabled: false },
+        singleProjectMode: true,
+      },
+    };
+    const { writeFileSync } = await import('node:fs');
+    writeFileSync(join(dir, 'firebase.json'), JSON.stringify(config, null, 2));
+    const bin = join(ROOT, 'node_modules', '.bin', process.platform === 'win32' ? 'firebase.cmd' : 'firebase');
+    const child = spawn(
+      bin,
+      ['emulators:start', '--only', 'database,auth', '--project', PROJECT_ID, '--config', join(dir, 'firebase.json')],
+      { cwd: dir, env: { ...process.env, ...javaEnv }, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' },
+    );
+    emuChild = child;
+    let output = '';
+    child.stdout.on('data', (d) => (output += d));
+    child.stderr.on('data', (d) => (output += d));
+    const deadline = Date.now() + 120_000;
+    while (!/All emulators ready/.test(output)) {
+      if (stopping) throw new Error('Stopped.');
+      if (child.exitCode !== null || child.signalCode !== null) throw new Error('Emulators stopped:\n' + output);
+      if (Date.now() > deadline) throw new Error('Emulators did not start in 2 minutes:\n' + output);
+      await sleep(250);
+    }
+    return { dbPort, authPort, stop: stopEmulators };
+  } catch (e) {
+    await stopEmulators();
+    throw e;
   }
-  const stop = async () => {
-    try {
-      if (process.platform !== 'win32') process.kill(-child.pid, 'SIGINT');
-      else child.kill('SIGINT');
-    } catch {
-      /* already stopped */
-    }
-    await Promise.race([new Promise((r) => child.on('close', r)), sleep(10_000)]);
-    try {
-      if (child.exitCode === null) process.kill(-child.pid, 'SIGKILL');
-    } catch {
-      /* gone */
-    }
-    rmSync(dir, { recursive: true, force: true });
-  };
-  return { dbPort, authPort, stop };
 }
 
 async function createStaffUser(authPort) {
@@ -272,6 +302,18 @@ const VERSE = { reference: 'Test 1:1', text: 'fake verse words for the night tes
 
 const ev = (sub) => 'events/' + EVENT_ID + (sub ? '/' + sub : '');
 
+/** Stored verse submissions (teamId -> submissionId -> submission, or the old flat shape) as submissionId -> submission. */
+function flattenVerse(map) {
+  const out = {};
+  if (!map || typeof map !== 'object') return out;
+  for (const [key, value] of Object.entries(map)) {
+    if (!value || typeof value !== 'object') continue;
+    if (typeof value.teamId === 'string') out[key] = value;
+    else for (const [id, sub] of Object.entries(value)) if (sub && typeof sub === 'object' && typeof sub.teamId === 'string') out[id] = sub;
+  }
+  return out;
+}
+
 async function runNight(ports) {
   const timings = {};
   const expected = {}; // teamId -> points it should have
@@ -280,6 +322,7 @@ async function runNight(ports) {
   const hosts = [];
   const leaders = [];
   let verseSaved = 0;
+  const verseProblems = [];
   let verseErrors = [];
   const all = [];
   const mk = (name, list) => {
@@ -490,26 +533,45 @@ async function runNight(ports) {
       ),
     );
     await hostA.call('verseStatus', { status: 'closed' });
-    const subs = verseResults
-      .map((r, i) => ({ i, r }))
-      .filter((x) => x.r && x.r.ok)
-      .sort((a, b) => a.i - b.i);
-    verseSaved = subs.length;
-    verseErrors = verseResults.filter((r) => !r || !r.ok);
-    if (subs.length !== TEAMS) notes.push('verse submissions saved: ' + subs.length + ' of ' + TEAMS + ' ' + JSON.stringify(verseResults.filter((r) => !r || !r.ok).slice(0, 3)));
+    // What each leader's submit call said (only a note: the check below counts what is stored).
+    verseErrors = verseResults.map((r, i) => ({ i, r })).filter((x) => !x.r || !x.r.ok);
+    if (verseErrors.length) notes.push('verse submit calls not ok: ' + verseErrors.length + ' of ' + TEAMS + ' ' + JSON.stringify(verseErrors.slice(0, 3)));
+    // Stored verse submissions, read straight from the database (not from what submitVerse returned).
+    const storedVerse = flattenVerse((await adminGet(ports.dbPort, ev('submissions/verse'))) ?? {});
+    verseSaved = Object.keys(storedVerse).length;
+    const storedByTeam = {};
+    for (const [id, sub] of Object.entries(storedVerse)) {
+      if (!storedByTeam[sub.teamId]) storedByTeam[sub.teamId] = [];
+      storedByTeam[sub.teamId].push({ id, ...sub });
+    }
     let approved = 0;
+    let intended = 0; // approvals the script means to make, in team order
     const ts = Date.now();
-    for (const { i, r } of subs) {
-      if (i % 4 === 3) {
-        await hostA.call('verseReject', { submissionId: r.id });
+    for (let i = 0; i < teamIds.length; i++) {
+      const teamId = teamIds[i];
+      const teamName = teamsMap[teamId]?.name ?? teamId;
+      const mine = (storedByTeam[teamId] ?? []).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+      const wantsReject = i % 4 === 3;
+      // Expected points for every submission the script means to approve, whether or not the approval works.
+      let pts = 0;
+      if (!wantsReject) {
+        pts = intended === 0 ? 10 : 5;
+        intended++;
+        expected[teamId] += pts;
+      }
+      if (!mine.length) {
+        verseProblems.push('Verse submission of team ' + teamName + ' is missing from the database' + (wantsReject ? '.' : ', so it cannot be approved.'));
         continue;
       }
-      const pts = approved === 0 ? 10 : 5;
-      const res = await hostA.call('verseApprove', { submissionId: r.id, points: pts });
-      if (res.ok) {
-        expected[teamIds[i]] += pts;
-        approved++;
+      const sub = mine[0];
+      if (wantsReject) {
+        const res = await hostA.call('verseReject', { submissionId: sub.id });
+        if (!res || !res.ok) verseProblems.push('Verse rejection failed for team ' + teamName + ': ' + ((res && res.error) || JSON.stringify(res)));
+        continue;
       }
+      const res = await hostA.call('verseApprove', { submissionId: sub.id, points: pts });
+      if (res && res.ok) approved++;
+      else verseProblems.push('Verse approval failed for team ' + teamName + ': ' + ((res && res.error) || JSON.stringify(res)));
     }
     scoringMs += Date.now() - ts;
     notes.push('Verse: ' + approved + ' approved.');
@@ -521,7 +583,8 @@ async function runNight(ports) {
 
     // ---- checks
     const failures = [];
-    if (verseSaved !== TEAMS) failures.push('Only ' + verseSaved + ' of ' + TEAMS + ' verse submissions were saved: ' + JSON.stringify(verseErrors));
+    if (verseSaved !== TEAMS) failures.push('Verse submissions missing or extra: ' + verseSaved + ' of ' + TEAMS + ' verse submissions are stored' + (verseErrors.length ? ' (submit calls not ok: ' + JSON.stringify(verseErrors) + ')' : '') + '.');
+    for (const p of verseProblems) failures.push(p);
     const guests = (await adminGet(ports.dbPort, ev('guests'))) ?? {};
     const teams = (await adminGet(ports.dbPort, ev('teams'))) ?? {};
     const scoreLog = (await adminGet(ports.dbPort, ev('scoreLog'))) ?? {};
@@ -638,9 +701,24 @@ async function main() {
     console.error('Night run error: ' + (e && e.stack ? e.stack : e));
     return 1;
   } finally {
-    if (emu) await emu.stop();
+    await stopEmulators();
   }
 }
+
+// Ctrl-C or a kill signal: stop the emulator and remove its temp folder before leaving.
+for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
+  process.on(signal, () => {
+    console.error('\n' + signal + ': stopping the emulators.');
+    const done = () => process.exit(code);
+    stopEmulators().then(done, done);
+    setTimeout(done, 15_000).unref();
+  });
+}
+// Last resort on any exit: kill a still running emulator and remove the temp folder.
+process.on('exit', () => {
+  killEmulator('SIGKILL');
+  removeEmuDir();
+});
 
 process.exitCode = await main();
 process.exit(process.exitCode);
