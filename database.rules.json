@@ -109,6 +109,27 @@
               }
             }
           }
+        },
+        "leadership": {
+          ".read": "auth != null && !$eventId.contains('-archive-')",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+          "$teamId": {
+            "transfer": {
+              ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && !$eventId.contains('-archive-') && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && (!newData.exists() || (newData.hasChildren(['toGuestId', 'at']) && newData.child('toGuestId').isString() && root.child('events/' + $eventId + '/guests/' + newData.child('toGuestId').val() + '/teamId').val() == $teamId && newData.child('at').isNumber())))",
+              "$other": {
+                ".validate": "$other == 'toGuestId' || $other == 'at'"
+              }
+            },
+            "current": {
+              ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && !$eventId.contains('-archive-') && newData.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && data.parent().child('transfer/toGuestId').isString() && data.parent().child('transfer/at').isNumber() && now - data.parent().child('transfer/at').val() < 600000 && newData.hasChildren(['guestId', 'at']) && newData.child('guestId').val() == data.parent().child('transfer/toGuestId').val() && root.child('events/' + $eventId + '/guests/' + newData.child('guestId').val() + '/teamId').val() == $teamId && newData.child('at').isNumber() && !newData.parent().child('transfer').exists())",
+              "$other": {
+                ".validate": "$other == 'guestId' || $other == 'at'"
+              }
+            },
+            "$other": {
+              ".validate": "$other == 'transfer' || $other == 'current'"
+            }
+          }
         }
       }
     }

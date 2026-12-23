@@ -20,7 +20,8 @@ import {
   type GuestWithId,
   type TeamWithId,
 } from '../../lib/domain/teams';
-import type { Guest, ScoreEntry, Settings, Team, TeamColor } from '../../lib/domain/types';
+import { effectiveLeaderId, type LeadershipMap } from '../../lib/domain/leadership';
+import type { Guest, ScoreEntry, Settings, Team, TeamColor, TeamLeadership } from '../../lib/domain/types';
 import {
   MAX_GROUP_SIZE,
   colorOf,
@@ -72,6 +73,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   const settings = useValue<Partial<Settings>>(db, eventPath('settings', eventId)).value;
   const teamsRaw = useValue<Record<string, Team>>(db, eventPath('teams', eventId));
   const guestsRaw = useValue<Record<string, Guest>>(db, eventPath('guests', eventId)).value;
+  const leadershipRaw = useValue<Record<string, TeamLeadership>>(db, eventPath('leadership', eventId)).value;
   const scoreLog = useValue<Record<string, ScoreEntry>>(db, eventPath('scoreLog', eventId)).value;
 
   const colors = useMemo(() => toArray<TeamColor>(settings?.teamColors), [settings?.teamColors]);
@@ -347,6 +349,8 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
       {qrTeam ? (
         <TeamQrPanel
           team={qrTeam}
+          leadership={leadershipRaw?.[qrTeam.id] ?? null}
+          guestsRaw={guestsRaw}
           colors={colors}
           count={counts[qrTeam.id] ?? 0}
           teamSize={teamSize}
@@ -360,6 +364,8 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         eventId={eventId}
         teams={teams}
         guests={guests}
+        guestsRaw={guestsRaw}
+        leadership={leadershipRaw}
         counts={counts}
         teamSize={teamSize}
         colors={colors}
@@ -371,6 +377,8 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         db={db}
         eventId={eventId}
         guests={guests}
+        guestsRaw={guestsRaw}
+        leadership={leadershipRaw}
         teams={teams}
         teamsById={teamsById}
         counts={counts}
@@ -390,6 +398,8 @@ function labelFor(team: TeamWithId | undefined, counts: Record<string, number>, 
 
 function TeamQrPanel({
   team,
+  leadership,
+  guestsRaw,
   colors,
   count,
   teamSize,
@@ -397,6 +407,8 @@ function TeamQrPanel({
   onClose,
 }: {
   team: TeamWithId;
+  leadership: TeamLeadership | null;
+  guestsRaw: Record<string, Guest> | null;
   colors: TeamColor[];
   count: number;
   teamSize: number;
@@ -405,7 +417,7 @@ function TeamQrPanel({
 }) {
   const link = teamLink(team.code);
   const color = colorOf(colors, team.color);
-  const hasLeader = !!team.leaderGuestId;
+  const hasLeader = Boolean(effectiveLeaderId(team, leadership, guestsRaw));
   return (
     <section className="checkin-card checkin-qr" aria-label={'Team QR for ' + team.name} data-testid="qr-panel">
       <h2>
@@ -462,6 +474,8 @@ function TeamsOverview({
   eventId,
   teams,
   guests,
+  guestsRaw,
+  leadership,
   counts,
   teamSize,
   colors,
@@ -473,6 +487,8 @@ function TeamsOverview({
   scoreLog: Record<string, ScoreEntry> | null;
   teams: TeamWithId[];
   guests: GuestWithId[];
+  guestsRaw: Record<string, Guest> | null;
+  leadership: LeadershipMap;
   counts: Record<string, number>;
   teamSize: number;
   colors: TeamColor[];
@@ -502,7 +518,8 @@ function TeamsOverview({
         <ul className="checkin-teams" data-testid="team-list">
           {teams.map((t) => {
             const members = guests.filter((g) => g.teamId === t.id);
-            const leader = members.find((g) => g.id === t.leaderGuestId);
+            const leaderId = effectiveLeaderId(t, leadership?.[t.id], guestsRaw);
+            const leader = members.find((g) => g.id === leaderId);
             const color = colorOf(colors, t.color);
             const count = counts[t.id] ?? 0;
             return (
@@ -514,9 +531,9 @@ function TeamsOverview({
                 </div>
                 <div className="muted">Leader: {leader ? leader.fullName : 'none'}</div>
                 {members.length > 0 ? (
-                  <div className="checkin-team-members">{members.map((m) => m.fullName + (m.id === t.leaderGuestId ? ' (leader)' : '')).join(', ')}</div>
+                  <div className="checkin-team-members">{members.map((m) => m.fullName + (m.id === leaderId ? ' (leader)' : '')).join(', ')}</div>
                 ) : null}
-                {t.leaderGuestId ? (
+                {leaderId ? (
                   <button type="button" className="btn-small" onClick={() => onShowQr(t.id)}>
                     Show QR for {t.name}
                   </button>
@@ -573,6 +590,8 @@ function GuestList({
   db,
   eventId,
   guests,
+  guestsRaw,
+  leadership,
   teams,
   teamsById,
   counts,
@@ -584,6 +603,8 @@ function GuestList({
   db: Db;
   eventId: string;
   guests: GuestWithId[];
+  guestsRaw: Record<string, Guest> | null;
+  leadership: LeadershipMap;
   teams: TeamWithId[];
   teamsById: Map<string, TeamWithId>;
   counts: Record<string, number>;
@@ -713,7 +734,7 @@ function GuestList({
         <ul className="checkin-guests" data-testid="guest-list">
           {shown.map((g) => {
             const team = teamsById.get(g.teamId);
-            const isLeader = team?.leaderGuestId === g.id;
+            const isLeader = team ? effectiveLeaderId(team, leadership?.[team.id], guestsRaw) === g.id : false;
             return (
               <li key={g.id} data-testid={'guest-' + g.id}>
                 <div className="checkin-guest-name">

@@ -31,9 +31,9 @@ export const NIGHT_PLAN_PAGE_OPTIONS: ReadonlyArray<{ label: string; path: strin
 
 export const DEFAULT_NIGHT_PLAN_STEPS: ReadonlyArray<NightPlanStep> = [
   { id: 'checkin', name: 'Check-in', status: 'not-started', path: '/checkin' },
+  { id: 'verse', name: 'Scrambled verse', status: 'not-started', path: '/host/verse' },
   { id: 'emoji', name: 'Emoji puzzles', status: 'not-started', path: '/host/emoji' },
   { id: 'family-feud', name: 'Family Feud', status: 'not-started', path: '/host/family-feud' },
-  { id: 'verse', name: 'Scrambled verse', status: 'not-started', path: '/host/verse' },
   { id: 'winners', name: 'Winners', status: 'not-started', path: '/host/winners' },
 ];
 

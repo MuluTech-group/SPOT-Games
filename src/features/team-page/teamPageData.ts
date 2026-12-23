@@ -1,5 +1,6 @@
 import { computeTotals, rank, type ScoreEntries } from '../../lib/domain/score';
-import type { Guest, ScoreEntry, Team, TeamColor } from '../../lib/domain/types';
+import { effectiveLeaderId } from '../../lib/domain/leadership';
+import type { Guest, ScoreEntry, Team, TeamColor, TeamLeadership } from '../../lib/domain/types';
 
 /** A record stored as a map keyed by id, with the id added. */
 export type WithId<T> = T & { id: string };
@@ -24,11 +25,16 @@ export function findTeamByCode(teams: TeamMap, code: string | undefined): WithId
 }
 
 /** Members of one team only (leader first, then by name). Never returns other teams' guests. */
-export function teamMembers(guests: GuestMap, team: WithId<Team>): WithId<Guest>[] {
+export function teamMembers(
+  guests: GuestMap,
+  team: WithId<Team>,
+  leadership?: TeamLeadership | null,
+): WithId<Guest>[] {
   if (!guests) return [];
+  const leaderId = effectiveLeaderId(team, leadership, guests);
   return Object.entries(guests)
     .filter(([, g]) => g && g.teamId === team.id)
-    .map(([id, g]) => ({ ...g, id, isLeader: g.isLeader || id === team.leaderGuestId }))
+    .map(([id, g]) => ({ ...g, id, isLeader: leaderId ? id === leaderId : g.isLeader }))
     .sort((a, b) => Number(b.isLeader) - Number(a.isLeader) || a.fullName.localeCompare(b.fullName));
 }
 

@@ -78,6 +78,10 @@ export const GUIDES: readonly Guide[] = [
         text: 'Tap your choice or type your answers before the timer ends. Family Feud boxes save automatically as you type; Scrambled Verse uses "Submit".',
       },
       {
+        lead: 'Pass leadership:',
+        text: 'Tap "Pass leadership" on your team page, pick another member of your team, and confirm. Show them the QR code so they can scan it and type their full name. Once they match, their phone becomes the leader page and yours becomes view-only. A pending pass ends after 10 minutes or when you tap Cancel, and check-in can always override it with "Make leader".',
+      },
+      {
         lead: 'Lost or dead phone:',
         text: 'Go back to check-in and scan your team QR code again on another phone. Your team score and answers stay saved.',
       },
