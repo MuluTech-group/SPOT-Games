@@ -250,4 +250,12 @@ describe('T42 big screen timer', () => {
     const foot = src.slice(src.indexOf('  .big-timer-foot {'));
     expect(foot.slice(0, foot.indexOf('}'))).toMatch(/grid-row: 2;/);
   });
+
+  it('keeps the Time is up text inside its row and hides the empty bar on every width', async () => {
+    const src = await import('node:fs').then((fs) => fs.readFileSync('src/components/BigTimer.tsx', 'utf8'));
+    const text = src.slice(src.indexOf('.big-timer-done-text {'));
+    expect(text.slice(0, text.indexOf('}'))).toMatch(/line-height: 1;/);
+    expect(text.slice(0, text.indexOf('}'))).toMatch(/padding-bottom/);
+    expect(src.indexOf('.big-timer-done ~ .big-timer-bar')).toBeLessThan(src.indexOf('@media (min-width: 700px) {'));
+  });
 });

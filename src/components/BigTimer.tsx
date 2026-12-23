@@ -215,7 +215,15 @@ const BIG_TIMER_CSS = `
   color: var(--color-crimson, #9f1239);
 }
 .big-timer-done-text {
+  display: block;
+  line-height: 1;
+  padding-bottom: 0.15em;
   text-decoration: underline;
+  text-underline-offset: 0.08em;
+}
+/* No empty bar under "Time's up" on any screen width. */
+.big-timer-done ~ .big-timer-bar {
+  display: none;
 }
 .big-timer-bar {
   width: min(80%, 60rem);
