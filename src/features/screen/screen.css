@@ -5,7 +5,7 @@ body:has(.screen-root) {
   overflow: hidden;
 }
 /* T52: the fixed menu bar stays on /screen; only the demo banner is hidden. */
-.app:has(.screen-root) > .demo-banner {
+.app:has(.screen-root) .demo-banner {
   display: none;
 }
 .app-main:has(.screen-root) {

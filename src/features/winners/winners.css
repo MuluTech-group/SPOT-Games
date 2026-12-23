@@ -42,7 +42,7 @@ body:has(.winners-screen) {
   background: #0f172a;
 }
 /* T52: the fixed menu bar stays on /winners; only the demo banner is hidden. */
-.app:has(.winners-screen) > .demo-banner {
+.app:has(.winners-screen) .demo-banner {
   display: none;
 }
 .app-main:has(> .winners-screen) {

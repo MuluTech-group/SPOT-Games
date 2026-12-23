@@ -47,6 +47,9 @@
   }
   .app-header .brand-logo-header {
     height: 1.7rem;
+    /* T52: the logo is wide; keep it small enough that "SPOT Games", the Menu button
+       and the badge fit on one row at 360px without overlapping. */
+    max-width: 3.6rem;
   }
   .app-header .app-title {
     font-size: 1.05rem;

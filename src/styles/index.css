@@ -590,3 +590,17 @@ html {
     padding-top: 0 !important;
   }
 }
+
+/* The projector pages set `inset: 0` in their own CSS, which comes later; keep them below the fixed top. */
+html .screen-page,
+html .winners-screen,
+html .emoji-screen,
+html .feud-screen {
+  top: var(--app-top-offset);
+}
+
+/* /board: the board box is as tall as the window minus the fixed top, and starts right below it. */
+html .app:has(.board-page) {
+  padding-top: 0;
+  margin-top: var(--app-top-offset);
+}

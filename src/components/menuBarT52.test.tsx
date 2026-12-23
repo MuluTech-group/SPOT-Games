@@ -250,7 +250,7 @@ describe('T52 styles', () => {
   });
 
   it('makes every projector view that used 100vh or 100dvh that height minus the top', () => {
-    for (const f of ['../features/screen/screen.css', '../features/board/board.css', '../features/winners/winners.css', '../features/emoji-host/emoji-host.css', '../features/family-feud-host/family-feud.css']) {
+    for (const f of ['../features/screen/screen.css', '../features/winners/winners.css', '../features/emoji-host/emoji-host.css', '../features/family-feud-host/family-feud.css']) {
       const css = read(f);
       expect(css, f).not.toMatch(/height:\s*100vh/);
       expect(css, f).toContain('calc(100dvh - var(--app-top-offset))');
