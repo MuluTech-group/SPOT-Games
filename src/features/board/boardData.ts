@@ -65,3 +65,44 @@ export function buildBoardRows(
 export function takeTop<T>(rows: readonly T[], top: number): T[] {
   return rows.slice(0, Math.max(0, top));
 }
+
+/** Display settings stored by the host page at /events/{eventId}/display (read only here). */
+export interface BoardDisplaySettings {
+  boardHidden?: unknown;
+  boardTopN?: unknown;
+}
+
+function isTrue(value: unknown): boolean {
+  return value === true || value === 'true' || value === 1 || value === '1';
+}
+
+/**
+ * Combines the URL parameters with the display settings saved by the host page.
+ * A URL parameter that is present and valid always wins:
+ * - ?top=N (positive integer) overrides boardTopN
+ * - ?hide=... overrides boardHidden (?hide=1 or ?hide=true hides, ?hide=0 or ?hide=false shows)
+ * Without a URL parameter, the stored setting is used, then the default (top 10, not hidden).
+ */
+export function resolveBoardOptions(search: string, display: BoardDisplaySettings | null | undefined): BoardOptions {
+  const params = new URLSearchParams(search);
+  const fallback = parseBoardOptions('');
+  let top = fallback.top;
+  const storedTop = Number(display?.boardTopN);
+  if (display?.boardTopN !== undefined && display?.boardTopN !== null && Number.isInteger(storedTop) && storedTop >= 1) {
+    top = storedTop;
+  }
+  const rawTop = params.get('top');
+  if (rawTop !== null && /^\d+$/.test(rawTop.trim()) && Number(rawTop.trim()) >= 1) {
+    top = Number(rawTop.trim());
+  }
+
+  let hidden = isTrue(display?.boardHidden);
+  const rawHide = params.get('hide');
+  if (rawHide !== null) {
+    const v = rawHide.trim().toLowerCase();
+    if (v === '1' || v === 'true') hidden = true;
+    else if (v === '0' || v === 'false' || v === '') hidden = false;
+  }
+  return { top, hidden };
+}
+
