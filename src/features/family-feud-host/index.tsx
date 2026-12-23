@@ -93,6 +93,12 @@ export const MAIN_BUTTON_COOLDOWN_MS = 700;
 /** After a one-by-one reveal tap finishes, ignore taps for this long so a double tap cannot reveal two answers. */
 export const REVEAL_BUTTON_COOLDOWN_MS = 400;
 
+/**
+ * After "Reveal next" or "Show all" is tapped, changes to "Reveal one by one" are ignored for this long:
+ * those buttons disappear once every answer is shown, so the second tap of a double tap can land on the checkbox.
+ */
+export const ONE_BY_ONE_IGNORE_MS = 600;
+
 /** Teams with a saved result for the current question; empty while scores are hidden. */
 function revealedRoundTeams(
   teams: Record<string, Team>,
@@ -124,6 +130,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const revealInFlight = useRef(false);
   const revealCooldownUntil = useRef(0);
   const revealTimer = useRef<number | null>(null);
+  const revealStepTappedAt = useRef(Number.NEGATIVE_INFINITY);
   const [oneByOne, setOneByOne] = useState<boolean>(() => readOneByOneChoice());
 
   useEffect(
@@ -160,6 +167,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   };
 
   const tapRevealStep = (showAll: boolean) => {
+    revealStepTappedAt.current = Date.now();
     if (revealInFlight.current || Date.now() < revealCooldownUntil.current) return;
     revealInFlight.current = true;
     setRevealBusy(true);
@@ -306,6 +314,11 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
               data-testid="feud-one-by-one"
               checked={oneByOne}
               onChange={(e) => {
+                if (Date.now() - revealStepTappedAt.current < ONE_BY_ONE_IGNORE_MS) {
+                  // Stray second tap of a double tap: keep the choice and put the checkbox back.
+                  e.target.checked = oneByOne;
+                  return;
+                }
                 setOneByOne(e.target.checked);
                 saveOneByOneChoice(e.target.checked);
               }}

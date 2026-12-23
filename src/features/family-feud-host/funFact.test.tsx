@@ -27,7 +27,7 @@ import {
   setResultsShown,
   startPractice,
 } from './feudGame';
-import FamilyFeudHostPage, { FeudProjectorView } from './index';
+import FamilyFeudHostPage, { FeudProjectorView, ONE_BY_ONE_IGNORE_MS } from './index';
 
 // All content below is generated fake data.
 const EVENT = 'feud-fact-test';
@@ -238,6 +238,38 @@ describe('T37 reveal one by one', () => {
     view.unmount();
     renderHost();
     expect(await screen.findByTestId('feud-one-by-one')).toBeChecked();
+  });
+
+  it('a stray tap on "Reveal one by one" right after "Show all" is ignored; a later tap toggles it', async () => {
+    await unlock();
+    await openQuestion(db, EVENT, Q1, 1000);
+    const user = userEvent.setup();
+    renderHost();
+    const box = await screen.findByTestId('feud-one-by-one');
+    await user.click(box);
+    expect(box).toBeChecked();
+    await user.click(screen.getByTestId('feud-main-button'));
+    await waitFor(async () => expect((await publicState()).board).toHaveLength(1));
+    await revealNextAnswer(db, EVENT);
+    const showAll = await screen.findByTestId('feud-show-all');
+    showAll.click();
+    await waitFor(async () => expect((await publicState()).board).toHaveLength(10));
+    await waitFor(() => expect(screen.queryByTestId('feud-reveal-steps')).toBeNull());
+
+    // Second tap of a double tap lands on the checkbox: ignored, still on and still saved as on.
+    const checkbox = screen.getByTestId('feud-one-by-one') as HTMLInputElement;
+    checkbox.click();
+    expect(checkbox).toBeChecked();
+    expect(window.localStorage.getItem(ONE_BY_ONE_KEY)).toBe('1');
+
+    // After the ignore window, the checkbox works normally again.
+    await new Promise((resolve) => setTimeout(resolve, ONE_BY_ONE_IGNORE_MS + 100));
+    await user.click(checkbox);
+    expect(checkbox).not.toBeChecked();
+    expect(window.localStorage.getItem(ONE_BY_ONE_KEY)).toBe('0');
+    await user.click(checkbox);
+    expect(checkbox).toBeChecked();
+    expect(window.localStorage.getItem(ONE_BY_ONE_KEY)).toBe('1');
   });
 });
 

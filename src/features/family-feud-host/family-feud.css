@@ -152,46 +152,52 @@
  * nothing below selects or restyles .feud-screen itself.
  */
 .feud-results-stage {
+  /* Size container: the text below is sized from the stage's own width (cqi), not the window,
+     because on /host/family-feud?view=screen the stage sits in the narrow app column (max 960 px)
+     while vh/vw keep growing with the window. */
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   align-items: center;
-  gap: 3vh 4vw;
+  gap: min(3vh, 1.5rem) min(4vw, 3rem);
   width: 100%;
-  margin-top: 3vh;
+  margin-top: min(3vh, 1.5rem);
   box-sizing: border-box;
 }
 .feud-results-stage-fact {
-  flex: 1 1 45%;
-  max-width: 60%;
+  /* Side by side with "Best this round" while both fit; otherwise the fact takes the full width. */
+  flex: 1 1 22rem;
+  max-width: 100%;
   min-width: 0;
 }
 .feud-results-stage-fact-text {
   margin: 0;
-  font-size: min(5.5vh, 4vw);
+  font-size: clamp(1.25rem, min(5.5vh, 4vw, 4.5cqi), 3.75rem);
   line-height: 1.25;
   font-style: italic;
   overflow-wrap: anywhere;
 }
 .feud-results-stage-source {
-  margin: 1.2vh 0 0;
-  font-size: min(3vh, 2.2vw);
+  margin: min(1.2vh, 0.6rem) 0 0;
+  font-size: clamp(1rem, min(3vh, 2.2vw, 2.6cqi), 2rem);
   opacity: 0.8;
   overflow-wrap: anywhere;
 }
 .feud-results-stage-best {
   flex: 0 1 auto;
+  max-width: 100%;
   min-width: 0;
 }
 .feud-results-stage-best h2 {
-  margin: 0 0 1vh;
-  font-size: min(4.5vh, 3.2vw);
+  margin: 0 0 min(1vh, 0.5rem);
+  font-size: clamp(1.15rem, min(4.5vh, 3.2vw, 3.8cqi), 3rem);
 }
 .feud-results-stage-best ol {
   list-style: none;
   margin: 0;
   padding: 0;
-  font-size: min(4.5vh, 3.2vw);
+  font-size: clamp(1.15rem, min(4.5vh, 3.2vw, 3.8cqi), 3rem);
   line-height: 1.4;
   text-align: left;
   overflow-wrap: anywhere;
