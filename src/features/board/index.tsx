@@ -4,7 +4,14 @@ import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
 import { ConnectionBadge } from '../../components/ConnectionBadge';
 import type { ScoreEntry, Settings, Team } from '../../lib/domain/types';
-import { HIDDEN_MESSAGE, buildBoardRows, parseBoardOptions, takeTop, type BoardRow } from './boardData';
+import {
+  HIDDEN_MESSAGE,
+  buildBoardRows,
+  resolveBoardOptions,
+  takeTop,
+  type BoardDisplaySettings,
+  type BoardRow,
+} from './boardData';
 import { useDbValue, useFlipReorder, usePrefersReducedMotion } from './useBoard';
 import './board.css';
 
@@ -48,8 +55,9 @@ function BoardRowItem({ row }: { row: BoardRow }) {
 /** Public, read-only projector leaderboard at /board. */
 export default function BoardPage({ db = appDb, eventId = EVENT_ID }: BoardPageProps) {
   const { search } = useLocation();
-  const { top, hidden } = useMemo(() => parseBoardOptions(search), [search]);
   const base = 'events/' + eventId;
+  const display = useDbValue<BoardDisplaySettings>(db, base + '/display');
+  const { top, hidden } = useMemo(() => resolveBoardOptions(search, display.value), [search, display.value]);
   const teams = useDbValue<Record<string, Team>>(db, base + '/teams');
   const scoreLog = useDbValue<Record<string, ScoreEntry>>(db, base + '/scoreLog');
   const settings = useDbValue<Settings>(db, base + '/settings');
