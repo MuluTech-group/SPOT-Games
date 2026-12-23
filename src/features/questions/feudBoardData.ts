@@ -462,8 +462,8 @@ export function parseFeudImport(text: string): FeudImport {
   let rawLists: unknown;
   if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
     const obj = parsed as { questions?: unknown; wordLists?: unknown };
-    if (!('questions' in obj) && !('wordLists' in obj)) return fail(['Expected { "questions": [...], "wordLists": { ... } }.']);
-    rawQuestions = obj.questions ?? [];
+    if (!('questions' in obj) || obj.questions === null || obj.questions === undefined) return fail(['Expected a "questions" list: { "questions": [...], "wordLists": { ... } }. Nothing was imported.']);
+    rawQuestions = obj.questions;
     rawLists = obj.wordLists;
   }
   const errors: string[] = [];
@@ -474,6 +474,7 @@ export function parseFeudImport(text: string): FeudImport {
       ? Object.entries(rawQuestions as Record<string, unknown>).map(([id, v]) => (v && typeof v === 'object' ? { id, ...(v as object) } : v))
       : null;
   if (qList === null) errors.push('"questions" must be a list.');
+  else if (qList.length === 0) errors.push('The file has no questions, so nothing was imported (this would erase every saved question).');
   const seen = new Set<string>();
   (qList ?? []).forEach((raw: unknown, i: number) => {
     const label = 'Question ' + (i + 1);

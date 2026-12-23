@@ -215,6 +215,9 @@ describe('Family Feud tab: import and export', () => {
 
   it('reports bad JSON without changing anything', () => {
     expect(parseFeudImport('{nope').ok).toBe(false);
+    expect(parseFeudImport(JSON.stringify({ wordLists: { only: { label: 'Fake only', words: ['a'] } } })).ok).toBe(false);
+    expect(parseFeudImport('[]').ok).toBe(false);
+    expect(parseFeudImport(JSON.stringify({ questions: [] })).ok).toBe(false);
     expect(parseFeudImport(JSON.stringify({ questions: [{ id: 'a', text: '' }] })).ok).toBe(false);
   });
 });
