@@ -18,7 +18,7 @@ import {
   levelScoring,
   validateEmojiContent,
 } from './emojiData';
-import { lockQuestion, nextQuestion, openQuestion, revealQuestion, submitAnswer } from './emojiGame';
+import { endTimeEarly, lockQuestion, nextQuestion, openQuestion, revealQuestion, submitAnswer } from './emojiGame';
 import EmojiHostPage from './index';
 import EmojiPanel from '../emoji-panel';
 
@@ -460,5 +460,40 @@ describe('host page', () => {
       await revealQuestion(db, EVENT);
     });
     expect(await screen.findByTestId('emoji-screen-answer')).toHaveTextContent('Answer: A. Fake A');
+  });
+});
+
+describe('T48 answer clock tolerance (architect check)', () => {
+  it('an answer saved 200 ms "after" the lock because of clock difference still counts, and one sent after the lock is still refused', async () => {
+    await openQuestion(db, EVENT, 'fake-2', 1000);
+    expect(await submitAnswer(db, EVENT, 'fake-2', teamIds[0], 'B', () => 1500)).toBe('saved');
+    await endTimeEarly(db, EVENT, 2000);
+    const state = (await db.get<{ opensAt: number; endsAt: number }>(base + '/games/emoji'))!;
+    expect(state.endsAt).toBe(2000);
+    // The phone clock is 200 ms ahead: its saved answer is stamped after the host's lock time.
+    await db.update(base + '/submissions/emoji/fake-2/' + teamIds[0], { at: state.endsAt + 200 });
+    // A phone clock 200 ms behind stamps an answer just before opensAt.
+    await db.set(base + '/submissions/emoji/fake-2/' + teamIds[1], { choice: 'B', at: state.opensAt - 200 });
+    // Sent after the lock: refused, nothing saved.
+    expect(await submitAnswer(db, EVENT, 'fake-2', teamIds[2], 'B', () => 2500)).toBe('not-open');
+    expect(await db.get(base + '/submissions/emoji/fake-2/' + teamIds[2])).toBeNull();
+
+    await revealQuestion(db, EVENT, 3000);
+    const l = await log();
+    const pts = (t: string) => Object.values(l).filter((e) => e.teamId === t && !e.undone && !e.undoOf).map((e) => e.points);
+    expect(pts(teamIds[0]).length).toBe(1);
+    expect(pts(teamIds[0])[0]).toBeGreaterThan(0);
+    expect(pts(teamIds[1])[0]).toBe(pts(teamIds[0])[0]);
+    expect(pts(teamIds[2]).filter((p) => p > 0)).toEqual([]);
+  });
+
+  it('isAnswerInTime allows 1 s of clock difference on each side and no more', async () => {
+    const { isAnswerInTime } = await import('./emojiData');
+    const st = { opensAt: 10_000, endsAt: 20_000 } as Parameters<typeof isAnswerInTime>[1];
+    expect(isAnswerInTime({ choice: 'A', at: 20_200 }, st)).toBe(true);
+    expect(isAnswerInTime({ choice: 'A', at: 21_000 }, st)).toBe(true);
+    expect(isAnswerInTime({ choice: 'A', at: 21_001 }, st)).toBe(false);
+    expect(isAnswerInTime({ choice: 'A', at: 9_800 }, st)).toBe(true);
+    expect(isAnswerInTime({ choice: 'A', at: 8_999 }, st)).toBe(false);
   });
 });

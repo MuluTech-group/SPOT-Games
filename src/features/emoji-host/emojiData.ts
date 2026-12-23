@@ -391,11 +391,19 @@ export function teamQuestionPoints(
     .reduce((sum, e) => sum + (Number(e.points) || 0), 0);
 }
 
-/** True when an answer arrived in time: not before opensAt and not after endsAt. */
+/**
+ * Clock tolerance for answer times. at is stamped with the phone's clock, while opensAt and
+ * endsAt come from the host, so a phone clock a little ahead or behind must not lose points.
+ * Answers sent after the lock are still refused when they are sent (submitAnswer returns
+ * 'not-open' or 'late'), so this does not let late answers in.
+ */
+export const ANSWER_TIME_TOLERANCE_MS = 1000;
+
+/** True when an answer arrived in time: not before opensAt and not after endsAt, with a 1 s clock tolerance. */
 export function isAnswerInTime(answer: EmojiAnswer | null | undefined, state: EmojiGameState): boolean {
   if (!answer || typeof answer.at !== 'number') return false;
-  if (state.opensAt !== null && answer.at < state.opensAt) return false;
-  if (state.endsAt !== null && answer.at > state.endsAt) return false;
+  if (state.opensAt !== null && answer.at < state.opensAt - ANSWER_TIME_TOLERANCE_MS) return false;
+  if (state.endsAt !== null && answer.at > state.endsAt + ANSWER_TIME_TOLERANCE_MS) return false;
   return true;
 }
 
