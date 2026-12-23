@@ -110,3 +110,12 @@ The rules are NOT published automatically by a deploy. The owner publishes them 
 Note: verse submissions now live under `submissions/verse/{teamId}` instead of
 `games/verse/submissions`. Submissions saved at the old place before this change are not shown
 after it; finish or archive an event before switching.
+
+## Free Firebase plan (Spark) limits
+
+Keep these two limits of the free Firebase Spark plan in mind during testing and on event night:
+
+- **100 new accounts per hour per IP address (Authentication):** Firebase limits new account creation — including anonymous sign-in — to 100 per hour from a single IP address. Every fresh browser profile (incognito window, cleared storage, or automated browser context without a persisted profile) creates a new anonymous account. If you hit this limit, anonymous sign-in fails and the app shows "Cannot reach the event data. Trying again..." until the limit resets.
+  - **Testing tip:** Automated or manual tests that open a live site should reuse one signed-in browser profile where possible so they do not use up the 100 accounts/hour quota.
+  - **Event night tip:** Guests who only view the projector do not open the app on their phones. Only team leaders (about 30) and staff devices sign in.
+- **100 simultaneous connections (Realtime Database):** The free Spark plan allows at most 100 simultaneous connections to Realtime Database per database instance. Every open tab or device connected to the event (staff phones, team leader phones, projector `/board` or `/screen`) counts toward this limit. If more than 100 devices need to be connected at once, upgrade the Firebase project to the Blaze plan before the event.

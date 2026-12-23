@@ -9,7 +9,7 @@ import { ConnectionBadge } from './ConnectionBadge';
  * text instead of a link to the staff home page, and on the projector
  * leaderboard (/board) the whole header (and its pattern border) is hidden.
  */
-export function AppHeader({ db }: { db: Pick<Db, 'subscribeConnection'> }) {
+export function AppHeader({ db }: { db: Pick<Db, 'subscribeConnection' | 'subscribeError'> }) {
   const { pathname } = useLocation();
   const [params] = useSearchParams();
   // Projector views (?view=screen) are shown to the audience, so they never show Help.
