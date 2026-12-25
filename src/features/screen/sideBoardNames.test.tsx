@@ -96,7 +96,18 @@ describe('side leaderboard team names (#148, #154)', () => {
     const css = readFileSync(resolve(__dirname, 'side-board.css'), 'utf8');
     expect(css).toMatch(/\.side-board \.side-board-team-base \{[^}]*flex: 0 0 auto;/);
     expect(css).toMatch(/\.side-board \.side-board-team-nick \{[^}]*text-overflow: ellipsis;/);
-    expect(css).toMatch(/\.side-board \.side-board-team-cell \.board-delta \{[^}]*position: absolute;/);
     expect(css).toContain('font-size: clamp(20px, min(2.85vh, 1.64vw), 30px);');
+  });
+
+  it('keeps the badge in the normal flow, so it always has its own room beside the name', () => {
+    const css = readFileSync(resolve(__dirname, 'side-board.css'), 'utf8');
+    const badge = [...css.matchAll(/\.side-board \.side-board-team-cell \.board-delta \{([^}]*)\}/g)].map((m) => m[1]).join('\n');
+    expect(badge).toMatch(/position: static;/);
+    expect(badge).toMatch(/flex: none;/);
+    expect(badge).not.toMatch(/position: absolute;/);
+    // The old fix reserved a fixed 2.6em, which a wide badge such as "+100" could outgrow.
+    expect(css).not.toContain('padding-right: 2.6em;');
+    // While the badge shows, the team cell also uses the place of the rank number.
+    expect(css).toMatch(/\.side-board \.side-board-row:has\(\.board-delta\) \{[^}]*grid-template-columns: 0 minmax\(0, 1fr\)/);
   });
 });

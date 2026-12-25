@@ -305,14 +305,28 @@
   white-space: pre;
 }
 
-.side-board .side-board-team-cell .board-delta {
-  position: absolute;
-  right: -0.2em;
-  top: 50%;
-  transform: translateY(-50%);
+/* While the badge shows, the rank number steps aside and the team cell takes its place,
+   so the name starts at the left edge of the row. */
+.side-board .side-board-row:has(.board-delta) {
+  grid-template-columns: 0 minmax(0, 1fr) clamp(52px, 6.4vh, 72px) clamp(52px, 6.4vh, 72px);
+  column-gap: 0;
 }
 
-/* While the badge shows, a long nickname ends before the badge instead of running under it. */
-.side-board .side-board-team-cell:has(.board-delta) .side-board-team {
-  padding-right: 2.6em;
+.side-board .side-board-row:has(.board-delta) .side-board-rank {
+  visibility: hidden;
+}
+
+.side-board .side-board-team-cell:has(.board-delta) {
+  margin-left: -1px;
+  padding-left: 0.1em;
+  padding-right: 0.05em;
+}
+
+/* The badge stays in the normal flow at the right end of the team cell, so it always
+   keeps its own room, however wide it is, and can never lie over the name. */
+.side-board .side-board-team-cell .board-delta {
+  position: static;
+  flex: none;
+  margin-left: 0.2em;
+  padding: 0.05em 0.2em;
 }
