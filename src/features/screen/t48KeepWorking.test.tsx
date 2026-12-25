@@ -108,6 +108,7 @@ describe('T48 must keep working: Close game on /host during Family Feud', () => 
     expect((await feudGame.revealAnswer(db, EVENT, 3)).ok).toBe(true);
     expect(activeFeud(await log())).toHaveLength(0);
     const user = userEvent.setup();
+    await waitFor(() => expect(within(feudHost.container).getByTestId('feud-main-button')).toBeEnabled(), { timeout: 3000 });
     await user.click(within(feudHost.container).getByTestId('feud-main-button'));
     await waitFor(async () => expect(activeFeud(await log())).toHaveLength(2));
     const l = await log();
