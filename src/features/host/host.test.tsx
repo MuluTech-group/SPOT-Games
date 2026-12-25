@@ -89,7 +89,7 @@ describe('CSV builders', () => {
     const log = await db.get<Record<string, ScoreEntry>>(base + '/scoreLog');
     const rows = buildTeamRows(teams, guests, log, []);
     const csv = buildTeamsCsv(rows);
-    expect(csv.startsWith('\uFEFFteam,member names,leader,team number,packet\r\n')).toBe(true);
+    expect(csv.startsWith('\uFEFFteam,member names,leader,team number,packet,nickname\r\n')).toBe(true);
     const lines = csv.trim().split('\r\n');
     expect(lines).toHaveLength(1 + Object.keys(teams ?? {}).length);
     for (const row of rows) {
@@ -97,7 +97,7 @@ describe('CSV builders', () => {
       expect(line).toBeDefined();
       for (const m of row.members) expect(line).toContain(m);
       expect(row.leaderName).not.toBe('');
-      expect(line?.endsWith(',' + row.leaderName + ',' + row.teamNumber + ',' + (row.packetNumber ?? ''))).toBe(true);
+      expect(line?.endsWith(',' + row.leaderName + ',' + row.teamNumber + ',' + (row.packetNumber ?? '') + ',' + (row.nickname ?? ''))).toBe(true);
     }
   });
 

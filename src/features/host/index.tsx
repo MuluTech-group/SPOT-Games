@@ -40,6 +40,10 @@ import {
   type TeamMap,
 } from './hostData';
 import { NightPlanCard } from './NightPlanCard';
+import { NicknameControls } from './NicknameControls';
+import TeamLabel from '../../components/TeamLabel';
+import { useNicknames } from '../../components/useNicknames';
+import { formatTeamLabel } from '../../lib/domain/nickname';
 import { AutoBackupSwitch } from '../event-tools/AutoBackupSwitch';
 import './host.css';
 
@@ -86,6 +90,7 @@ function HostContent({
   const display = normalizeDisplay(displayRaw.value);
   const presence = useDbValue<PresenceMap>(db, eventPath('presence', eventId));
   const now = useNow(db, 5000);
+  const nicknames = useNicknames(db, eventId);
 
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -108,7 +113,7 @@ function HostContent({
   function onExport() {
     setError(null);
     try {
-      download('teams.csv', buildTeamsCsv(rows));
+      download('teams.csv', buildTeamsCsv(rows.map((r) => ({ ...r, nickname: nicknames.of(r.id) ?? '' }))));
       download('scores.csv', buildScoresCsv(scoreLog.value, teams.value));
       setStatus('Downloaded teams.csv and scores.csv.');
     } catch (e) {
@@ -179,7 +184,7 @@ function HostContent({
                       style={r.colorHex ? { backgroundColor: r.colorHex } : undefined}
                       aria-hidden="true"
                     />
-                    {r.name}
+                    <TeamLabel team={teams.value?.[r.id] ?? { name: r.name }} nickname={nicknames.of(r.id)} on={nicknames.on} staff />
                     <span className="host-leader-page" data-testid="host-team-leader-page">
                       {isLeaderConnected(presence.value, r.id, now) ? (
                         <span className="host-leader-connected">Leader page connected</span>
@@ -240,6 +245,8 @@ function HostContent({
           Export
         </button>
       </section>
+
+      <NicknameControls db={db} eventId={eventId} teams={teams.value} />
 
       <AutoBackupSwitch db={db} eventId={eventId} />
     </section>
@@ -542,12 +549,14 @@ function ScoreFeed({
   onError: (m: string | null) => void;
   onStatus: (m: string | null) => void;
 }) {
+  const feedNicknames = useNicknames(db, eventId);
   const id = useId();
   const feed = feedEntries(log);
   const [pendingUndo, setPendingUndo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const teamName = (tid: string) => teams?.[tid]?.name ?? tid;
+  const teamName = (tid: string) =>
+    teams?.[tid] ? formatTeamLabel(teams[tid], feedNicknames.of(tid), { on: feedNicknames.on, staff: true }) : tid;
 
   async function confirmUndo() {
     if (!pendingUndo) return;

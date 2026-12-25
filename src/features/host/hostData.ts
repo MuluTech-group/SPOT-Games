@@ -101,6 +101,8 @@ export interface TeamRow {
   teamNumber: number;
   packetNumber: number | null;
   createdAt: number;
+  /** Team nickname, for the teams export. */
+  nickname?: string;
 }
 
 function guestsOf(guests: GuestMap, teamId: string): { id: string; guest: Guest }[] {
@@ -289,7 +291,7 @@ export function toCsv(rows: readonly (readonly unknown[])[]): string {
   return '\uFEFF' + rows.map((row) => row.map(csvField).join(',')).join('\r\n') + '\r\n';
 }
 
-export const TEAMS_CSV_HEADER = ['team', 'member names', 'leader', 'team number', 'packet'] as const;
+export const TEAMS_CSV_HEADER = ['team', 'member names', 'leader', 'team number', 'packet', 'nickname'] as const;
 
 /** teams.csv: team, member names (separated by "; "), leader. */
 export function buildTeamsCsv(rows: readonly TeamRow[]): string {
@@ -299,6 +301,7 @@ export function buildTeamsCsv(rows: readonly TeamRow[]): string {
       r.leaderName,
       r.teamNumber || '',
       r.packetNumber ?? '',
+      r.nickname ?? '',
     ])]);
 }
 

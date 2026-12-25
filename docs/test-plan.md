@@ -469,3 +469,35 @@ Run locally with `npm run test:e2e` (needs Java for the Firebase emulators and `
 | Every page: no browser errors, no sideways scrolling, projector overflow | by hand (planned for the second e2e pull request) |
 
 The other numbered items in this plan stay **by hand** until an end to end test covers them.
+
+## Team nicknames (T47, #112)
+
+Use made-up nicknames only.
+
+1. On a leader page, find the "Team nickname" card. Type a nickname of 2 to 20 characters and tap Save.
+   - Expected: the page asks "Save this nickname? You can't change it later". After confirming, the nickname is saved and the text box goes away. The leader cannot change or remove it.
+   - Result: PASS / FAIL
+2. Try a nickname shorter than 2 or longer than 20 characters, a name that looks like a team name ("Blue", "Blue-2", "Team 7"), and a nickname another team already has (ignoring case, spaces and accents).
+   - Expected: each is refused with a clear message. A taken name says "Team name is already taken. Please pick another name."
+   - Result: PASS / FAIL
+3. On a phone that is view only after passing leadership, open the team page.
+   - Expected: that phone cannot set or change the nickname.
+   - Result: PASS / FAIL
+4. With a nickname saved, look at the leaderboard, the big screen and the winners screen.
+   - Expected: the team shows as "Team 7 Lions" on its wristband color. A team without a nickname still shows "Team 7 Blue", as before. Saving or removing a nickname updates these screens without a reload.
+   - Result: PASS / FAIL
+5. Look at check-in, Score, Early arrival and the Host team list.
+   - Expected: staff see "Team 7 Blue (Lions)". Searching on Score and check-in finds the nickname.
+   - Result: PASS / FAIL
+6. On `/host`, turn the "Nicknames" switch off, then on.
+   - Expected: it is on by default. When off, every page hides nicknames at once and teams look as before.
+   - Result: PASS / FAIL
+7. On `/host`, tap "Remove nickname" for a team, then "Allow again".
+   - Expected: the nickname disappears everywhere, the name is free for another team, and that team cannot set a new nickname until the host taps "Allow again".
+   - Result: PASS / FAIL
+8. On `/host`, tap Export.
+   - Expected: teams.csv has a nickname column.
+   - Result: PASS / FAIL
+9. Start fresh, and back up and restore the event.
+   - Expected: nicknames, nickname blocks and the nickname index are archived and cleared by Start fresh, and are included in backup and restore.
+   - Result: PASS / FAIL

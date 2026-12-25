@@ -7,6 +7,8 @@ import { scoreLogPath } from '../../lib/domain/score';
 import { earlyArrivalClosedPath, readTeamSize } from '../../lib/domain/teams';
 import type { Guest, Team } from '../../lib/domain/types';
 import { buildEarlyArrivalView, type MapOf, type ScoreLogMap } from './earlybirdData';
+import TeamLabel from '../../components/TeamLabel';
+import { useNicknames } from '../../components/useNicknames';
 import './earlybird.css';
 
 export interface EarlyBirdPageProps {
@@ -40,6 +42,7 @@ function formatTime(ms: number): string {
 }
 
 function EarlyBirdContent({ db, eventId }: { db: Db; eventId: string }) {
+  const nicknames = useNicknames(db, eventId);
   const id = useId();
   const teamsRes = useDbValue<MapOf<Team>>(db, eventPath('teams', eventId));
   const guestsRes = useDbValue<MapOf<Guest>>(db, eventPath('guests', eventId));
@@ -96,7 +99,7 @@ function EarlyBirdContent({ db, eventId }: { db: Db; eventId: string }) {
                 {fullTeams.map((row) => (
                   <tr key={row.teamId} className={row.undone ? 'is-undone' : undefined}>
                     <td>{row.place}</td>
-                    <td>{row.teamName}</td>
+                    <td><TeamLabel team={{ name: row.teamName }} nickname={nicknames.of(row.teamId)} on={nicknames.on} staff /></td>
                     <td>{formatTime(row.filledAt)}</td>
                     <td>
                       +{row.points}
@@ -129,7 +132,7 @@ function EarlyBirdContent({ db, eventId }: { db: Db; eventId: string }) {
               <tbody>
                 {notFullTeams.map((row) => (
                   <tr key={row.teamId} className={row.closingUndone ? 'is-undone' : undefined}>
-                    <td>{row.teamName}</td>
+                    <td><TeamLabel team={{ name: row.teamName }} nickname={nicknames.of(row.teamId)} on={nicknames.on} staff /></td>
                     <td>
                       {row.memberCount} / {row.teamSize}
                     </td>

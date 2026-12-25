@@ -34,7 +34,7 @@
   --board-cell-border: var(--color-ivory-dark);
   --board-total-bg: #fdf3d0;
   --board-total-border: var(--color-gold);
-  --board-grid-cols: 3.6rem minmax(13rem, 1.85fr) repeat(4, minmax(5.5rem, 1fr)) minmax(5.8rem, 1fr);
+  --board-grid-cols: 3.6rem minmax(18rem, 2.6fr) repeat(4, minmax(4.6rem, 0.8fr)) minmax(5rem, 0.85fr);
 
   display: flex;
   flex-direction: column;
@@ -90,7 +90,7 @@
 }
 
 .board-table.has-other {
-  --board-grid-cols: 3.4rem minmax(12rem, 1.75fr) repeat(4, minmax(5rem, 1fr)) minmax(5.4rem, 1fr) minmax(4.8rem, 0.85fr);
+  --board-grid-cols: 3.4rem minmax(17rem, 2.4fr) repeat(4, minmax(4.2rem, 0.75fr)) minmax(4.8rem, 0.8fr) minmax(4.2rem, 0.7fr);
 }
 
 .board-table-head {
