@@ -14,6 +14,7 @@ import {
   isSubmitted,
   feudGamePath,
   isPractice,
+  isPracticeAnswerOfRound,
   practiceRoundOf,
   feudSubmissionPath,
   localBoxesKey,
@@ -75,7 +76,7 @@ export const SUBMIT_NOT_SENT =
   'Your Submit was not sent before time ran out. Answers saved before that still count, without the speed bonus.';
 
 /** Everything a phone saves for one question. After a write with submittedAt the database takes no more changes. */
-type FeudDraft = Pick<FeudSubmission, 'boxes' | 'submittedAt'>;
+type FeudDraft = Pick<FeudSubmission, 'boxes' | 'submittedAt' | 'practiceRound'>;
 
 /**
  * Leader panel for Family Feud. Registered in team-page/gamePanels.ts.
@@ -111,6 +112,9 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
   const owner = useRef<{ path: string; key: string } | null>(null);
 
   // Each practice round gets its own copy on the phone, so a new practice starts empty.
+  // #150: practice answers carry the id of the round they were typed in.
+  const roundTag = (): Pick<FeudDraft, 'practiceRound'> => (practice ? { practiceRound } : {});
+
   const localKey = questionId
     ? localBoxesKey(eventId, questionId, team.id) + (practice ? ':r' + practiceRound : '')
     : '';
@@ -126,15 +130,19 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
   // The check on updatedAt only applies while the new practice round is open. A practice
   // reveal writes a result for every team, also for a team that never saved (so it has no
   // updatedAt); once the round is no longer open, that result must still be shown.
+  // #150: an answer saved with the id of another practice round never belongs to this one.
+  const otherRoundSub =
+    practice && sub.value !== null && !isPracticeAnswerOfRound(sub.value, practiceRound);
   const stalePracticeSub =
-    practice &&
+    otherRoundSub ||
+    (practice &&
     sub.value !== null &&
     ((state.status === 'open' && state.opensAt !== null && rawRemoteAt < state.opensAt) ||
       (state.status === 'open' && sub.value.result != null) ||
       (loadedFor !== null &&
         loadedFor !== loadKey &&
         questionId !== null &&
-        loadedFor.startsWith(questionId + ':' + team.id + ':r')));
+        loadedFor.startsWith(questionId + ':' + team.id + ':r'))));
   const effectiveSub = stalePracticeSub ? null : sub.value;
   const canLoad = Boolean(questionId) && sub.loaded && loadedFor !== loadKey && boxCount > 0;
   const [restoreLocal, setRestoreLocal] = useState(false);
@@ -164,12 +172,12 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
     }
     const prev = owner.current;
     if (dirty.current && prev && prev.path !== subPath) {
-      void db.update(prev.path, { ...latest.current, updatedAt: db.now() }).catch(() => {
+      void db.update(prev.path, { ...latest.current, ...(practice ? { practiceRound } : {}), updatedAt: db.now() }).catch(() => {
         // Offline: the previous team's copy on the phone keeps the text.
       });
     }
     dirty.current = false;
-  }, [loadKey, loadedFor, db, subPath]);
+  }, [loadKey, loadedFor, db, subPath, practice, practiceRound]);
 
   useEffect(() => {
     if (loadedFor === null) return;
@@ -192,14 +200,23 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
   const editable = !locked && !submitted;
   // For the timers below, which outlive a render.
   const teamSubmittedRef = useRef(false);
+  const otherRoundRef = useRef(false);
   useEffect(() => {
     teamSubmittedRef.current = teamSubmitted;
   }, [teamSubmitted]);
+  useEffect(() => {
+    otherRoundRef.current = otherRoundSub;
+  }, [otherRoundSub]);
+
+  // #150: practice answers carry the id of the round they were typed in.
 
   const save = (draft: FeudDraft) => {
     // Nothing may change after a Submit, also when another phone of the team pressed it.
     if (!questionId || teamSubmittedRef.current) return;
-    db.update(subPath, { ...draft, updatedAt: db.now() })
+    // #150: an update keeps children it does not name, so a Submit left by an earlier practice
+    // round is removed unless this draft is submitted itself.
+    const clearOldSubmit = otherRoundRef.current && draft.submittedAt === undefined ? { submittedAt: null } : {};
+    db.update(subPath, { ...draft, ...roundTag(), ...clearOldSubmit, updatedAt: db.now() })
       .then(() => {
         // Typed again (or submitted) while this was on its way: the newer draft still has to be sent.
         if (latest.current !== draft) return;
@@ -256,6 +273,21 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
     return () => window.clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locked, questionId, loadedFor]);
+
+  // #150: a queued write from an earlier practice round can land late and overwrite this team's
+  // answer on the shared practice path. While this round is open, save this round's answer again.
+  // The database rules refuse the old write once the new round has started; this covers an old
+  // write that landed before that, or a rules set that still lets it in.
+  const overwrittenByOldRound =
+    otherRoundSub && phase === 'open' && !locked && loadedFor !== null && loadedFor === loadKey && Boolean(boxes);
+  useEffect(() => {
+    if (!overwrittenByOldRound || !boxes) return;
+    const draft: FeudDraft = { ...latest.current, boxes };
+    latest.current = draft;
+    dirty.current = true;
+    save(draft);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overwrittenByOldRound, sub.value]);
 
   if (!game.loaded) return <p className="muted">Loading…</p>;
 

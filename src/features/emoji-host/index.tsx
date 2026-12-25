@@ -32,6 +32,8 @@ import {
   inStepCooldown,
   isAnswerInTime,
   isPractice,
+  practiceAnswersOfRound,
+  practiceRoundOf,
   levelLabel,
   normalizeGameState,
   playOrder,
@@ -103,7 +105,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const timers = useValue<TimerSettings>(db, eventPath('settings/timers', eventId));
   const teams = useValue<Record<string, Team>>(db, eventPath('teams', eventId)) ?? {};
   const log = useValue<Record<string, ScoreEntry>>(db, eventPath('scoreLog', eventId)) ?? {};
-  const answers =
+  const answersAll =
     useValue<Record<string, EmojiAnswer>>(
       db,
       practice
@@ -112,6 +114,8 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
           ? emojiAnswersPath(eventId, state.currentQuestionId)
           : eventPath('submissions/emoji/_none', eventId),
     ) ?? {};
+  // #150: in practice only answers saved with the current practice round id count.
+  const answers = practice ? practiceAnswersOfRound(answersAll, practiceRoundOf(rawState)) : answersAll;
   const currentRevealed =
     useValue<unknown>(
       db,
@@ -432,7 +436,7 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
   const practice = isPractice(rawState);
   const current = practice ? PRACTICE_EMOJI_QUESTION : realCurrent;
   const teams = useValue<Record<string, Team>>(db, eventPath('teams', eventId)) ?? {};
-  const answers =
+  const answersAll =
     useValue<Record<string, EmojiAnswer>>(
       db,
       practice
@@ -441,6 +445,8 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
           ? emojiAnswersPath(eventId, state.currentQuestionId)
           : eventPath('submissions/emoji/_none', eventId),
     ) ?? {};
+  // #150: in practice only answers saved with the current practice round id count.
+  const answers = practice ? practiceAnswersOfRound(answersAll, practiceRoundOf(rawState)) : answersAll;
   const now = useNow(db, 250);
   const phase = effectivePhase(state, now);
   const revealed = phase === 'revealed';

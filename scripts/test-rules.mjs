@@ -319,6 +319,45 @@ async function run() {
   await expectRead('anon still cannot read the verse game as a whole', anon, e + '/games/verse', false);
   await expectRead('anon cannot read archived points', anon, 'events/' + EVENT + '-archive-1/games/verse/points', false);
 
+  console.log('# Practice round ids (#150)');
+  {
+    const r1 = now - 500000;
+    const r2 = now - 100000;
+    // Family Feud practice, round r2 open.
+    await adminSet(e + '/games/family-feud', { status: 'open', questionId: 'practice', practice: true, practiceRound: r2, opensAt: now - 1000, endsAt: now + 600000 });
+    const fp = e + '/submissions/family-feud/practice/t1';
+    await expectWrite('#150 feud: practice answer with the current round id is saved', anon, fp, { boxes: ['fake'], updatedAt: now, practiceRound: r2 }, true, 'update');
+    await expectWrite('#150 feud: practice answer from an earlier round is refused', anon, fp, { boxes: ['old'], updatedAt: now, practiceRound: r1 }, false, 'update');
+    await adminSet(fp, null);
+    await expectWrite('#150 feud: practice answer without a round id is refused', anon, fp, { boxes: ['old'], updatedAt: now }, false);
+    await expectWrite('#150 feud: practice answer with a text round id is refused', anon, fp, { boxes: ['old'], updatedAt: now, practiceRound: String(r2) }, false, 'update');
+    await adminSet(fp, { boxes: ['old'], updatedAt: now - 400000, submittedAt: now - 400000, practiceRound: r1 });
+    await expectWrite('#150 feud: a Submit left by an earlier round does not lock the current round', anon, fp, { boxes: ['fake'], updatedAt: now, practiceRound: r2, submittedAt: null }, true, 'update');
+    await expectWrite('#150 feud: practice Submit with the current round id is saved', anon, fp, { boxes: ['fake'], updatedAt: now, submittedAt: now, practiceRound: r2 }, true, 'update');
+    await expectWrite('#150 feud: nothing changes after a Submit in the same round', anon, fp, { boxes: ['again'], updatedAt: now, practiceRound: r2 }, false, 'update');
+    await expectWrite('#150 feud: an earlier round write cannot replace a submitted answer of this round', anon, fp, { boxes: ['old'], updatedAt: now, practiceRound: r1 }, false, 'update');
+    await adminSet(e + '/submissions/family-feud/practice', null);
+    await adminSet(e + '/games/family-feud', { status: 'open', questionId: 'f1', opensAt: now - 1000, endsAt: now + 600000 });
+    await adminSet(e + '/submissions/family-feud/f1/t1', null);
+    await expectWrite('#150 feud: a real question refuses a practice round id', anon, e + '/submissions/family-feud/f1/t1', { boxes: ['x'], updatedAt: now, practiceRound: r2 }, false, 'update');
+    await expectWrite('#150 feud: a real question still saves boxes as before', anon, e + '/submissions/family-feud/f1/t1', { boxes: ['x'], updatedAt: now }, true, 'update');
+
+    // Emoji practice, round r2 open.
+    await adminSet(e + '/games/emoji', { status: 'open', currentQuestionId: 'practice', practice: true, practiceRound: r2, opensAt: now - 1000, endsAt: now + 600000 });
+    const ep = e + '/submissions/emoji/practice/t1';
+    await expectWrite('#150 emoji: practice answer with the current round id is saved', anon, ep, { choice: 'A', at: now, practiceRound: r2 }, true);
+    await expectWrite('#150 emoji: practice answer from an earlier round is refused', anon, ep, { choice: 'B', at: now, practiceRound: r1 }, false);
+    await expectWrite('#150 emoji: practice answer without a round id is refused', anon, ep, { choice: 'B', at: now }, false);
+    await adminSet(ep, { choice: 'B', at: now - 400000, submittedAt: now - 400000, practiceRound: r1 });
+    await expectWrite('#150 emoji: a Submit left by an earlier round does not lock the current round', anon, ep, { choice: 'C', at: now, practiceRound: r2 }, true);
+    await expectWrite('#150 emoji: practice Submit with the current round id is saved', anon, ep, { choice: 'C', at: now, submittedAt: now, practiceRound: r2 }, true);
+    await expectWrite('#150 emoji: nothing changes after a Submit in the same round', anon, ep, { choice: 'D', at: now, practiceRound: r2 }, false);
+    await adminSet(e + '/submissions/emoji/practice', null);
+    await adminSet(e + '/games/emoji', { status: 'open', currentQuestionId: 'q1', opensAt: now - 1000, endsAt: now + 600000 });
+    await expectWrite('#150 emoji: a real question refuses a practice round id', anon, e + '/submissions/emoji/q1/t2', { choice: 'A', at: now, practiceRound: r2 }, false);
+    await expectWrite('#150 emoji: a real question still saves a choice as before', anon, e + '/submissions/emoji/q1/t2', { choice: 'A', at: now }, true);
+  }
+
   console.log('# Staff');
   await expectRead('staff can read the event root', staff, e, true);
   await expectRead('staff can read content', staff, e + '/content', true);

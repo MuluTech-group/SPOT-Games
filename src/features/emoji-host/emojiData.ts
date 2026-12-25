@@ -128,6 +128,8 @@ export interface EmojiAnswer {
   at: number;
   /** When the leader pressed Submit. Missing: the choice still counts at time out, without a speed bonus. */
   submittedAt?: number;
+  /** Practice only (#150): the id of the practice round this answer was saved in. */
+  practiceRound?: number;
 }
 
 export const EMOJI_GAME_ID = 'emoji';
@@ -502,6 +504,23 @@ export function isPractice(raw: unknown): boolean {
 export function practiceRoundOf(raw: unknown): number {
   const v = raw && typeof raw === 'object' ? (raw as EmojiPracticeFields).practiceRound : undefined;
   return typeof v === 'number' ? v : 0;
+}
+
+/**
+ * #150: true when a saved practice answer belongs to the practice round `round`.
+ * Every practice round shares submissions/emoji/practice/{teamId}, so an answer from an earlier
+ * round can be in a later one. Only answers saved with the current round id count.
+ */
+export function isPracticeAnswerOfRound(answer: { practiceRound?: unknown } | null | undefined, round: number): boolean {
+  return !answer || answer.practiceRound === round;
+}
+
+/** The practice answers of round `round`; answers from another practice round are left out. */
+export function practiceAnswersOfRound<T extends { practiceRound?: unknown }>(
+  answers: Record<string, T> | null | undefined,
+  round: number,
+): Record<string, T> {
+  return Object.fromEntries(Object.entries(answers ?? {}).filter(([, a]) => isPracticeAnswerOfRound(a, round)));
 }
 
 /** submissions/emoji/practice */

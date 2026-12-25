@@ -30,6 +30,8 @@ import {
   inStepCooldown,
   isPractice,
   normalizeGameState,
+  practiceAnswersOfRound,
+  practiceRoundOf,
   playOrder,
   readBoard,
   readBoxes,
@@ -518,7 +520,9 @@ async function saveResults(
 ): Promise<void> {
   const boxCount = boxCountOf(q);
   const path = practice ? feudPracticeSubmissionsPath(eventId) : feudSubmissionsPath(eventId, q.id);
-  const subs = subsArg ?? ((await db.get<Record<string, FeudSubmission>>(path)) ?? {});
+  let subs = subsArg ?? ((await db.get<Record<string, FeudSubmission>>(path)) ?? {});
+  const round = practice ? practiceRoundOf(await db.get<unknown>(feudGamePath(eventId))) : 0;
+  if (practice) subs = practiceAnswersOfRound(subs, round);
   const values: Record<string, unknown> = {};
   for (const s of scored) {
     values[s.teamId + '/boxes'] = readBoxes(subs[s.teamId], boxCount);
@@ -527,6 +531,9 @@ async function saveResults(
       return { box: r.box, result: r.result, points: r.points };
     });
     values[s.teamId + '/result'] = { rows, total: s.total, bonus: s.bonus, scoredAt: now };
+    if (practice) values[s.teamId + '/practiceRound'] = round;
+    // An old Submit left on the shared path must not lock the team in this round.
+    if (practice && !subs[s.teamId]) values[s.teamId + '/submittedAt'] = null;
   }
   if (scored.length) await db.update(path, values);
 }
@@ -544,7 +551,9 @@ async function computeScoresWithData(
     db.get<unknown>(eventPath('settings/speedBonus', eventId)),
   ]);
   const teams = teamsRaw ?? {};
-  const subs = subsRaw ?? {};
+  const subs = practice
+    ? practiceAnswersOfRound(subsRaw, practiceRoundOf(await db.get<unknown>(feudGamePath(eventId))))
+    : (subsRaw ?? {});
   const rankPoints = practice ? [...readRankPoints(null)] : readRankPoints(rankRaw);
   const snap = practice ? null : readComebackSnapshot(await db.get<unknown>(feudGamePath(eventId) + '/comeback/' + q.id));
   const doubled = snap?.active ? snap.teamIds : [];
@@ -1047,7 +1056,6 @@ export async function startPractice(db: Db, eventId: string, now: number = db.no
   ) {
     return { ok: false, message: 'Reveal the practice answers first.' };
   }
-  await db.set(feudPracticeSubmissionsPath(eventId), null);
   const returnId = isPractice(raw)
     ? typeof raw?.practiceReturnId === 'string'
       ? raw.practiceReturnId
@@ -1067,6 +1075,8 @@ export async function startPractice(db: Db, eventId: string, now: number = db.no
     practiceReturnId: returnId,
     ...CLEARED_REVEAL,
   });
+  // #150: clear after the new round id is saved, so an old answer that arrives in between is cleared too.
+  await db.set(feudPracticeSubmissionsPath(eventId), null);
   return { ok: true, message: 'Practice starting: 5 second countdown. No points.' };
 }
 

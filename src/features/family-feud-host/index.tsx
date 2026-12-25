@@ -34,6 +34,8 @@ import {
   formatTeamCount,
   inStepCooldown,
   isPractice,
+  practiceAnswersOfRound,
+  practiceRoundOf,
   isSubmitted,
   normalizeGameState,
   playOrder,
@@ -138,7 +140,11 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
         ? feudSubmissionsPath(eventId, state.questionId)
         : feudSubmissionsPath(eventId, '_none'),
   );
-  const subs = useMemo(() => subsRaw ?? {}, [subsRaw]);
+  // #150: in practice only answers saved with the current practice round id count.
+  const subs = useMemo(
+    () => (practice ? practiceAnswersOfRound(subsRaw, practiceRoundOf(rawGame)) : (subsRaw ?? {})),
+    [subsRaw, practice, rawGame],
+  );
   const now = useNow(db, 250);
   const phase = effectivePhase(state, now);
 
@@ -491,7 +497,7 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
   const current = practice ? PRACTICE_FEUD_QUESTION : realCurrent;
   const display = useValue<unknown>(db, eventPath('display', eventId));
   const teams = useValue<Record<string, Team>>(db, eventPath('teams', eventId)) ?? {};
-  const subs =
+  const subsAll =
     useValue<Record<string, FeudSubmission>>(
       db,
       practice
@@ -500,6 +506,8 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
           ? feudSubmissionsPath(eventId, state.questionId)
           : feudSubmissionsPath(eventId, '_none'),
     ) ?? {};
+  // #150: in practice only answers saved with the current practice round id count.
+  const subs = practice ? practiceAnswersOfRound(subsAll, practiceRoundOf(rawGame)) : subsAll;
   const now = useNow(db, 250);
   const phase = effectivePhase(state, now);
 
