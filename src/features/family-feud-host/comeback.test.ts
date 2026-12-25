@@ -160,3 +160,14 @@ describe('comeback scoring', () => {
     expect(snap?.active).toBe(false);
   });
 });
+
+  it('recomputes the last three from the ready questions still to play', () => {
+    const qs = [question('a', 1), question('b', 2), question('c', 3), question('d', 4), question('e', 5)];
+    expect(isComebackQuestion('b', qs, {}, 3)).toBe(false);
+    expect(isComebackQuestion('c', qs, {}, 3)).toBe(true);
+    const withoutE = qs.filter((q) => q.id !== 'e');
+    expect(isComebackQuestion('b', withoutE, {}, 3)).toBe(true);
+    const added = [...qs, question('f', 6)];
+    expect(isComebackQuestion('c', added, {}, 3)).toBe(false);
+    expect(isComebackQuestion('d', added, {}, 3)).toBe(true);
+  });
