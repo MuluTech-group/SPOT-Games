@@ -1,4 +1,9 @@
-import { computeTotals, rank, type RankedTeam, type ScoreEntries } from '../../lib/domain/score';
+import {
+  computeColumnTotals,
+  rank,
+  type RankedTeam,
+  type ScoreEntries,
+} from '../../lib/domain/score';
 import type { Team, TeamColor } from '../../lib/domain/types';
 
 /** Default number of teams shown on the board. */
@@ -7,11 +12,41 @@ export const DEFAULT_TOP = 10;
 /** Message shown in "hide ranking" mode. */
 export const HIDDEN_MESSAGE = 'Scores are hidden until the winners are announced';
 
-/** A ranked team with its color chip. */
+/** Church palette colors used by the full leaderboard columns (all >= 4.5:1 contrast). */
+export const BOARD_PALETTE = {
+  rankHeaderBg: '#0a4d39',
+  rankHeaderText: '#ffffff',
+  teamHeaderBg: '#0a4d39',
+  teamHeaderText: '#ffffff',
+  earlyArrivalHeaderBg: '#4b5563',
+  earlyArrivalHeaderText: '#ffffff',
+  verseHeaderBg: '#c9a227',
+  verseHeaderText: '#14281f',
+  emojiHeaderBg: '#0f6b4f',
+  emojiHeaderText: '#ffffff',
+  familyFeudHeaderBg: '#9f1239',
+  familyFeudHeaderText: '#ffffff',
+  totalHeaderBg: '#0a4d39',
+  totalHeaderText: '#ffffff',
+  otherHeaderBg: '#475569',
+  otherHeaderText: '#ffffff',
+  numberCellBg: '#ffffff',
+  numberCellText: '#10261d',
+  totalCellBg: '#fdf3d0',
+  totalCellText: '#10261d',
+  totalCellBorder: '#c9a227',
+} as const;
+
+/** A ranked team with its wristband color and per-game point columns. */
 export interface BoardRow extends RankedTeam {
   colorId: string;
   colorHex: string | null;
   colorName: string | null;
+  earlyArrival: number;
+  verse: number;
+  emoji: number;
+  familyFeud: number;
+  other: number;
 }
 
 /** A team row when scores are hidden (no rank or points). */
@@ -51,23 +86,45 @@ export function parseBoardOptions(search: string): BoardOptions {
 export type TeamMap = Record<string, Team> | null | undefined;
 
 /**
- * Ranks all teams by total score (teams without entries count as 0).
+ * Ranks all teams by total score (teams without entries count as 0) and fills
+ * each game's column from the same score log entries so the columns always add up to total.
  * Ties share a rank and tied teams are ordered by team name (rank()).
  */
 export function buildBoardRows(
   teams: TeamMap,
   scoreLog: ScoreEntries,
   colors: readonly TeamColor[] | null | undefined,
+  scoring?: { categories?: unknown } | null,
 ): BoardRow[] {
-  const totals = computeTotals(scoreLog);
+  const byTeam = computeColumnTotals(scoreLog, scoring);
   const list = Object.entries(teams ?? {})
     .filter(([, team]) => Boolean(team))
-    .map(([id, team]) => ({ teamId: id, name: team.name ?? id, total: totals[id] ?? 0 }));
+    .map(([id, team]) => ({
+      teamId: id,
+      name: team.name ?? id,
+      total: byTeam[id]?.total ?? 0,
+    }));
   return rank(list).map((row) => {
     const colorId = teams?.[row.teamId]?.color ?? '';
     const color = colors?.find((c) => c.id === colorId) ?? null;
-    return { ...row, colorId, colorHex: color?.hex ?? null, colorName: color?.name ?? null };
+    const cols = byTeam[row.teamId];
+    return {
+      ...row,
+      colorId,
+      colorHex: color?.hex ?? null,
+      colorName: color?.name ?? null,
+      earlyArrival: cols?.['early-arrival'] ?? 0,
+      verse: cols?.verse ?? 0,
+      emoji: cols?.emoji ?? 0,
+      familyFeud: cols?.['family-feud'] ?? 0,
+      other: cols?.other ?? 0,
+    };
   });
+}
+
+/** True when at least one of the shown teams has non-zero "Other" points. */
+export function hasOtherColumn(rows: readonly BoardRow[]): boolean {
+  return rows.some((row) => row.other !== 0);
 }
 
 /**
