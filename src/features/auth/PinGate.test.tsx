@@ -55,7 +55,9 @@ describe('PIN gate on staff routes', () => {
     const view = renderAt('/checkin');
     await user.type(await screen.findByLabelText('PIN'), '2468');
     await user.click(screen.getByRole('button', { name: 'Unlock' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Check-in' })).toBeInTheDocument();
+    // The PIN page shows the same "Check-in" heading, so wait for content that exists only behind the PIN.
+    expect(await screen.findByRole('button', { name: 'Check in' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Check-in' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Unlock' })).not.toBeInTheDocument();
 
     // Another staff page in the same session is unlocked too.

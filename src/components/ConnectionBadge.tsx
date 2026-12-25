@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { Db } from '../lib/db/types';
 
+const OFFLINE_LABEL = 'Offline - changes will sync';
+
 export interface ConnectionBadgeProps {
   db: Pick<Db, 'subscribeConnection' | 'subscribeError'>;
 }
@@ -52,7 +54,17 @@ export function ConnectionBadge({ db }: ConnectionBadgeProps) {
       data-error={dataError ? 'true' : undefined}
     >
       <span className="connection-dot" aria-hidden="true" />
-      {label}
+      {label === OFFLINE_LABEL ? (
+        <>
+          {/* Full message: shown on wider screens, kept for screen readers when the short one shows. */}
+          <span className="connection-label-full">{label}</span>
+          <span className="connection-label-short" aria-hidden="true">
+            Offline
+          </span>
+        </>
+      ) : (
+        label
+      )}
     </span>
   );
 }

@@ -1,5 +1,5 @@
 import { GamePointsBoxes } from '../../components/GamePointsBoxes';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ProjectorBrand } from '../../components/brand/ProjectorBrand';
 import { useSearchParams } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
@@ -20,6 +20,7 @@ import {
   HOST_PROJECTOR_WARNING,
   PRACTICE_EMOJI_QUESTION,
   PRACTICE_LABEL,
+  STEP_COOLDOWN_MS,
   countdownSecondsLeft,
   effectivePhase,
   emojiAnswersPath,
@@ -28,6 +29,7 @@ import {
   emojiPracticeAnswersPath,
   emojiRevealedPath,
   emojiTimerSeconds,
+  inStepCooldown,
   isAnswerInTime,
   isPractice,
   practiceAnswersOfRound,
@@ -71,8 +73,8 @@ function useValue<T>(db: Db, path: string): T | null {
   return state.path === path ? state.value : null;
 }
 
-/** After a main-button step finishes, ignore taps for this long so a double tap cannot advance the next step. */
-export const MAIN_BUTTON_COOLDOWN_MS = 700;
+/** After a main-button step finishes on any host device, taps are disabled for this long (shared server clock). */
+export const MAIN_BUTTON_COOLDOWN_MS = STEP_COOLDOWN_MS;
 
 /** Emoji Bible Puzzles host page (/host/emoji), behind the staff PIN. ?view=screen shows the projector view. */
 export default function EmojiHostPage({ db = appDb, eventId = EVENT_ID }: PageProps) {
@@ -124,7 +126,6 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const phase = effectivePhase(state, now);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const cooldownUntil = useRef(0);
   const verseOpen = versePhaseOf(useValue<unknown>(db, verseStatusPath(eventId))) === 'open';
   const verseAnswers = useValue<unknown>(db, verseSubmissionsPath(eventId));
   const verseMissing = verseOpen ? teamsWithoutAnswer(teams, readSubmissions(verseAnswers)) : [];
@@ -143,7 +144,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   };
 
   const runMain = async (startAnyway = false) => {
-    if (busy || Date.now() < cooldownUntil.current) return;
+    if (busy || inStepCooldown(state, db.now())) return;
     // Starting Game 1 locks the verse, so the host first sees who has not submitted.
     if (phase === 'closed' && !closedEarly && verseMissing.length > 0 && !startAnyway) {
       setAskingStart(true);
@@ -158,7 +159,6 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
       });
       setMessage(r.message);
     } finally {
-      cooldownUntil.current = Date.now() + MAIN_BUTTON_COOLDOWN_MS;
       setBusy(false);
     }
   };
@@ -187,8 +187,10 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const isLastQuestion = !practice && currentIndex >= 0 && currentIndex >= list.length - 1;
   const activeStep = phase === 'countdown' || phase === 'shown' || phase === 'open' || phase === 'locked';
   const mainLabel = mainButtonLabel(phase, isLastQuestion, practice, closedEarly);
+  const coolingDown = inStepCooldown(state, now);
   const mainDisabled =
     busy ||
+    coolingDown ||
     phase === 'countdown' ||
     (phase === 'closed' && !closedEarly && list.length === 0);
 

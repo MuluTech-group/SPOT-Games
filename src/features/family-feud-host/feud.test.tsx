@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { createMemoryDb } from '../../lib/db/memoryDb';
@@ -473,36 +473,28 @@ describe('Family Feud blocking review fixes', () => {
     expect(await status()).toBe('open');
     expect((await gameState()).questionId).toBe(Q1);
 
-    await act(async () => { await sleep(750); });
-    await waitFor(() => expect(button).toBeEnabled());
+    await waitFor(() => expect(button).toBeEnabled(), { timeout: 3000 });
     await waitFor(() => expect(button).toHaveTextContent('End time early'));
     await doubleTap(button);
     expect(await status()).toBe('locked');
 
-    await act(async () => { await sleep(750); });
-    await waitFor(() => expect(button).toBeEnabled());
+    await waitFor(() => expect(button).toBeEnabled(), { timeout: 3000 });
     await waitFor(() => expect(button).toHaveTextContent('Reveal all the rest'));
     await doubleTap(button);
     expect(await status()).toBe('revealed');
     expect((await gameState()).questionId).toBe(Q1);
 
-    // Single tap after cooldown moves to Q2 in Step 2 (shown), then Start answers opens Q2
-    await act(async () => {
-      await sleep(750);
-    });
-    await waitFor(() => expect(button).toBeEnabled());
+    // Single tap after 2-second cooldown moves to Q2 in Step 2 (shown), then Start answers opens Q2
+    await waitFor(() => expect(button).toBeEnabled(), { timeout: 3000 });
     await waitFor(() => expect(button).toHaveTextContent('Next question'));
     fireEvent.click(button);
     await waitFor(async () => expect((await gameState()).questionId).toBe(Q2));
     expect(await status()).toBe('shown');
-    await waitFor(() => expect(button).toBeEnabled());
-    await act(async () => {
-      await sleep(750);
-    });
+    await waitFor(() => expect(button).toBeEnabled(), { timeout: 3000 });
     await waitFor(() => expect(button).toHaveTextContent('Start answers'));
     fireEvent.click(button);
     await waitFor(async () => expect(await status()).toBe('open'));
-  });
+  }, 15000);
 
   it('two taps in the same moment, before the first write finishes, move only one step', async () => {
     await unlockHost();
@@ -535,24 +527,83 @@ describe('Family Feud blocking review fixes', () => {
     expect(await status()).toBe('open');
 
     const open = { status: 'open' as const, questionId: Q1 };
-    expect((await pressMainButton(db, EVENT, t0 + 6000, open)).ok).toBe(true);
+    expect((await pressMainButton(db, EVENT, t0 + 7000, open)).ok).toBe(true);
     expect(await status()).toBe('locked');
-    expect((await pressMainButton(db, EVENT, t0 + 6100, open)).ok).toBe(false);
+    expect((await pressMainButton(db, EVENT, t0 + 7100, open)).ok).toBe(false);
     expect(await status()).toBe('locked');
 
     const locked = { status: 'locked' as const, questionId: Q1 };
-    expect((await pressMainButton(db, EVENT, t0 + 7000, locked)).ok).toBe(true);
+    expect((await pressMainButton(db, EVENT, t0 + 9000, locked)).ok).toBe(true);
     expect(await status()).toBe('revealed');
-    expect((await pressMainButton(db, EVENT, t0 + 7100, locked)).ok).toBe(false);
+    expect((await pressMainButton(db, EVENT, t0 + 9100, locked)).ok).toBe(false);
     expect(await status()).toBe('revealed');
 
     const revealed = { status: 'revealed' as const, questionId: Q1 };
-    expect((await pressMainButton(db, EVENT, t0 + 8000, revealed)).ok).toBe(true);
+    expect((await pressMainButton(db, EVENT, t0 + 11000, revealed)).ok).toBe(true);
     expect((await gameState()).questionId).toBe(Q2);
-    expect((await pressMainButton(db, EVENT, t0 + 8100, revealed)).ok).toBe(false);
+    expect((await pressMainButton(db, EVENT, t0 + 11100, revealed)).ok).toBe(false);
     expect((await gameState()).questionId).toBe(Q2);
     expect(await status()).toBe('shown');
   });
+
+  it('two host devices: a tap on host B within 2s is disabled and refused, End time early works after 2s, and 0:00 auto-lock still works', async () => {
+    await unlockHost();
+    await selectQuestion(db, EVENT, Q1);
+    await db.update(feudGamePath(EVENT), { status: { status: 'shown', state: 'open' }, questionId: Q1, countdownEndsAt: null, stepChangedAt: null });
+
+    const hostA = render(
+      <MemoryRouter initialEntries={['/host/family-feud']}>
+        <FamilyFeudHostPage db={db} eventId={EVENT} />
+      </MemoryRouter>,
+    );
+    const hostB = render(
+      <MemoryRouter initialEntries={['/host/family-feud']}>
+        <FamilyFeudHostPage db={db} eventId={EVENT} />
+      </MemoryRouter>,
+    );
+    const btnA = (await within(hostA.container).findByTestId('feud-main-button')) as HTMLButtonElement;
+    const btnB = (await within(hostB.container).findByTestId('feud-main-button')) as HTMLButtonElement;
+    await waitFor(() => {
+      expect(btnA).toHaveTextContent('Start answers');
+      expect(btnB).toHaveTextContent('Start answers');
+      expect(btnA).toBeEnabled();
+      expect(btnB).toBeEnabled();
+    });
+
+    // Host A taps Start answers.
+    fireEvent.click(btnA);
+    await waitFor(async () => expect(await status()).toBe('open'));
+
+    // Both host devices show "End time early" and disable the main button for 2 seconds.
+    await waitFor(() => {
+      expect(btnA).toHaveTextContent('End time early');
+      expect(btnB).toHaveTextContent('End time early');
+      expect(btnA).toBeDisabled();
+      expect(btnB).toBeDisabled();
+    });
+
+    // Even if a tap still gets through host B at 100ms, 300ms or 600ms, the transaction refuses it.
+    const openedAt = (await gameState()).stepChangedAt as number;
+    expect(typeof openedAt).toBe('number');
+    for (const delay of [100, 300, 600, 1999]) {
+      const res = await pressMainButton(db, EVENT, openedAt + delay, { status: 'open', questionId: Q1 });
+      expect(res.ok).toBe(false);
+      expect(res.message).toMatch(/already moved on/i);
+      expect(await status()).toBe('open');
+    }
+
+    // Automatic lock at 0:00 still works (effectivePhase becomes 'locked' when endsAt is reached).
+    const rawOpen = await gameState();
+    const { effectivePhase, normalizeGameState } = await import('./feudData');
+    expect(effectivePhase(normalizeGameState(rawOpen), rawOpen.endsAt as number)).toBe('locked');
+
+    // After 2 seconds, host B's button re-enables and "End time early" works.
+    await waitFor(() => expect(btnB).toBeEnabled(), { timeout: 3000 });
+    fireEvent.click(btnB);
+    await waitFor(async () => expect(await status()).toBe('locked'));
+    hostA.unmount();
+    hostB.unmount();
+  }, 10000);
 
   it('handles a 4-answer question: 4 boxes, rank 1 gets 10 points and rank 4 gets 7', async () => {
     await db.set(base + '/content/feud/fake-feud-4', {

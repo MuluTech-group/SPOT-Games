@@ -40,6 +40,9 @@ export interface FeudContentQuestion {
 /** Length of the game-start countdown in milliseconds (5, 4, 3, 2, 1). */
 export const COUNTDOWN_MS = 5000;
 
+/** Minimum time between main-button step changes across all host devices (shared server clock). */
+export const STEP_COOLDOWN_MS = 2000;
+
 /** Warning shown on every host page so nobody shares it on the projector. */
 export const HOST_PROJECTOR_WARNING = 'Do not share this page on the projector. Share /screen.';
 
@@ -124,6 +127,7 @@ export interface FeudGameState {
   opensAt: number | null;
   endsAt: number | null;
   lockedAt: number | null;
+  stepChangedAt: number | null;
 }
 
 /** One box result shown to the team after scoring. */
@@ -166,6 +170,7 @@ export const CLOSED_STATE: FeudGameState = {
   opensAt: null,
   endsAt: null,
   lockedAt: null,
+  stepChangedAt: null,
 };
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -182,7 +187,13 @@ export function normalizeGameState(raw: Partial<Record<keyof FeudGameState, unkn
     opensAt: num(raw.opensAt),
     endsAt: num(raw.endsAt),
     lockedAt: num(raw.lockedAt),
+    stepChangedAt: num(raw.stepChangedAt),
   };
+}
+
+/** True while a step changed on any host device less than STEP_COOLDOWN_MS ago (shared server clock). */
+export function inStepCooldown(state: Pick<FeudGameState, 'stepChangedAt'>, now: number): boolean {
+  return state.stepChangedAt !== null && now - state.stepChangedAt < STEP_COOLDOWN_MS;
 }
 
 /** Turns a Firebase value that may be an array or an object keyed by index into an array. */
