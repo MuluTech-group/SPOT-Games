@@ -1,15 +1,16 @@
 /// <reference types="node" />
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../routes';
 import { db } from '../../lib/db';
+import type { MemoryDb } from '../../lib/db/memoryDb';
 import { EVENT_ID } from '../../lib/db/event';
 import { defaultSettings } from '../../lib/domain/seed';
-import { createTeam, setPacketNumber } from '../../lib/domain/teams';
-import type { Guest, Team } from '../../lib/domain/types';
+import { addGuest, createTeam, earlyArrivalEntryId, setPacketNumber } from '../../lib/domain/teams';
+import type { Guest, ScoreEntry, Team } from '../../lib/domain/types';
 import { hashPin, markUnlocked } from '../auth/pin';
 
 const base = 'events/' + EVENT_ID;
@@ -275,5 +276,41 @@ describe('packet number at check-in', () => {
     await user.type(within(list).getByLabelText(/^Packet number for Team 1/), '12');
     await user.click(within(list).getByRole('button', { name: 'Save packet' }));
     expect(await within(list).findByText('Packet 12')).toBeInTheDocument();
+  });
+});
+
+describe('early arrival notice and reconnect on check-in', () => {
+  it('shows the full-team place and points notice when check-in fills a team', async () => {
+    const user = userEvent.setup();
+    await db.update(base + '/settings', { teamSize: 2 });
+    const { teamId } = await createTeam(db, { id: 'blue', name: 'Blue', hex: '#1d4ed8' }, EVENT_ID);
+    await addGuest(db, 'Early One', teamId, EVENT_ID);
+
+    open();
+    await ready();
+    await addOne(user, 'Early Two');
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Team 1 Blue is full: place 1, +5 points');
+  });
+
+  it('awards early arrival points when a device comes back online after a team filled up', async () => {
+    await db.update(base + '/settings', { teamSize: 2 });
+    const { teamId } = await createTeam(db, { id: 'red', name: 'Red', hex: '#b91c1c' }, EVENT_ID);
+
+    // Put 2 guests directly into the database while offline (simulating queued offline writes)
+    (db as MemoryDb).setOnline(false);
+    await db.set(base + '/guests/g-off-1', { fullName: 'Off One', teamId, isLeader: false, checkedInAt: 100 });
+    await db.set(base + '/guests/g-off-2', { fullName: 'Off Two', teamId, isLeader: false, checkedInAt: 200 });
+
+    open();
+    await ready();
+    expect(await db.get<ScoreEntry>(base + '/scoreLog/' + earlyArrivalEntryId(teamId))).toBeNull();
+
+    act(() => (db as MemoryDb).setOnline(true));
+    await waitFor(async () => {
+      const entry = await db.get<ScoreEntry>(base + '/scoreLog/' + earlyArrivalEntryId(teamId));
+      expect(entry?.points).toBe(5);
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent('Team 1 Red is full: place 1, +5 points');
   });
 });

@@ -1,6 +1,7 @@
 import type { Db } from '../../lib/db/types';
 import { eventPath } from '../../lib/db/event';
 import { scoreLogPath } from '../../lib/domain/score';
+import { closeEarlyArrival } from '../../lib/domain/teams';
 import type { ScoreEntry, ScoringSettings, TimerSettings } from '../../lib/domain/types';
 import {
   COUNTDOWN_MS,
@@ -168,6 +169,7 @@ export async function startGame(
     };
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not start the game.' };
+  await closeEarlyArrival(db, eventId, now);
   return { ok: true, message: 'Game starting: 5 second countdown.' };
 }
 
