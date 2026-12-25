@@ -39,7 +39,7 @@
 
 .side-board-title {
   margin: 0;
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: var(--font);
   font-size: clamp(20px, 2.9vh, 30px);
   line-height: 1.1;
   color: var(--side-accent-dark);
