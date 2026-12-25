@@ -1,3 +1,5 @@
+import { HostComebackNotice, ScreenComebackNotice } from './ComebackNotice';
+import { readComebackSnapshot } from './comeback';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ProjectorBrand } from '../../components/brand/ProjectorBrand';
 import { useSearchParams } from 'react-router-dom';
@@ -211,8 +213,11 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
 
   const liveScored = useMemo(() => {
     if (!current || (phase !== 'locked' && phase !== 'revealed' && !closedEarly)) return [];
-    return scoreAllTeams(current, teamIds, subs, rankPoints, speedBonus);
-  }, [current, phase, closedEarly, teamIds, subs, rankPoints, speedBonus]);
+    const stored = current && rawGame?.comeback && typeof rawGame.comeback === 'object'
+      ? readComebackSnapshot((rawGame.comeback as Record<string, unknown>)[current.id])
+      : null;
+    return scoreAllTeams(current, teamIds, subs, rankPoints, speedBonus, stored?.active ? stored.teamIds : []);
+  }, [current, phase, closedEarly, teamIds, subs, rankPoints, speedBonus, rawGame]);
 
   const counts = useMemo(
     () => (current ? teamCountsByRank(liveScored, current.answers.length) : []),
@@ -279,6 +284,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
               {current.text}
               {current.multiplier !== 1 ? ' (x' + current.multiplier + ')' : ''}
             </p>
+            {!practice ? <HostComebackNotice db={db} eventId={eventId} questionId={current.id} /> : null}
             <p className="muted">
               {boxCount} boxes · {submittedCount} of {totalTeams} teams submitted
             </p>
@@ -545,6 +551,7 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
             <p className="feud-screen-progress" data-testid="feud-screen-progress">{questionLabel}</p>
           ) : null}
           <p className="feud-screen-question" data-testid="feud-screen-question">{questionText}</p>
+          {!practice && current ? <ScreenComebackNotice db={db} eventId={eventId} questionId={current.id} /> : null}
           {phase === 'open' || (phase === 'locked' && board.length === 0) ? (
             <BigTimer
               db={db}

@@ -19,6 +19,7 @@ import {
   type ReducerResult,
 } from './reducers';
 import '../auth/auth.css';
+import { ComebackSwitch } from '../family-feud-host/ComebackSwitch';
 import './settings.css';
 
 interface PageProps {
@@ -72,6 +73,10 @@ function SettingsContent({ db, eventId }: { db: Db; eventId: string }) {
         reducer={setPacketCount}
       />
       <VerseReferenceSection db={db} eventId={eventId} required={settings.verseReferenceRequired !== false} />
+      <section className="settings-section" aria-labelledby="comeback-title">
+        <h2 id="comeback-title">Comeback questions</h2>
+        <ComebackSwitch db={db} eventId={eventId} settings={settings} />
+      </section>
       {isStaffMode() ? (
         <section className="settings-section" aria-labelledby="staff-pin-owner-title">
           <h2 id="staff-pin-owner-title">Staff PIN</h2>

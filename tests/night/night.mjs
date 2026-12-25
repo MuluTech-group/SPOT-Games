@@ -594,6 +594,11 @@ async function runNight(ports) {
     }
 
     // ---- Family Feud: 3 questions (10, 8 and 4 answers, T48 step-by-step flow)
+    const comebackOn = process.env.NIGHT_COMEBACK === '1';
+    if (comebackOn) {
+      await admin.call('set', { path: ev('settings/comebackQuestions'), value: true });
+      log('Comeback questions switched on for this night.');
+    }
     for (let qi = 0; qi < FEUD.length; qi++) {
       const q = FEUD[qi];
       if (qi === 0) {
@@ -705,9 +710,15 @@ async function runNight(ports) {
         failures.push('Family Feud final reveal did not propagate points/results for ' + q.id);
       }
       if (took >= 1000) failures.push('Family Feud ' + q.id + ' 30-team reveal took ' + took + ' ms (>= 1000 ms).');
+      const comeback = comebackOn ? ((await admin.call('get', { path: ev('games/family-feud/comeback/' + q.id) })) ?? null) : null;
+      if (comebackOn && (!comeback || comeback.active !== true)) {
+        failures.push('Comeback questions were on, but ' + q.id + ' has no active comeback snapshot.');
+      }
+      const doubled = new Set(Array.isArray(comeback?.teamIds) ? comeback.teamIds : Object.values(comeback?.teamIds ?? {}));
       teamIds.forEach((id, i) => {
         let pts = 0;
         for (let b = 0; b < found[i]; b++) pts += RANK_POINTS[b];
+        if (doubled.has(id)) pts *= 2;
         expected[id] += pts;
       });
       // Speed bonus for the first three with at least one right answer.

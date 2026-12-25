@@ -218,6 +218,9 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 44. Run a Family Feud round step by step ("Start game" -> 5s countdown -> question on /screen only -> "Start answers" -> "End time early" or 0:00). Reveal a few answers in mixed order (for example #7, #2) and then tap "Reveal all the rest". Look at the score log and leader phones.
     - Expected: No reveal buttons exist before time is up. Each revealed answer shows its points and team count ("No team", "1 team", "N teams"). Points are written once only when the last answer is revealed (within 1 second for 30 teams). Pressing reveal a second time or from two host pages does not add points again.
     - Result: PASS / FAIL
+44b. On /settings and /host, turn on "Comeback questions" (off by default). Play the last Family Feud questions.
+    - Expected: The host page says "Comeback question: N teams get double points". The big screen says double points for teams below the halfway place, and does not name teams. When scores are hidden it says "double points for some teams". A doubled team's phone shows "x2 Double points for you!" and the doubled points. The speed bonus is not doubled. A question multiplier of 2 is not doubled again. The doubled teams stay the same after a rescore or refresh.
+    - Result: PASS / FAIL
 45. Open a question with a 2x multiplier and edit the points of one answer on the question board before the round.
     - Expected: The edited answer is worth its own points and the multiplier applies to it. Answers that were not edited follow the points-by-rank setting.
     - Result: PASS / FAIL
