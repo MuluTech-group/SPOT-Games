@@ -1,6 +1,6 @@
 import { test, expect, openDevice, staffSignIn, seedTeams, dbPut, dbGet, ev } from './helpers';
 
-type ScoreEntry = { teamId: string; points: number; undone?: boolean };
+type ScoreEntry = { teamId: string; points: number; activityId?: string; undone?: boolean };
 
 const EMOJI = [
   {
@@ -23,7 +23,7 @@ const EMOJI = [
   },
 ];
 
-test('emoji: start, countdown, shown, answers, lock, reveal, points, next question', async ({ browser, eventId }) => {
+test('emoji: start, countdown, shown, answers, Submit, lock, reveal, points, next question', async ({ browser, eventId }) => {
   const errors: string[] = [];
   const teams = await seedTeams(eventId, 2);
   await dbPut(ev(eventId, 'content/emoji'), EMOJI);
@@ -42,28 +42,47 @@ test('emoji: start, countdown, shown, answers, lock, reveal, points, next questi
   await main.click(); // Start answers
   await expect(host.getByTestId('emoji-status')).toHaveText('open');
 
+  // A tap only saves the choice. It counts for the speed bonus only after Submit.
   await phones[0].getByRole('button', { name: /^B Fake option B1/ }).click();
-  await expect(phones[0].getByText('Answer locked in')).toBeVisible();
+  await expect(phones[0].getByTestId('emoji-panel-status')).toHaveText('Saved. You can change it until you submit.');
+  await phones[0].getByRole('button', { name: 'Submit answer B', exact: true }).click();
+  await expect(phones[0].getByTestId('emoji-panel-status')).toHaveText('Your answer is in.');
+  await expect(phones[0].getByRole('button', { name: 'Submitted: B', exact: true })).toBeDisabled();
+  await expect(phones[0].getByRole('button', { name: /^A Fake option A1/ })).toBeDisabled();
+
   await phones[1].getByRole('button', { name: /^A Fake option A1/ }).click();
-  await expect(phones[1].getByText('Answer locked in')).toBeVisible();
+  await phones[1].getByRole('button', { name: 'Submit answer A', exact: true }).click();
+  await expect(phones[1].getByTestId('emoji-panel-status')).toHaveText('Your answer is in.');
+
+  const submitted = async () => {
+    const answers = (await dbGet<Record<string, { choice: string; submittedAt?: number }>>(ev(eventId, 'submissions/emoji/e2e-emoji-1'))) ?? {};
+    return Object.fromEntries(Object.entries(answers).map(([id, a]) => [id, typeof a.submittedAt === 'number']));
+  };
+  await expect.poll(submitted).toEqual({ [teams[0].id]: true, [teams[1].id]: true });
 
   await main.click(); // End time early
   await expect(host.getByTestId('emoji-status')).toHaveText('locked');
   await main.click(); // Reveal answer
   await expect(host.getByTestId('emoji-status')).toHaveText('revealed');
 
+  // Easy is 1 point. Team 1 is the only correct team that submitted, so it also gets the first speed bonus (3).
   await expect
     .poll(async () => {
       const log = (await dbGet<Record<string, ScoreEntry>>(ev(eventId, 'scoreLog'))) ?? {};
       return Object.values(log)
         .filter((e) => !e.undone)
-        .map((e) => ({ teamId: e.teamId, points: e.points }));
+        .map((e) => ({ teamId: e.teamId, points: e.points, speed: e.activityId === 'emoji-speed' }))
+        .sort((a, b) => a.points - b.points);
     })
-    .toEqual([{ teamId: teams[0].id, points: 1 }]);
-  await expect(phones[0].getByText(/correct/i).first()).toBeVisible();
-  await expect(phones[0].getByTestId('team-score')).toHaveText('1');
+    .toEqual([
+      { teamId: teams[0].id, points: 1, speed: false },
+      { teamId: teams[0].id, points: 3, speed: true },
+    ]);
+  await expect(phones[0].getByTestId('emoji-panel-result')).toContainText('Correct! +1 point, +3 speed bonus');
+  await expect(phones[1].getByTestId('emoji-panel-result')).toContainText('Wrong. You answered A.');
+  await expect(phones[0].getByTestId('team-score')).toHaveText('4');
   await expect(phones[1].getByTestId('team-score')).toHaveText('0');
-  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[0].id}"]`).getByTestId('board-points')).toHaveText('1');
+  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[0].id}"]`).getByTestId('board-points')).toHaveText('4');
   await expect(board.locator(`[data-testid="board-row"][data-team="${teams[1].id}"]`).getByTestId('board-points')).toHaveText('0');
 
   await expect(main).toHaveText('Next question');

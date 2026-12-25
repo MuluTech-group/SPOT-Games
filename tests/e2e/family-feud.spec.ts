@@ -1,6 +1,6 @@
 import { test, expect, openDevice, staffSignIn, seedTeams, dbPut, dbGet, ev } from './helpers';
 
-type ScoreEntry = { teamId: string; points: number; undone?: boolean };
+type ScoreEntry = { teamId: string; points: number; activityId?: string; undone?: boolean };
 
 const FEUD = [
   {
@@ -25,7 +25,7 @@ const FEUD = [
   },
 ];
 
-test('family feud: start, countdown, shown, answers, lock, mixed-order reveal, points, next question', async ({ browser, eventId }) => {
+test('family feud: start, countdown, shown, answers, Submit, lock, mixed-order reveal, points, next question', async ({ browser, eventId }) => {
   const errors: string[] = [];
   const teams = await seedTeams(eventId, 2);
   await dbPut(ev(eventId, 'content/feud'), Object.fromEntries(FEUD.map((q) => [q.id, q])));
@@ -50,9 +50,27 @@ test('family feud: start, countdown, shown, answers, lock, mixed-order reveal, p
     for (let i = 0; i < words.length; i++) await phone.getByLabel('Answer ' + (i + 1), { exact: true }).fill(words[i]);
     await phone.getByLabel('Answer ' + words.length, { exact: true }).blur();
   };
+  const submittedAt = async (teamId: string) => {
+    const s = await dbGet<{ submittedAt?: number } | null>(ev(eventId, 'submissions/family-feud/e2e-feud-1/' + teamId));
+    return typeof s?.submittedAt === 'number';
+  };
+  // Submit asks once, then locks the boxes.
+  const submit = async (phone: (typeof phones)[number], teamId: string) => {
+    await phone.getByRole('button', { name: 'Submit answers', exact: true }).click();
+    await expect(phone.getByRole('group', { name: 'Submit your answers?' })).toBeVisible();
+    await phone.getByRole('button', { name: 'Yes, submit', exact: true }).click();
+    await expect(phone.getByTestId('feud-save-status')).toHaveText('Your answers are in.');
+    await expect(phone.getByRole('button', { name: 'Submitted', exact: true })).toBeDisabled();
+    await expect(phone.getByLabel('Answer 1', { exact: true })).toBeDisabled();
+    await expect.poll(() => submittedAt(teamId)).toBe(true);
+  };
+
   await fill(phones[0], ['fakeanswer1x1', 'fakeanswer1x3']);
+  await expect.poll(async () => Object.keys((await dbGet<Record<string, unknown>>(ev(eventId, 'submissions/family-feud/e2e-feud-1'))) ?? {}).length).toBe(1);
+  await submit(phones[0], teams[0].id); // Team 1 submits first.
   await fill(phones[1], ['fakeanswer1x2', 'notaboardword']);
   await expect.poll(async () => Object.keys((await dbGet<Record<string, unknown>>(ev(eventId, 'submissions/family-feud/e2e-feud-1'))) ?? {}).length).toBe(2);
+  await submit(phones[1], teams[1].id); // Team 2 submits second.
 
   // The short timer may lock the question by itself before the host ends it early.
   if ((await status.innerText()) === 'open') await main.click();
@@ -85,24 +103,33 @@ test('family feud: start, countdown, shown, answers, lock, mixed-order reveal, p
   }
   await expect(status).toHaveText('revealed');
 
-  // Rank points default to [20, 16, 14, 12, ...]: team 0 matched ranks 1 & 3 (34), team 1 matched rank 2 (16).
+  // Rank points default to [20, 16, 14, 12, ...]: team 1 matched ranks 1 & 3 (34), team 2 matched rank 2 (16).
+  // Both have a right answer and submitted, so the first Submit gets +3 and the second +2 speed bonus.
   await expect(phones[0].getByTestId('feud-total')).toBeVisible();
   await expect(phones[0].getByTestId('feud-total')).toContainText('34 point');
+  await expect(phones[0].getByTestId('feud-total')).toContainText('+3 speed bonus');
   await expect(phones[1].getByTestId('feud-total')).toContainText('16 point');
+  await expect(phones[1].getByTestId('feud-total')).toContainText('+2 speed bonus');
   await expect
     .poll(async () => {
       const log = (await dbGet<Record<string, ScoreEntry>>(ev(eventId, 'scoreLog'))) ?? {};
-      return Object.fromEntries(
-        Object.values(log)
-          .filter((e) => !e.undone)
-          .map((e) => [e.teamId, e.points]),
-      );
+      return Object.values(log)
+        .filter((e) => !e.undone)
+        .map((e) => ({ teamId: e.teamId, points: e.points, speed: e.activityId === 'family-feud-speed' }))
+        .sort((a, b) => a.teamId.localeCompare(b.teamId) || a.points - b.points);
     })
-    .toEqual({ [teams[0].id]: 34, [teams[1].id]: 16 });
-  await expect(phones[0].getByTestId('team-score')).toHaveText('34');
-  await expect(phones[1].getByTestId('team-score')).toHaveText('16');
-  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[0].id}"]`).getByTestId('board-points')).toHaveText('34');
-  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[1].id}"]`).getByTestId('board-points')).toHaveText('16');
+    .toEqual(
+      [
+        { teamId: teams[0].id, points: 3, speed: true },
+        { teamId: teams[0].id, points: 34, speed: false },
+        { teamId: teams[1].id, points: 2, speed: true },
+        { teamId: teams[1].id, points: 16, speed: false },
+      ].sort((a, b) => a.teamId.localeCompare(b.teamId) || a.points - b.points),
+    );
+  await expect(phones[0].getByTestId('team-score')).toHaveText('37');
+  await expect(phones[1].getByTestId('team-score')).toHaveText('18');
+  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[0].id}"]`).getByTestId('board-points')).toHaveText('37');
+  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[1].id}"]`).getByTestId('board-points')).toHaveText('18');
 
   await expect(main).toHaveText('Next question');
   await main.click();

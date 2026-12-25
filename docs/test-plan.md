@@ -457,7 +457,7 @@ Run locally with `npm run test:e2e` (needs Java for the Firebase emulators and `
 | Check-in: a group of 5, a new team, the QR link opens the team page, a second scan | covered by e2e (`tests/e2e/checkin.spec.ts`) |
 | Emoji: start, countdown, shown, answers, lock, reveal, points, next question | covered by e2e (`tests/e2e/emoji.spec.ts`) |
 | Family Feud: same steps, answers revealed in a mixed order | covered by e2e (`tests/e2e/family-feud.spec.ts`) |
-| Scrambled verse: open, submit, approve, points once | covered by e2e (`tests/e2e/verse.spec.ts`) |
+| Scrambled verse: open, submit with book, chapter and verse, locked and scored when Game 1 starts, points once | covered by e2e (`tests/e2e/verse.spec.ts`) |
 | No spoilers before the reveal | by hand (planned for the second e2e pull request) |
 | Phone offline, back, reload, keeps its answer | by hand (planned for the second e2e pull request) |
 | Refused sign-in shows the error, then recovers | by hand (planned for the second e2e pull request) |
