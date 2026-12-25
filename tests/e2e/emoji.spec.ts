@@ -65,12 +65,26 @@ test('emoji: start, countdown, shown, answers, Submit, lock, reveal, points, nex
   await main.click(); // Reveal answer
   await expect(host.getByTestId('emoji-status')).toHaveText('revealed');
 
+  // Early arrival (T56): both teams have their leader but are not full, so each gets 1 point when Game 1 starts.
+  await expect
+    .poll(async () => {
+      const log = (await dbGet<Record<string, ScoreEntry>>(ev(eventId, 'scoreLog'))) ?? {};
+      return Object.entries(log)
+        .filter(([, e]) => !e.undone && e.activityId === 'early-arrival')
+        .map(([id, e]) => ({ id, teamId: e.teamId, points: e.points }))
+        .sort((a, b) => a.teamId.localeCompare(b.teamId));
+    })
+    .toEqual([
+      { id: 'early-' + teams[0].id, teamId: teams[0].id, points: 1 },
+      { id: 'early-' + teams[1].id, teamId: teams[1].id, points: 1 },
+    ]);
+
   // Easy is 1 point. Team 1 is the only correct team that submitted, so it also gets the first speed bonus (3).
   await expect
     .poll(async () => {
       const log = (await dbGet<Record<string, ScoreEntry>>(ev(eventId, 'scoreLog'))) ?? {};
       return Object.values(log)
-        .filter((e) => !e.undone)
+        .filter((e) => !e.undone && e.activityId !== 'early-arrival')
         .map((e) => ({ teamId: e.teamId, points: e.points, speed: e.activityId === 'emoji-speed' }))
         .sort((a, b) => a.points - b.points);
     })
@@ -80,10 +94,11 @@ test('emoji: start, countdown, shown, answers, Submit, lock, reveal, points, nex
     ]);
   await expect(phones[0].getByTestId('emoji-panel-result')).toContainText('Correct! +1 point, +3 speed bonus');
   await expect(phones[1].getByTestId('emoji-panel-result')).toContainText('Wrong. You answered A.');
-  await expect(phones[0].getByTestId('team-score')).toHaveText('4');
-  await expect(phones[1].getByTestId('team-score')).toHaveText('0');
-  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[0].id}"]`).getByTestId('board-points')).toHaveText('4');
-  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[1].id}"]`).getByTestId('board-points')).toHaveText('0');
+  // Totals include the 1 early arrival point of each team: 1 + 3 + 1 = 5, and 0 + 1 = 1.
+  await expect(phones[0].getByTestId('team-score')).toHaveText('5');
+  await expect(phones[1].getByTestId('team-score')).toHaveText('1');
+  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[0].id}"]`).getByTestId('board-points')).toHaveText('5');
+  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[1].id}"]`).getByTestId('board-points')).toHaveText('1');
 
   await expect(main).toHaveText('Next question');
   await main.click(); // Next question -> shown. The host ignores a press within 700 ms of the last one.

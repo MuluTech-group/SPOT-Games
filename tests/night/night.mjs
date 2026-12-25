@@ -377,9 +377,32 @@ async function runNight(ports) {
 
     const teamsMap = (await admin.call('get', { path: ev('teams') })) ?? {};
     const teamIds = Object.keys(teamsMap).sort((a, b) => teamsMap[a].name.localeCompare(teamsMap[b].name, undefined, { numeric: true }));
-    for (const id of teamIds) expected[id] = 0;
+    const logAfterCheckin = (await admin.call('get', { path: ev('scoreLog') })) ?? {};
+    const earlyPlaces = new Set();
+    for (const id of teamIds) {
+      const entry = logAfterCheckin['early-' + id];
+      if (!entry) {
+        failures.push('Team ' + teamsMap[id].name + ' filled up during check-in but got no early arrival entry.');
+        expected[id] = 0;
+        continue;
+      }
+      const pm = /place\s+(\d+)/i.exec(entry.reason ?? '');
+      const place = pm ? Number(pm[1]) : 0;
+      if (!place || place < 1 || place > TEAMS) {
+        failures.push('Team ' + teamsMap[id].name + ' has invalid early arrival place: ' + entry.reason);
+      } else if (earlyPlaces.has(place)) {
+        failures.push('Two teams received the same early arrival place ' + place + '.');
+      } else {
+        earlyPlaces.add(place);
+      }
+      const wantPts = place <= 10 ? 5 : place <= 15 ? 3 : 1;
+      if (entry.points !== wantPts) {
+        failures.push('Team ' + teamsMap[id].name + ' place ' + place + ' got ' + entry.points + ' pts, expected ' + wantPts + '.');
+      }
+      expected[id] = entry.points;
+    }
     for (let i = 0; i < teamIds.length; i++) await staff[i % STAFF_CLIENTS].call('setPacket', { teamId: teamIds[i], packet: i + 1 });
-    log('Check-in done: ' + teamIds.length + ' teams.');
+    log('Check-in done: ' + teamIds.length + ' teams (' + earlyPlaces.size + ' distinct early arrival places).');
 
     // ---- 30 anonymous leader clients connect.
     for (let i = 0; i < teamIds.length; i++) mk('leader-' + (i + 1), leaders);
@@ -424,7 +447,8 @@ async function runNight(ports) {
         if (r && !r.ok) failures.push('The verse of team ' + (i + 1) + ' was refused: ' + r.error);
       });
     }
-    if (Object.values((await adminGet(ports.dbPort, ev('scoreLog'))) ?? {}).length > 0) failures.push('The verse gave points before Game 1.');
+    const verseBefore = Object.values((await adminGet(ports.dbPort, ev('scoreLog'))) ?? {}).filter((e) => e && /^verse-/.test(e.activityId ?? ''));
+    if (verseBefore.length > 0) failures.push('The verse gave points before Game 1.');
     teamIds.forEach((id, i) => {
       expected[id] += versePoints(i);
     });
@@ -760,6 +784,7 @@ async function runNight(ports) {
       const m = /\[emoji:([^\]]+)\]|\[feud:([^\]]+)\]/.exec(e.reason ?? '');
       if (m) key = (m[1] ? 'emoji:' + m[1] : 'feud:' + m[2]) + (/-speed$/.test(e.activityId ?? '') ? ' speed bonus' : '');
       else if (/^verse-/.test(e.activityId ?? '')) key = 'verse';
+      else if (e.activityId === 'early-arrival') key = 'early-arrival';
       if (!key) continue;
       const k = e.teamId + '|' + key;
       if (!perTeamQuestion.has(k)) perTeamQuestion.set(k, []);

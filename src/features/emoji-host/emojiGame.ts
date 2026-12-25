@@ -3,6 +3,7 @@ import { eventPath } from '../../lib/db/event';
 import { scoreLogPath } from '../../lib/domain/score';
 import { readSpeedBonus } from '../../lib/domain/bonusPoints';
 import { speedBonuses } from '../../lib/domain/speedBonus';
+import { closeEarlyArrival } from '../../lib/domain/teams';
 import { lockVerse } from '../verse-panel/verseData';
 import { syncGamePoints } from '../../lib/domain/gamePoints';
 import type { ScoreEntry, ScoringSettings, TimerSettings } from '../../lib/domain/types';
@@ -172,14 +173,25 @@ export async function startGame(
       question: null,
       practice: null,
       practiceReturnId: null,
+      // When Game 1 first started for real. Saved with the start itself, so early
+      // arrival can still tell which guests were there when it started if closing it fails.
+      gameOneStartedAt: typeof c.gameOneStartedAt === 'number' ? c.gameOneStartedAt : now,
     };
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not start the game.' };
-  // Only the device whose start was accepted gets here. The game goes on if the
-  // verse can't be scored; the host pages then finish it (useVerseScoring).
+  // Only the device whose start was accepted gets here.
   await syncGamePoints(db, eventId, 'emoji');
+  // The game goes on if early arrival can't be closed; the host page then finishes it (useEarlyArrivalClose).
+  let earlyArrivalFailed = false;
+  try {
+    await closeEarlyArrival(db, eventId, now);
+  } catch {
+    earlyArrivalFailed = true;
+  }
+  // The game goes on if the verse can't be scored; the host pages then finish it (useVerseScoring).
   const verse = await lockVerse(db, eventId).catch(() => ({ message: 'The verse could not be scored yet. Open its host page.' }));
-  return { ok: true, message: ('Game starting: 5 second countdown. ' + verse.message).trim() };
+  const early = earlyArrivalFailed ? ' Early arrival points could not be saved yet. This page will try again.' : '';
+  return { ok: true, message: ('Game starting: 5 second countdown. ' + verse.message + early).trim() };
 }
 
 /**
