@@ -10,8 +10,8 @@
 .app:has(.board-page) {
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  height: 100dvh;
+  height: calc(100vh - var(--app-top-offset));
+  height: calc(100dvh - var(--app-top-offset));
   overflow: hidden;
 }
 
