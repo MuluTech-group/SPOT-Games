@@ -1,0 +1,146 @@
+/* Family Feud leader panel on team phones (T71 redesign). Design tokens only. */
+.feud-panel {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.feud-panel h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.feud-panel p {
+  margin: 0;
+}
+
+.feud-practice-label {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.feud-panel-countdown {
+  text-align: center;
+  padding: 0.75rem 0.5rem;
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+}
+
+.feud-panel-countdown-num {
+  margin-top: 0.25rem;
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.feud-panel-look {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+.feud-question {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.feud-timer {
+  justify-self: start;
+  min-width: 3.8ch;
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius-control);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.feud-boxes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.feud-box {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.4rem 0.5rem;
+}
+
+.feud-box label {
+  font-weight: 700;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.feud-box input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  font-size: 16px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.feud-row-result {
+  grid-column: 2;
+  font-size: 0.9375rem;
+  color: var(--text-muted);
+}
+
+.feud-row-hit {
+  color: var(--green-fg);
+  font-weight: 700;
+}
+
+.feud-submit {
+  width: 100%;
+  min-height: 50px;
+  border-radius: var(--radius-control);
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.feud-submit-confirm {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+}
+
+.feud-submit-confirm p {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.feud-total {
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  color: var(--text);
+  font-size: 1.0625rem;
+  font-weight: 600;
+}

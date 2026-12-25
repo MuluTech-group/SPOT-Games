@@ -1,0 +1,242 @@
+/* Emoji leader panel on team phones (T71 redesign). Design tokens only. */
+.emoji-panel {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.emoji-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.emoji-panel-title-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.emoji-panel-title-wrap h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.emoji-practice-label {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.emoji-panel-timer {
+  flex: none;
+  margin: 0;
+  min-width: 3.8ch;
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius-control);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.emoji-panel-bar {
+  height: 7px;
+  border-radius: 4px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.emoji-panel-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--timer);
+  transition: width 0.25s linear;
+}
+
+.emoji-panel-emojis {
+  margin: 0.1rem 0;
+  font-size: 2.5rem;
+  line-height: 1.15;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.emoji-panel-choices {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.emoji-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 54px;
+  padding: 0.45rem 0.75rem;
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow-card);
+  font: inherit;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+
+.emoji-choice-letter {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+
+.emoji-choice[data-choice='A'] .emoji-choice-letter {
+  background: var(--choice-a);
+  color: var(--on-choice-a);
+}
+
+.emoji-choice[data-choice='B'] .emoji-choice-letter {
+  background: var(--choice-b);
+  color: var(--on-choice-b);
+}
+
+.emoji-choice[data-choice='C'] .emoji-choice-letter {
+  background: var(--choice-c);
+  color: var(--on-choice-c);
+}
+
+.emoji-choice[data-choice='D'] .emoji-choice-letter {
+  background: var(--choice-d);
+  color: var(--on-choice-d);
+}
+
+.emoji-choice-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Inset outline keeps height and position identical when chosen. */
+.emoji-choice-mine {
+  box-shadow: inset 0 0 0 3px var(--primary);
+}
+
+.emoji-choice-mine[data-choice='A'] {
+  background: var(--choice-a-bg);
+}
+
+.emoji-choice-mine[data-choice='B'] {
+  background: var(--choice-b-bg);
+}
+
+.emoji-choice-mine[data-choice='C'] {
+  background: var(--choice-c-bg);
+}
+
+.emoji-choice-mine[data-choice='D'] {
+  background: var(--choice-d-bg);
+}
+
+.emoji-choice:disabled:not(.emoji-choice-mine) {
+  opacity: 0.5;
+}
+
+.emoji-choice-mine:disabled {
+  opacity: 1;
+}
+
+.emoji-panel .emoji-submit {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 0.15rem;
+  border-radius: 16px;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.emoji-panel-status {
+  margin: 0;
+  min-height: 1.4em;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.emoji-panel-message,
+.emoji-panel-look {
+  margin: 0.25rem 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+.emoji-panel-countdown {
+  text-align: center;
+  padding: 0.75rem 0.5rem;
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+}
+
+.emoji-panel-countdown p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.emoji-panel-countdown-num {
+  margin-top: 0.25rem;
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.emoji-panel-state-card {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  color: var(--text);
+}
+
+.emoji-panel-state-card p {
+  margin: 0;
+}
+
+.emoji-panel-alert {
+  color: var(--red-fg);
+  font-weight: 600;
+}
+
+.emoji-panel-correct {
+  color: var(--green-fg);
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .emoji-panel-bar-fill {
+    transition: none;
+  }
+}
