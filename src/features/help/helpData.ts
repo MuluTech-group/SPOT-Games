@@ -48,7 +48,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Hide the board before winners:',
-        text: 'On the Host page, tap "Hide scores on board" to keep ranks secret (tap "Show scores on board" to show them again).',
+        text: 'Between games, the leaderboard (/board and /screen) shows each team\'s points by game (Early arrival, Unscramble the verse, Emoji, Family Feud, and Total). On the Host page, tap "Hide scores on board" to keep all columns and ranks secret (tap "Show scores on board" to show them again).',
       },
       {
         lead: 'Reveal winners:',
