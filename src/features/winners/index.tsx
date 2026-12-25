@@ -25,7 +25,6 @@ import {
   type WinnersPublicState,
 } from './winnersData';
 import { endCeremony, goBack, prepare, showNext } from './winnersGame';
-import { ProjectorBrand } from '../../components/brand/ProjectorBrand';
 import './winners.css';
 
 interface PageProps {
@@ -231,7 +230,6 @@ export function WinnersScreen({ db = appDb, eventId = EVENT_ID }: PageProps) {
           ))}
         </div>
       ) : null}
-      <ProjectorBrand tone="dark" />
     </section>
   );
 }

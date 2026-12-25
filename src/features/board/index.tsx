@@ -14,7 +14,6 @@ import {
   type BoardDisplaySettings,
 } from './boardData';
 import { useDbValue, useFlipReorder, usePrefersReducedMotion } from './useBoard';
-import { ProjectorBrand } from '../../components/brand/ProjectorBrand';
 import TeamLabel from '../../components/TeamLabel';
 import { useNicknames } from '../../components/useNicknames';
 import { formatTeamLabel } from '../../lib/domain/nickname';
@@ -164,7 +163,6 @@ export default function BoardPage({ db = appDb, eventId = EVENT_ID }: BoardPageP
           )}
         </>
       )}
-      <ProjectorBrand />
       <footer className="board-footer">
         <span className="board-event-name" data-testid="board-event-name">{eventName}</span>
         <ConnectionBadge db={db} />

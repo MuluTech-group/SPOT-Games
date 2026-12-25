@@ -20,9 +20,9 @@
   background: var(--side-bg);
   color: var(--side-ink);
   border-left: 3px solid var(--side-gold);
-  /* Clear top and bottom PatternBands and leave room for the bottom-right offline badge. */
-  padding-top: max(1.2vh, calc(clamp(10px, 2.2vh, 24px) + 0.5vh));
-  padding-bottom: calc(clamp(10px, 2.2vh, 24px) + 1.8rem);
+  /* Leave room at the bottom for the bottom-right offline badge. */
+  padding-top: 1.2vh;
+  padding-bottom: 1.8rem;
   padding-left: 3px;
   padding-right: 3px;
 }

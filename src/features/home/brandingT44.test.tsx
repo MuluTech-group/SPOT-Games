@@ -59,14 +59,14 @@ describe('T44 home page branding and links', () => {
 });
 
 describe('T44 header and team page', () => {
-  it('shows the light logo and the pattern band in the header on the home page', () => {
+  it('shows the church logo in the header and no pattern band on the home page', () => {
     render(
       <MemoryRouter initialEntries={['/']}>
         <App />
       </MemoryRouter>,
     );
     expect(document.querySelector('.app-header .brand-logo-header')).not.toBeNull();
-    expect(document.querySelector('.pattern-band')).not.toBeNull();
+    expect(document.querySelector('.pattern-band')).toBeNull();
     expect(document.querySelector('.app-border')).toBeNull();
   });
 
