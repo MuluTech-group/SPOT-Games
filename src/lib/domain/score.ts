@@ -39,7 +39,7 @@ function toList(entries: ScoreEntries): ScoreEntry[] {
 export function computeTotals(entries: ScoreEntries): TeamTotals {
   const totals: TeamTotals = {};
   for (const entry of toList(entries)) {
-    if (!entry || entry.undone) continue;
+    if (!entry || entry.undone || entry.undoOf) continue;
     const points = Number(entry.points) || 0;
     totals[entry.teamId] = (totals[entry.teamId] ?? 0) + points;
   }
@@ -346,4 +346,48 @@ export function computeGameTotals(
     totals[entry.teamId] = (totals[entry.teamId] ?? 0) + points;
   }
   return totals;
+}
+
+/** All score columns in display order. */
+export const SCORE_COLUMNS: readonly ScoreGame[] = [
+  'early-arrival',
+  'verse',
+  'emoji',
+  'family-feud',
+  'other',
+];
+
+/** Per-column point totals for one team. The five columns always add up to total. */
+export interface TeamColumnTotals {
+  'early-arrival': number;
+  verse: number;
+  emoji: number;
+  'family-feud': number;
+  other: number;
+  total: number;
+}
+
+/**
+ * Sums score log points per team broken down by game column using {@link gameOfActivity}.
+ * Undone entries and undo audit entries count nowhere.
+ * For every team, early-arrival + verse + emoji + family-feud + other === total.
+ */
+export function computeColumnTotals(
+  entries: ScoreEntries,
+  scoring?: { categories?: unknown } | null,
+): Record<string, TeamColumnTotals> {
+  const byTeam: Record<string, TeamColumnTotals> = {};
+  for (const entry of toList(entries)) {
+    if (!entry || entry.undone || entry.undoOf) continue;
+    const points = Number(entry.points) || 0;
+    const col = gameOfActivity(entry.activityId, scoring);
+    let row = byTeam[entry.teamId];
+    if (!row) {
+      row = { 'early-arrival': 0, verse: 0, emoji: 0, 'family-feud': 0, other: 0, total: 0 };
+      byTeam[entry.teamId] = row;
+    }
+    row[col] += points;
+    row.total += points;
+  }
+  return byTeam;
 }

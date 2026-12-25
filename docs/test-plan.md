@@ -92,8 +92,8 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 
 ## 5. Leaderboard
 
-20. Open `/board` on one screen and change a team's score on `/score` on another device.
-    - Expected: `/board` re-orders the teams live without a refresh. Teams are ordered by score, and tied teams share a rank.
+20. Open `/board` (and the leaderboard view of `/screen`) on one screen and change a team's score on `/score` on another device.
+    - Expected: `/board` shows columns for Rank, Team (in its wristband color with readable text), Early arrival, Unscramble the verse, Emoji, Family Feud, and Total (plus Other only when a shown team has manual/other points). Speed bonuses count in their own game column, undone entries count nowhere, the columns add up to Total, and teams re-order live without a refresh with tied teams sharing a rank.
     - Result: PASS / FAIL
 21. Open `/board?top=5`, then `/board` with no option.
     - Expected: `?top=5` shows 5 teams. With no option, the top 10 are shown.
