@@ -10,8 +10,8 @@ import {
   resolveBoardOptions,
   takeTop,
   type BoardDisplaySettings,
-  type BoardRow,
 } from './boardData';
+import { BoardRowItem } from './BoardRowItem';
 import { useDbValue, useFlipReorder, usePrefersReducedMotion } from './useBoard';
 import { ProjectorBrand } from '../../components/brand/ProjectorBrand';
 import './board.css';
@@ -23,34 +23,6 @@ export interface BoardPageProps {
   /** Database to use (defaults to the app-wide db). */
   db?: Db;
   eventId?: string;
-}
-
-function BoardRowItem({ row }: { row: BoardRow }) {
-  return (
-    <li
-      className={'board-row' + (row.rank <= 3 ? ' is-podium' : '')}
-      data-testid="board-row"
-      data-flip-key={row.teamId}
-      data-team={row.teamId}
-      data-rank={row.rank}
-    >
-      <span className="board-rank" aria-label={'Rank ' + row.rank}>
-        {row.rank}
-      </span>
-      <span
-        className="board-chip"
-        data-testid="board-chip"
-        data-color={row.colorId}
-        style={row.colorHex ? { backgroundColor: row.colorHex } : undefined}
-        title={row.colorName ?? undefined}
-        aria-hidden="true"
-      />
-      <span className="board-team">{row.name}</span>
-      <span className="board-points" data-testid="board-points">
-        {row.total}
-      </span>
-    </li>
-  );
 }
 
 /** Public, read-only projector leaderboard at /board. Also used by the big screen (/screen). */
@@ -107,7 +79,6 @@ export default function BoardPage({ db = appDb, eventId = EVENT_ID }: BoardPageP
               data-testid="board-list"
               data-columns={columns}
               style={{ ['--board-rows' as string]: Math.ceil(shown.length / columns) }}
-              aria-label={'Top ' + shown.length + ' teams'}
             >
               {shown.map((row) => (
                 <BoardRowItem key={row.teamId} row={row} />
@@ -118,9 +89,7 @@ export default function BoardPage({ db = appDb, eventId = EVENT_ID }: BoardPageP
       )}
       <ProjectorBrand />
       <footer className="board-footer">
-        <span className="board-event-name" data-testid="board-event-name">
-          {eventName}
-        </span>
+        <span className="board-event-name" data-testid="board-event-name">{eventName}</span>
         <ConnectionBadge db={db} />
       </footer>
     </section>

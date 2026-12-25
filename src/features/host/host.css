@@ -238,6 +238,13 @@
   height: 1.2rem;
 }
 
+.host-side-board-option {
+  flex-basis: 100%;
+  border-top: 1px solid var(--color-ivory-dark);
+  padding-top: 0.35rem;
+  margin-top: 0.15rem;
+}
+
 @media (min-width: 640px) {
   .host-screen-choice {
     flex-direction: row;
