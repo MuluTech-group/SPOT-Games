@@ -440,6 +440,24 @@ async function runNight(ports) {
     }
     const admin = staff[0];
 
+    // The shared 2-second step cooldown (#151): a main-button press on any host device is refused
+    // while the last saved step change is less than STEP_COOLDOWN_MS old. A real host waits for the
+    // button to be enabled again, so before every host step press the script waits until the cooldown
+    // since the saved stepChangedAt is over, measured on the server clock. It presses once, never retries.
+    const STEP_COOLDOWN_MS = 2000; // same value as in feudData.ts and emojiData.ts
+    const COOLDOWN_MARGIN_MS = 150; // small margin for the time a press takes to reach the server
+    async function waitForStepCooldown(game) {
+      const path = ev(game === 'feud' ? 'games/family-feud/stepChangedAt' : 'games/emoji/stepChangedAt');
+      for (let tries = 0; tries < 100; tries++) {
+        const changedAt = await admin.call('get', { path });
+        if (typeof changedAt !== 'number') return;
+        const left = changedAt + STEP_COOLDOWN_MS + COOLDOWN_MARGIN_MS - (await admin.call('now'));
+        if (left <= 0) return;
+        await sleep(left);
+      }
+      throw new Error('The ' + game + ' step cooldown did not end.');
+    }
+
     // Settings and fake content (staff only). Comeback is on for the whole night.
     await admin.call('set', { path: ev('settings'), value: fakeSettings() });
     await admin.call('set', { path: ev('content/emoji'), value: EMOJI });
@@ -613,16 +631,21 @@ async function runNight(ports) {
     teamIds.forEach((id, i) => add(id, 'verse', verseExpected(i)));
 
     // ---- the practice question (no points, does not lock the verse, does not close early arrival)
+    await waitForStepCooldown('emoji');
     const practice = await hostA.call('emojiStartPractice');
     if (!practice.ok) throw new Error('practice start failed: ' + practice.message);
     await sleep(5200);
+    await waitForStepCooldown('emoji');
     const practiceOpen = await hostA.call('emojiStartAnswers');
     if (!practiceOpen.ok) throw new Error('practice startAnswers failed: ' + practiceOpen.message);
     await sleep(300);
     await Promise.all(leaders.map((d, i) => d.call('emojiAnswer', { questionId: 'practice', teamId: teamIds[i], choice: i % 2 ? 'B' : 'A' })));
+    await waitForStepCooldown('emoji');
     await hostA.call('emojiLock');
+    await waitForStepCooldown('emoji');
     const practiceReveal = await hostA.call('emojiReveal');
     if (!practiceReveal.ok) throw new Error('practice reveal failed: ' + practiceReveal.message);
+    await waitForStepCooldown('emoji');
     const practiceEnd = await hostA.call('emojiEndPractice');
     if (!practiceEnd.ok) notes.push('End practice: ' + practiceEnd.message);
     const verseAfterPractice = await admin.call('get', { path: ev('games/verse/status') });
@@ -642,6 +665,7 @@ async function runNight(ports) {
       const q = EMOJI[qi];
       if (qi === 0) {
         // Two host devices press Start at the same moment: one wins, and the verse locks and scores once.
+        await waitForStepCooldown('emoji');
         const starts = await Promise.all([hostA.call('emojiStart'), hostB.call('emojiStart')]);
         const started = starts.filter((r) => r.ok);
         if (started.length !== 1) throw new Error('emoji start: ' + starts.map((r) => r.message).join(' / '));
@@ -667,6 +691,7 @@ async function runNight(ports) {
         const shownState = await admin.call('get', { path: ev('games/emoji') });
         if (shownState.question) failures.push('Emoji leaked question during step 2 (shown) for ' + q.id);
       }
+      await waitForStepCooldown('emoji');
       const opened = await hostA.call('emojiStartAnswers');
       if (!opened.ok) throw new Error('emoji startAnswers failed: ' + opened.message);
       const state = await admin.call('get', { path: ev('games/emoji') });
@@ -747,6 +772,7 @@ async function runNight(ports) {
         }
       }
 
+      await waitForStepCooldown('emoji');
       await hostA.call('emojiLock');
 
       // Trouble: on question 3, one leader sends an answer after the end.
@@ -760,6 +786,7 @@ async function runNight(ports) {
         notes.push('Late answer after the end of ' + qid + ': ' + r + (before ? ' (team had already answered)' : ''));
       }
 
+      await waitForStepCooldown('emoji');
       const ts = Date.now();
       let reveal;
       if (qi === 3) {
@@ -790,6 +817,7 @@ async function runNight(ports) {
         .filter((t) => typeof t.at === 'number' && answers[t.i] !== null && !silent(t.i) && answers[t.i] === q.answer && !noSubmit(t.i));
       const bonus = speedBonusFor(fast);
       for (const t of fast) add(t.id, 'emoji', bonus[t.id]);
+      await waitForStepCooldown('emoji');
       await hostA.call('emojiNext');
     }
 
@@ -797,6 +825,7 @@ async function runNight(ports) {
     for (let qi = 0; qi < FEUD.length; qi++) {
       const q = FEUD[qi];
       if (qi === 0) {
+        await waitForStepCooldown('feud');
         const start = await hostA.call('feudPress');
         if (!start.ok) throw new Error('feud start failed: ' + start.message);
         const cdState = await admin.call('get', { path: ev('games/family-feud') });
@@ -816,6 +845,7 @@ async function runNight(ports) {
       const ranks = ranksOf(teamIds, before, names);
       const doubledExpected = new Set(isLastThree ? teamIds.filter((id) => ranks[id] > teamIds.length / 2) : []);
 
+      await waitForStepCooldown('feud');
       const open = await hostA.call('feudPress');
       if (!open.ok) throw new Error('feud startAnswers failed: ' + open.message);
       const state = await admin.call('get', { path: ev('games/family-feud') });
@@ -869,6 +899,7 @@ async function runNight(ports) {
           if (await allowed(leaders[0], mineFeud, value)) failures.push('A phone could ' + what + '.');
         }
       }
+      await waitForStepCooldown('feud');
       const lock = await hostA.call('feudPress');
       if (!lock.ok) throw new Error('feud lock failed: ' + lock.message + ' state=' + JSON.stringify(await admin.call('get', { path: ev('games/family-feud') })));
 
@@ -896,6 +927,7 @@ async function runNight(ports) {
         if (subMid?.result) failures.push('Family Feud wrote submission result mid-reveal for ' + q.id);
       }
 
+      await waitForStepCooldown('feud');
       const ts = Date.now();
       let reveal;
       if (qi === 2) {
@@ -940,6 +972,7 @@ async function runNight(ports) {
       if (quick.length === 0) failures.push('No team submitted ' + q.id + '.');
       const bonus = speedBonusFor(quick);
       for (const t of quick) add(t.id, 'family-feud', bonus[t.id]);
+      await waitForStepCooldown('feud');
       await hostA.call('feudPress'); // Next
     }
     scoringMs = Date.now() - tScore;

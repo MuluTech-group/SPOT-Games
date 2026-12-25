@@ -15,6 +15,7 @@ import {
   emojiGamePath,
   emojiPracticeAnswersPath,
   isPractice,
+  isPracticeAnswerOfRound,
   normalizeGameState,
   practiceRoundOf,
   readPublicQuestion,
@@ -70,9 +71,12 @@ export default function EmojiPanel({ team, eventId, db = appDb }: EmojiPanelProp
     teamId: team.id,
     questionId: question?.id ?? null,
     roundKey: state.currentQuestionId + ':' + (practice ? practiceRound : (state.opensAt ?? 0)),
-    stored: answer.value,
+    // #150: an answer saved with the id of another practice round is not this round's answer.
+    stored: practice && !isPracticeAnswerOfRound(answer.value, practiceRound) ? null : answer.value,
     open: phase === 'open',
     online: useOnline(db),
+    practiceRound: practice ? practiceRound : undefined,
+    overwrittenByOldRound: practice && answer.value !== null && !isPracticeAnswerOfRound(answer.value, practiceRound),
   });
   const correct = mine.choice !== null && !mine.unsent && mine.choice === question?.answer;
   const bonus = question ? teamQuestionBonus(log.value, question.id, team.id) : 0;
