@@ -58,7 +58,9 @@ async function game(): Promise<Record<string, unknown>> {
 }
 
 async function submitPractice(teamId: string, boxes: string[]) {
-  await db.set(practiceSubs + '/' + teamId, { boxes, updatedAt: db.now() });
+  // Saved like the phone does (#150): with the id of the current practice round.
+  const practiceRound = (await game()).practiceRound;
+  await db.set(practiceSubs + '/' + teamId, { boxes, updatedAt: db.now(), ...(typeof practiceRound === 'number' ? { practiceRound } : {}) });
 }
 
 beforeEach(setup);
