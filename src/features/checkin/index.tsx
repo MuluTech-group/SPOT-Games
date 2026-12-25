@@ -7,7 +7,11 @@ import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
 import {
   addGuest,
+  awardEarlyArrivalIfFull,
   createTeam,
+  earlyArrivalClosedPath,
+  earlyArrivalEntryId,
+  formatTeamFullMessage,
   moveGuest,
   packetProblem,
   placeGuests,
@@ -20,6 +24,7 @@ import {
   setLeader,
   setPacketNumber,
   swapLeader,
+  type EarlyArrivalAward,
   type GuestWithId,
   type TeamWithId,
 } from '../../lib/domain/teams';
@@ -83,6 +88,9 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   const guestsRes = useValue<Record<string, Guest>>(db, eventPath('guests', eventId));
   const leadershipRaw = useValue<Record<string, TeamLeadership>>(db, eventPath('leadership', eventId)).value;
   const scoreLogRes = useValue<Record<string, ScoreEntry>>(db, eventPath('scoreLog', eventId));
+  const closedRes = useValue<number>(db, earlyArrivalClosedPath(eventId));
+  const [online, setOnline] = useState(true);
+  useEffect(() => db.subscribeConnection(setOnline), [db]);
   const settings = settingsRes.value;
   const guestsRaw = guestsRes.value;
   const scoreLog = scoreLogRes.value;
@@ -108,6 +116,86 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [qr, setQr] = useState<QrTarget | null>(null);
+  const syncingEarly = useRef(false);
+  const resyncEarly = useRef(false);
+  const inFlightMutations = useRef(0);
+  const mounted = useRef(true);
+  const [earlySyncTick, setEarlySyncTick] = useState(0);
+  const latestEarlyState = useRef({ online, closed: closedRes.value != null, db, eventId });
+
+  useEffect(() => {
+    latestEarlyState.current = { online, closed: closedRes.value != null, db, eventId };
+  }, [online, closedRes.value, db, eventId]);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  function finishMutation() {
+    inFlightMutations.current -= 1;
+    if (inFlightMutations.current === 0 && resyncEarly.current && mounted.current) {
+      resyncEarly.current = false;
+      setEarlySyncTick((n) => n + 1);
+    }
+  }
+
+  async function runMutation<T>(fn: () => Promise<T>): Promise<T> {
+    inFlightMutations.current += 1;
+    try {
+      return await fn();
+    } finally {
+      finishMutation();
+    }
+  }
+
+  // When online (including after reconnecting from offline), award early arrival
+  // points for any full team that does not yet have its fixed early-{teamId} entry.
+  // Skip while an in-page check-in/move/restore mutation is running so it does not
+  // steal the early-arrival transaction and have its notice overwritten by the form.
+  useEffect(() => {
+    if (!online || !dataLoaded || !closedRes.loaded || closedRes.value != null) {
+      return;
+    }
+    const log = scoreLog ?? {};
+    const pending = teams.filter((t) => (counts[t.id] ?? 0) >= teamSize && log[earlyArrivalEntryId(t.id)] == null);
+    if (pending.length === 0) return;
+    if (syncingEarly.current || inFlightMutations.current > 0) {
+      resyncEarly.current = true;
+      return;
+    }
+    syncingEarly.current = true;
+    resyncEarly.current = false;
+    void (async () => {
+      try {
+        for (const t of pending) {
+          const cur = latestEarlyState.current;
+          if (!mounted.current || !cur.online || cur.closed || cur.db !== db || cur.eventId !== eventId) break;
+          if (inFlightMutations.current > 0) {
+            resyncEarly.current = true;
+            break;
+          }
+          const award = await awardEarlyArrivalIfFull(db, t.id, eventId);
+          if (
+            award &&
+            mounted.current &&
+            latestEarlyState.current.db === db &&
+            latestEarlyState.current.eventId === eventId
+          ) {
+            setNotice(formatTeamFullMessage(t.name, award) + '.');
+          }
+        }
+      } finally {
+        syncingEarly.current = false;
+        if (resyncEarly.current && mounted.current) {
+          resyncEarly.current = false;
+          setEarlySyncTick((n) => n + 1);
+        }
+      }
+    })();
+  }, [online, dataLoaded, closedRes.loaded, closedRes.value, scoreLog, teams, counts, teamSize, db, eventId, earlySyncTick]);
 
   const selectedColor = colors.find((c) => c.id === colorId) ?? colors[0];
 
@@ -167,6 +255,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
     setBusy(true);
     setError(null);
     setNotice(null);
+    inFlightMutations.current += 1;
     try {
       let targetId = teamId;
       let targetName = targetId ? teamsById.get(targetId)?.name ?? '' : '';
@@ -178,10 +267,12 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
       }
       const dups: string[] = [];
       let leaderGuest: string | null = null;
+      let fullAward: EarlyArrivalAward | null = null;
       for (const e of entries) {
-        const res = await addGuest(db, e.name, targetId);
+        const res = await addGuest(db, e.name, targetId, eventId);
         if (res.possibleDuplicate) dups.push(e.name);
         if (leaderIndex === e.index) leaderGuest = res.guestId;
+        if (res.earlyArrival) fullAward = res.earlyArrival;
       }
       if (leaderGuest) await makeLeader(targetId, leaderGuest);
       const newWarnings = dups.map((n) => 'Possible duplicate: "' + n + '" is already checked in.');
@@ -194,10 +285,10 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         }
       }
       setWarnings(newWarnings);
-      setNotice(
+      const baseNotice =
         'Checked in ' + entries.length + (entries.length === 1 ? ' guest' : ' guests') +
-          ' on ' + targetName + '.',
-      );
+          ' on ' + targetName + '.';
+      setNotice(fullAward ? baseNotice + ' ' + formatTeamFullMessage(targetName, fullAward) + '.' : baseNotice);
       const team = await db.get<Team>(eventPath('teams/' + targetId, eventId));
       if (team?.leaderGuestId) setQr({ teamId: targetId });
       setNames(['']);
@@ -207,6 +298,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
+      finishMutation();
       setBusy(false);
     }
   }
@@ -456,6 +548,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         onShowQr={(teamId) => setQr({ teamId })}
         onLeader={makeLeader}
         onError={setError}
+        runMutation={runMutation}
       />
     </section>
   );
@@ -677,6 +770,7 @@ function GuestList({
   onShowQr,
   onLeader,
   onError,
+  runMutation,
 }: {
   db: Db;
   eventId: string;
@@ -690,6 +784,7 @@ function GuestList({
   onShowQr: (teamId: string) => void;
   onLeader: (teamId: string, guestId: string) => Promise<void>;
   onError: (msg: string | null) => void;
+  runMutation: <T>(fn: () => Promise<T>) => Promise<T>;
 }) {
   const uid = useId();
   const [query, setQuery] = useState('');
@@ -755,13 +850,16 @@ function GuestList({
     const lastRemoved = undoTarget;
     try {
       onError(null);
-      const r = await restoreGuest(db, lastRemoved.id, eventId);
+      const r = await runMutation(() => restoreGuest(db, lastRemoved.id, eventId));
       // A former leader comes back as a normal member; when they are back on
       // their team, staff are reminded they can choose the leader again.
-      setMessage(
+      const baseMsg =
         r.wasLeader && r.teamId
           ? lastRemoved.name + ' was put back. Choose the leader again if needed.'
-          : lastRemoved.name + ' was put back.',
+          : lastRemoved.name + ' was put back.';
+      const restoredTeam = r.teamId ? teamsById.get(r.teamId)?.name : undefined;
+      setMessage(
+        r.earlyArrival && restoredTeam ? baseMsg + ' ' + formatTeamFullMessage(restoredTeam, r.earlyArrival) + '.' : baseMsg,
       );
       setLastRemoved(null);
     } catch (err) {
@@ -774,7 +872,11 @@ function GuestList({
     if (!target || target === g.teamId) return;
     try {
       onError(null);
-      await moveGuest(db, g.id, target);
+      const moved = await runMutation(() => moveGuest(db, g.id, target, eventId));
+      if (moved.earlyArrival) {
+        const targetName = teamsById.get(target)?.name ?? 'Team';
+        setMessage(formatTeamFullMessage(targetName, moved.earlyArrival) + '.');
+      }
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err));
     }

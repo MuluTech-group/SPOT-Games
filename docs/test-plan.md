@@ -315,10 +315,10 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Expected: Both phones show the same countdown as the host. Answers are accepted and refused at the same moment for every phone. Nobody gets extra time or loses time because of a wrong clock.
     - Result: PASS / FAIL
 
-## 21. Early bird (`/earlybird`)
+## 21. Early arrival (`/earlybird`)
 
-68. Open `/earlybird` (staff PIN) as guests arrive and record the early arrivals.
-    - Expected: The early-bird points are saved as score log entries with who and when, and each can be undone.
+68. Check in guests until a team reaches the team size from settings (10 by default), then open `/earlybird` (staff PIN). Also start Game 1 (Emoji) for real while another team has guests but is not full.
+    - Expected: Check-in shows a short message with the team's place and points (e.g. "Team 7 Blue is full: place 4, +5 points"). `/earlybird` shows a read-only list of full teams (place, team, time filled up, points) and teams not full yet. When Game 1 starts for real (not practice), teams with guests that never filled up get 1 point and early arrival closes. Every entry is in `/score` and can be undone (and an undone entry is not given again).
     - Result: PASS / FAIL
 
 ## 21b. Ready for tonight (`/host/ready`)
@@ -333,7 +333,7 @@ Run this once, in order, on the target site with made-up names only. Mark each s
 
 - [ ] Step 1. Check-in: create teams and check in about 30 test guests. Result: PASS / FAIL
 - [ ] Step 2. Check-in corrections: rename one guest, remove one guest, retire one empty team. Result: PASS / FAIL
-- [ ] Step 3. Early bird: record early arrivals on `/earlybird`. Result: PASS / FAIL
+- [ ] Step 3. Early arrival: fill a team at check-in, check the notice, and verify the read-only list on `/earlybird`. Result: PASS / FAIL
 - [ ] Step 4. Open the leader pages for several teams from the QR codes and keep them open. Result: PASS / FAIL
 - [ ] Step 5. Rehearsal mode: on the dev or test site add pretend teams and switch Play along on. Result: PASS / FAIL
 - [ ] Step 6. Emoji game: run one question of each level you have, with a reveal and an undo. Result: PASS / FAIL
