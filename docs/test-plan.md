@@ -370,6 +370,7 @@ Use made-up questions, answers and team names only.
     - Result: PASS / FAIL
 83. Check the side leaderboard with 6, 15, 16 and 30 teams.
     - Expected: Teams are sorted by points with ties sharing a rank, matching `/board`. Up to 15 teams fit in one column with no page indicator. With 16 or 30 teams, pages of up to 15 rotate every 8 seconds with "1 of 2" / "2 of 2" at the bottom, without scrolling or shrinking text.
+    - Expected: The side table has three columns: team (the cell has the team's wristband color, with dark text on yellow and white and white text on red, blue, black and green), this game (header "Emoji", "Feud" or "Verse", matching the game on screen) and Total, with a thin rank in front. All text in the side table is at least 20px tall at 1280x720.
     - Result: PASS / FAIL
 84. Watch the side leaderboard during the last 10 seconds of an open Emoji or Family Feud countdown timer when there are more than 15 teams.
     - Expected: The page does not switch during the last 10 seconds of the timer, then resumes normal rotation once the timer ends.
@@ -378,7 +379,10 @@ Use made-up questions, answers and team names only.
     - Expected: Within 1 second the side leaderboard jumps back to page 1, updates the team's score, highlights that team for 2 seconds and shows "+3". With "Reduce motion" enabled, rows change without sliding.
     - Result: PASS / FAIL
 86. Hide scores on `/host` while a game is on `/screen`.
-    - Expected: The side leaderboard shows "Scores are hidden until the winners are announced" and lists teams in wristband color order with no points, no ranks and no score-based order.
+    - Expected: The side leaderboard shows "Scores are hidden until the winners are announced" and lists teams in wristband color order with no points in either column (this game and Total), no ranks and no score-based order.
+    - Result: PASS / FAIL
+88. Check the "this game" and Total columns during each game. With fake data, give teams points from different games: emoji level points and the emoji speed bonus, Family Feud points and the Family Feud speed bonus, verse points (verse packets, or the older verse approvals and wrong order penalty), early arrival and a manual adjustment. Then undo one entry of the game on screen. Open `/screen` while the emoji game, Family Feud and the scrambled verse are on screen, one after the other.
+    - Expected: The header of the middle column reads "Emoji", "Feud" or "Verse" for the game on screen. The middle column shows only that team's points from that game, including its speed bonus, and Total shows all of the team's points. The undone entry counts in neither column. Early arrival and manual adjustments count only in Total.
     - Result: PASS / FAIL
 87. Toggle "Show leaderboard beside the game" off and back on inside the Big screen control on `/host`.
     - Expected: The switch is on by default and updates `/screen` at once; `/board` looks and behaves as before.

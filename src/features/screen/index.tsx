@@ -133,6 +133,7 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
                 eventId={eventId}
                 timerStatus={timerStatus}
                 timerEndsAt={timerEndsAt}
+                game={view === 'emoji' || view === 'family-feud' || view === 'verse' ? view : null}
               />
             </>
           ) : (

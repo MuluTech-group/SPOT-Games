@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Db } from '../../lib/db/types';
 import { eventPath } from '../../lib/db/event';
 import type { ScoreEntry, Settings, Team } from '../../lib/domain/types';
+import { SCREEN_GAME_HEADERS, computeGameTotals, type ScreenGame } from '../../lib/domain/score';
 import {
   HIDDEN_MESSAGE,
   buildBoardRows,
   buildHiddenBoardRows,
   type BoardDisplaySettings,
+  type BoardRow,
 } from '../board/boardData';
-import { BoardRowItem } from '../board/BoardRowItem';
 import { useDbValue, useFlipReorder, usePrefersReducedMotion } from '../board/useBoard';
 import {
   SIDE_BOARD_HIGHLIGHT_MS,
@@ -21,6 +22,7 @@ import {
   nextPageIndex,
   pageCount,
   pageSlice,
+  readableTextOn,
 } from './sideBoardData';
 import './side-board.css';
 
@@ -35,6 +37,8 @@ export interface SideLeaderboardProps {
   timerStatus?: unknown;
   /** End timestamp (ms) of the active game's timer, if any. */
   timerEndsAt?: unknown;
+  /** The game on screen, which decides the header and points of the "this game" column. */
+  game?: ScreenGame | null;
 }
 
 interface ScoreTracker {
@@ -61,7 +65,7 @@ const INITIAL_TRACKER: ScoreTracker = {
  * every 8 seconds (pausing in the last 10 seconds of a timer), and highlights
  * newly scored teams for 2 seconds while returning to page 1.
  */
-export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt }: SideLeaderboardProps) {
+export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = null }: SideLeaderboardProps) {
   const display = useDbValue<BoardDisplaySettings>(db, eventPath('display', eventId));
   const teams = useDbValue<Record<string, Team>>(db, eventPath('teams', eventId));
   const scoreLog = useDbValue<Record<string, ScoreEntry>>(db, eventPath('scoreLog', eventId));
@@ -75,6 +79,10 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt }: SideL
   const rankedRows = useMemo(
     () => buildBoardRows(teams.value, scoreLog.value, settings.value?.teamColors),
     [teams.value, scoreLog.value, settings.value],
+  );
+  const gameTotals = useMemo(
+    () => (game ? computeGameTotals(scoreLog.value, game, settings.value?.scoring) : {}),
+    [scoreLog.value, game, settings.value],
   );
   const hiddenRows = useMemo(
     () => buildHiddenBoardRows(teams.value, settings.value?.teamColors),
@@ -156,6 +164,8 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt }: SideL
     visibleRows.map((r) => r.teamId + ':' + ('rank' in r ? r.rank : '')).join('|') + '#p' + safePage;
   useFlipReorder(listRef, orderKey, !reducedMotion && !hidden);
 
+  const gameHeader = game ? SCREEN_GAME_HEADERS[game] : 'Game';
+
   return (
     <aside
       className={'side-board' + (hidden ? ' is-hidden-mode' : '')}
@@ -165,6 +175,7 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt }: SideL
       data-page={safePage + 1}
       data-pages={totalPages}
       aria-label="Leaderboard"
+      data-game={game ?? undefined}
     >
       <header className="side-board-header">
         <h2 className="side-board-title">Leaderboard</h2>
@@ -179,22 +190,80 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt }: SideL
       ) : visibleRows.length === 0 ? (
         <p className="side-board-empty muted">No teams yet.</p>
       ) : (
+        <>
+        <div
+          className={'side-board-cols side-board-cols-head' + (hidden ? ' is-score-hidden' : '')}
+          data-testid="side-board-columns"
+          aria-hidden="true"
+        >
+          {hidden ? null : <span className="side-board-rank" />}
+          <span className="side-board-col-team">Team</span>
+          {hidden ? null : (
+            <>
+              <span className="side-board-col-game" data-testid="side-board-game-header">
+                {gameHeader}
+              </span>
+              <span className="side-board-col-total">Total</span>
+            </>
+          )}
+        </div>
         <ol ref={listRef} className="side-board-list" data-testid="side-board-list">
           {visibleRows.map((row) => {
             const delta = activeHighlights[row.teamId];
+            const ranked: BoardRow | null = !hidden && 'rank' in row && 'total' in row ? (row as BoardRow) : null;
+            const classes = [
+              'side-board-row',
+              'side-board-cols',
+              ranked && ranked.rank <= 3 ? 'is-podium' : '',
+              delta ? 'is-changed' : '',
+              hidden ? 'is-score-hidden' : '',
+            ]
+              .filter(Boolean)
+              .join(' ');
+            const bg = row.colorHex ?? undefined;
             return (
-              <BoardRowItem
+              <li
                 key={row.teamId}
-                row={row}
-                hideScore={hidden}
-                deltaText={delta ? formatDelta(delta) : null}
-                highlighted={Boolean(delta)}
-                className="side-board-row"
-                testId="side-board-row"
-              />
+                className={classes}
+                data-testid="side-board-row"
+                data-flip-key={row.teamId}
+                data-team={row.teamId}
+                data-rank={ranked ? ranked.rank : undefined}
+                data-changed={delta ? 'true' : undefined}
+              >
+                {ranked ? (
+                  <span className="side-board-rank" aria-label={'Rank ' + ranked.rank}>
+                    {ranked.rank}
+                  </span>
+                ) : null}
+                <span
+                  className="side-board-team-cell"
+                  data-testid="side-board-team-cell"
+                  data-color={row.colorId}
+                  style={bg ? { backgroundColor: bg, color: readableTextOn(bg) } : undefined}
+                >
+                  <span className="board-team side-board-team">{row.name}</span>
+                  {ranked && delta ? (
+                    <span className="board-delta" data-testid="side-board-delta">
+                      {formatDelta(delta)}
+                    </span>
+                  ) : null}
+                </span>
+                {ranked ? (
+                  <>
+                    <span className="side-board-col-game" data-testid="side-board-game-points">
+                      {gameTotals[row.teamId] ?? 0}
+                    </span>
+                    <span className="side-board-col-total board-points" data-testid="board-points">
+                      {ranked.total}
+                    </span>
+                  </>
+                ) : null}
+              </li>
             );
           })}
         </ol>
+        </>
       )}
       {totalPages > 1 ? (
         <footer className="side-board-footer">

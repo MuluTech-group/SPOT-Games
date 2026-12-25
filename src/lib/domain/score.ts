@@ -238,3 +238,111 @@ function newScoreLogKey(): string {
   for (let i = 0; i < 9; i++) random += chars.charAt(Math.floor(Math.random() * 64));
   return stamp + random + keyCounter.toString(36).padStart(3, '0');
 }
+
+
+// ---------------------------------------------------------------------------
+// Which game a score log entry belongs to (T49 side table, reused by T60 columns)
+// ---------------------------------------------------------------------------
+
+/** The game (or other source) a score log entry belongs to. */
+export type ScoreGame = 'emoji' | 'family-feud' | 'verse' | 'early-arrival' | 'other';
+
+/** A game that can be on the big screen beside the side table. */
+export type ScreenGame = 'emoji' | 'family-feud' | 'verse';
+
+/** Header of the "this game" column for each game on screen. */
+export const SCREEN_GAME_HEADERS: Record<ScreenGame, string> = {
+  emoji: 'Emoji',
+  'family-feud': 'Feud',
+  verse: 'Verse',
+};
+
+/**
+ * Activity ids written by the games, as found in the code that writes them:
+ * - Emoji: the level activities emoji-<level> (emojiData.ts levelScoring), the older
+ *   emoji-puzzle-<level> ids, and the speed bonus emoji-speed (#143).
+ * - Family Feud: family-feud (feudGame.ts) and the speed bonus family-feud-speed (#145).
+ * - Verse: verse-first, verse-second and verse-wrong-order (verse approvals and the
+ *   wrong order penalty), and the packet entries verse-correct and verse-tried (#144).
+ * - Early arrival: early-arrival (earlybirdData.ts).
+ * Manual adjustments use manual and belong to no game.
+ */
+const KNOWN_ACTIVITY_GAMES: Record<string, ScoreGame> = {
+  'emoji-speed': 'emoji',
+  'family-feud': 'family-feud',
+  'family-feud-speed': 'family-feud',
+  'verse-first': 'verse',
+  'verse-second': 'verse',
+  'verse-wrong-order': 'verse',
+  'verse-correct': 'verse',
+  'verse-tried': 'verse',
+  'early-arrival': 'early-arrival',
+};
+
+function normalizeActivityName(name: unknown): string {
+  return typeof name === 'string' ? name.trim().replace(/\s+/g, ' ').toLowerCase() : '';
+}
+
+/**
+ * Decides the game of a score log entry from its activity id.
+ * Staff can add activities in the scoring settings; a new activity gets an id made from
+ * its name, and the emoji game scores with a hand-added activity whose name is
+ * "Emoji puzzle <level>" (emojiData.ts levelScoring). So when scoring is given,
+ * an unknown id is also matched by the name of its activity in the settings.
+ * Manual adjustments and anything else that fits no game return 'other'.
+ */
+export function gameOfActivity(activityId: unknown, scoring?: { categories?: unknown } | null): ScoreGame {
+  const id = typeof activityId === 'string' ? activityId.trim() : '';
+  if (!id) return 'other';
+  const known = KNOWN_ACTIVITY_GAMES[id];
+  if (known) return known;
+  if (id === 'emoji' || id.startsWith('emoji-')) return 'emoji';
+  if (id.startsWith('family-feud-')) return 'family-feud';
+  if (id.startsWith('verse-')) return 'verse';
+  if (id === 'manual') return 'other';
+
+  const categories = scoring?.categories;
+  const list: unknown[] = Array.isArray(categories)
+    ? categories
+    : categories && typeof categories === 'object'
+      ? Object.values(categories)
+      : [];
+  for (const category of list) {
+    const activities = (category as { activities?: unknown } | null)?.activities;
+    const acts: unknown[] = Array.isArray(activities)
+      ? activities
+      : activities && typeof activities === 'object'
+        ? Object.values(activities)
+        : [];
+    for (const activity of acts) {
+      const a = activity as { id?: unknown; name?: unknown } | null;
+      if (!a || a.id !== id) continue;
+      const name = normalizeActivityName(a.name);
+      if (name.startsWith('emoji puzzle')) return 'emoji';
+      if (name.startsWith('family feud')) return 'family-feud';
+      if (name.startsWith('unscramble the verse') || name.startsWith('scrambled verse')) return 'verse';
+      if (name === 'early arrival') return 'early-arrival';
+    }
+  }
+  return 'other';
+}
+
+/**
+ * Points per team from the entries of one game. Entries with undone: true (undone
+ * originals and undo audit entries) and undo audit entries never count, the same way
+ * as computeTotals.
+ */
+export function computeGameTotals(
+  entries: ScoreEntries,
+  game: ScoreGame,
+  scoring?: { categories?: unknown } | null,
+): TeamTotals {
+  const totals: TeamTotals = {};
+  for (const entry of toList(entries)) {
+    if (!entry || entry.undone || entry.undoOf) continue;
+    if (gameOfActivity(entry.activityId, scoring) !== game) continue;
+    const points = Number(entry.points) || 0;
+    totals[entry.teamId] = (totals[entry.teamId] ?? 0) + points;
+  }
+  return totals;
+}

@@ -82,7 +82,7 @@
 
 .side-board .side-board-row {
   display: grid;
-  grid-template-columns: 1.5em auto minmax(0, 1fr) auto auto;
+  grid-template-columns: 1.1em minmax(0, 1fr) 2.6em 2.6em;
   align-items: center;
   gap: 0.35em;
   min-height: 0;
@@ -97,7 +97,7 @@
 }
 
 .side-board .side-board-row.is-score-hidden {
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .side-board .side-board-row.is-podium {
@@ -171,4 +171,80 @@
     transition: none;
     animation: none;
   }
+}
+
+/* Three columns: thin rank, team (wristband color), this game, Total (T49, changed item 2 of #117). */
+.side-board .side-board-cols {
+  display: grid;
+  grid-template-columns: 1.1em minmax(0, 1fr) 2.6em 2.6em;
+  align-items: center;
+  column-gap: 0.25em;
+}
+
+.side-board .side-board-cols.is-score-hidden {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.side-board-cols-head {
+  flex: 0 0 auto;
+  padding: 0 0.3rem 0.15rem;
+  margin-bottom: 0.3vh;
+  font-size: clamp(20px, 2.4vh, 26px);
+  font-weight: 800;
+  line-height: 1.05;
+  color: var(--side-accent-dark);
+}
+
+.side-board-cols-head .side-board-col-game,
+.side-board-cols-head .side-board-col-total {
+  text-align: right;
+}
+
+.side-board .side-board-row {
+  padding: 1px 0.3rem;
+}
+
+.side-board .side-board-rank {
+  text-align: right;
+  font-size: 1em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--side-accent-dark);
+}
+
+.side-board .side-board-team-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  min-width: 0;
+  align-self: stretch;
+  margin: 1px 0;
+  padding: 0 0.35em;
+  border-radius: 0.25rem;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+  line-height: 1.3;
+}
+
+.side-board .side-board-team {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: inherit;
+}
+
+.side-board .side-board-team-cell .board-delta {
+  flex: none;
+  font-size: 0.8em;
+}
+
+.side-board .side-board-col-game,
+.side-board .side-board-col-total {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--side-accent-dark);
+  white-space: nowrap;
+}
+
+.side-board .side-board-col-total {
+  font-weight: 800;
 }
