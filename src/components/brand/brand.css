@@ -57,7 +57,7 @@
   }
 }
 
-/* Headings: elegant serif from fonts already on the device. */
+/* Headings: the app font, extra bold (T65). */
 h1,
 .board-title,
 .board-spot-title,
@@ -66,7 +66,9 @@ h1,
 .screen-verse-title,
 .winners-screen h1,
 .winners-wait {
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: var(--font);
+  font-weight: 800;
+  letter-spacing: -0.02em;
 }
 
 /* Home page welcome area */
@@ -167,7 +169,6 @@ h1,
 }
 .screen-welcome-title {
   margin: 0;
-  font-family: Georgia, 'Times New Roman', serif;
   font-size: clamp(2rem, 8vh, 6rem);
   color: var(--color-emerald-dark);
 }

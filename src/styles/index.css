@@ -1,3 +1,5 @@
+/* Old color names. Pages that are not redesigned yet still use them; T75 removes them.
+   New work uses the names in tokens.css. */
 :root {
   --color-ivory: #fbf7ee;
   --color-ivory-dark: #f1eadb;
@@ -8,7 +10,6 @@
   --color-text: #1f2933;
   --color-muted: #5b6470;
   --radius: 10px;
-  color-scheme: light;
 }
 
 * {
@@ -22,15 +23,17 @@ body {
 }
 
 body {
-  background: var(--color-ivory);
-  color: var(--color-text);
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  /* Digits of one width, so counting timers and score columns do not move. */
+  font-variant-numeric: tabular-nums;
   line-height: 1.5;
   min-width: 320px;
 }
 
 a {
-  color: var(--color-emerald-dark);
+  color: var(--link);
 }
 
 .demo-banner {
@@ -109,14 +112,13 @@ a {
 }
 
 .page h1 {
-  color: var(--color-emerald-dark);
+  color: var(--text);
   margin-top: 0.5rem;
-  border-left: 5px solid var(--color-crimson);
-  padding-left: 0.6rem;
+  line-height: 1.15;
 }
 
 .muted {
-  color: var(--color-muted);
+  color: var(--text-muted);
 }
 
 .home-links {
@@ -146,8 +148,7 @@ a {
   --color-surface: #ffffff;
   --color-line: #e6dcc3;
   --color-line-strong: #b8ad92;
-  --shadow-card: 0 1px 2px rgba(31, 41, 51, 0.06), 0 2px 8px rgba(31, 41, 51, 0.04);
-  --focus-ring: var(--color-emerald-dark);
+  --focus-ring: var(--link);
 }
 
 img,
@@ -192,7 +193,7 @@ button {
   font-size: 1rem;
   line-height: 1.3;
   min-height: 44px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -207,39 +208,39 @@ button:disabled {
   font-weight: 600;
   min-height: 44px;
   padding: 0.55rem 0.95rem;
-  border-radius: 8px;
-  border: 1px solid var(--color-line-strong);
-  background: var(--color-surface);
-  color: var(--color-emerald-dark);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line-control);
+  background: var(--surface);
+  color: var(--text);
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .btn-primary {
-  background: var(--color-emerald);
-  border-color: var(--color-emerald);
-  color: #fff;
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
 }
 
 .btn-danger {
-  color: var(--color-crimson);
-  border-color: var(--color-crimson);
-  background: var(--color-surface);
+  color: var(--red-fg);
+  border-color: var(--red-fg);
+  background: var(--surface);
 }
 
 @media (hover: hover) {
   .btn:hover:not(:disabled) {
-    border-color: var(--color-emerald);
-    background: var(--color-ivory-dark);
+    border-color: var(--text);
+    background: var(--surface-soft);
   }
 
   .btn-primary:hover:not(:disabled) {
-    background: var(--color-emerald-dark);
-    border-color: var(--color-emerald-dark);
+    background: var(--text-soft);
+    border-color: var(--text-soft);
   }
 
   .btn-danger:hover:not(:disabled) {
-    background: #fbe9ee;
-    border-color: var(--color-crimson);
+    background: var(--red-bg);
+    border-color: var(--red-fg);
   }
 }
 
@@ -253,10 +254,10 @@ select,
 textarea {
   font-family: inherit;
   font-size: 1rem;
-  color: var(--color-text);
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: 8px;
+  color: var(--text);
+  background-color: var(--surface);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-control);
   max-width: 100%;
 }
 
@@ -267,11 +268,11 @@ select {
 
 input[type='checkbox'],
 input[type='radio'] {
-  accent-color: var(--color-emerald);
+  accent-color: var(--primary);
 }
 
 ::placeholder {
-  color: var(--color-muted);
+  color: var(--text-muted);
   opacity: 1;
 }
 
@@ -290,14 +291,14 @@ input[type='radio'] {
 .team-stat,
 .verse-host-section,
 .verse-submission {
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
 }
 
 .verse-preview {
-  background: var(--color-ivory);
+  background: var(--bg);
   border-radius: 8px;
 }
 
@@ -308,7 +309,7 @@ table {
 }
 
 th {
-  color: var(--color-emerald-dark);
+  color: var(--text-muted);
   font-weight: 700;
 }
 
@@ -325,8 +326,8 @@ th {
 .earlybird-tag {
   display: inline-block;
   padding: 0.05rem 0.5rem;
-  background: var(--color-ivory-dark);
-  color: var(--color-text);
+  background: var(--surface-soft);
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -340,7 +341,7 @@ th {
 .scoring-error,
 .verse-error,
 .team-not-found-message {
-  color: var(--color-crimson);
+  color: var(--red-fg);
   font-weight: 600;
 }
 
@@ -350,16 +351,15 @@ th {
 .qb-status,
 .scoring-status,
 .verse-match {
-  color: var(--color-emerald-dark);
+  color: var(--green-fg);
   font-weight: 600;
 }
 
 .checkin-warning,
 .qb-warning {
-  color: #5c3a00;
-  background: #fff4d6;
-  border-left: 4px solid var(--color-gold);
-  border-radius: 6px;
+  color: var(--amber-fg);
+  background: var(--amber-bg);
+  border-radius: 10px;
   padding: 0.45rem 0.65rem;
 }
 

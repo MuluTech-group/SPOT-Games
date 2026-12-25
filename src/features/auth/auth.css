@@ -35,33 +35,6 @@
   margin: 0.25rem 0;
 }
 
-.btn {
-  font: inherit;
-  font-weight: 600;
-  padding: 0.6rem 0.9rem;
-  border-radius: 8px;
-  border: 1px solid #b8ad92;
-  background: #fff;
-  cursor: pointer;
-  min-height: 44px;
-}
-
-.btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.btn-primary {
-  background: #0f5c3f;
-  border-color: #0f5c3f;
-  color: #fff;
-}
-
-.btn-danger {
-  color: #9b1c1c;
-  border-color: #9b1c1c;
-}
-
 .staff-lock-bar {
   display: flex;
   justify-content: flex-end;
