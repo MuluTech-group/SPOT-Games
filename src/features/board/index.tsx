@@ -4,14 +4,15 @@ import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
 import { ConnectionBadge } from '../../components/ConnectionBadge';
 import type { ScoreEntry, Settings, Team } from '../../lib/domain/types';
+import { readableTextOn } from '../screen/sideBoardData';
 import {
   HIDDEN_MESSAGE,
   buildBoardRows,
+  hasOtherColumn,
   resolveBoardOptions,
   takeTop,
   type BoardDisplaySettings,
 } from './boardData';
-import { BoardRowItem } from './BoardRowItem';
 import { useDbValue, useFlipReorder, usePrefersReducedMotion } from './useBoard';
 import { ProjectorBrand } from '../../components/brand/ProjectorBrand';
 import './board.css';
@@ -40,12 +41,12 @@ export default function BoardPage({ db = appDb, eventId = EVENT_ID }: BoardPageP
   const listRef = useRef<HTMLOListElement | null>(null);
 
   const rows = useMemo(
-    () => buildBoardRows(teams.value, scoreLog.value, settings.value?.teamColors),
+    () => buildBoardRows(teams.value, scoreLog.value, settings.value?.teamColors, settings.value?.scoring),
     [teams.value, scoreLog.value, settings.value],
   );
   const shown = takeTop(rows, top);
-  const columns = shown.length > 5 ? 2 : 1;
-  const orderKey = shown.map((r) => r.teamId + ':' + r.rank).join('|') + '#' + columns;
+  const showOther = hasOtherColumn(shown);
+  const orderKey = shown.map((r) => r.teamId + ':' + r.rank).join('|') + '#' + (showOther ? 'o' : 'n');
   useFlipReorder(listRef, orderKey, !reducedMotion);
 
   const eventName = settings.value?.name ?? '';
@@ -73,17 +74,89 @@ export default function BoardPage({ db = appDb, eventId = EVENT_ID }: BoardPageP
           ) : shown.length === 0 ? (
             <p className="board-empty muted">No teams yet.</p>
           ) : (
-            <ol
-              ref={listRef}
-              className="board-list"
-              data-testid="board-list"
-              data-columns={columns}
-              style={{ ['--board-rows' as string]: Math.ceil(shown.length / columns) }}
-            >
-              {shown.map((row) => (
-                <BoardRowItem key={row.teamId} row={row} />
-              ))}
-            </ol>
+            <div className="board-table-scroll">
+              <div
+                className={'board-table' + (showOther ? ' has-other' : '')}
+                role="table"
+                aria-label="Leaderboard by game"
+                data-testid="board-table"
+                data-has-other={showOther ? 'true' : 'false'}
+              >
+                <div className="board-table-head" role="rowgroup">
+                  <div className="board-head-row" role="row">
+                    <span className="board-th board-th-rank" role="columnheader">#</span>
+                    <span className="board-th board-th-team" role="columnheader">Team</span>
+                    <span className="board-th board-th-early" role="columnheader">Early arrival</span>
+                    <span className="board-th board-th-verse" role="columnheader">Unscramble the verse</span>
+                    <span className="board-th board-th-emoji" role="columnheader">Emoji</span>
+                    <span className="board-th board-th-feud" role="columnheader">Family Feud</span>
+                    <span className="board-th board-th-total" role="columnheader">Total</span>
+                    {showOther ? (
+                      <span className="board-th board-th-other" role="columnheader" data-testid="board-th-other">
+                        Other
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+                <ol
+                  ref={listRef}
+                  className="board-list"
+                  role="rowgroup"
+                  data-testid="board-list"
+                  style={{ ['--board-rows' as string]: Math.max(shown.length, 1) }}
+                >
+                  {shown.map((row) => {
+                    const teamBg = row.colorHex ?? '#0a4d39';
+                    const teamFg = readableTextOn(teamBg);
+                    return (
+                      <li
+                        key={row.teamId}
+                        role="row"
+                        className={'board-row' + (row.rank <= 3 ? ' is-podium' : '')}
+                        data-testid="board-row"
+                        data-flip-key={row.teamId}
+                        data-team={row.teamId}
+                        data-rank={row.rank}
+                      >
+                        <span className="board-cell board-rank" role="cell" aria-label={'Rank ' + row.rank}>
+                          {row.rank}
+                        </span>
+                        <span
+                          className="board-cell board-team"
+                          role="cell"
+                          data-testid="board-team-cell"
+                          data-color={row.colorId}
+                          title={row.name}
+                          style={{ backgroundColor: teamBg, color: teamFg }}
+                        >
+                          <span className="board-team-name">{row.name}</span>
+                        </span>
+                        <span className="board-cell board-num" role="cell" data-testid="board-col-early-arrival">
+                          {row.earlyArrival}
+                        </span>
+                        <span className="board-cell board-num" role="cell" data-testid="board-col-verse">
+                          {row.verse}
+                        </span>
+                        <span className="board-cell board-num" role="cell" data-testid="board-col-emoji">
+                          {row.emoji}
+                        </span>
+                        <span className="board-cell board-num" role="cell" data-testid="board-col-family-feud">
+                          {row.familyFeud}
+                        </span>
+                        <span className="board-cell board-points" role="cell" data-testid="board-points">
+                          {row.total}
+                        </span>
+                        {showOther ? (
+                          <span className="board-cell board-num" role="cell" data-testid="board-col-other">
+                            {row.other}
+                          </span>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            </div>
           )}
         </>
       )}
