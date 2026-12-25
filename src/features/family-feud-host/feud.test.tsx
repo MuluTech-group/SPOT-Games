@@ -6,6 +6,7 @@ import { createMemoryDb } from '../../lib/db/memoryDb';
 import type { Db, DbListener } from '../../lib/db/types';
 import { db as appDb, EVENT_ID as APP_EVENT_ID } from '../../lib/db';
 import { seedDemoEvent } from '../../lib/domain/seed';
+import { setSimplePoints } from '../../test/simplePoints';
 import { undoScore } from '../../lib/domain/score';
 import { hashPin, markUnlocked } from '../auth/pin';
 import type { ScoreEntry, Team } from '../../lib/domain/types';
@@ -37,6 +38,7 @@ let teamIds: string[];
 async function setup() {
   db = createMemoryDb();
   await seedDemoEvent(db, { teams: 30, eventId: EVENT });
+  await setSimplePoints(db, EVENT);
   teamIds = Object.keys((await db.get<Record<string, unknown>>(base + '/teams')) ?? {}).sort();
   await db.set(base + '/content/feud', FAKE_FEUD_QUESTIONS);
   await db.set(base + '/scoreLog', null);
@@ -197,6 +199,7 @@ describe('Family Feud leader panel', () => {
   beforeEach(async () => {
     await appDb.set('events', null);
     await seedDemoEvent(appDb, { teams: 3, eventId: APP_EVENT_ID });
+    await setSimplePoints(appDb, APP_EVENT_ID);
     ids = Object.keys((await appDb.get<Record<string, unknown>>(appBase + '/teams')) ?? {}).sort();
     await appDb.set(appBase + '/content/feud', FAKE_FEUD_QUESTIONS);
     await appDb.set(appBase + '/scoreLog', null);
@@ -342,6 +345,7 @@ describe('Family Feud leader panel subscriptions', () => {
   it('never subscribes to a path that contains another team submission', async () => {
     await appDb.set('events', null);
     await seedDemoEvent(appDb, { teams: 3, eventId: APP_EVENT_ID });
+    await setSimplePoints(appDb, APP_EVENT_ID);
     const appBase = 'events/' + APP_EVENT_ID;
     const ids = Object.keys((await appDb.get<Record<string, unknown>>(appBase + '/teams')) ?? {}).sort();
     await appDb.set(appBase + '/content/feud', FAKE_FEUD_QUESTIONS);

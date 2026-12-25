@@ -279,7 +279,7 @@ export function feudTimerSeconds(timers: TimerSettings | null | undefined): numb
   return Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_FEUD_TIMER_SECONDS;
 }
 
-/** Points by rank from settings.feudRankPoints, falling back to 10..1. */
+/** Points by rank from settings.feudRankPoints, falling back to the default points. */
 export function readRankPoints(raw: unknown): number[] {
   const list = toList<unknown>(raw).map(Number);
   const out = DEFAULT_FEUD_RANK_POINTS.map((d, i) => (Number.isFinite(list[i]) && list[i] >= 0 ? list[i] : d));

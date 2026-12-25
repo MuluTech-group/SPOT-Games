@@ -6,6 +6,7 @@ import { AppRoutes } from '../../routes';
 import { db } from '../../lib/db';
 import { EVENT_ID } from '../../lib/db/event';
 import { seedDemoEvent } from '../../lib/domain/seed';
+import { setSimplePoints } from '../../test/simplePoints';
 import { computeTotals } from '../../lib/domain/score';
 import type { ScoreEntry, ScoringSettings, Team } from '../../lib/domain/types';
 import { hashPin, markUnlocked } from '../auth/pin';
@@ -43,6 +44,7 @@ beforeEach(async () => {
   sessionStorage.clear();
   await db.set('events', null);
   await seedDemoEvent(db, { teams: 4 });
+  await setSimplePoints(db, EVENT_ID);
   await db.set(base + '/scoreLog', null);
   await unlock();
 });
@@ -53,8 +55,10 @@ describe('score settings page', () => {
     expect(await screen.findByRole('heading', { level: 3, name: 'Gathering' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Games' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Bonus' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Points for Scrambled verse wrong order')).toHaveValue('-2');
-    expect(screen.getByLabelText('Seconds for timer Emoji puzzle')).toHaveValue('20');
+    expect(screen.getByLabelText('Points for Unscramble the verse correct')).toHaveValue('10');
+    expect(screen.getByLabelText('Points for Unscramble the verse tried')).toHaveValue('2');
+    // The page shows the default 30 seconds for a moment, until the saved timers are read.
+    await waitFor(() => expect(screen.getByLabelText('Seconds for timer Emoji puzzle')).toHaveValue('20'));
     expect(screen.getByLabelText('Seconds for timer Scrambled verse')).toHaveValue('600');
   });
 

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { createMemoryDb, type MemoryDb } from '../../lib/db/memoryDb';
 import { seedDemoEvent } from '../../lib/domain/seed';
+import { setSimplePoints } from '../../test/simplePoints';
 import { eventPath, EVENT_ID } from '../../lib/db/event';
 import { hashPin, markUnlocked } from '../auth/pin';
 import type { ScoreEntry, Team } from '../../lib/domain/types';
@@ -61,6 +62,7 @@ beforeEach(async () => {
   window.localStorage.clear();
   db = createMemoryDb();
   await seedDemoEvent(db, { teams: 0, eventId: EVENT });
+  await setSimplePoints(db, EVENT);
   const hash = await hashPin('2468');
   await db.update(p('settings'), { staffPinHash: hash });
   markUnlocked(hash);
