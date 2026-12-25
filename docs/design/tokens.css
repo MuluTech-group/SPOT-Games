@@ -1,0 +1,85 @@
+/* Redesign tokens (light and dark). Copy into src/styles/index.css in T65.
+   Pages use these names only. No fixed colors in feature CSS or TSX, except team colors. */
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #fbfaf8;
+  --surface: #ffffff;
+  --surface-soft: #eeedeb;
+  --text: #111418;
+  --text-soft: #3c424b;
+  --text-muted: #565c66;
+  --line: #e8e6e3;          /* card borders, table lines */
+  --line-control: #827d76;  /* inputs, checkboxes (3:1) */
+  --primary: #111418;       /* main button, timer box */
+  --on-primary: #ffffff;
+  --link: #1b5fc1;
+  --timer: #b3202c;         /* time left */
+  --track: #e8e6e3;
+  --row-top: #fff6e0;       /* top 3 rows */
+
+  /* icon tiles, badges, number tiles: soft background + readable color on it */
+  --blue-bg: #e6f0fd;    --blue-fg: #1b5fc1;
+  --green-bg: #e6f5ea;   --green-fg: #125c2e;
+  --amber-bg: #fdf0d5;   --amber-fg: #8a5800;
+  --purple-bg: #efe9fd;  --purple-fg: #6a3fc9;
+  --red-bg: #fde8e8;     --red-fg: #b3202c;
+  --orange-bg: #feeade;  --orange-fg: #a8420a;
+  --grey-bg: #eceef1;    --grey-fg: #48505c;
+
+  /* answer choices A to D: tile, letter box, letter */
+  --choice-a-bg: #dbe9fd; --choice-a: #1b5fc1; --on-choice-a: #ffffff;
+  --choice-b-bg: #d9f1e0; --choice-b: #1a7a3e; --on-choice-b: #ffffff;
+  --choice-c-bg: #fdebc2; --choice-c: #e0a100; --on-choice-c: #14171c;
+  --choice-d-bg: #e8dffd; --choice-d: #6a3fc9; --on-choice-d: #ffffff;
+
+  /* places 1 to 3: card and crown */
+  --gold-bg: #ffe6a6;   --gold: #d99a00;
+  --silver-bg: #e3e7ed; --silver: #8b939f;
+  --bronze-bg: #fbd9c2; --bronze: #c8692b;
+
+  --chip-ring: rgba(0, 0, 0, 0.2); /* outline of a team color, so White and Black stay visible */
+  --shadow-card: 0 1px 2px rgba(17, 20, 24, 0.06), 0 6px 20px rgba(17, 20, 24, 0.05);
+  --radius-card: 18px;
+  --radius-panel: 22px;
+  --radius-control: 14px;
+  --font: 'Plus Jakarta Sans Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #12151a;
+  --surface: #1c2027;
+  --surface-soft: #2a2f38;
+  --text: #f3f4f6;
+  --text-soft: #c3c9d2;
+  --text-muted: #a9b0bb;
+  --line: #323843;
+  --line-control: #7b8493;
+  --primary: #f3f4f6;
+  --on-primary: #111418;
+  --link: #8fbcff;
+  --timer: #ff6b72;
+  --track: #323843;
+  --row-top: #2f2a1c;
+
+  --blue-bg: #1a2c47;    --blue-fg: #8fbcff;
+  --green-bg: #17332a;   --green-fg: #8be0a8;
+  --amber-bg: #3b2f16;   --amber-fg: #f5c65b;
+  --purple-bg: #2c2547;  --purple-fg: #c0a6ff;
+  --red-bg: #3f2126;     --red-fg: #ff9a9f;
+  --orange-bg: #40281c;  --orange-fg: #ffb085;
+  --grey-bg: #2a2f38;    --grey-fg: #c3c9d2;
+
+  --choice-a-bg: #1b3458;
+  --choice-b-bg: #17402e;
+  --choice-c-bg: #4a3a14;
+  --choice-d-bg: #362a5c;
+
+  --gold-bg: #5a4410;   --gold: #e5ab1c;
+  --silver-bg: #3a414d; --silver: #c3cad5;
+  --bronze-bg: #5a3420; --bronze: #e8935a;
+
+  --chip-ring: rgba(255, 255, 255, 0.45);
+  --shadow-card: none;
+}
