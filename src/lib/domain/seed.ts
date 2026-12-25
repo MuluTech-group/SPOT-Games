@@ -1,4 +1,5 @@
 import type { Db } from '../db/types';
+import { teamNameFor } from './teams';
 import { EVENT_ID } from '../db/event';
 import type { Guest, ScoreEntry, Settings, Team, TeamColor } from './types';
 
@@ -42,25 +43,20 @@ export function defaultSettings(): Settings {
           name: 'Gathering',
           activities: [
             { id: 'early-arrival', name: 'Early arrival', points: 1 },
-            { id: 'gratitude-wall', name: 'Gratitude wall', points: 2 },
-            { id: 'letter-to-myself', name: 'Letter to myself', points: 2 },
-            { id: 'icebreaker', name: 'Icebreaker', points: 2 },
-            { id: 'photo-booth', name: 'Photo booth', points: 2 },
           ],
         },
         {
           id: 'games',
           name: 'Games',
           activities: [
-            { id: 'emoji-easy', name: 'Emoji puzzle easy', points: 1 },
-            { id: 'emoji-medium', name: 'Emoji puzzle medium', points: 2 },
-            { id: 'emoji-hard', name: 'Emoji puzzle hard', points: 3 },
-            { id: 'emoji-extreme', name: 'Emoji puzzle extreme', points: 5 },
+            { id: 'emoji-easy', name: 'Emoji puzzle easy', points: 2 },
+            { id: 'emoji-medium', name: 'Emoji puzzle medium', points: 3 },
+            { id: 'emoji-hard', name: 'Emoji puzzle hard', points: 5 },
+            { id: 'emoji-extreme', name: 'Emoji puzzle extreme', points: 7 },
             { id: 'emoji-riddle', name: 'Emoji puzzle riddle', points: 3 },
             { id: 'emoji-orthodox', name: 'Emoji puzzle orthodox', points: 3 },
-            { id: 'verse-first', name: 'Scrambled verse first', points: 10 },
-            { id: 'verse-second', name: 'Scrambled verse second', points: 5 },
-            { id: 'verse-wrong-order', name: 'Scrambled verse wrong order', points: -2 },
+            { id: 'verse-correct', name: 'Unscramble the verse correct', points: 10 },
+            { id: 'verse-tried', name: 'Unscramble the verse tried', points: 2 },
             { id: 'family-feud', name: 'Family Feud per answer', points: 0 },
           ],
         },
@@ -73,8 +69,8 @@ export function defaultSettings(): Settings {
     },
     timers: {
       timers: [
-        { id: 'emoji', name: 'Emoji puzzle', seconds: 20 },
-        { id: 'verse', name: 'Scrambled verse', seconds: 600 },
+        { id: 'emoji', name: 'Emoji puzzle', seconds: 30 },
+        { id: 'emoji-extreme', name: 'Emoji puzzle extreme', seconds: 60 },
         { id: 'family-feud', name: 'Family Feud', seconds: 90 },
       ],
     },
@@ -105,7 +101,7 @@ function demoCode(index: number, rand: () => number): string {
 
 /**
  * Fills a database with a demo event: settings, `teams` teams spread over the
- * default colors (named Blue, Blue-2, ...), guests (the first guest of each
+ * default colors (named Team 1 Red, Team 2 Yellow, ...), guests (the first guest of each
  * team is its leader) and score log entries, some of them undone.
  * Used by tests and by DEMO MODE. Writes only; never deletes.
  */
@@ -153,7 +149,9 @@ export async function seedDemoEvent(db: Db, options: SeedOptions = {}): Promise<
     teams[teamId] = {
       color: color.id,
       number,
-      name: number === 1 ? color.name : `${color.name}-${number}`,
+      teamNumber: i + 1,
+      packetNumber: i < 20 ? i + 1 : null,
+      name: teamNameFor(i + 1, color.name),
       code: demoCode(i, rand),
       leaderGuestId,
       createdAt: BASE_TIME + i * 120_000,

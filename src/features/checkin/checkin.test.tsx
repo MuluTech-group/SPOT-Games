@@ -1,14 +1,16 @@
 /// <reference types="node" />
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../routes';
 import { db } from '../../lib/db';
+import type { MemoryDb } from '../../lib/db/memoryDb';
 import { EVENT_ID } from '../../lib/db/event';
 import { defaultSettings } from '../../lib/domain/seed';
-import type { Guest, Team } from '../../lib/domain/types';
+import { addGuest, createTeam, earlyArrivalEntryId, setPacketNumber } from '../../lib/domain/teams';
+import type { Guest, ScoreEntry, Team } from '../../lib/domain/types';
 import { hashPin, markUnlocked } from '../auth/pin';
 
 const base = 'events/' + EVENT_ID;
@@ -112,7 +114,7 @@ describe('check-in page', () => {
     await waitFor(() => expect(screen.getByTestId('count-open')).toHaveTextContent('2'));
   });
 
-  it('creating Blue twice gives Blue then Blue-2', async () => {
+  it('creating Blue twice gives Team 1 Blue then Team 2 Blue', async () => {
     const user = userEvent.setup();
     open();
     await ready();
@@ -122,7 +124,7 @@ describe('check-in page', () => {
     await user.click(screen.getByRole('button', { name: 'Create new team in this color' }));
     await waitFor(async () => expect(Object.keys(await teams()).length).toBe(2));
     const names = Object.values(await teams()).map((t) => t.name).sort();
-    expect(names).toEqual(['Blue', 'Blue-2']);
+    expect(names).toEqual(['Team 1 Blue', 'Team 2 Blue']);
   });
 
   it('moving a guest and swapping the leader update the team list immediately on a second device', async () => {
@@ -146,7 +148,7 @@ describe('check-in page', () => {
     const bobId = Object.entries(gs).find(([, g]) => g.fullName === 'Bob Member')![0];
     const aliceId = Object.entries(gs).find(([, g]) => g.fullName === 'Alice Leader')![0];
     const aliceTeam = gs[aliceId].teamId;
-    const blueId = Object.entries(await teams()).find(([, t]) => t.name === 'Blue')![0];
+    const blueId = Object.entries(await teams()).find(([, t]) => t.name === 'Team 2 Blue')![0];
 
     const rowA = (id: string) => within(a.container).getByTestId('guest-' + id);
     await user.click(within(rowA(aliceId)).getByRole('button', { name: 'Make leader' }));
@@ -162,7 +164,7 @@ describe('check-in page', () => {
     await waitFor(async () => expect((await guests())[bobId].teamId).toBe(blueId));
     await waitFor(() => {
       const second = lists()[1];
-      expect(within(second).getByTestId('team-Blue')).toHaveTextContent('Bob Member');
+      expect(within(second).getByTestId('team-Team 2 Blue')).toHaveTextContent('Bob Member');
     });
   });
 
@@ -218,5 +220,174 @@ describe('check-in page', () => {
     for (const b of screen.getAllByRole('button')) {
       expect(b.textContent ?? '').not.toMatch(/score|point|undo/i);
     }
+  });
+});
+
+describe('packet number at check-in', () => {
+  it('is asked when the leader is chosen, saved with the team, and shown', async () => {
+    const user = userEvent.setup();
+    open();
+    await ready();
+    expect(screen.queryByLabelText(/Packet number the leader drew/)).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Full name'), 'Test Leader');
+    await user.click(screen.getByRole('checkbox', { name: 'Team leader' }));
+    await user.type(screen.getByLabelText(/Packet number the leader drew/), '7');
+    await user.click(screen.getByRole('button', { name: 'Check in' }));
+    await waitFor(async () => expect(Object.values(await teams())[0]?.packetNumber).toBe(7));
+    expect(await within(screen.getByTestId('team-list')).findByText('Packet 7')).toBeInTheDocument();
+  });
+
+  it('refuses a packet another team has, before anyone is checked in', async () => {
+    const user = userEvent.setup();
+    const { teamId } = await createTeam(db, { id: 'blue', name: 'Blue', hex: '#1d4ed8' }, EVENT_ID);
+    await setPacketNumber(db, teamId, 7);
+    open();
+    await ready();
+    await user.click(await screen.findByRole('radio', { name: /^New team/ }));
+    await user.type(screen.getByLabelText('Full name'), 'Test Leader');
+    await user.click(screen.getByRole('checkbox', { name: 'Team leader' }));
+    await user.type(screen.getByLabelText(/Packet number the leader drew/), '7');
+    await user.click(screen.getByRole('button', { name: 'Check in' }));
+    expect(await screen.findByText('Packet 7 is already with Team 1 Blue.')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Packet number the leader drew/)).toHaveFocus();
+    expect(Object.keys(await guests())).toHaveLength(0);
+    expect(Object.keys(await teams())).toHaveLength(1);
+  });
+
+  it('can be skipped, then added and corrected in the teams list', async () => {
+    const user = userEvent.setup();
+    open();
+    await ready();
+    await addOne(user, 'Test Leader');
+    const list = screen.getByTestId('team-list');
+    expect(await within(list).findByText('No packet')).toBeInTheDocument();
+
+    // Making someone the leader asks for the packet right there.
+    await user.click(screen.getByRole('button', { name: 'Make leader' }));
+    const form = await within(screen.getByTestId('guest-list')).findByRole('form', { name: /^Packet for Team 1/ });
+    await user.click(within(form).getByRole('button', { name: 'Skip' }));
+    expect(within(screen.getByTestId('guest-list')).queryByRole('form')).not.toBeInTheDocument();
+
+    await user.click(within(list).getByRole('button', { name: /^Add packet for Team 1/ }));
+    await user.type(within(list).getByLabelText(/^Packet number for Team 1/), '99');
+    await user.click(within(list).getByRole('button', { name: 'Save packet' }));
+    expect(await within(list).findByRole('alert')).toHaveTextContent('Enter a packet number from 1 to 30.');
+    await user.clear(within(list).getByLabelText(/^Packet number for Team 1/));
+    await user.type(within(list).getByLabelText(/^Packet number for Team 1/), '12');
+    await user.click(within(list).getByRole('button', { name: 'Save packet' }));
+    expect(await within(list).findByText('Packet 12')).toBeInTheDocument();
+  });
+});
+
+describe('early arrival notice and reconnect on check-in', () => {
+  it('keeps the full-team place and points notice after single check-in settles', async () => {
+    const user = userEvent.setup();
+    await db.update(base + '/settings', { teamSize: 2 });
+    const { teamId } = await createTeam(db, { id: 'blue', name: 'Blue', hex: '#1d4ed8' }, EVENT_ID);
+    await addGuest(db, 'Early One', teamId, EVENT_ID);
+
+    open();
+    await ready();
+    await addOne(user, 'Early Two');
+
+    await waitFor(() => {
+      const status = screen.getByRole('status');
+      expect(status).toHaveTextContent('Checked in 1 guest on Team 1 Blue.');
+      expect(status).toHaveTextContent('Team 1 Blue is full: place 1, +5 points.');
+    });
+  });
+
+  it('keeps the full-team place and points notice when checking in a 2-guest group', async () => {
+    const user = userEvent.setup();
+    await db.update(base + '/settings', { teamSize: 2 });
+    await createTeam(db, { id: 'red', name: 'Red', hex: '#b91c1c' }, EVENT_ID);
+
+    open();
+    await ready();
+    await user.type(screen.getByLabelText('Full name'), 'Group One');
+    await user.click(screen.getByRole('button', { name: 'Add another' }));
+    await user.type(screen.getByLabelText('Full name 2'), 'Group Two');
+    await user.click(screen.getByRole('button', { name: 'Check in' }));
+
+    await waitFor(() => {
+      const status = screen.getByRole('status');
+      expect(status).toHaveTextContent('Checked in 2 guests on Team 1 Red.');
+      expect(status).toHaveTextContent('Team 1 Red is full: place 1, +5 points.');
+    });
+  });
+
+  it('shows the full-team notice in GuestList when moving a guest fills a team', async () => {
+    const user = userEvent.setup();
+    await db.update(base + '/settings', { teamSize: 2 });
+    const { teamId: t1 } = await createTeam(db, { id: 'red', name: 'Red', hex: '#b91c1c' }, EVENT_ID);
+    const { teamId: t2 } = await createTeam(db, { id: 'blue', name: 'Blue', hex: '#1d4ed8' }, EVENT_ID);
+    await addGuest(db, 'Mover Guest', t1, EVENT_ID);
+    await addGuest(db, 'Waiting Guest', t2, EVENT_ID);
+
+    open();
+    await ready();
+    const select = await screen.findByLabelText('Move Mover Guest to team');
+    const row = select.closest('li')!;
+    await user.selectOptions(select, t2);
+    await user.click(within(row).getByRole('button', { name: 'Move' }));
+
+    await waitFor(() => {
+      const statuses = screen.getAllByRole('status');
+      expect(statuses.some((s) => s.textContent?.includes('Team 2 Blue is full: place 1, +5 points.'))).toBe(true);
+    });
+  });
+
+  it('awards early arrival points when a device comes back online after a team filled up', async () => {
+    await db.update(base + '/settings', { teamSize: 2 });
+    const { teamId } = await createTeam(db, { id: 'red', name: 'Red', hex: '#b91c1c' }, EVENT_ID);
+
+    // Put 2 guests directly into the database while offline (simulating queued offline writes)
+    (db as MemoryDb).setOnline(false);
+    await db.set(base + '/guests/g-off-1', { fullName: 'Off One', teamId, isLeader: false, checkedInAt: 100 });
+    await db.set(base + '/guests/g-off-2', { fullName: 'Off Two', teamId, isLeader: false, checkedInAt: 200 });
+
+    open();
+    await ready();
+    expect(await db.get<ScoreEntry>(base + '/scoreLog/' + earlyArrivalEntryId(teamId))).toBeNull();
+
+    act(() => (db as MemoryDb).setOnline(true));
+    await waitFor(async () => {
+      const entry = await db.get<ScoreEntry>(base + '/scoreLog/' + earlyArrivalEntryId(teamId));
+      expect(entry?.points).toBe(5);
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent('Team 1 Red is full: place 1, +5 points');
+  });
+
+  it('awards early arrival points to all pending full teams in one pass without reopening check-in', async () => {
+    await db.update(base + '/settings', { teamSize: 2 });
+    const { teamId: t1 } = await createTeam(db, { id: 'red', name: 'Red', hex: '#b91c1c' }, EVENT_ID);
+    const { teamId: t2 } = await createTeam(db, { id: 'blue', name: 'Blue', hex: '#1d4ed8' }, EVENT_ID);
+    const { teamId: t3 } = await createTeam(db, { id: 'gold', name: 'Gold', hex: '#b45309' }, EVENT_ID);
+
+    // Three teams are already full without early-{teamId} entries (e.g. offline writes or preloaded data)
+    (db as MemoryDb).setOnline(false);
+    await db.set(base + '/guests/g-a1', { fullName: 'Alpha One', teamId: t1, isLeader: false, checkedInAt: 100 });
+    await db.set(base + '/guests/g-a2', { fullName: 'Alpha Two', teamId: t1, isLeader: false, checkedInAt: 101 });
+    await db.set(base + '/guests/g-b1', { fullName: 'Beta One', teamId: t2, isLeader: false, checkedInAt: 102 });
+    await db.set(base + '/guests/g-b2', { fullName: 'Beta Two', teamId: t2, isLeader: false, checkedInAt: 103 });
+    await db.set(base + '/guests/g-c1', { fullName: 'Gamma One', teamId: t3, isLeader: false, checkedInAt: 104 });
+    await db.set(base + '/guests/g-c2', { fullName: 'Gamma Two', teamId: t3, isLeader: false, checkedInAt: 105 });
+
+    open();
+    await ready();
+    act(() => (db as MemoryDb).setOnline(true));
+
+    await waitFor(async () => {
+      const e1 = await db.get<ScoreEntry>(base + '/scoreLog/' + earlyArrivalEntryId(t1));
+      const e2 = await db.get<ScoreEntry>(base + '/scoreLog/' + earlyArrivalEntryId(t2));
+      const e3 = await db.get<ScoreEntry>(base + '/scoreLog/' + earlyArrivalEntryId(t3));
+      expect(e1?.points).toBe(5);
+      expect(e2?.points).toBe(5);
+      expect(e3?.points).toBe(5);
+      const reasons = [e1?.reason, e2?.reason, e3?.reason];
+      expect(reasons.some((r) => r?.includes('place 1'))).toBe(true);
+      expect(reasons.some((r) => r?.includes('place 2'))).toBe(true);
+      expect(reasons.some((r) => r?.includes('place 3'))).toBe(true);
+    });
   });
 });

@@ -14,9 +14,8 @@ import {
   type GuestMap,
   type TeamMap,
 } from './pretendTeams';
-import { PlayAlong, noteVerseStatus, readGameLines, type GameStatusLine } from './playAlong';
+import { PlayAlong, readGameLines, type GameStatusLine } from './playAlong';
 import { currentRehearsalEnv, isRehearsalAllowed, type RehearsalEnv } from './rehearsalGuard';
-import { verseStatusPath } from '../verse-panel/verseData';
 import './rehearsal.css';
 
 export interface RehearsalPageProps {
@@ -120,12 +119,6 @@ function RehearsalContent({
     };
   }, [playAlong, db, eventId, env, playAlongTiming]);
 
-  // Keep track of verse openings (rounds) even while Play along is off.
-  useEffect(
-    () => db.subscribe<unknown>(verseStatusPath(eventId), (s) => noteVerseStatus(db, eventId, s, db.now())),
-    [db, eventId],
-  );
-
   // Live status lines, refreshed twice a second.
   useEffect(() => {
     let cancelled = false;
@@ -151,6 +144,13 @@ function RehearsalContent({
         <Link to="/host">Back to host</Link>
       </p>
       <p className="muted">Pretend teams join, answer each open game and get scored like real teams.</p>
+      <p className="muted" data-testid="rehearsal-rules">
+        Pretend teams follow the new rules: each gets a team number and a free packet number, and fills up with 10
+        members, so it gets early arrival points for its place. They answer Unscramble the verse for their own packet.
+        In Emoji and Family Feud they press Submit, so they can get the speed bonus. The practice question gives no
+        points and does not lock the verse. When "Comeback questions" is on, the bottom half gets double points on the
+        last Family Feud questions.
+      </p>
 
       <section className="rehearsal-card" aria-labelledby="rehearsal-teams-title">
         <h2 id="rehearsal-teams-title">Pretend teams</h2>
@@ -210,7 +210,7 @@ function RehearsalContent({
         <ul className="rehearsal-live" aria-live="polite">
           {lines.map((l) => (
             <li key={l.kind} data-testid={'rehearsal-line-' + l.kind}>
-              <strong>{l.label}</strong>: {l.answered} of {l.total} teams answered
+              <strong>{l.label}</strong>: {l.answered} of {l.total} teams submitted
               {l.scoringText ? <span className="rehearsal-scoring"> · {l.scoringText}</span> : null}
             </li>
           ))}

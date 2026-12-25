@@ -1,10 +1,15 @@
+import { syncGamePoints } from '../../lib/domain/gamePoints';
 import type { Db } from '../../lib/db/types';
 import { eventPath } from '../../lib/db/event';
+import { readSpeedBonus } from '../../lib/domain/bonusPoints';
+import { speedBonuses } from '../../lib/domain/speedBonus';
+import { buildComebackSnapshot, comebackFactor, readComebackSnapshot } from './comeback';
 import { answerPoints, scoreTeam, tokens, type FeudQuestion } from '../../lib/domain/feudMatch';
 import type { ScoreEntry, Team, TimerSettings } from '../../lib/domain/types';
 import {
   COUNTDOWN_MS,
   COUNTDOWN_STATUS,
+  FEUD_SPEED_ACTIVITY_ID,
   GRACE_MS,
   LOCKED_STATUS,
   PRACTICE_BOX_COUNT,
@@ -22,14 +27,18 @@ import {
   feudSubmissionPath,
   feudSubmissionsPath,
   feudTimerSeconds,
+  inStepCooldown,
   isPractice,
   normalizeGameState,
+  practiceAnswersOfRound,
+  practiceRoundOf,
   playOrder,
   readBoard,
   readBoxes,
   readRankPoints,
   readStoredQuestions,
   scoreEntryId,
+  speedEntryId,
   storedStatus,
   type FeudBoardEntry,
   type FeudContentQuestion,
@@ -81,6 +90,12 @@ function stepMatches(state: FeudGameState, now: number, expected: ExpectedStep |
   return effectivePhase(state, now) === expected.status && state.questionId === expected.questionId;
 }
 
+/** Checks both the expected step and the shared 2-second step cooldown when a host tap passes ExpectedStep. */
+function stepAllowed(state: FeudGameState, now: number, expected: ExpectedStep | undefined): boolean {
+  if (!expected) return true;
+  return stepMatches(state, now, expected) && !inStepCooldown(state, now);
+}
+
 function hasQuestionScoreEntries(log: ScoreLog, questionId: string): boolean {
   const prefix = 'feud-' + questionId + '-';
   return Object.keys(log).some((id) => id.startsWith(prefix));
@@ -112,7 +127,7 @@ export async function startGame(
   if (eff !== 'closed' && !(isPractice(rawBefore) && eff === 'revealed')) {
     return { ok: false, message: 'Finish the current question first.' };
   }
-  if (!stepMatches(state, now, expected)) return STALE_STEP;
+  if (!stepAllowed(state, now, expected)) return STALE_STEP;
 
   const log = (await db.get<ScoreLog>(eventPath('scoreLog', eventId))) ?? {};
   const selectedOk =
@@ -129,7 +144,7 @@ export async function startGame(
     const c = (current ?? {}) as Record<string, unknown>;
     const s = normalizeGameState(c as Partial<FeudGameState>);
     const curEff = effectivePhase(s, now);
-    if ((curEff !== 'closed' && !(isPractice(c) && curEff === 'revealed')) || !stepMatches(s, now, expected)) {
+    if ((curEff !== 'closed' && !(isPractice(c) && curEff === 'revealed')) || !stepAllowed(s, now, expected)) {
       stale = true;
       return undefined;
     }
@@ -142,12 +157,14 @@ export async function startGame(
       opensAt: null,
       endsAt: null,
       lockedAt: null,
+      stepChangedAt: now,
       practice: null,
       practiceReturnId: null,
       ...CLEARED_REVEAL,
     };
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not start the game.' };
+  await syncGamePoints(db, eventId, 'family-feud');
   return { ok: true, message: 'Game starting: 5 second countdown.' };
 }
 
@@ -164,7 +181,7 @@ export async function startAnswers(
   const raw = await db.get<Record<string, unknown>>(feudGamePath(eventId));
   const practice = isPractice(raw);
   const state = normalizeGameState(raw as Partial<FeudGameState> | null);
-  if (!stepMatches(state, now, expected)) return STALE_STEP;
+  if (!stepAllowed(state, now, expected)) return STALE_STEP;
   if (effectivePhase(state, now) !== 'shown') {
     return { ok: false, message: 'Wait for the question to be shown first.' };
   }
@@ -177,28 +194,34 @@ export async function startAnswers(
   const pub = practice
     ? { questionId: PRACTICE_ID, questionText: PRACTICE_FEUD_QUESTION.text, boxCount: PRACTICE_BOX_COUNT, wordList: null }
     : publicFields(q);
+  const comeback = practice ? null : await buildComebackSnapshot(db, eventId, q.id);
 
   let stale = false;
   const tx = await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
     stale = false;
     const c = (current ?? {}) as Record<string, unknown>;
     const s = normalizeGameState(c as Partial<FeudGameState>);
-    if (effectivePhase(s, now) !== 'shown' || s.questionId !== q.id || !stepMatches(s, now, expected)) {
+    if (effectivePhase(s, now) !== 'shown' || s.questionId !== q.id || !stepAllowed(s, now, expected)) {
       stale = true;
       return undefined;
     }
+    const stored = (c.comeback && typeof c.comeback === 'object' ? { ...(c.comeback as Record<string, unknown>) } : {}) as Record<string, unknown>;
+    if (comeback && stored[q.id] == null) stored[q.id] = comeback;
     return {
       ...c,
+      ...(comeback ? { comeback: stored } : {}),
       status: 'open',
       ...pub,
       countdownEndsAt: null,
       opensAt: now,
       endsAt: now + seconds * 1000,
       lockedAt: null,
+      stepChangedAt: now,
       ...CLEARED_REVEAL,
     };
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not start answers.' };
+  if (!practice) await syncGamePoints(db, eventId, 'family-feud');
   return { ok: true, message: (practice ? 'Practice answers' : 'Answers') + ' open for ' + seconds + ' seconds.' };
 }
 
@@ -232,27 +255,34 @@ export async function openQuestion(
   const q = list.find((x) => x.id === id);
   if (!q) return { ok: false, message: 'That question is not ready.' };
   const seconds = feudTimerSeconds(await db.get<TimerSettings>(eventPath('settings/timers', eventId)));
+  const comeback = await buildComebackSnapshot(db, eventId, q.id);
   let stale = false;
   const tx = await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
     stale = false;
-    const s = normalizeGameState(current as Partial<FeudGameState> | null);
+    const c = (current ?? {}) as Record<string, unknown>;
+    const s = normalizeGameState(c as Partial<FeudGameState>);
     const sEff = effectivePhase(s, now);
     if (sEff === 'open' || sEff === 'locked' || !stepMatches(s, now, expected)) {
       stale = true;
       return undefined;
     }
+    const stored = (c.comeback && typeof c.comeback === 'object' ? { ...(c.comeback as Record<string, unknown>) } : {}) as Record<string, unknown>;
+    if (stored[q.id] == null) stored[q.id] = comeback;
     return {
-      ...(current ?? {}),
+      ...c,
+      comeback: stored,
       status: 'open',
       ...publicFields(q),
       countdownEndsAt: null,
       opensAt: now,
       endsAt: now + seconds * 1000,
       lockedAt: null,
+      stepChangedAt: now,
       ...CLEARED_REVEAL,
     };
   });
   if (!tx.committed || stale) return { ok: false, message: 'Finish the current question first.' };
+  await syncGamePoints(db, eventId, 'family-feud');
   return { ok: true, message: 'Question opened for ' + seconds + ' seconds.' };
 }
 
@@ -266,17 +296,25 @@ export async function endTimeEarly(
   expected?: ExpectedStep,
 ): Promise<ActionResult> {
   const practice = isPractice(await db.get<unknown>(feudGamePath(eventId)));
+  let stale = false;
   const tx = await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
+    stale = false;
     const state = normalizeGameState(current as Partial<FeudGameState> | null);
-    if (state.status !== 'open' || !stepMatches(state, now, expected)) return undefined;
+    if (state.status !== 'open') return undefined;
+    if (!stepAllowed(state, now, expected)) {
+      stale = true;
+      return undefined;
+    }
     return {
       ...(current ?? {}),
       status: { ...LOCKED_STATUS },
       lockedAt: now,
       endsAt: state.endsAt !== null ? Math.min(state.endsAt, now) : now,
+      stepChangedAt: now,
     };
   });
-  if (!tx.committed) return expected ? STALE_STEP : { ok: false, message: 'The question is not open.' };
+  if (!tx.committed) return stale || expected ? STALE_STEP : { ok: false, message: 'The question is not open.' };
+  if (!practice) await syncGamePoints(db, eventId, 'family-feud');
   return {
     ok: true,
     message: practice ? 'Practice boxes locked. No points.' : 'Time ended early. Answers locked.',
@@ -289,7 +327,10 @@ export const lockQuestion = endTimeEarly;
 export interface Scored {
   teamId: string;
   rows: FeudResultRow[];
+  /** Points for the answers, without the speed bonus. */
   total: number;
+  /** Speed bonus on top of the total, 0 for most teams. */
+  bonus: number;
 }
 
 function toMatchQuestion(q: FeudContentQuestion): FeudQuestion {
@@ -305,18 +346,30 @@ export function scoreAllTeams(
   teamIds: readonly string[],
   subs: Record<string, FeudSubmission>,
   rankPoints: readonly number[],
+  speedBonus: readonly number[],
+  doubledTeamIds: readonly string[] = [],
 ): Scored[] {
+  const doubled = new Set(doubledTeamIds);
   const boxCount = boxCountOf(q);
   const match = toMatchQuestion(q);
-  return teamIds.map((teamId) => {
+  const scored = teamIds.map((teamId) => {
     const boxes = readBoxes(subs[teamId], boxCount);
     const s = scoreTeam(boxes, match, rankPoints);
+    const factor = comebackFactor(q.multiplier, doubled.has(teamId));
     return {
       teamId,
-      rows: s.rows.map((r) => ({ ...r, points: r.points * q.multiplier })),
-      total: s.total * q.multiplier,
+      rows: s.rows.map((r) => ({ ...r, points: r.points * factor })),
+      total: s.total * factor,
     };
   });
+  // One right answer is enough for the bonus, but a team with none never takes a place.
+  const bonuses = speedBonuses(
+    scored
+      .filter((s) => s.rows.some((r) => typeof r.rank === 'number'))
+      .map((s) => ({ teamId: s.teamId, submittedAt: subs[s.teamId]?.submittedAt ?? null })),
+    speedBonus,
+  );
+  return scored.map((s) => ({ ...s, bonus: bonuses.find((b) => b.teamId === s.teamId)?.points ?? 0 }));
 }
 
 /** Counts how many teams matched each rank (index 0 is rank 1). */
@@ -369,14 +422,9 @@ function isActive(e: ScoreEntry | undefined): boolean {
   return Boolean(e && !e.undone && !e.undoOf);
 }
 
-/** Entries (any id) that belong to this team and question and still count. */
-function activeEntriesFor(log: ScoreLog, questionId: string, teamId: string): string[] {
-  const fixed = scoreEntryId(questionId, teamId);
-  return Object.keys(log).filter((id) => {
-    const e = log[id];
-    if (!isActive(e) || e.teamId !== teamId) return false;
-    return id === fixed || id.startsWith(fixed + '-r');
-  });
+/** Entries that still count under this fixed id or one of its rescored ids (`-r1`, `-r2`, ...). */
+function activeEntriesFor(log: ScoreLog, fixed: string): string[] {
+  return Object.keys(log).filter((id) => isActive(log[id]) && (id === fixed || id.startsWith(fixed + '-r')));
 }
 
 function makeEntry(teamId: string, points: number, q: FeudContentQuestion, now: number): ScoreEntry {
@@ -393,12 +441,40 @@ function makeEntry(teamId: string, points: number, q: FeudContentQuestion, now: 
   };
 }
 
+function makeSpeedEntry(teamId: string, points: number, q: FeudContentQuestion, now: number): ScoreEntry {
+  return {
+    ...makeEntry(teamId, points, q, now),
+    activityId: FEUD_SPEED_ACTIVITY_ID,
+    reason: 'Family Feud speed bonus [feud:' + q.id + ']',
+  };
+}
+
 /**
- * Writes the scores of one scoring run in a single score log transaction.
+ * Replaces what counts under a fixed id: undoes the current entry (marked undone plus
+ * an undo audit entry) and writes `entry` under a new id, or nothing when it is null.
+ * Returns false when the right points were already there.
+ */
+function replaceEntry(log: ScoreLog, fixed: string, entry: ScoreEntry | null, now: number): boolean {
+  const active = activeEntriesFor(log, fixed);
+  if (entry ? active.length === 1 && log[active[0]].points === entry.points : active.length === 0) return false;
+  for (const id of active) {
+    const original = log[id];
+    log[id] = { ...original, undone: true };
+    log[newKey()] = { ...original, at: now, reason: 'Undo: ' + original.reason, undone: true, undoOf: id };
+  }
+  if (entry) {
+    let round = 1;
+    while (log[fixed + '-r' + round]) round += 1;
+    log[fixed + '-r' + round] = { ...entry, reason: entry.reason + ' (rescored)' };
+  }
+  return true;
+}
+
+/**
+ * Writes the scores and speed bonuses of one scoring run in a single score log transaction.
  * mode 'score': skips any team that already has an entry for this question (even an
  * undone one), so a second tap, a refresh or a second host device never doubles points.
- * mode 'rescore': undoes the team's current entry (marked undone plus an undo audit
- * entry) and writes the new points under a new id.
+ * mode 'rescore': replaces the team's entries where the points or the bonus changed.
  */
 async function writeScores(
   db: Db,
@@ -418,23 +494,14 @@ async function writeScores(
         const exists = Object.keys(log).some((id) => id === fixed || id.startsWith(fixed + '-r'));
         if (exists) continue;
         log[fixed] = makeEntry(s.teamId, s.total, q, now);
+        if (s.bonus > 0) log[speedEntryId(q.id, s.teamId)] = makeSpeedEntry(s.teamId, s.bonus, q, now);
         written += 1;
         continue;
       }
-      const active = activeEntriesFor(log, q.id, s.teamId);
-      if (active.length === 1 && log[active[0]].points === s.total) continue;
-      for (const id of active) {
-        const original = log[id];
-        log[id] = { ...original, undone: true };
-        log[newKey()] = { ...original, at: now, reason: 'Undo: ' + original.reason, undone: true, undoOf: id };
-      }
-      let round = 1;
-      while (log[fixed + '-r' + round]) round += 1;
-      log[fixed + '-r' + round] = {
-        ...makeEntry(s.teamId, s.total, q, now),
-        reason: makeEntry(s.teamId, s.total, q, now).reason + ' (rescored)',
-      };
-      written += 1;
+      const points = replaceEntry(log, fixed, makeEntry(s.teamId, s.total, q, now), now);
+      const speed = s.bonus > 0 ? makeSpeedEntry(s.teamId, s.bonus, q, now) : null;
+      const bonus = replaceEntry(log, speedEntryId(q.id, s.teamId), speed, now);
+      if (points || bonus) written += 1;
     }
     return written === 0 && mode === 'rescore' ? undefined : log;
   });
@@ -453,7 +520,9 @@ async function saveResults(
 ): Promise<void> {
   const boxCount = boxCountOf(q);
   const path = practice ? feudPracticeSubmissionsPath(eventId) : feudSubmissionsPath(eventId, q.id);
-  const subs = subsArg ?? ((await db.get<Record<string, FeudSubmission>>(path)) ?? {});
+  let subs = subsArg ?? ((await db.get<Record<string, FeudSubmission>>(path)) ?? {});
+  const round = practice ? practiceRoundOf(await db.get<unknown>(feudGamePath(eventId))) : 0;
+  if (practice) subs = practiceAnswersOfRound(subs, round);
   const values: Record<string, unknown> = {};
   for (const s of scored) {
     values[s.teamId + '/boxes'] = readBoxes(subs[s.teamId], boxCount);
@@ -461,7 +530,10 @@ async function saveResults(
       if (typeof r.rank === 'number') return r;
       return { box: r.box, result: r.result, points: r.points };
     });
-    values[s.teamId + '/result'] = { rows, total: s.total, scoredAt: now };
+    values[s.teamId + '/result'] = { rows, total: s.total, bonus: s.bonus, scoredAt: now };
+    if (practice) values[s.teamId + '/practiceRound'] = round;
+    // An old Submit left on the shared path must not lock the team in this round.
+    if (practice && !subs[s.teamId]) values[s.teamId + '/submittedAt'] = null;
   }
   if (scored.length) await db.update(path, values);
 }
@@ -472,15 +544,20 @@ async function computeScoresWithData(
   q: FeudContentQuestion,
   practice = false,
 ): Promise<{ scored: Scored[]; subs: Record<string, FeudSubmission>; rankPoints: number[] }> {
-  const [teamsRaw, subsRaw, rankRaw] = await Promise.all([
+  const [teamsRaw, subsRaw, rankRaw, speedRaw] = await Promise.all([
     db.get<Record<string, Team>>(eventPath('teams', eventId)),
     db.get<Record<string, FeudSubmission>>(practice ? feudPracticeSubmissionsPath(eventId) : feudSubmissionsPath(eventId, q.id)),
     practice ? Promise.resolve(null) : db.get<unknown>(feudRankPointsPath(eventId)),
+    db.get<unknown>(eventPath('settings/speedBonus', eventId)),
   ]);
   const teams = teamsRaw ?? {};
-  const subs = subsRaw ?? {};
+  const subs = practice
+    ? practiceAnswersOfRound(subsRaw, practiceRoundOf(await db.get<unknown>(feudGamePath(eventId))))
+    : (subsRaw ?? {});
   const rankPoints = practice ? [...readRankPoints(null)] : readRankPoints(rankRaw);
-  const scored = scoreAllTeams(q, Object.keys(teams).sort(), subs, rankPoints);
+  const snap = practice ? null : readComebackSnapshot(await db.get<unknown>(feudGamePath(eventId) + '/comeback/' + q.id));
+  const doubled = snap?.active ? snap.teamIds : [];
+  const scored = scoreAllTeams(q, Object.keys(teams).sort(), subs, rankPoints, readSpeedBonus(speedRaw), doubled);
   return { scored, subs, rankPoints };
 }
 
@@ -542,6 +619,9 @@ async function revealRanks(
   if (targetRanks.length === 0 && ranksToReveal !== 'all') {
     return { ok: false, message: 'That answer is already revealed.' };
   }
+  if (ranksToReveal === 'all' && !stepAllowed(state, now, expected)) {
+    return STALE_STEP;
+  }
 
   const combinedSet = new Set([...existingSet, ...targetRanks]);
   const willComplete = combinedSet.size >= q.answers.length;
@@ -567,6 +647,7 @@ async function revealRanks(
     const sEff = effectivePhase(s, now);
     const sClosedEarly = s.status === 'closed' && s.questionId === q.id && s.opensAt !== null;
     if (s.questionId !== q.id || (sEff !== 'locked' && !sClosedEarly)) return undefined;
+    if (ranksToReveal === 'all' && !stepAllowed(s, now, expected)) return undefined;
     const curBoard = readBoard(c.board);
     const curSet = new Set(curBoard.map((e) => e.rank));
     const toAdd =
@@ -584,6 +665,7 @@ async function revealRanks(
       board: nextBoard.length ? nextBoard : null,
       fact: complete && !practice && q.fact ? q.fact : null,
       source: complete && !practice && q.source ? q.source : null,
+      ...(complete ? { stepChangedAt: now } : {}),
     };
   });
 
@@ -602,6 +684,9 @@ async function revealRanks(
     }
   }
 
+  // A step of the game: the host writes the two numbers again. After the full reveal
+  // the points of this question are given, so "Still to win" drops. Practice changes nothing.
+  if (!practice) await syncGamePoints(db, eventId, 'family-feud');
   if (becameComplete) {
     return {
       ok: true,
@@ -668,12 +753,12 @@ export async function nextQuestion(
   now: number = db.now(),
   expected?: ExpectedStep,
 ): Promise<ActionResult> {
-  if (isPractice(await db.get<unknown>(feudGamePath(eventId)))) return endPractice(db, eventId, now);
+  if (isPractice(await db.get<unknown>(feudGamePath(eventId)))) return endPractice(db, eventId, now, expected);
   const list = await readQuestions(db, eventId);
   const state = await readState(db, eventId);
   const eff = effectivePhase(state, now);
   if (eff !== 'revealed') return { ok: false, message: 'Reveal all answers first.' };
-  if (!stepMatches(state, now, expected)) return STALE_STEP;
+  if (!stepAllowed(state, now, expected)) return STALE_STEP;
   const index = state.questionId ? list.findIndex((q) => q.id === state.questionId) : -1;
   const next = list[index + 1];
   if (!next) {
@@ -684,7 +769,7 @@ export async function nextQuestion(
     stale = false;
     const c = (current ?? {}) as Record<string, unknown>;
     const s = normalizeGameState(c as Partial<FeudGameState>);
-    if (effectivePhase(s, now) !== 'revealed' || !stepMatches(s, now, expected)) {
+    if (effectivePhase(s, now) !== 'revealed' || !stepAllowed(s, now, expected)) {
       stale = true;
       return undefined;
     }
@@ -697,10 +782,12 @@ export async function nextQuestion(
       opensAt: null,
       endsAt: null,
       lockedAt: null,
+      stepChangedAt: now,
       ...CLEARED_REVEAL,
     };
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not move to the next question.' };
+  await syncGamePoints(db, eventId, 'family-feud');
   return { ok: true, message: 'Next question shown on the big screen. Press Start answers.' };
 }
 
@@ -716,7 +803,7 @@ export async function endGame(
     stale = false;
     const c = (current ?? {}) as Record<string, unknown>;
     const s = normalizeGameState(c as Partial<FeudGameState>);
-    if (!stepMatches(s, now, expected)) {
+    if (!stepAllowed(s, now, expected)) {
       stale = true;
       return undefined;
     }
@@ -728,10 +815,12 @@ export async function endGame(
       opensAt: null,
       endsAt: null,
       lockedAt: null,
+      stepChangedAt: now,
       ...CLEARED_REVEAL,
     };
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not end the game.' };
+  if (!isPractice(await db.get<unknown>(feudGamePath(eventId)))) await syncGamePoints(db, eventId, 'family-feud', { ended: true });
   return { ok: true, message: 'Game ended. Big screen returned to the leaderboard.' };
 }
 
@@ -758,6 +847,7 @@ export async function selectQuestion(
     opensAt: null,
     endsAt: null,
     lockedAt: null,
+    stepChangedAt: null,
     practice: null,
     practiceReturnId: null,
     ...CLEARED_REVEAL,
@@ -791,17 +881,18 @@ export async function pressMainButton(
   const raw = await db.get<Record<string, unknown>>(feudGamePath(eventId));
   const state = normalizeGameState(raw as Partial<FeudGameState> | null);
   const eff = effectivePhase(state, now);
-  if (!stepMatches(state, now, expected)) return STALE_STEP;
+  const guard: ExpectedStep = expected ?? { status: eff, questionId: state.questionId };
+  if (!stepAllowed(state, now, guard)) return STALE_STEP;
   if (eff === 'closed') {
     const closedEarly = Boolean(state.questionId) && state.opensAt !== null;
-    if (closedEarly) return revealAllRemaining(db, eventId, now, expected);
-    return startGame(db, eventId, now, expected);
+    if (closedEarly) return revealAllRemaining(db, eventId, now, guard);
+    return startGame(db, eventId, now, guard);
   }
   if (eff === 'countdown') return { ok: false, message: 'Countdown in progress.' };
-  if (eff === 'shown') return startAnswers(db, eventId, now, expected);
-  if (eff === 'open') return endTimeEarly(db, eventId, now, expected);
-  if (eff === 'locked') return revealAllRemaining(db, eventId, now, expected);
-  return nextQuestion(db, eventId, now, expected);
+  if (eff === 'shown') return startAnswers(db, eventId, now, guard);
+  if (eff === 'open') return endTimeEarly(db, eventId, now, guard);
+  if (eff === 'locked') return revealAllRemaining(db, eventId, now, guard);
+  return nextQuestion(db, eventId, now, guard);
 }
 
 export interface NotMatchedGroup {
@@ -965,7 +1056,6 @@ export async function startPractice(db: Db, eventId: string, now: number = db.no
   ) {
     return { ok: false, message: 'Reveal the practice answers first.' };
   }
-  await db.set(feudPracticeSubmissionsPath(eventId), null);
   const returnId = isPractice(raw)
     ? typeof raw?.practiceReturnId === 'string'
       ? raw.practiceReturnId
@@ -979,11 +1069,14 @@ export async function startPractice(db: Db, eventId: string, now: number = db.no
     opensAt: null,
     endsAt: null,
     lockedAt: null,
+    stepChangedAt: now,
     practice: true,
     practiceRound: now,
     practiceReturnId: returnId,
     ...CLEARED_REVEAL,
   });
+  // #150: clear after the new round id is saved, so an old answer that arrives in between is cleared too.
+  await db.set(feudPracticeSubmissionsPath(eventId), null);
   return { ok: true, message: 'Practice starting: 5 second countdown. No points.' };
 }
 
@@ -1018,13 +1111,32 @@ async function afterPracticeValues(
 }
 
 /** End practice: back to the first unplayed real question (closed, press Start game). */
-export async function endPractice(db: Db, eventId: string, now: number = db.now()): Promise<ActionResult> {
+export async function endPractice(
+  db: Db,
+  eventId: string,
+  now: number = db.now(),
+  expected?: ExpectedStep,
+): Promise<ActionResult> {
   const state = await readState(db, eventId);
   const eff = effectivePhase(state, now);
   if (eff === 'countdown' || eff === 'shown' || eff === 'open' || eff === 'locked') {
     return { ok: false, message: 'Reveal the current question first.' };
   }
+  if (!stepAllowed(state, now, expected)) return STALE_STEP;
   const { values } = await afterPracticeValues(db, eventId);
-  await db.update(feudGamePath(eventId), values);
+  let stale = false;
+  const tx = await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
+    stale = false;
+    const c = (current ?? {}) as Record<string, unknown>;
+    const s = normalizeGameState(c as Partial<FeudGameState>);
+    const curEff = effectivePhase(s, now);
+    if (curEff === 'countdown' || curEff === 'shown' || curEff === 'open' || curEff === 'locked') return undefined;
+    if (!stepAllowed(s, now, expected)) {
+      stale = true;
+      return undefined;
+    }
+    return { ...c, ...values, stepChangedAt: now };
+  });
+  if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Reveal the current question first.' };
   return { ok: true, message: 'Practice finished. Press Start game when ready.' };
 }

@@ -49,6 +49,7 @@ function visualOrder(container: HTMLElement): string[] {
     else if (el.classList.contains('team-members-section')) name = 'members';
     else if (el.classList.contains('game-area')) name = 'game';
     else if (el.classList.contains('team-history-section')) name = 'history';
+    else if (el.classList.contains('team-nickname-card')) name = 'nickname';
     const order = Number(getComputedStyle(el).order) || 0;
     items.push({ name, order, index });
   });
@@ -69,26 +70,27 @@ describe('game first while a game is open', () => {
     const db = await seededDb();
     const { container } = renderPage(db, 'AAAAAA');
     await screen.findByTestId('team-score');
-    expect(visualOrder(container)).toEqual(['banner', 'stats', 'members', 'game', 'history']);
+    expect(visualOrder(container)).toEqual(['banner', 'stats', 'members', 'game', 'history', 'nickname']);
 
     await act(async () => {
       await db.set(base + '/games/verse/status', 'open');
+      await db.update(base + '/teams/a', { packetNumber: 1 });
     });
-    const input = (await screen.findByLabelText('Verse reference')) as HTMLInputElement;
+    const input = (await screen.findByLabelText('The verse, in the right order')) as HTMLTextAreaElement;
     await userEvent.type(input, 'Test 1:1');
     expect(container.querySelector('.team-page')).toHaveAttribute('data-game-open', 'true');
     const order = visualOrder(container);
     expect(order.indexOf('game')).toBe(order.indexOf('banner') + 1);
     expect(order.indexOf('members')).toBeGreaterThan(order.indexOf('game'));
     expect(order.indexOf('history')).toBeGreaterThan(order.indexOf('game'));
-    expect((screen.getByLabelText('Verse reference') as HTMLInputElement).value).toBe('Test 1:1');
-    expect(screen.getByLabelText('Verse reference')).toBe(input);
+    expect((screen.getByLabelText('The verse, in the right order') as HTMLTextAreaElement).value).toBe('Test 1:1');
+    expect(screen.getByLabelText('The verse, in the right order')).toBe(input);
 
     await act(async () => {
       await db.set(base + '/games/verse/status', 'closed');
     });
     expect(container.querySelector('.team-page')).toHaveAttribute('data-game-open', 'false');
-    expect(visualOrder(container)).toEqual(['banner', 'stats', 'members', 'game', 'history']);
+    expect(visualOrder(container)).toEqual(['banner', 'stats', 'members', 'game', 'history', 'nickname']);
   });
 });
 

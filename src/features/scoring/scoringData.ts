@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { compareTeams } from '../../lib/domain/teams';
 import type { Db } from '../../lib/db/types';
 import { EVENT_ID, eventPath } from '../../lib/db/event';
 import { defaultSettings } from '../../lib/domain/seed';
@@ -229,20 +230,23 @@ export function searchTeams(
   teams: TeamMap,
   colors: readonly { id: string; name: string }[],
   query: string,
+  /** Nickname of a team, so staff can find a team by its nickname too. */
+  nicknameOfTeam?: (teamId: string) => string | null,
 ): { id: string; team: Team }[] {
   const q = query.trim().toLowerCase();
   const colorName = (id: string) => colors.find((c) => c.id === id)?.name ?? id;
   return Object.entries(teams)
     .map(([id, team]) => ({ id, team }))
-    .filter(({ team }) => {
+    .filter(({ id, team }) => {
       if (!q) return true;
       return (
         team.name.toLowerCase().includes(q) ||
         team.color.toLowerCase().includes(q) ||
-        colorName(team.color).toLowerCase().includes(q)
+        colorName(team.color).toLowerCase().includes(q) ||
+        (nicknameOfTeam?.(id) ?? '').toLowerCase().includes(q)
       );
     })
-    .sort((a, b) => a.team.color.localeCompare(b.team.color) || a.team.number - b.team.number);
+    .sort((a, b) => compareTeams(a.team, b.team));
 }
 
 /** All score log entries, newest first. */

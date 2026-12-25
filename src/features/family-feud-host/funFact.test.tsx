@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { createMemoryDb } from '../../lib/db/memoryDb';
 import type { Db } from '../../lib/db/types';
 import { seedDemoEvent } from '../../lib/domain/seed';
+import { setSimplePoints } from '../../test/simplePoints';
 import type { Team } from '../../lib/domain/types';
 import type { ScoreEntry } from '../../lib/domain/types';
 import { hashPin, markUnlocked } from '../auth/pin';
@@ -46,6 +47,7 @@ const tenAnswers = Array.from({ length: 10 }, (_, i) => ({ text: 'Fake answer ' 
 async function setup() {
   db = createMemoryDb();
   await seedDemoEvent(db, { teams: 6, eventId: EVENT });
+  await setSimplePoints(db, EVENT);
   const teams = (await db.get<Record<string, Team>>(base + '/teams')) ?? {};
   teamIds = Object.keys(teams).sort();
   teamNames = Object.fromEntries(teamIds.map((id) => [id, teams[id].name]));
@@ -382,9 +384,9 @@ describe('T37 fun fact and top teams as a stage instead of the board (#102 revie
 describe('T48 Reveal all the rest (restored regression)', () => {
   async function lockedWithTwoRevealed() {
     await unlock();
-    await openQuestion(db, EVENT, Q1, db.now());
+    await openQuestion(db, EVENT, Q1, db.now() - 5000);
     await submit(Q1, teamIds[0], ['Fake answer 3']);
-    await lockQuestion(db, EVENT, db.now());
+    await lockQuestion(db, EVENT, db.now() - 3000);
     const view = renderHost();
     const user = userEvent.setup();
     // Reveal two answers one by one, in mixed order.
@@ -439,8 +441,8 @@ describe('T48 Reveal all the rest (restored regression)', () => {
     expect(await publicState()).toEqual(state);
     expect((await db.get<Record<string, ScoreEntry>>(base + '/scoreLog')) ?? {}).toEqual(log);
 
-    // After the double-tap protection ends, Next question works normally (no countdown).
-    await new Promise((r) => setTimeout(r, 800));
+    // After the 2-second step cooldown ends, Next question works normally (no countdown).
+    await waitFor(() => expect(screen.getByTestId('feud-main-button')).toBeEnabled(), { timeout: 3000 });
     await user.click(screen.getByTestId('feud-main-button'));
     await waitFor(async () => expect((await publicState()).questionId).toBe(Q2));
     expect((await publicState()).status).toEqual({ status: 'shown', state: 'open' });

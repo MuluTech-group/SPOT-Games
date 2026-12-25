@@ -1,5 +1,6 @@
 .checkin {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
 
@@ -10,6 +11,9 @@
 }
 
 .checkin-card {
+  /* Long team nicknames in the guest list must not widen a card past a 360px phone (#125). */
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   background: #fff;
   border: 1px solid var(--color-ivory-dark);
   border-radius: var(--radius);
@@ -64,13 +68,18 @@
 }
 
 .checkin-counters {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
   margin: 0;
 }
 
+/* Each counter is at least as wide as its label, so on a narrow phone (360px)
+   the "Open teams" counter wraps to its own line instead of being cut off (#125). */
 .checkin-counters > div {
+  flex: 1 1 0;
+  min-width: min-content;
+  box-sizing: border-box;
   background: #fff;
   border-top: 4px solid var(--color-gold);
   border-radius: var(--radius);
@@ -156,6 +165,8 @@
 .checkin-team-options,
 .checkin-teams,
 .checkin-guests {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   list-style: none;
   padding: 0;
   margin: 0;
@@ -194,6 +205,9 @@
 .checkin-guest-actions select {
   width: auto;
   flex: 1 1 9rem;
+  /* A long team nickname in an option must not widen the page past a 360px phone (#125). */
+  min-width: 0;
+  max-width: 100%;
 }
 
 .checkin-leader-tag {
@@ -324,4 +338,27 @@
 }
 .checkin-guest-actions {
   flex-wrap: wrap;
+}
+
+/* Sealed verse packet: number and small form, wraps on a phone */
+.checkin-packet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.3rem 0;
+}
+
+.checkin-packet label {
+  flex: 1 1 100%;
+}
+
+.checkin-packet input,
+.checkin-packet-new input {
+  width: 6rem;
+}
+
+.checkin-no-packet {
+  font-weight: 700;
+  color: #7a4b00;
 }

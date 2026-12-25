@@ -370,3 +370,70 @@
 .team-page--game-first .pass-leadership-trigger-wrap {
   order: 4;
 }
+
+/* While a game is open, everything above the answers is small, so that the
+   choices and the Submit button fit on a phone without scrolling. */
+.team-page--game-first {
+  gap: 0.6rem;
+}
+
+.team-page--game-first .team-banner {
+  padding: 0.5rem 0.9rem;
+}
+
+.team-page--game-first .team-banner-label,
+.team-page--game-first .game-area > h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.team-page--game-first .team-name {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.team-page--game-first .team-color-name {
+  font-size: 0.75rem;
+}
+
+.team-page--game-first .game-area {
+  padding: 0.5rem 0.75rem;
+}
+
+.team-nickname-card .team-nickname-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.team-nickname-card input[type='text'] {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 1rem;
+  padding: 0.5rem 0.6rem;
+}
+/* #159: the team page lets every child shrink (min-width: 0) and break words
+   anywhere, which squeezed the Save button until "Save" broke as "Sav" / "e".
+   Keep the button at its natural width with the label on one line. */
+.team-nickname-card .team-nickname-row .btn {
+  flex: 0 0 auto;
+  min-width: max-content;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.team-nickname-card .team-nickname-confirm {
+  margin-top: 0.6rem;
+  padding: 0.6rem;
+  border: 1px solid #c9a227;
+  border-radius: 8px;
+}
+.team-nickname-error {
+  color: #9f1239;
+  font-weight: 600;
+}
+.team-nickname-saved strong {
+  overflow-wrap: anywhere;
+}

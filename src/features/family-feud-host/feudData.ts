@@ -1,7 +1,10 @@
 import { eventPath } from '../../lib/db/event';
+import { compareTeamNames } from '../../lib/domain/teams';
 import { DEFAULT_POINTS } from '../../lib/domain/feudMatch';
 import type { TimerSettings } from '../../lib/domain/types';
 
+/** Activity id of the speed bonus in the score log. */
+export const FEUD_SPEED_ACTIVITY_ID = 'family-feud-speed';
 /** Game id used everywhere for Family Feud. */
 export const FEUD_GAME_ID = 'family-feud';
 export const DEFAULT_FEUD_TIMER_SECONDS = 90;
@@ -36,6 +39,9 @@ export interface FeudContentQuestion {
 
 /** Length of the game-start countdown in milliseconds (5, 4, 3, 2, 1). */
 export const COUNTDOWN_MS = 5000;
+
+/** Minimum time between main-button step changes across all host devices (shared server clock). */
+export const STEP_COOLDOWN_MS = 2000;
 
 /** Warning shown on every host page so nobody shares it on the projector. */
 export const HOST_PROJECTOR_WARNING = 'Do not share this page on the projector. Share /screen.';
@@ -101,11 +107,9 @@ export function formatTeamCount(count: number): string {
   return count + ' teams';
 }
 
-/** True when a team has filled every box for the current question. */
-export function isTeamAnswered(sub: Partial<FeudSubmission> | null | undefined, boxCount: number): boolean {
-  if (boxCount <= 0) return false;
-  const boxes = readBoxes(sub, boxCount);
-  return boxes.length >= boxCount && boxes.every((b) => b.trim().length > 0);
+/** True when a team pressed Submit for the current question. */
+export function isSubmitted(sub: Partial<FeudSubmission> | null | undefined): boolean {
+  return typeof sub?.submittedAt === 'number';
 }
 
 /**
@@ -123,6 +127,7 @@ export interface FeudGameState {
   opensAt: number | null;
   endsAt: number | null;
   lockedAt: number | null;
+  stepChangedAt: number | null;
 }
 
 /** One box result shown to the team after scoring. */
@@ -138,7 +143,12 @@ export interface FeudResultRow {
 export interface FeudSubmission {
   boxes: string[];
   updatedAt: number;
-  result?: { rows: FeudResultRow[]; total: number; scoredAt: number };
+  /** When the leader pressed Submit. The boxes can't change after it. Missing: the boxes still count, without a speed bonus. */
+  submittedAt?: number;
+  /** `total` is without the speed bonus. */
+  result?: { rows: FeudResultRow[]; total: number; bonus?: number; scoredAt: number };
+  /** Practice only (#150): the id of the practice round this answer was saved in. */
+  practiceRound?: number;
 }
 
 export const feudContentPath = (eventId: string) => eventPath('content/feud', eventId);
@@ -160,6 +170,7 @@ export const CLOSED_STATE: FeudGameState = {
   opensAt: null,
   endsAt: null,
   lockedAt: null,
+  stepChangedAt: null,
 };
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -176,7 +187,13 @@ export function normalizeGameState(raw: Partial<Record<keyof FeudGameState, unkn
     opensAt: num(raw.opensAt),
     endsAt: num(raw.endsAt),
     lockedAt: num(raw.lockedAt),
+    stepChangedAt: num(raw.stepChangedAt),
   };
+}
+
+/** True while a step changed on any host device less than STEP_COOLDOWN_MS ago (shared server clock). */
+export function inStepCooldown(state: Pick<FeudGameState, 'stepChangedAt'>, now: number): boolean {
+  return state.stepChangedAt !== null && now - state.stepChangedAt < STEP_COOLDOWN_MS;
 }
 
 /** Turns a Firebase value that may be an array or an object keyed by index into an array. */
@@ -279,7 +296,7 @@ export function feudTimerSeconds(timers: TimerSettings | null | undefined): numb
   return Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_FEUD_TIMER_SECONDS;
 }
 
-/** Points by rank from settings.feudRankPoints, falling back to 10..1. */
+/** Points by rank from settings.feudRankPoints, falling back to the default points. */
 export function readRankPoints(raw: unknown): number[] {
   const list = toList<unknown>(raw).map(Number);
   const out = DEFAULT_FEUD_RANK_POINTS.map((d, i) => (Number.isFinite(list[i]) && list[i] >= 0 ? list[i] : d));
@@ -310,6 +327,11 @@ export function boxesLocked(state: FeudGameState, now: number): boolean {
 /** Fixed score log id: one entry per team per question. */
 export function scoreEntryId(questionId: string, teamId: string): string {
   return 'feud-' + questionId + '-' + teamId;
+}
+
+/** Fixed score log id of the speed bonus. */
+export function speedEntryId(questionId: string, teamId: string): string {
+  return scoreEntryId(questionId, teamId) + '-speed';
 }
 
 export function localBoxesKey(eventId: string, questionId: string, teamId: string): string {
@@ -384,6 +406,23 @@ export function practiceRoundOf(raw: unknown): number {
   return typeof v === 'number' ? v : 0;
 }
 
+/**
+ * #150: true when a saved practice answer belongs to the practice round `round`.
+ * Every practice round shares submissions/family-feud/practice/{teamId}, so an answer a phone
+ * queued while offline can land in a later round. Only answers saved with the current round id count.
+ */
+export function isPracticeAnswerOfRound(sub: { practiceRound?: unknown } | null | undefined, round: number): boolean {
+  return !sub || sub.practiceRound === round;
+}
+
+/** The practice answers of round `round`; answers from another practice round are left out. */
+export function practiceAnswersOfRound<T extends { practiceRound?: unknown }>(
+  subs: Record<string, T> | null | undefined,
+  round: number,
+): Record<string, T> {
+  return Object.fromEntries(Object.entries(subs ?? {}).filter(([, s]) => isPracticeAnswerOfRound(s, round)));
+}
+
 /** submissions/family-feud/practice */
 export const feudPracticeSubmissionsPath = (eventId: string) =>
   eventPath('submissions/' + FEUD_GAME_ID + '/' + PRACTICE_ID, eventId);
@@ -435,7 +474,7 @@ export interface BestTeam extends RoundTeam {
 export function bestThisRound(teams: readonly RoundTeam[]): BestTeam[] {
   const sorted = teams
     .filter((t) => t.points > 0)
-    .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name) || a.teamId.localeCompare(b.teamId));
+    .sort((a, b) => b.points - a.points || compareTeamNames(a.name, b.name) || a.teamId.localeCompare(b.teamId));
   const out: BestTeam[] = [];
   let lastPoints: number | undefined;
   let lastPlace = 0;

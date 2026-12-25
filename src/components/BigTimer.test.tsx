@@ -3,6 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryDb, type MemoryDb } from '../lib/db/memoryDb';
 import { seedDemoEvent } from '../lib/domain/seed';
+import { setSimplePoints } from '../test/simplePoints';
 import { FAKE_EMOJI_QUESTIONS, emojiAnswersPath } from '../features/emoji-host/emojiData';
 import { openQuestion } from '../features/emoji-host/emojiGame';
 import { FAKE_FEUD_QUESTIONS, feudSubmissionsPath } from '../features/family-feud-host/feudData';
@@ -48,6 +49,7 @@ beforeEach(async () => {
   vi.setSystemTime(SERVER);
   db = createMemoryDb();
   await seedDemoEvent(db, { teams: 4, eventId: EVENT });
+  await setSimplePoints(db, EVENT);
   teamIds = Object.keys((await db.get<Record<string, unknown>>(base + '/teams')) ?? {}).sort();
   await db.set(base + '/content/emoji', FAKE_EMOJI_QUESTIONS);
   await db.set(base + '/content/feud', FAKE_FEUD_QUESTIONS);
@@ -122,24 +124,24 @@ describe('T42 big screen timer', () => {
     view.unmount();
   });
 
-  it('shows "N of M teams answered" without naming teams', async () => {
+  it('shows "N of M teams submitted" for emoji and Family Feud, without naming teams', async () => {
     await openQuestion(db, EVENT, 'fake-1');
-    await db.set(emojiAnswersPath(EVENT, 'fake-1') + '/' + teamIds[0], { choice: 'A', at: SERVER + 1000 });
-    await db.set(emojiAnswersPath(EVENT, 'fake-1') + '/' + teamIds[1], { choice: 'B', at: SERVER + 1000 });
-    await db.set(emojiAnswersPath(EVENT, 'fake-1') + '/gone-team', { choice: 'B', at: SERVER + 1000 });
+    await db.set(emojiAnswersPath(EVENT, 'fake-1') + '/' + teamIds[0], { choice: 'A', at: SERVER + 1000, submittedAt: SERVER + 1000 });
+    await db.set(emojiAnswersPath(EVENT, 'fake-1') + '/' + teamIds[1], { choice: 'B', at: SERVER + 1000, submittedAt: SERVER + 1000 });
+    await db.set(emojiAnswersPath(EVENT, 'fake-1') + '/gone-team', { choice: 'B', at: SERVER + 1000, submittedAt: SERVER + 1000 });
     const view = render(<EmojiProjectorView db={db} eventId={EVENT} />);
     const line = await screen.findByTestId('big-timer-answered');
-    expect(line).toHaveTextContent('2 of 4 teams answered');
+    expect(line).toHaveTextContent('2 of 4 teams submitted');
     const names = Object.values((await db.get<Record<string, { name: string }>>(base + '/teams')) ?? {}).map((t) => t.name);
     for (const n of names) expect(screen.getByTestId('big-timer').textContent).not.toContain(n);
     view.unmount();
 
     const qid = Object.keys(FAKE_FEUD_QUESTIONS)[0];
     await openFeudQuestion(db, EVENT, qid, db.now());
-    await db.set(feudSubmissionsPath(EVENT, qid) + '/' + teamIds[0], { boxes: ['a', 'b', 'c', 'd', 'e'], updatedAt: SERVER });
+    await db.set(feudSubmissionsPath(EVENT, qid) + '/' + teamIds[0], { boxes: ['a', 'b', 'c', 'd', 'e'], updatedAt: SERVER, submittedAt: SERVER });
     await db.set(feudSubmissionsPath(EVENT, qid) + '/' + teamIds[1], { boxes: ['only one', '', '', '', ''], updatedAt: SERVER });
     render(<FeudProjectorView db={db} eventId={EVENT} />);
-    expect(await screen.findByTestId('big-timer-answered')).toHaveTextContent('1 of 4 teams answered');
+    expect(await screen.findByTestId('big-timer-answered')).toHaveTextContent('1 of 4 teams submitted');
   });
 
   it('sound is off by default; with sound off nothing plays and nothing breaks', async () => {

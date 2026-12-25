@@ -1,17 +1,19 @@
+import { USE_EMULATOR } from '../../lib/db/emulator';
+import { EVENT_ID } from '../../lib/db/event';
 import type { Guest, Settings, Team, TeamColor } from '../../lib/domain/types';
-import type { GuestWithId, OpenTeam, TeamWithId } from '../../lib/domain/teams';
+import { compareTeams, type GuestWithId, type OpenTeam, type TeamWithId } from '../../lib/domain/teams';
 
 export const MAX_GROUP_SIZE = 12;
 
 export type TeamMap = Record<string, Team> | null | undefined;
 export type GuestMap = Record<string, Guest> | null | undefined;
 
-/** Teams as a list, in creation (arrival) order. */
+/** Teams as a list, in team number (creation) order. */
 export function teamList(teams: TeamMap): TeamWithId[] {
   return Object.entries(teams ?? {})
     .filter(([, t]) => t != null)
     .map(([id, t]) => ({ ...t, id }))
-    .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0) || a.name.localeCompare(b.name));
+    .sort(compareTeams);
 }
 
 /** Guests as a list, in check-in order. */
@@ -62,12 +64,23 @@ export function teamSizeOf(settings: Partial<Settings> | null | undefined): numb
 
 /** The public leader link for a team code: {origin}/t/{code}. */
 export function teamLink(code: string, origin = typeof window === 'undefined' ? '' : window.location.origin): string {
-  return origin + '/t/' + code;
+  // In an emulator build the team link carries the test event, so a second phone opens the same event.
+  const query = USE_EMULATOR ? '?event=' + encodeURIComponent(EVENT_ID) : '';
+  return origin + '/t/' + code + query;
 }
 
 /** Guests whose name contains the query (case-insensitive). */
-export function searchGuests(guests: readonly GuestWithId[], query: string): GuestWithId[] {
+export function searchGuests(
+  guests: readonly GuestWithId[],
+  query: string,
+  /** Nickname of a team, so staff can find a team's guests by the team nickname too. */
+  nicknameOfTeam?: (teamId: string) => string | null,
+): GuestWithId[] {
   const q = normalizeName(query);
   if (!q) return [...guests];
-  return guests.filter((g) => normalizeName(g.fullName ?? '').includes(q));
+  return guests.filter(
+    (g) =>
+      normalizeName(g.fullName ?? '').includes(q) ||
+      Boolean(g.teamId && normalizeName(nicknameOfTeam?.(g.teamId) ?? '').includes(q)),
+  );
 }

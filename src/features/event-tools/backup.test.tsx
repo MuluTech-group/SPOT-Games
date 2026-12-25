@@ -40,9 +40,20 @@ async function unlock() {
   markUnlocked(hash);
 }
 
+// Fake questions in the format the question editor saves (T51, #120: a restore checks them like the editor).
 const questions = {
-  emoji: [{ id: 'fake-q1', prompt: 'Fake puzzle one', choices: ['A fake', 'B fake', 'C fake', 'D fake'] }],
-  verse: { reference: 'Fake 1:1', words: ['fake', 'words'] },
+  emoji: [
+    {
+      id: 'fake-q1',
+      level: 'easy',
+      emojis: '1',
+      options: { A: 'A fake', B: 'B fake', C: 'C fake', D: 'D fake' },
+      answer: 'A',
+      reference: 'Fake 1:1',
+      selected: true,
+    },
+  ],
+  verse: { reference: 'Fake 1:1', text: 'fake words' },
 };
 
 beforeEach(async () => {

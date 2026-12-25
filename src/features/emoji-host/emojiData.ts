@@ -1,4 +1,6 @@
 import type { ScoreEntry, ScoringSettings, TimerSettings } from '../../lib/domain/types';
+import type { CorrectTeam } from '../../lib/domain/speedBonus';
+import { checkEmojiQuestion, emojiId } from '../questions/questionLimits';
 import { eventPath } from '../../lib/db/event';
 
 /** Difficulty levels of an emoji puzzle. */
@@ -11,7 +13,7 @@ export function levelLabel(level: string): string {
 }
 
 /** Points used when an event's saved settings have no activity for the level (events set up before the level existed). */
-const DEFAULT_LEVEL_POINTS: Partial<Record<EmojiLevel, number>> = { riddle: 3, orthodox: 3 };
+const DEFAULT_LEVEL_POINTS: Record<EmojiLevel, number> = { easy: 2, medium: 3, hard: 5, extreme: 7, riddle: 3, orthodox: 3 };
 
 export const CHOICES = ['A', 'B', 'C', 'D'] as const;
 export type Choice = (typeof CHOICES)[number];
@@ -31,6 +33,9 @@ export type EmojiStatus = 'closed' | 'countdown' | 'shown' | 'open' | 'locked' |
 
 /** Length of the game-start countdown in milliseconds (5, 4, 3, 2, 1). */
 export const COUNTDOWN_MS = 5000;
+
+/** Minimum time between main-button step changes across all host devices (shared server clock). */
+export const STEP_COOLDOWN_MS = 2000;
 
 /** Warning shown on every host page so nobody shares it on the projector. */
 export const HOST_PROJECTOR_WARNING = 'Do not share this page on the projector. Share /screen.';
@@ -112,17 +117,25 @@ export interface EmojiGameState {
   opensAt: number | null;
   endsAt: number | null;
   lockedAt: number | null;
+  stepChangedAt: number | null;
   question?: PublicEmojiQuestion | null;
 }
 
 /** /events/{eventId}/submissions/emoji/{questionId}/{teamId} */
 export interface EmojiAnswer {
   choice: Choice;
+  /** When the choice was last changed (shared clock). */
   at: number;
+  /** When the leader pressed Submit. Missing: the choice still counts at time out, without a speed bonus. */
+  submittedAt?: number;
+  /** Practice only (#150): the id of the practice round this answer was saved in. */
+  practiceRound?: number;
 }
 
 export const EMOJI_GAME_ID = 'emoji';
-export const DEFAULT_EMOJI_TIMER_SECONDS = 20;
+export const DEFAULT_EMOJI_TIMER_SECONDS = 30;
+/** Extreme questions ask for a whole verse, so they get more time. */
+export const DEFAULT_EXTREME_TIMER_SECONDS = 60;
 
 export const emojiContentPath = (eventId: string) => eventPath('content/emoji', eventId);
 export const emojiGamePath = (eventId: string) => eventPath('games/emoji', eventId);
@@ -142,6 +155,7 @@ export const CLOSED_STATE: EmojiGameState = {
   opensAt: null,
   endsAt: null,
   lockedAt: null,
+  stepChangedAt: null,
 };
 
 /** Public part of a question (no answer, no reference). */
@@ -178,6 +192,7 @@ export function normalizeGameState(
     opensAt?: unknown;
     endsAt?: unknown;
     lockedAt?: unknown;
+    stepChangedAt?: unknown;
   } | null | undefined,
 ): EmojiGameState {
   if (!raw || typeof raw !== 'object') return { ...CLOSED_STATE };
@@ -188,7 +203,13 @@ export function normalizeGameState(
     opensAt: typeof raw.opensAt === 'number' ? raw.opensAt : null,
     endsAt: typeof raw.endsAt === 'number' ? raw.endsAt : null,
     lockedAt: typeof raw.lockedAt === 'number' ? raw.lockedAt : null,
+    stepChangedAt: typeof raw.stepChangedAt === 'number' && Number.isFinite(raw.stepChangedAt) ? raw.stepChangedAt : null,
   };
+}
+
+/** True while a step changed on any host device less than STEP_COOLDOWN_MS ago (shared server clock). */
+export function inStepCooldown(state: Pick<EmojiGameState, 'stepChangedAt'>, now: number): boolean {
+  return state.stepChangedAt !== null && now - state.stepChangedAt < STEP_COOLDOWN_MS;
 }
 
 /** Turns a Firebase value that may be an array or an object keyed by index into an array. */
@@ -240,49 +261,31 @@ export function validateEmojiContent(text: string): ValidationResult {
 
   list.forEach((raw, index) => {
     const label = 'Question ' + (index + 1);
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-      errors.push(label + ': must be an object.');
-      return;
-    }
+    // Field rules shared with the backup restore (T51, #120).
+    errors.push(...checkEmojiQuestion(raw, label));
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
     const q = raw as Record<string, unknown>;
-    const id = typeof q.id === 'string' || typeof q.id === 'number' ? String(q.id).trim() : '';
-    if (!id) errors.push(label + ': missing id.');
-    else if (/[.#$/[\]]/.test(id)) errors.push(label + ': id contains an invalid character.');
-    else if (seen.has(id)) errors.push(label + ': duplicate id "' + id + '".');
+    const id = emojiId(raw);
+    if (id && seen.has(id)) errors.push(label + ': duplicate id "' + id + '".');
     seen.add(id);
 
     const level = typeof q.level === 'string' ? q.level.trim().toLowerCase() : '';
-    if (!(EMOJI_LEVELS as readonly string[]).includes(level)) {
-      errors.push(label + ': level must be easy, medium, hard, extreme, riddle or orthodox.');
-    }
-
     const emojis = typeof q.emojis === 'string' ? q.emojis.trim() : '';
-    if (!emojis) errors.push(label + ': emojis must not be empty.');
-
     const options: Record<Choice, string> = { A: '', B: '', C: '', D: '' };
-    let optionCount = 0;
     const rawOptions = q.options;
     if (Array.isArray(rawOptions)) {
-      optionCount = rawOptions.length;
       CHOICES.forEach((c, i) => {
         const v: unknown = rawOptions[i];
         options[c] = typeof v === 'string' ? v.trim() : '';
       });
     } else if (rawOptions && typeof rawOptions === 'object') {
       const obj = rawOptions as Record<string, unknown>;
-      const keys = Object.keys(obj);
-      optionCount = keys.length;
-      if (keys.some((k) => !(CHOICES as readonly string[]).includes(k))) optionCount = -1;
       CHOICES.forEach((c) => {
         const v = obj[c];
         options[c] = typeof v === 'string' ? v.trim() : '';
       });
     }
-    if (optionCount !== 4) errors.push(label + ': must have exactly four options (A, B, C, D).');
-    else if (CHOICES.some((c) => !options[c])) errors.push(label + ': every option A-D must be a non-empty text.');
-
     const answer = typeof q.answer === 'string' ? q.answer.trim().toUpperCase() : '';
-    if (!isChoice(answer)) errors.push(label + ': answer must be one of A, B, C, D.');
 
     questions.push({
       id,
@@ -308,14 +311,20 @@ export function playOrder(questions: readonly EmojiQuestion[]): EmojiQuestion[] 
   return questions.filter((q) => q.selected !== false);
 }
 
-/** Timer length in seconds from settings.timers (timer named "Emoji puzzle"). */
-export function emojiTimerSeconds(timers: TimerSettings | null | undefined): number {
+/**
+ * Timer length in seconds for a question of this level, from settings.timers.
+ * Extreme uses the timer "Emoji puzzle extreme"; every other level, and practice, uses "Emoji puzzle".
+ */
+export function emojiTimerSeconds(timers: TimerSettings | null | undefined, level: EmojiLevel): number {
+  const extreme = level === 'extreme';
+  const id = extreme ? 'emoji-extreme' : 'emoji';
+  const name = extreme ? 'emoji puzzle extreme' : 'emoji puzzle';
   const list = toList<{ id?: string; name?: string; seconds?: number }>(timers?.timers);
   const found =
-    list.find((t) => typeof t.name === 'string' && t.name.trim().toLowerCase() === 'emoji puzzle') ??
-    list.find((t) => t.id === 'emoji');
+    list.find((t) => typeof t.name === 'string' && normalizeName(t.name) === name) ?? list.find((t) => t.id === id);
   const seconds = Number(found?.seconds);
-  return Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_EMOJI_TIMER_SECONDS;
+  if (Number.isFinite(seconds) && seconds > 0) return seconds;
+  return extreme ? DEFAULT_EXTREME_TIMER_SECONDS : DEFAULT_EMOJI_TIMER_SECONDS;
 }
 
 export interface LevelScoring {
@@ -350,7 +359,7 @@ export function levelScoring(scoring: ScoringSettings | null | undefined, level:
   return {
     categoryId: games?.id ?? 'games',
     activityId: activity?.id ?? 'emoji-' + level,
-    points: activity && Number.isFinite(Number(activity.points)) ? Number(activity.points) : (DEFAULT_LEVEL_POINTS[level] ?? 0),
+    points: activity && Number.isFinite(Number(activity.points)) ? Number(activity.points) : DEFAULT_LEVEL_POINTS[level],
     activityName,
   };
 }
@@ -370,7 +379,20 @@ export function hasQuestionEntries(
   return Object.values(log).some((e) => e && typeof e.reason === 'string' && e.reason.includes(marker));
 }
 
-/** Points this team earned for a question (counting entries only). */
+/** Activity id of the speed bonus in the score log. */
+export const EMOJI_SPEED_ACTIVITY_ID = 'emoji-speed';
+
+/** Speed bonus this team earned for a question (already part of teamQuestionPoints). */
+export function teamQuestionBonus(
+  log: Record<string, ScoreEntry> | null | undefined,
+  questionId: string,
+  teamId: string,
+): number {
+  const bonusOnly = Object.entries(log ?? {}).filter(([, e]) => e?.activityId === EMOJI_SPEED_ACTIVITY_ID);
+  return teamQuestionPoints(Object.fromEntries(bonusOnly), questionId, teamId);
+}
+
+/** All points this team earned for a question, with the speed bonus (counting entries only). */
 export function teamQuestionPoints(
   log: Record<string, ScoreEntry> | null | undefined,
   questionId: string,
@@ -405,6 +427,30 @@ export function isAnswerInTime(answer: EmojiAnswer | null | undefined, state: Em
   if (state.opensAt !== null && answer.at < state.opensAt - ANSWER_TIME_TOLERANCE_MS) return false;
   if (state.endsAt !== null && answer.at > state.endsAt + ANSWER_TIME_TOLERANCE_MS) return false;
   return true;
+}
+
+/** True when the team pressed Submit. */
+export function isSubmitted(answer: EmojiAnswer | null | undefined): boolean {
+  return typeof answer?.submittedAt === 'number';
+}
+
+/**
+ * Teams whose answer is correct and in time, with the time of their Submit.
+ * A Submit time outside the question's time counts as not submitted.
+ */
+export function correctTeams(
+  answers: Record<string, EmojiAnswer> | null | undefined,
+  correct: Choice,
+  state: EmojiGameState,
+): CorrectTeam[] {
+  return Object.entries(answers ?? {})
+    .filter(([, a]) => a && a.choice === correct && isAnswerInTime(a, state))
+    .map(([teamId, a]) => ({
+      teamId,
+      submittedAt:
+        typeof a.submittedAt === 'number' && isAnswerInTime({ ...a, at: a.submittedAt }, state) ? a.submittedAt : null,
+    }))
+    .sort((a, b) => a.teamId.localeCompare(b.teamId));
 }
 
 /** Seconds left on the countdown (0 when over). */
@@ -458,6 +504,23 @@ export function isPractice(raw: unknown): boolean {
 export function practiceRoundOf(raw: unknown): number {
   const v = raw && typeof raw === 'object' ? (raw as EmojiPracticeFields).practiceRound : undefined;
   return typeof v === 'number' ? v : 0;
+}
+
+/**
+ * #150: true when a saved practice answer belongs to the practice round `round`.
+ * Every practice round shares submissions/emoji/practice/{teamId}, so an answer from an earlier
+ * round can be in a later one. Only answers saved with the current round id count.
+ */
+export function isPracticeAnswerOfRound(answer: { practiceRound?: unknown } | null | undefined, round: number): boolean {
+  return !answer || answer.practiceRound === round;
+}
+
+/** The practice answers of round `round`; answers from another practice round are left out. */
+export function practiceAnswersOfRound<T extends { practiceRound?: unknown }>(
+  answers: Record<string, T> | null | undefined,
+  round: number,
+): Record<string, T> {
+  return Object.fromEntries(Object.entries(answers ?? {}).filter(([, a]) => isPracticeAnswerOfRound(a, round)));
 }
 
 /** submissions/emoji/practice */

@@ -8,8 +8,9 @@
 }
 .emoji-emojis,
 .emoji-panel-emojis {
+  margin: 0.25rem 0;
   font-size: 2.5rem;
-  line-height: 1.3;
+  line-height: 1.2;
   text-align: center;
   overflow-wrap: anywhere;
 }
@@ -75,7 +76,7 @@
 /* Leader panel */
 .emoji-panel-choices {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 .emoji-choice {
   min-height: 52px;
@@ -87,7 +88,24 @@
 .emoji-choice-mine {
   outline: 3px solid #c9a227;
 }
+.emoji-submit {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 8px;
+  font-size: 1.1rem;
+}
+.emoji-panel-status {
+  margin: 0.3rem 0 0;
+  font-size: 0.9rem;
+  text-align: center;
+}
+.emoji-screen-fastest {
+  margin: 0.6vh 0 0;
+  font-size: clamp(1.1rem, min(2.6vw, 4vh), 2.6rem);
+  font-weight: 700;
+}
 .emoji-panel-timer {
+  margin: 0.25rem 0 0.4rem;
   text-align: center;
   font-size: 1.4rem;
   font-weight: 700;
@@ -110,21 +128,24 @@ body:has(.emoji-screen) {
   inset: 0;
   z-index: 5;
   box-sizing: border-box;
-  height: 100vh;
-  height: 100dvh;
+  height: calc(100vh - var(--app-top-offset));
+  height: calc(100dvh - var(--app-top-offset));
   min-height: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  container-type: inline-size;
   padding: 1.5vh 3vw;
+  padding: 1.5vh 3cqi;
   text-align: center;
   background: var(--color-ivory);
 }
 .emoji-screen h1 {
   margin: 0 0 0.8vh;
   font-size: min(4vw, 6.5vh);
+  font-size: min(4cqi, 6.5vh);
   line-height: 1.15;
 }
 /*
@@ -136,19 +157,23 @@ body:has(.emoji-screen) {
 .emoji-screen-emojis {
   --emoji-count: 6;
   font-size: min(16vh, calc(90vw / (var(--emoji-count) * 1.35)));
+  font-size: min(16vh, calc(90cqi / (var(--emoji-count) * 1.35)));
   line-height: 1.15;
   margin: 0.8vh 0;
   max-width: 94vw;
+  max-width: 94cqi;
   white-space: normal;
 }
 .emoji-screen-emojis-two {
   font-size: min(11vh, calc(90vw / (var(--emoji-count) * 1.35)));
+  font-size: min(11vh, calc(90cqi / (var(--emoji-count) * 1.35)));
 }
 .emoji-screen-emoji-row {
   display: block;
 }
 .emoji-screen-timer {
   font-size: min(7vw, 9vh);
+  font-size: min(7cqi, 9vh);
   line-height: 1.1;
   font-weight: 800;
   margin: 0.6vh 0;
@@ -157,14 +182,17 @@ body:has(.emoji-screen) {
   grid-template-columns: 1fr;
   width: 100%;
   font-size: min(3.3vw, 4.3vh);
+  font-size: min(3.3cqi, 4.3vh);
   line-height: 1.2;
   text-align: left;
   max-width: none;
   margin: 0.8vh auto 0;
   gap: 1vh 1.5vw;
+  gap: 1vh 1.5cqi;
 }
 .emoji-screen-options li {
   padding: 0.7vh 1vw;
+  padding: 0.7vh 1cqi;
 }
 /*
  * Steps 3 and 4 add the big timer, so with 4 long choices the T45 choice size
@@ -174,6 +202,7 @@ body:has(.emoji-screen) {
 .emoji-screen[data-phase='open'] .emoji-screen-options,
 .emoji-screen[data-phase='locked'] .emoji-screen-options {
   font-size: min(3.3vw, 3.5vh);
+  font-size: min(3.3cqi, 3.5vh);
 }
 @media (min-width: 900px) {
   .emoji-screen-options {
@@ -182,12 +211,14 @@ body:has(.emoji-screen) {
 }
 .emoji-screen-answer {
   font-size: min(3.6vw, 4.6vh);
+  font-size: min(3.6cqi, 4.6vh);
   line-height: 1.2;
   font-weight: 700;
   margin: 1vh 0 0;
 }
 .emoji-screen-wait {
   font-size: min(4vw, 6vh);
+  font-size: min(4cqi, 6vh);
 }
 .emoji-screen .emoji-practice-label {
   font-size: min(1.1rem, 3vh);
@@ -195,6 +226,7 @@ body:has(.emoji-screen) {
 
 .emoji-practice-label {
   display: inline-block;
+  margin: 0.25rem 0;
   padding: 0.25rem 0.6rem;
   border: 2px dashed currentColor;
   border-radius: 0.4rem;
@@ -279,4 +311,58 @@ body:has(.emoji-screen) {
 }
 :is(.emoji-screen[data-phase='revealed']:has(.brand-chrome), .screen-page:has(.brand-chrome) .emoji-screen[data-phase='revealed']) .emoji-screen-answer {
   margin-top: 0.5vh;
+}
+
+/* The submitted answer stays easy to read; only the others fade. */
+.emoji-choice-mine:disabled {
+  opacity: 1;
+  color: var(--color-text);
+}
+
+/* Shown before Game 1 when teams have not submitted the verse. */
+.emoji-start-check {
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border: 2px solid var(--color-crimson);
+  border-radius: 10px;
+  background: #fff;
+}
+.emoji-start-check h3 {
+  margin: 0;
+}
+.emoji-start-check ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin: 0 0 0.75rem;
+  padding-left: 1.2rem;
+  font-weight: 600;
+}
+.emoji-start-check li {
+  margin-right: 0.5rem;
+}
+
+/*
+ * #125: with 6 emojis, 4 choices of about 130 characters and the two points boxes,
+ * the choices C and D ran off the bottom and the points boxes were pushed under
+ * the top bar at 1280x720 and 1920x1080. When a choice is long, make the choice
+ * text smaller and tighten the gaps, in every step. Short choices keep their size.
+ */
+.emoji-screen .emoji-screen-options.emoji-screen-options-long,
+.emoji-screen[data-phase='open'] .emoji-screen-options.emoji-screen-options-long,
+.emoji-screen[data-phase='locked'] .emoji-screen-options.emoji-screen-options-long {
+  font-size: min(2.3cqi, 2.7vh);
+  line-height: 1.15;
+  gap: 0.6vh 1.2cqi;
+  margin-top: 0.5vh;
+}
+.emoji-screen .emoji-screen-options.emoji-screen-options-long li {
+  padding: 0.35vh 0.9cqi;
+}
+.emoji-screen:has(.emoji-screen-options-long) .emoji-screen-emojis {
+  font-size: min(11vh, calc(90cqi / (var(--emoji-count) * 1.35)));
+  margin: 0.3vh 0;
+}
+.emoji-screen:has(.emoji-screen-options-long) h1 {
+  margin-bottom: 0.3vh;
 }

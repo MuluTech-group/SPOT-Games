@@ -14,7 +14,7 @@ import {
   openQuestion as openFeud,
   revealQuestion as revealFeud,
 } from '../family-feud-host/feudGame';
-import { FAKE_VERSE } from '../verse-panel/verseData';
+import { FAKE_VERSES } from '../verse-panel/verseData';
 import { endCeremony, prepare, showNext } from '../winners/winnersGame';
 import HostPage from '../host';
 import ScreenPage from './index';
@@ -39,7 +39,7 @@ beforeEach(async () => {
   await seedDemoEvent(db, { teams: 6, eventId: EVENT });
   await db.set(base + '/content/emoji', FAKE_EMOJI_QUESTIONS);
   await db.set(base + '/content/feud', FAKE_FEUD_QUESTIONS);
-  await db.set(base + '/content/verse', FAKE_VERSE);
+  await db.set(base + '/content/verse', FAKE_VERSES);
   await unlock(db);
 });
 
@@ -89,7 +89,7 @@ describe('screen choice logic', () => {
     expect(automaticView({ ...none, winners: { step: 'prepared' } })).toBe('winners');
     expect(automaticView({ ...none, winners: { step: 'idle' } })).toBe('leaderboard');
     expect(automaticView({ ...none, verseStatus: 'open' })).toBe('verse');
-    expect(automaticView({ ...none, verseStatus: 'closed' })).toBe('leaderboard');
+    expect(automaticView({ ...none, verseStatus: 'locked' })).toBe('leaderboard');
     expect(automaticView({ ...none, feudStatus: 'open' })).toBe('family-feud');
     expect(automaticView({ ...none, feudStatus: { status: 'locked', state: 'open' } })).toBe('family-feud');
     expect(automaticView({ ...none, feudStatus: { status: 'revealed', state: 'open' } })).toBe('family-feud');
@@ -172,12 +172,12 @@ describe('/screen page', () => {
     renderScreen();
     await viewIs('verse');
     const verse = screen.getByTestId('screen-verse');
-    expect(verse).toHaveTextContent('Scrambled verse');
-    expect(verse).toHaveTextContent("Submit on your leader's phone");
-    expect(document.body.textContent).not.toContain(FAKE_VERSE.text);
+    expect(verse).toHaveTextContent('Unscramble the verse');
+    expect(verse).toHaveTextContent("submit on your leader's phone");
+    expect(document.body.textContent).not.toContain(FAKE_VERSES[0].text);
     expect(document.body.textContent).not.toContain('ipsum');
 
-    await set('games/verse/status', 'closed');
+    await set('games/verse/status', 'locked');
     await viewIs('leaderboard');
   });
 

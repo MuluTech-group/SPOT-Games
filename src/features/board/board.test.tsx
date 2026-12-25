@@ -5,7 +5,9 @@ import { createMemoryDb } from '../../lib/db/memoryDb';
 import { seedDemoEvent } from '../../lib/domain/seed';
 import type { ScoreEntry, Team } from '../../lib/domain/types';
 import BoardPage from './index';
-import { DEFAULT_TOP, HIDDEN_MESSAGE, buildBoardRows, parseBoardOptions, takeTop } from './boardData';
+import { BOARD_PALETTE, DEFAULT_TOP, HIDDEN_MESSAGE, buildBoardRows, hasOtherColumn, parseBoardOptions, takeTop } from './boardData';
+import { contrastRatio, readableTextOn } from '../screen/sideBoardData';
+import { DEFAULT_TEAM_COLORS } from '../../lib/domain/seed';
 
 const EVENT = 'test-event';
 const base = 'events/' + EVENT;
@@ -187,7 +189,7 @@ describe('BoardPage', () => {
       { team: 'f', rank: 5, name: 'White', points: 0 },
     ]);
     const redRow = screen.getAllByTestId('board-row')[0];
-    expect(within(redRow).getByTestId('board-chip')).toHaveStyle({ backgroundColor: '#b91c1c' });
+    expect(within(redRow).getByTestId('board-team-cell')).toHaveStyle({ backgroundColor: '#b91c1c', color: '#ffffff' });
   });
 
   it('shows the event name and the connection badge in the footer', async () => {
@@ -216,7 +218,7 @@ describe('BoardPage', () => {
     renderBoard(db);
     await screen.findAllByTestId('board-row');
     expect(screen.getAllByTestId('board-row')).toHaveLength(10);
-    expect(screen.getByTestId('board-list')).toHaveAttribute('data-columns', '2');
+    expect(screen.getByTestId('board-table')).toBeInTheDocument();
   });
 
   it('?top=5 shows 5 teams', async () => {
@@ -271,5 +273,121 @@ describe('BoardPage', () => {
     const db = createMemoryDb();
     renderBoard(db);
     expect(await screen.findByText('No teams yet.')).toBeInTheDocument();
+  });
+});
+
+describe('T60 full leaderboard columns', () => {
+  it('shows per-game columns including speed bonuses and hides Other when unused', async () => {
+    const db = createMemoryDb();
+    await db.set(base + '/teams', {
+      a: team('Team 1 Red', 'red'),
+      b: team('Team 2 Yellow', 'yellow'),
+    });
+    await db.set(base + '/settings/teamColors', DEFAULT_TEAM_COLORS);
+    await db.set(base + '/scoreLog', {
+      s1: { ...entry('a', 5, 1000), activityId: 'early-arrival', categoryId: 'gathering' },
+      s2: { ...entry('a', 10, 2000), activityId: 'verse-correct', categoryId: 'games' },
+      s3: { ...entry('a', 3, 3000), activityId: 'emoji-medium', categoryId: 'games' },
+      s4: { ...entry('a', 2, 3100), activityId: 'emoji-speed', categoryId: 'games' },
+      s5: { ...entry('a', 12, 4000), activityId: 'family-feud', categoryId: 'games' },
+      s6: { ...entry('a', 1, 4100), activityId: 'family-feud-speed', categoryId: 'games' },
+      // Undone entry should count nowhere
+      s7: { ...entry('a', 99, 4200), activityId: 'emoji-extreme', categoryId: 'games', undone: true },
+      s8: { ...entry('b', 3, 1500), activityId: 'early-arrival', categoryId: 'gathering' },
+    });
+
+    renderBoard(db);
+    const rows = await screen.findAllByTestId('board-row');
+    expect(rows).toHaveLength(2);
+
+    // Column headers present, Other hidden
+    expect(screen.getByRole('columnheader', { name: 'Team' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Early arrival' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Unscramble the verse' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Emoji' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Family Feud' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Total' })).toBeInTheDocument();
+    expect(screen.queryByTestId('board-th-other')).not.toBeInTheDocument();
+
+    // Team 1 Red row: 5 + 10 + (3+2) + (12+1) = 33
+    const rowA = rows[0];
+    expect(within(rowA).getByTestId('board-col-early-arrival')).toHaveTextContent('5');
+    expect(within(rowA).getByTestId('board-col-verse')).toHaveTextContent('10');
+    expect(within(rowA).getByTestId('board-col-emoji')).toHaveTextContent('5');
+    expect(within(rowA).getByTestId('board-col-family-feud')).toHaveTextContent('13');
+    expect(within(rowA).getByTestId('board-points')).toHaveTextContent('33');
+    expect(within(rowA).queryByTestId('board-col-other')).not.toBeInTheDocument();
+  });
+
+  it('shows the Other column only when one of the shown teams has Other points', async () => {
+    const db = createMemoryDb();
+    await db.set(base + '/teams', {
+      a: team('Team 1 Red', 'red'),
+      b: team('Team 2 Blue', 'blue'),
+    });
+    await db.set(base + '/settings/teamColors', DEFAULT_TEAM_COLORS);
+    await db.set(base + '/scoreLog', {
+      s1: { ...entry('a', 10, 1000), activityId: 'emoji-hard', categoryId: 'games' },
+      s2: { ...entry('b', 4, 2000), activityId: 'manual', categoryId: 'bonus', reason: 'Tiebreaker bonus' },
+    });
+
+    // With ?top=1, only Team 1 Red is shown (0 other points) -> Other column is hidden
+    const first = renderBoard(db, '?top=1');
+    await within(first.container).findAllByTestId('board-row');
+    expect(within(first.container).queryByTestId('board-th-other')).not.toBeInTheDocument();
+    first.unmount();
+
+    // With default top 10, Team 2 Blue is shown (4 other points) -> Other column appears
+    renderBoard(db);
+    const rows = await screen.findAllByTestId('board-row');
+    expect(screen.getByTestId('board-th-other')).toHaveTextContent('Other');
+    expect(within(rows[0]).getByTestId('board-col-other')).toHaveTextContent('0');
+    expect(within(rows[1]).getByTestId('board-col-other')).toHaveTextContent('4');
+    expect(within(rows[1]).getByTestId('board-points')).toHaveTextContent('4');
+    expect(hasOtherColumn(buildBoardRows({ a: team('A', 'red') }, { s2: { ...entry('b', 4, 2000), activityId: 'manual' } }, DEFAULT_TEAM_COLORS))).toBe(false);
+  });
+
+  it('hidden scores hide all columns, points, and team order', async () => {
+    const db = await seededDb();
+    await db.set(base + '/display/boardHidden', true);
+    renderBoard(db);
+    expect(await screen.findByTestId('board-hidden')).toBeInTheDocument();
+    expect(screen.queryByTestId('board-table')).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Early arrival' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Total' })).not.toBeInTheDocument();
+    expect(screen.queryAllByTestId('board-row')).toHaveLength(0);
+    expect(screen.queryAllByTestId('board-points')).toHaveLength(0);
+  });
+
+  it('meets WCAG 4.5:1 contrast in every header, number, total, and wristband team cell', () => {
+    const pairs: [string, string, string][] = [
+      ['rank header', BOARD_PALETTE.rankHeaderBg, BOARD_PALETTE.rankHeaderText],
+      ['team header', BOARD_PALETTE.teamHeaderBg, BOARD_PALETTE.teamHeaderText],
+      ['early arrival header', BOARD_PALETTE.earlyArrivalHeaderBg, BOARD_PALETTE.earlyArrivalHeaderText],
+      ['verse header', BOARD_PALETTE.verseHeaderBg, BOARD_PALETTE.verseHeaderText],
+      ['emoji header', BOARD_PALETTE.emojiHeaderBg, BOARD_PALETTE.emojiHeaderText],
+      ['family feud header', BOARD_PALETTE.familyFeudHeaderBg, BOARD_PALETTE.familyFeudHeaderText],
+      ['total header', BOARD_PALETTE.totalHeaderBg, BOARD_PALETTE.totalHeaderText],
+      ['other header', BOARD_PALETTE.otherHeaderBg, BOARD_PALETTE.otherHeaderText],
+      ['number cell', BOARD_PALETTE.numberCellBg, BOARD_PALETTE.numberCellText],
+      ['total cell', BOARD_PALETTE.totalCellBg, BOARD_PALETTE.totalCellText],
+    ];
+    for (const [label, bg, fg] of pairs) {
+      const ratio = contrastRatio(bg, fg);
+      expect(ratio, label).not.toBeNull();
+      expect(ratio!, label).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(DEFAULT_TEAM_COLORS).toHaveLength(6);
+    for (const color of DEFAULT_TEAM_COLORS) {
+      const fg = readableTextOn(color.hex);
+      const ratio = contrastRatio(color.hex, fg);
+      expect(ratio, color.id).not.toBeNull();
+      expect(ratio!, color.id).toBeGreaterThanOrEqual(4.5);
+      if (color.id === 'yellow' || color.id === 'white') {
+        expect(fg, color.id).toBe('#14281f');
+      } else {
+        expect(fg, color.id).toBe('#ffffff');
+      }
+    }
   });
 });

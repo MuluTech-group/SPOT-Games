@@ -1,4 +1,5 @@
 import type { Db } from '../../lib/db/types';
+import { compareTeamNames } from '../../lib/domain/teams';
 import { eventPath } from '../../lib/db/event';
 import { computeTotals, undoScore } from '../../lib/domain/score';
 import { effectiveLeaderId, type LeadershipMap } from '../../lib/domain/leadership';
@@ -15,6 +16,8 @@ export interface DisplaySettings {
   boardTopN: number;
   /** Big screen (/screen) choice, stored at display/screen. */
   screen: ScreenMode;
+  /** Show the side leaderboard beside games on /screen, stored at display/sideBoard (on by default). */
+  sideBoard: boolean;
 }
 
 /** Choices of the host control "Big screen". */
@@ -32,7 +35,7 @@ export function normalizeScreenMode(raw: unknown): ScreenMode {
   return raw === 'leaderboard' || raw === 'blank' || raw === 'welcome' ? raw : 'automatic';
 }
 
-export const DEFAULT_DISPLAY: DisplaySettings = { boardHidden: false, boardTopN: 10, screen: 'automatic' };
+export const DEFAULT_DISPLAY: DisplaySettings = { boardHidden: false, boardTopN: 10, screen: 'automatic', sideBoard: true };
 export const MAX_TOP_N = 200;
 export const FEED_LIMIT = 20;
 
@@ -44,13 +47,18 @@ function truthy(value: unknown): boolean {
   return value === true || value === 'true' || value === 1 || value === '1';
 }
 
+function normalizeSideBoard(raw: unknown): boolean {
+  if (raw === false || raw === 'false' || raw === 0 || raw === '0') return false;
+  return true;
+}
+
 /** Reads stored display settings, falling back to "show top 10". */
 export function normalizeDisplay(raw: unknown): DisplaySettings {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_DISPLAY };
   const r = raw as Record<string, unknown>;
   const n = Number(r.boardTopN);
   const boardTopN = Number.isInteger(n) && n >= 1 ? Math.min(n, MAX_TOP_N) : DEFAULT_DISPLAY.boardTopN;
-  return { boardHidden: truthy(r.boardHidden), boardTopN, screen: normalizeScreenMode(r.screen) };
+  return { boardHidden: truthy(r.boardHidden), boardTopN, screen: normalizeScreenMode(r.screen), sideBoard: normalizeSideBoard(r.sideBoard) };
 }
 
 /** Parses a "top N" input: a whole number from 1 to MAX_TOP_N, or null when invalid. */
@@ -76,6 +84,11 @@ export async function setScreenMode(db: Db, eventId: string, mode: ScreenMode): 
   await db.update(displayPath(eventId), { screen: mode });
 }
 
+/** Saves the side leaderboard toggle at display/sideBoard. Writes only that field. */
+export async function setSideBoard(db: Db, eventId: string, enabled: boolean): Promise<void> {
+  await db.update(displayPath(eventId), { sideBoard: enabled });
+}
+
 export interface TeamRow {
   id: string;
   name: string;
@@ -84,7 +97,12 @@ export interface TeamRow {
   members: string[];
   leaderName: string;
   score: number;
+  /** Permanent team number, 0 for teams without one. */
+  teamNumber: number;
+  packetNumber: number | null;
   createdAt: number;
+  /** Team nickname, for the teams export. */
+  nickname?: string;
 }
 
 function guestsOf(guests: GuestMap, teamId: string): { id: string; guest: Guest }[] {
@@ -120,10 +138,12 @@ export function buildTeamRows(
         members: members.map((m) => m.guest.fullName ?? ''),
         leaderName: leader?.fullName ?? '',
         score: totals[id] ?? 0,
+        teamNumber: team.teamNumber ?? 0,
+        packetNumber: team.packetNumber ?? null,
         createdAt: team.createdAt ?? 0,
       };
     })
-    .sort((a, b) => a.createdAt - b.createdAt || a.name.localeCompare(b.name));
+    .sort((a, b) => a.teamNumber - b.teamNumber || a.createdAt - b.createdAt || compareTeamNames(a.name, b.name));
 }
 
 export interface Overview {
@@ -209,7 +229,7 @@ export interface GameDef {
 
 export const GAMES: GameDef[] = [
   { id: 'emoji', label: 'Emoji Bible Puzzles', hostPath: '/host/emoji', folder: 'emoji-host' },
-  { id: 'verse', label: 'Scrambled verse', hostPath: '/host/verse', folder: 'verse-host' },
+  { id: 'verse', label: 'Unscramble the verse', hostPath: '/host/verse', folder: 'verse-host' },
   { id: 'family-feud', label: 'Family Feud', hostPath: '/host/family-feud', folder: 'family-feud-host' },
 ];
 
@@ -271,11 +291,18 @@ export function toCsv(rows: readonly (readonly unknown[])[]): string {
   return '\uFEFF' + rows.map((row) => row.map(csvField).join(',')).join('\r\n') + '\r\n';
 }
 
-export const TEAMS_CSV_HEADER = ['team', 'member names', 'leader'] as const;
+export const TEAMS_CSV_HEADER = ['team', 'member names', 'leader', 'team number', 'packet', 'nickname'] as const;
 
 /** teams.csv: team, member names (separated by "; "), leader. */
 export function buildTeamsCsv(rows: readonly TeamRow[]): string {
-  return toCsv([TEAMS_CSV_HEADER, ...rows.map((r) => [r.name, r.members.join('; '), r.leaderName])]);
+  return toCsv([TEAMS_CSV_HEADER, ...rows.map((r) => [
+      r.name,
+      r.members.join('; '),
+      r.leaderName,
+      r.teamNumber || '',
+      r.packetNumber ?? '',
+      r.nickname ?? '',
+    ])]);
 }
 
 export const SCORES_CSV_HEADER = [

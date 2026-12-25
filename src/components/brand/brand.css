@@ -43,10 +43,13 @@
 @media (max-width: 400px) {
   .app-header {
     gap: 0.4rem;
-    padding: 0.6rem 0.6rem;
+    padding: 0 0.6rem;
   }
   .app-header .brand-logo-header {
     height: 1.7rem;
+    /* T52: the logo is wide; keep it small enough that "SPOT Games", the Menu button
+       and the badge fit on one row at 360px without overlapping. */
+    max-width: 3.6rem;
   }
   .app-header .app-title {
     font-size: 1.05rem;
@@ -177,4 +180,27 @@ h1,
 .screen-verse-title,
 .screen-verse-message {
   max-width: 100%;
+}
+
+/* #153: at phone widths the offline badge shows "Offline" so it does not cover "SPOT Games".
+   The full "Offline - changes will sync" stays in the page for screen readers. */
+.connection-label-short {
+  display: none;
+}
+@media (max-width: 480px) {
+  .app-header .connection-badge .connection-label-full {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .app-header .connection-badge .connection-label-short {
+    display: inline;
+  }
+  .app-header .connection-badge {
+    position: relative;
+  }
 }

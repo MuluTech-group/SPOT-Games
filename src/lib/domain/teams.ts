@@ -1,6 +1,7 @@
 import type { Db } from '../db/types';
 import { EVENT_ID } from '../db/event';
-import type {Guest, Team, TeamColor, TeamLeadership } from './types';
+import { earlyArrivalPointsFor, readEarlyArrival } from './bonusPoints';
+import type { Guest, ScoreEntry, Team, TeamColor, TeamLeadership } from './types';
 
 /** A team record together with its id (the key under /events/{eventId}/teams). */
 export interface TeamWithId extends Team {
@@ -32,6 +33,14 @@ export interface AddedGuest {
   guestId: string;
   /** True when another guest with the same full name already exists. */
   possibleDuplicate: boolean;
+  /** Set when adding this guest filled the team and awarded early arrival points. */
+  earlyArrival?: EarlyArrivalAward;
+}
+
+/** Result of {@link moveGuest}. */
+export interface MoveGuestResult {
+  /** Set when moving this guest filled the destination team and awarded early arrival points. */
+  earlyArrival?: EarlyArrivalAward;
 }
 
 type TeamMap = Record<string, Team>;
@@ -66,15 +75,31 @@ function escapeRegExp(value: string): string {
 }
 
 /**
- * Returns the next team name for a color: the first team of a color is the
- * color name ("Blue"), the next is "Blue-2", then "Blue-3". Numbers never
- * repeat, even if a team is later emptied.
- * @param color the color name, e.g. "Blue"
- * @param existingTeams all existing teams of the event
+ * The next permanent team number across all colors. Pass retired teams too, so
+ * a number is never used again. Teams from before team numbers existed count
+ * as one number each.
  */
-export function nextTeamName(color: string, existingTeams: readonly Team[]): string {
-  const number = nextTeamNumber(color, existingTeams, null);
-  return number <= 1 ? color : `${color}-${number}`;
+export function nextTeamNumber(everUsed: readonly Team[]): number {
+  return everUsed.reduce((max, t) => Math.max(max, Number(t.teamNumber) || 0), everUsed.length) + 1;
+}
+
+/** The display name of a new team: "Team 7 Blue". */
+export function teamNameFor(teamNumber: number, colorName: string): string {
+  return `Team ${teamNumber} ${colorName}`;
+}
+
+/** Sorts team names so that "Team 2 Red" comes before "Team 10 Blue". */
+export function compareTeamNames(a: string, b: string): number {
+  return a.localeCompare(b, undefined, { numeric: true });
+}
+
+/** Sorts teams by their permanent number. Teams without a number come first, by creation time. */
+export function compareTeams(a: Team, b: Team): number {
+  return (
+    (a.teamNumber ?? 0) - (b.teamNumber ?? 0) ||
+    (a.createdAt ?? 0) - (b.createdAt ?? 0) ||
+    compareTeamNames(a.name ?? '', b.name ?? '')
+  );
 }
 
 /**
@@ -82,7 +107,7 @@ export function nextTeamName(color: string, existingTeams: readonly Team[]): str
  * A team counts for the color when its stored color is the color id (or name),
  * or when its name is "<color>" / "<color>-<n>" (covers seeded or renamed data).
  */
-function nextTeamNumber(colorName: string, existingTeams: readonly Team[], colorId: string | null): number {
+function nextColorNumber(colorName: string, existingTeams: readonly Team[], colorId: string | null): number {
   const suffix = new RegExp(`^${escapeRegExp(colorName)}-(\\d+)$`);
   let max = 0;
   for (const team of existingTeams) {
@@ -100,8 +125,7 @@ function nextTeamNumber(colorName: string, existingTeams: readonly Team[], color
 
 /**
  * Creates a new team of the given color through a transaction so two check-in
- * devices creating the same color at the same moment get distinct numbers and
- * names. Generates a unique 6-character `code` from
+ * devices creating a team at the same moment get distinct numbers and names. Generates a unique 6-character `code` from
  * ABCDEFGHJKLMNPQRSTUVWXYZ23456789.
  * @param db the database
  * @param color the team color
@@ -117,7 +141,8 @@ export async function createTeam(db: Db, color: TeamColor, eventId: string): Pro
   const result = await db.runTransaction<TeamMap>(`events/${eventId}/teams`, (current) => {
     const teams: TeamMap = { ...(current ?? {}) };
     const everUsed: Team[] = [...Object.values(teams), ...removed];
-    const number = nextTeamNumber(color.name, everUsed, color.id);
+    const number = nextColorNumber(color.name, everUsed, color.id);
+    const teamNumber = nextTeamNumber(everUsed);
     const usedCodes = new Set(everUsed.map((t) => t.code));
     let code = generateTeamCode();
     for (let tries = 0; usedCodes.has(code) && tries < 1000; tries++) code = generateTeamCode();
@@ -125,7 +150,8 @@ export async function createTeam(db: Db, color: TeamColor, eventId: string): Pro
     const team: Team = {
       color: color.id,
       number,
-      name: number <= 1 ? color.name : `${color.name}-${number}`,
+      teamNumber,
+      name: teamNameFor(teamNumber, color.name),
       code,
       leaderGuestId: null,
       createdAt: Date.now(),
@@ -169,8 +195,7 @@ export function placeGuests(openTeams: readonly OpenTeam[], groupSize: number, t
  * Adds a checked-in guest to a team. Duplicate full names are allowed; the
  * result flags `possibleDuplicate` when the same full name already exists.
  */
-export async function addGuest(db: Db, fullName: string, teamId: string): Promise<AddedGuest> {
-  const eventId = EVENT_ID;
+export async function addGuest(db: Db, fullName: string, teamId: string, eventId: string = EVENT_ID): Promise<AddedGuest> {
   const name = fullName.trim();
   const guests = await readGuests(db, eventId);
   const key = normalizeName(name);
@@ -185,15 +210,21 @@ export async function addGuest(db: Db, fullName: string, teamId: string): Promis
     await db.set(`events/${eventId}/guests/${guestId}`, null);
     throw new Error(TEAM_GONE_MESSAGE);
   }
-  return { guestId, possibleDuplicate };
+  const earlyArrival = await tryAwardEarlyArrival(db, teamId, eventId);
+  return earlyArrival ? { guestId, possibleDuplicate, earlyArrival } : { guestId, possibleDuplicate };
 }
 
 /** Moves a guest to another team (and clears their leader flag if they led the old team). */
-export async function moveGuest(db: Db, guestId: string, toTeamId: string): Promise<void> {
-  const base = `events/${EVENT_ID}`;
+export async function moveGuest(
+  db: Db,
+  guestId: string,
+  toTeamId: string,
+  eventId: string = EVENT_ID,
+): Promise<MoveGuestResult> {
+  const base = eventBase(eventId);
   const guest = await db.get<Guest>(`${base}/guests/${guestId}`);
   if (!guest) throw new Error(`Guest ${guestId} not found`);
-  if (guest.teamId === toTeamId) return;
+  if (guest.teamId === toTeamId) return {};
   if ((await db.get<Team>(`${base}/teams/${toTeamId}`)) == null) throw new Error(TEAM_GONE_MESSAGE);
   const updates: Record<string, unknown> = {
     [`guests/${guestId}/teamId`]: toTeamId,
@@ -227,6 +258,8 @@ export async function moveGuest(db: Db, guestId: string, toTeamId: string): Prom
     await db.update(base, undo);
     throw new Error(TEAM_GONE_MESSAGE);
   }
+  const earlyArrival = await tryAwardEarlyArrival(db, toTeamId, eventId);
+  return earlyArrival ? { earlyArrival } : {};
 }
 
 /** Makes a guest the leader of a team that has no leader yet. */
@@ -365,6 +398,8 @@ export interface RestoreGuestResult {
   wasLeader: boolean;
   /** Team the guest is on after the restore, or '' when they have no team (team retired). */
   teamId: string;
+  /** Set when restoring this guest filled the team and awarded early arrival points. */
+  earlyArrival?: EarlyArrivalAward;
 }
 
 /**
@@ -393,7 +428,8 @@ export async function restoreGuest(db: Db, guestId: string, eventId: string = EV
     await db.update(base, { ['guests/' + guestId + '/teamId']: '' });
     return { restored: true, wasLeader, teamId: '' };
   }
-  return { restored: true, wasLeader, teamId };
+  const earlyArrival = teamId ? await tryAwardEarlyArrival(db, teamId, eventId) : null;
+  return earlyArrival ? { restored: true, wasLeader, teamId, earlyArrival } : { restored: true, wasLeader, teamId };
 }
 
 export interface RemovedTeam extends Team {
@@ -445,4 +481,423 @@ export async function retireTeam(
     });
     throw new Error('This team still has members.');
   }
+}
+
+// ---- Sealed verse packets (T55, #129) ----
+
+/** How many sealed packets there are when the setting was never saved. */
+export const DEFAULT_PACKET_COUNT = 30;
+
+export const PACKET_LOCKED_MESSAGE = "Game 1 has started, so packets can't change any more.";
+
+/** Reads the number of packets from settings. */
+export function readPacketCount(raw: unknown): number {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 ? raw : DEFAULT_PACKET_COUNT;
+}
+
+/** Why this packet number can't be given to the team, or null when it can. */
+export function packetProblem(
+  packet: number,
+  teamId: string | null,
+  teams: Record<string, Team> | null | undefined,
+  packetCount: number,
+): string | null {
+  if (!Number.isInteger(packet) || packet < 1 || packet > packetCount) {
+    return `Enter a packet number from 1 to ${packetCount}.`;
+  }
+  const holder = Object.entries(teams ?? {}).find(([id, t]) => t != null && id !== teamId && t.packetNumber === packet);
+  return holder ? `Packet ${packet} is already with ${holder[1].name}.` : null;
+}
+
+/**
+ * Saves the number of the packet the team's leader drew, or null to clear it.
+ * Runs in a transaction on all teams, so two devices can never give the same
+ * packet to two teams. The packet decides the team's verse, so it can't change once
+ * the verse is locked and scored. Throws an error that staff can read when it is refused.
+ */
+export async function setPacketNumber(
+  db: Db,
+  teamId: string,
+  packet: number | null,
+  eventId: string = EVENT_ID,
+): Promise<void> {
+  const base = eventBase(eventId);
+  if ((await db.get(base + '/games/verse/status')) === 'locked') throw new Error(PACKET_LOCKED_MESSAGE);
+  const packetCount = readPacketCount(await db.get(base + '/settings/packetCount'));
+  let problem: string | null = null;
+  const result = await db.runTransaction<TeamMap>(base + '/teams', (teams) => {
+    problem = null;
+    // Firebase may call this first with nothing loaded. Returning null (not
+    // undefined) makes it load the teams and call again.
+    if (teams == null) return teams as unknown as TeamMap;
+    if (teams[teamId] == null) problem = TEAM_GONE_MESSAGE;
+    else if (packet !== null) problem = packetProblem(packet, teamId, teams, packetCount);
+    if (problem) return undefined;
+    return { ...teams, [teamId]: { ...teams[teamId], packetNumber: packet } };
+  });
+  if (problem) throw new Error(problem);
+  if (!result.committed || result.value?.[teamId] == null) throw new Error(TEAM_GONE_MESSAGE);
+}
+
+// ---- Early arrival points (T56, #130) ----
+
+/** Score log id prefix for automatic early arrival entries (`early-{teamId}`). */
+export const EARLY_ARRIVAL_PREFIX = 'early-';
+/** Score category id for early arrival entries. */
+export const GATHERING_CATEGORY_ID = 'gathering';
+/** Score activity id for early arrival entries. */
+export const EARLY_ARRIVAL_ACTIVITY_ID = 'early-arrival';
+/** Default team size when settings.teamSize is missing or invalid. */
+export const DEFAULT_TEAM_SIZE = 10;
+/** Reason recorded when a team with guests never filled up before Game 1 started. */
+export const EARLY_ARRIVAL_NOT_FULL_REASON = 'Early arrival: not full when Game 1 started';
+
+/** Fixed score log entry id for a team's early arrival points. */
+export function earlyArrivalEntryId(teamId: string): string {
+  return EARLY_ARRIVAL_PREFIX + teamId;
+}
+
+/** Database path storing the timestamp when early arrival closed (Game 1 started). */
+export function earlyArrivalClosedPath(eventId: string = EVENT_ID): string {
+  return eventBase(eventId) + '/earlyArrival/closedAt';
+}
+
+/** Database path of the time Game 1 first started for real, saved by the emoji start itself. */
+export function gameOneStartedPath(eventId: string = EVENT_ID): string {
+  return eventBase(eventId) + '/games/emoji/gameOneStartedAt';
+}
+
+/**
+ * True once early arrival is closed: `closedAt` is saved, or Game 1 started for real
+ * but saving `closedAt` failed. In the second case no more early arrival points are
+ * given either, and the host page finishes the close later.
+ */
+export async function earlyArrivalIsClosed(db: Db, eventId: string = EVENT_ID): Promise<boolean> {
+  const [closedAt, startedAt] = await Promise.all([
+    db.get<number>(earlyArrivalClosedPath(eventId)),
+    db.get<number>(gameOneStartedPath(eventId)),
+  ]);
+  return closedAt != null || startedAt != null;
+}
+
+/** Reads settings.teamSize, falling back to {@link DEFAULT_TEAM_SIZE}. */
+export function readTeamSize(raw: unknown): number {
+  return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : DEFAULT_TEAM_SIZE;
+}
+
+/** Parses the place number from an early arrival score entry's reason, or null if not a full-team entry. */
+export function parseEarlyArrivalPlace(reason: string | undefined): number | null {
+  if (!reason) return null;
+  const m = /place\s+(\d+)/i.exec(reason);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return Number.isInteger(n) && n >= 1 ? n : null;
+}
+
+/** Details of an early arrival award written to the score log. */
+export interface EarlyArrivalAward {
+  teamId: string;
+  entryId: string;
+  place: number;
+  points: number;
+  at: number;
+}
+
+/** Short check-in notice when a team fills up, e.g. "Team 7 Blue is full: place 4, +5 points". */
+export function formatTeamFullMessage(teamName: string, award: Pick<EarlyArrivalAward, 'place' | 'points'>): string {
+  const unit = award.points === 1 ? 'point' : 'points';
+  return `${teamName} is full: place ${award.place}, +${award.points} ${unit}`;
+}
+
+/** Result of {@link closeEarlyArrival}. */
+export interface CloseEarlyArrivalResult {
+  closed: boolean;
+  alreadyClosed: boolean;
+  awardedTeamIds: string[];
+}
+
+/** Database path of the early arrival close record (`closedAt`, the snapshot and `done`). */
+export function earlyArrivalPath(eventId: string = EVENT_ID): string {
+  return eventBase(eventId) + '/earlyArrival';
+}
+
+/**
+ * What `closeEarlyArrival` saves when Game 1 starts.
+ * - `closedAt`: when early arrival closed.
+ * - `snapshot`: true when the lists below were saved together with `closedAt`.
+ * - `withGuests`: teams that had at least one guest when it closed.
+ * - `full`: teams that were full (team size reached) when it closed.
+ * - `done`: true once every closing point is written. Saved last, so a failed
+ *   write leaves it unset and the host page finishes the close later.
+ */
+export interface EarlyArrivalCloseRecord {
+  closedAt?: number;
+  snapshot?: boolean;
+  withGuests?: Record<string, true>;
+  full?: Record<string, true>;
+  done?: boolean;
+}
+
+/** True when early arrival closed and all its closing points are written. */
+export function earlyArrivalCloseDone(record: EarlyArrivalCloseRecord | null | undefined): boolean {
+  return record != null && record.closedAt != null && record.done === true;
+}
+
+/**
+ * Awards early arrival points once when a team reaches `settings.teamSize`.
+ * Uses fixed score log entry id `early-{teamId}` in a transaction that counts
+ * the places already given, so concurrent devices always assign distinct places
+ * and never double-award (even after guests leave or an entry is undone).
+ * Returns null if the team is not full, already has an entry, or early arrival closed.
+ */
+export async function awardEarlyArrivalIfFull(
+  db: Db,
+  teamId: string,
+  eventId: string = EVENT_ID,
+  now: number = db.now(),
+): Promise<EarlyArrivalAward | null> {
+  if (!teamId) return null;
+  const base = eventBase(eventId);
+  if (await earlyArrivalIsClosed(db, eventId)) return null;
+
+  const [guests, rawTeamSize, rawEarly] = await Promise.all([
+    readGuests(db, eventId),
+    db.get<unknown>(base + '/settings/teamSize'),
+    db.get<unknown>(base + '/settings/earlyArrival'),
+  ]);
+  const teamSize = readTeamSize(rawTeamSize);
+  let memberCount = 0;
+  for (const g of Object.values(guests)) {
+    if (g != null && g.teamId === teamId) memberCount++;
+  }
+  if (memberCount < teamSize) return null;
+  if (await earlyArrivalIsClosed(db, eventId)) return null;
+
+  const earlySettings = readEarlyArrival(rawEarly);
+  const entryId = earlyArrivalEntryId(teamId);
+  let awarded: EarlyArrivalAward | null = null;
+
+  const tx = await db.runTransaction<Record<string, ScoreEntry>>(base + '/scoreLog', (current) => {
+    awarded = null;
+    const log = current ?? {};
+    if (log[entryId] != null) return undefined;
+    let placesGiven = 0;
+    for (const [id, entry] of Object.entries(log)) {
+      if (!entry || !id.startsWith(EARLY_ARRIVAL_PREFIX)) continue;
+      if (parseEarlyArrivalPlace(entry.reason) != null) placesGiven++;
+    }
+    const place = placesGiven + 1;
+    const points = earlyArrivalPointsFor(place, earlySettings);
+    const entry: ScoreEntry = {
+      teamId,
+      points,
+      categoryId: GATHERING_CATEGORY_ID,
+      activityId: EARLY_ARRIVAL_ACTIVITY_ID,
+      reason: 'Early arrival: place ' + place,
+      at: now,
+      byRole: 'system',
+      undone: false,
+      undoOf: null,
+    };
+    awarded = { teamId, entryId, place, points, at: now };
+    return { ...log, [entryId]: entry };
+  });
+
+  return tx.committed ? awarded : null;
+}
+
+async function tryAwardEarlyArrival(db: Db, teamId: string, eventId: string): Promise<EarlyArrivalAward | null> {
+  try {
+    return await awardEarlyArrivalIfFull(db, teamId, eventId);
+  } catch {
+    // If offline or the transaction cannot run right now, the guest is still saved;
+    // reconnecting check-in will award any full team via awardEarlyArrivalForFullTeams.
+    return null;
+  }
+}
+
+/**
+ * Checks all full teams that do not yet have an `early-{teamId}` entry and awards
+ * early arrival points for them. Safe to call after a device reconnects from offline.
+ */
+export async function awardEarlyArrivalForFullTeams(
+  db: Db,
+  eventId: string = EVENT_ID,
+  now: number = db.now(),
+): Promise<EarlyArrivalAward[]> {
+  const base = eventBase(eventId);
+  if (await earlyArrivalIsClosed(db, eventId)) return [];
+  const [teams, guests, scoreLog, rawTeamSize] = await Promise.all([
+    (db.get<TeamMap>(base + '/teams').then((v) => v ?? {})),
+    readGuests(db, eventId),
+    db.get<Record<string, ScoreEntry>>(base + '/scoreLog'),
+    db.get<unknown>(base + '/settings/teamSize'),
+  ]);
+  const teamSize = readTeamSize(rawTeamSize);
+  const counts: Record<string, number> = {};
+  for (const g of Object.values(guests)) {
+    if (g != null && g.teamId) counts[g.teamId] = (counts[g.teamId] ?? 0) + 1;
+  }
+  const log = scoreLog ?? {};
+  const candidates = Object.entries(teams)
+    .filter(([id, t]) => t != null && (counts[id] ?? 0) >= teamSize && log[earlyArrivalEntryId(id)] == null)
+    .map(([id, t]) => ({ ...t, id }))
+    .sort(compareTeams);
+
+  const awards: EarlyArrivalAward[] = [];
+  for (const team of candidates) {
+    const award = await awardEarlyArrivalIfFull(db, team.id, eventId, now);
+    if (award) awards.push(award);
+  }
+  return awards;
+}
+
+/**
+ * Closes early arrival when Game 1 (Emoji) starts for real (not practice).
+ * Every team that had at least one guest when it closed and has no
+ * `early-{teamId}` entry yet gets 1 point. A team that was full when it closed
+ * but never got its entry (for example its guests were written straight into the
+ * database) gets the points for the next place instead.
+ * After this, no more early arrival points are given.
+ *
+ * The close time and the teams that had guests (and were full) at that moment are
+ * saved together. The points are written after that, and `done` is saved last.
+ * Safe to call more than once, also from two host devices at the same time: once
+ * `done` is set it does nothing, and before that it finishes the close from the
+ * saved lists, so a team whose first guest came after `closedAt` gets nothing.
+ */
+export async function closeEarlyArrival(
+  db: Db,
+  eventId: string = EVENT_ID,
+  now: number = db.now(),
+): Promise<CloseEarlyArrivalResult> {
+  const base = eventBase(eventId);
+  const path = earlyArrivalPath(eventId);
+  let record = await db.get<EarlyArrivalCloseRecord>(path);
+  if (earlyArrivalCloseDone(record)) {
+    return { closed: true, alreadyClosed: true, awardedTeamIds: [] };
+  }
+
+  let firstClose = false;
+  if (record == null || record.closedAt == null) {
+    // Read the teams and guests before saving the close, so the lists match the close time.
+    const [teams, guests, rawTeamSize] = await Promise.all([
+      db.get<TeamMap>(base + '/teams').then((v) => v ?? {}),
+      readGuests(db, eventId),
+      db.get<unknown>(base + '/settings/teamSize'),
+    ]);
+    const teamSize = readTeamSize(rawTeamSize);
+    // When this close happens after Game 1 started (the first close failed and this is
+    // a retry), guests checked in after the start do not count.
+    const startedAt = await db.get<number>(gameOneStartedPath(eventId));
+    const late = typeof startedAt === 'number' && now > startedAt;
+    const counts: Record<string, number> = {};
+    for (const g of Object.values(guests)) {
+      if (g == null || !g.teamId || teams[g.teamId] == null) continue;
+      if (late && typeof g.checkedInAt === 'number' && g.checkedInAt > (startedAt as number)) continue;
+      counts[g.teamId] = (counts[g.teamId] ?? 0) + 1;
+    }
+    const withGuests: Record<string, true> = {};
+    const full: Record<string, true> = {};
+    for (const [teamId, count] of Object.entries(counts)) {
+      withGuests[teamId] = true;
+      if (count >= teamSize) full[teamId] = true;
+    }
+    const closedTx = await db.runTransaction<EarlyArrivalCloseRecord>(path, (current) => {
+      if (current != null && current.closedAt != null) return undefined;
+      return { ...(current ?? {}), closedAt: now, snapshot: true, withGuests, full };
+    });
+    firstClose = closedTx.committed;
+    record = (await db.get<EarlyArrivalCloseRecord>(path)) ?? closedTx.value;
+    if (record == null || record.closedAt == null) throw new Error('Early arrival could not be closed.');
+    if (earlyArrivalCloseDone(record)) {
+      return { closed: true, alreadyClosed: true, awardedTeamIds: [] };
+    }
+  }
+
+  const closedAt = record.closedAt as number;
+  const startedAt = await db.get<number>(gameOneStartedPath(eventId));
+  const [teams, guests, rawEarly] = await Promise.all([
+    db.get<TeamMap>(base + '/teams').then((v) => v ?? {}),
+    readGuests(db, eventId),
+    db.get<unknown>(base + '/settings/earlyArrival'),
+  ]);
+  let withGuests: Set<string>;
+  let full: Set<string>;
+  if (record.snapshot === true) {
+    withGuests = new Set(Object.keys(record.withGuests ?? {}));
+    full = new Set(Object.keys(record.full ?? {}));
+  } else {
+    // Closed by an older version that saved only closedAt: use the guests checked in by then.
+    withGuests = new Set();
+    full = new Set();
+    const cutoff = typeof startedAt === 'number' ? Math.min(startedAt, closedAt) : closedAt;
+    for (const g of Object.values(guests)) {
+      if (g != null && g.teamId && teams[g.teamId] != null && !(typeof g.checkedInAt === 'number' && g.checkedInAt > cutoff)) {
+        withGuests.add(g.teamId);
+      }
+    }
+  }
+  const earlySettings = readEarlyArrival(rawEarly);
+  const byTeamOrder = (a: string, b: string) =>
+    teams[a] && teams[b] ? compareTeams(teams[a], teams[b]) : a.localeCompare(b);
+  const fullOrdered = [...full].filter((id) => teams[id] != null).sort(byTeamOrder);
+  const partialOrdered = [...withGuests].filter((id) => teams[id] != null && !full.has(id)).sort();
+
+  let awarded: string[] = [];
+  if (fullOrdered.length > 0 || partialOrdered.length > 0) {
+    await db.runTransaction<Record<string, ScoreEntry>>(base + '/scoreLog', (current) => {
+      awarded = [];
+      const log = current ?? {};
+      const next = { ...log };
+      let placesGiven = 0;
+      for (const [id, entry] of Object.entries(log)) {
+        if (!entry || !id.startsWith(EARLY_ARRIVAL_PREFIX)) continue;
+        if (parseEarlyArrivalPlace(entry.reason) != null) placesGiven++;
+      }
+      for (const teamId of fullOrdered) {
+        const entryId = earlyArrivalEntryId(teamId);
+        if (log[entryId] != null) continue;
+        placesGiven++;
+        next[entryId] = {
+          teamId,
+          points: earlyArrivalPointsFor(placesGiven, earlySettings),
+          categoryId: GATHERING_CATEGORY_ID,
+          activityId: EARLY_ARRIVAL_ACTIVITY_ID,
+          reason: 'Early arrival: place ' + placesGiven,
+          at: closedAt,
+          byRole: 'system',
+          undone: false,
+          undoOf: null,
+        };
+        awarded.push(teamId);
+      }
+      for (const teamId of partialOrdered) {
+        const entryId = earlyArrivalEntryId(teamId);
+        if (log[entryId] != null) continue;
+        next[entryId] = {
+          teamId,
+          points: 1,
+          categoryId: GATHERING_CATEGORY_ID,
+          activityId: EARLY_ARRIVAL_ACTIVITY_ID,
+          reason: EARLY_ARRIVAL_NOT_FULL_REASON,
+          at: closedAt,
+          byRole: 'system',
+          undone: false,
+          undoOf: null,
+        };
+        awarded.push(teamId);
+      }
+      return awarded.length > 0 ? next : undefined;
+    });
+  }
+
+  // Saved last: until this is written, the host page keeps finishing the close.
+  await db.update(path, { done: true });
+
+  return {
+    closed: true,
+    alreadyClosed: !firstClose,
+    awardedTeamIds: awarded,
+  };
 }

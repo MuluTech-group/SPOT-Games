@@ -133,7 +133,7 @@ function seed() {
       submissions: {
         emoji: { q1: { t2: { choice: 'B', at: now } } },
         'family-feud': { f1: { t1: { boxes: ['apple'], updatedAt: now, result: { total: 3 } } } },
-        verse: { t2: { v2: { teamId: 't2', reference: 'Fake 1:1', text: 'lorem', at: now, status: 'pending', awardedPoints: 0 } } },
+        verse: { t2: { book: 'Ruth', chapter: 1, verse: 1, text: 'lorem', at: now } },
       },
       presence: { t2: now },
       removedGuests: { g9: { fullName: 'Demo removed' } },
@@ -186,7 +186,18 @@ async function run() {
 
   console.log('# Emoji answers');
   await expectWrite('anon can answer emoji for an existing team while open', anon, e + '/submissions/emoji/q1/t1', { choice: 'A', at: now }, true);
-  await expectWrite('anon cannot change an emoji answer', anon, e + '/submissions/emoji/q1/t1', { choice: 'B', at: now }, false);
+  // Since #131 a team can change its choice until it presses Submit.
+  await expectWrite('anon can change an emoji answer before Submit', anon, e + '/submissions/emoji/q1/t1', { choice: 'B', at: now }, true);
+  await expectWrite('anon can submit its emoji answer', anon, e + '/submissions/emoji/q1/t1', { choice: 'B', at: now, submittedAt: now }, true);
+  await expectWrite('anon cannot change an emoji answer after Submit', anon, e + '/submissions/emoji/q1/t1', { choice: 'C', at: now }, false);
+  // #131: submittedAt cannot be changed or removed once it is set.
+  await expectWrite('anon cannot change the emoji Submit time after Submit', anon, e + '/submissions/emoji/q1/t1', { submittedAt: now + 1 }, false, 'update');
+  await expectWrite('anon cannot remove the emoji Submit time after Submit', anon, e + '/submissions/emoji/q1/t1/submittedAt', null, false);
+  await expectWrite('anon cannot remove the emoji Submit time by rewriting the answer without it', anon, e + '/submissions/emoji/q1/t1', { choice: 'B', at: now }, false);
+  // #131: submittedAt must be a number from the opening time to now (1 second tolerance). t2 has not submitted yet.
+  await expectWrite('anon cannot submit emoji with a Submit time in the future', anon, e + '/submissions/emoji/q1/t2', { choice: 'A', at: now, submittedAt: now + 60000 }, false);
+  await expectWrite('anon cannot submit emoji with a Submit time before the question opened', anon, e + '/submissions/emoji/q1/t2', { choice: 'A', at: now, submittedAt: now - 60000 }, false);
+  await expectWrite('anon cannot submit emoji with a Submit time that is not a number', anon, e + '/submissions/emoji/q1/t2', { choice: 'A', at: now, submittedAt: 'now' }, false);
   await expectWrite('anon cannot answer for a missing team', anon, e + '/submissions/emoji/q2/t404', { choice: 'A', at: now }, false);
   await expectWrite('anon cannot answer another question', anon, e + '/submissions/emoji/q2/t2', { choice: 'A', at: now }, false);
   await expectWrite('anon cannot write an invalid choice', anon, e + '/submissions/emoji/q1/t2x', { choice: 'Z', at: now }, false);
@@ -200,15 +211,17 @@ async function run() {
   await expectWrite('anon cannot write feud boxes for a missing team', anon, e + '/submissions/family-feud/f1/t404', { boxes: ['a'], updatedAt: now }, false);
   await expectWrite('anon cannot write a too long feud box', anon, e + '/submissions/family-feud/f1/t2', { boxes: ['x'.repeat(101)], updatedAt: now }, false);
 
-  console.log('# Verse submissions');
-  const verseOk = { teamId: 't1', reference: 'Fake 1:1', text: 'lorem ipsum', at: now, status: 'pending', awardedPoints: 0 };
-  await expectWrite('anon can submit verse for own team while open', anon, e + '/submissions/verse/t1/sub-a', verseOk, true);
-  await expectWrite('anon cannot submit verse as approved', anon, e + '/submissions/verse/t1/sub-b', { ...verseOk, status: 'approved' }, false);
-  await expectWrite('anon cannot submit verse with points', anon, e + '/submissions/verse/t1/sub-c', { ...verseOk, awardedPoints: 10 }, false);
-  await expectWrite("anon cannot change another team's review", anon, e + '/submissions/verse/t2/v2', { status: 'approved' }, false, 'update');
-  await expectWrite('anon cannot submit verse for a missing team', anon, e + '/submissions/verse/t404/sub-d', { ...verseOk, teamId: 't404' }, false);
-  await expectWrite('anon cannot submit a mismatched teamId', anon, e + '/submissions/verse/t1/sub-e', { ...verseOk, teamId: 't2' }, false);
-  await expectWrite('anon cannot submit a too long verse', anon, e + '/submissions/verse/t1/sub-f', { ...verseOk, text: 'x'.repeat(2001) }, false);
+  console.log('# Verse answer (one answer per team, #133)');
+  const verseOk = { book: 'Ruth', chapter: 1, verse: 1, text: 'lorem ipsum', at: now };
+  await expectWrite('anon can submit verse for own team while open', anon, e + '/submissions/verse/t1', verseOk, true);
+  await expectWrite('anon can replace its verse answer while open', anon, e + '/submissions/verse/t1', { ...verseOk, verse: 2 }, true);
+  await expectWrite('anon cannot store something else with the verse', anon, e + '/submissions/verse/t1', { correct: true }, false, 'update');
+  await expectWrite('anon cannot submit verse without a text', anon, e + '/submissions/verse/t1', { ...verseOk, text: '' }, false);
+  await expectWrite('anon cannot submit verse for a missing team', anon, e + '/submissions/verse/t404', verseOk, false);
+  await expectWrite('anon cannot submit a too long verse', anon, e + '/submissions/verse/t1', { ...verseOk, text: 'x'.repeat(2001) }, false);
+  await expectWrite('anon cannot delete its verse answer', anon, e + '/submissions/verse/t1', null, false);
+  await expectWrite('anon cannot write an old nested verse submission', anon, e + '/submissions/verse/t1/sub-a', verseOk, false);
+  await expectWrite("anon cannot change another team's review fields", anon, e + '/submissions/verse/t2', { status: 'approved' }, false, 'update');
 
   console.log('# Presence');
   await expectWrite('anon can write a presence time', anon, e + '/presence/t1', now, true);
@@ -252,13 +265,29 @@ async function run() {
   await expectWrite('anon cannot save feud boxes for another question inside the grace', anon, feudSub, { boxes: ['apple'], updatedAt: Date.now() }, false, 'update');
   await adminSet(feudGame, { status: 'open', questionId: 'f1', opensAt: Date.now() - 1000, endsAt: Date.now() + 600000, lockedAt: null });
 
+  console.log('# Family Feud Submit (#132)');
+  // #132: boxes can change until Submit, and submittedAt must be a number from the opening time to now (1 second tolerance).
+  await expectWrite('anon can change feud boxes before Submit', anon, feudSub, { boxes: ['apple', 'fig'], updatedAt: Date.now() }, true);
+  await expectWrite('anon cannot submit feud with a Submit time in the future', anon, feudSub, { boxes: ['apple', 'fig'], updatedAt: Date.now(), submittedAt: Date.now() + 60000 }, false);
+  await expectWrite('anon cannot submit feud with a Submit time before the question opened', anon, feudSub, { boxes: ['apple', 'fig'], updatedAt: Date.now(), submittedAt: Date.now() - 600000 }, false);
+  await expectWrite('anon cannot submit feud with a Submit time that is not a number', anon, feudSub, { boxes: ['apple', 'fig'], updatedAt: Date.now(), submittedAt: 'now' }, false);
+  await expectWrite('anon can submit its feud answers', anon, feudSub, { boxes: ['apple', 'fig'], updatedAt: Date.now(), submittedAt: Date.now() }, true);
+  await expectWrite('anon cannot change feud boxes after Submit', anon, feudSub, { boxes: ['apple', 'date'], updatedAt: Date.now() }, false);
+  await expectWrite('anon cannot change feud boxes after Submit (update)', anon, feudSub, { boxes: ['apple', 'date'], updatedAt: Date.now() }, false, 'update');
+  await expectWrite('anon cannot change the feud Submit time after Submit', anon, feudSub, { submittedAt: Date.now() - 500 }, false, 'update');
+  await expectWrite('anon cannot remove the feud Submit time after Submit', anon, feudSub + '/submittedAt', null, false);
+  await expectWrite('anon cannot remove the feud Submit time by rewriting the boxes without it', anon, feudSub, { boxes: ['apple', 'fig'], updatedAt: Date.now() }, false);
+  await expectWrite('anon cannot delete its feud answers after Submit', anon, feudSub, null, false);
+
   console.log('# Closed games');
   await adminSet('events/' + EVENT + '/games/emoji/status', 'locked');
   await adminSet('events/' + EVENT + '/games/family-feud/status', { status: 'locked', state: 'open' });
   await adminSet('events/' + EVENT + '/games/verse/status', 'closed');
   await expectWrite('anon cannot answer emoji when not open', anon, e + '/submissions/emoji/q1/t2', { choice: 'A', at: now }, false);
   await expectWrite('anon cannot save feud boxes when locked', anon, e + '/submissions/family-feud/f1/t2', { boxes: ['x'], updatedAt: now }, false, 'update');
-  await expectWrite('anon cannot submit verse when closed', anon, e + '/submissions/verse/t1/sub-g', verseOk, false);
+  await expectWrite('anon cannot submit verse when closed', anon, e + '/submissions/verse/t1', verseOk, false);
+  await adminSet('events/' + EVENT + '/games/verse/status', 'locked');
+  await expectWrite('anon cannot change the verse after the lock', anon, e + '/submissions/verse/t1', verseOk, false);
 
 
   console.log('# T48 step-by-step countdown and shown steps');
@@ -266,17 +295,68 @@ async function run() {
   await expectRead('anon cannot read feud content', anon, e + '/content/feud', false);
   await expectRead('anon cannot read verse content', anon, e + '/content/verse', false);
   await adminSet('events/' + EVENT + '/games/emoji', { status: { status: 'countdown', state: 'open' }, currentQuestionId: 'q1', countdownEndsAt: Date.now() + 5000 });
-  await expectWrite('anon cannot answer emoji during countdown', anon, e + '/submissions/emoji/q1/t1', { choice: 'A', at: now }, false);
+  await expectWrite('anon cannot answer emoji during countdown', anon, e + '/submissions/emoji/q1/t2', { choice: 'A', at: now }, false);
   await adminSet('events/' + EVENT + '/games/emoji', { status: { status: 'shown', state: 'open' }, currentQuestionId: 'q1' });
-  await expectWrite('anon cannot answer emoji during step 2 (shown)', anon, e + '/submissions/emoji/q1/t1', { choice: 'A', at: now }, false);
+  await expectWrite('anon cannot answer emoji during step 2 (shown)', anon, e + '/submissions/emoji/q1/t2', { choice: 'A', at: now }, false);
   await adminSet('events/' + EVENT + '/games/family-feud', { status: { status: 'countdown', state: 'open' }, questionId: 'f1', countdownEndsAt: Date.now() + 5000 });
   await expectWrite('anon cannot save feud boxes during countdown', anon, e + '/submissions/family-feud/f1/t2', { boxes: ['x'], updatedAt: now }, false, 'update');
   await adminSet('events/' + EVENT + '/games/family-feud', { status: { status: 'shown', state: 'open' }, questionId: 'f1' });
   await expectWrite('anon cannot save feud boxes during step 2 (shown)', anon, e + '/submissions/family-feud/f1/t2', { boxes: ['x'], updatedAt: now }, false, 'update');
-  await adminSet('events/' + EVENT + '/games/verse/status', { status: 'countdown', state: 'open', countdownEndsAt: Date.now() + 5000 });
-  await expectWrite('anon cannot submit verse during countdown', anon, e + '/submissions/verse/t1/sub-cd-1', verseOk, false);
-  await adminSet('events/' + EVENT + '/games/verse/status', { status: 'countdown', state: 'open', countdownEndsAt: Date.now() - 1000 });
-  await expectWrite('anon can submit verse once countdown ends', anon, e + '/submissions/verse/t1/sub-cd-2', verseOk, true);
+  await adminSet('events/' + EVENT + '/games/verse/status', 'closed');
+  await expectWrite('anon cannot submit verse while it is not open', anon, e + '/submissions/verse/t1', verseOk, false);
+  await adminSet('events/' + EVENT + '/games/verse/status', 'open');
+  await expectWrite('anon can submit verse again once it is open', anon, e + '/submissions/verse/t1', verseOk, true);
+
+  console.log('# T61 points in this game and still to win');
+  for (const g of ['emoji', 'family-feud', 'verse']) {
+    await adminSet(e + '/games/' + g + '/points', { inGame: 20, stillToWin: 10 });
+    await expectRead('anon phone can read games/' + g + '/points', anon, e + '/games/' + g + '/points', true);
+    await expectWrite('anon cannot write games/' + g + '/points', anon, e + '/games/' + g + '/points', { inGame: 1, stillToWin: 1 }, false);
+    await expectWrite('staff can write the two numbers to games/' + g + '/points', staff, e + '/games/' + g + '/points', { inGame: 20, stillToWin: 8 }, true);
+    await expectWrite('games/' + g + '/points refuses anything besides the two numbers', staff, e + '/games/' + g + '/points', { inGame: 20, stillToWin: 8, nextLevel: 'hard' }, false);
+    await expectWrite('games/' + g + '/points refuses a value that is not a number', staff, e + '/games/' + g + '/points/inGame', 'hard', false);
+  }
+  await expectRead('anon still cannot read the verse game as a whole', anon, e + '/games/verse', false);
+  await expectRead('anon cannot read archived points', anon, 'events/' + EVENT + '-archive-1/games/verse/points', false);
+
+  console.log('# Practice round ids (#150)');
+  {
+    const r1 = now - 500000;
+    const r2 = now - 100000;
+    // Family Feud practice, round r2 open.
+    await adminSet(e + '/games/family-feud', { status: 'open', questionId: 'practice', practice: true, practiceRound: r2, opensAt: now - 1000, endsAt: now + 600000 });
+    const fp = e + '/submissions/family-feud/practice/t1';
+    await expectWrite('#150 feud: practice answer with the current round id is saved', anon, fp, { boxes: ['fake'], updatedAt: now, practiceRound: r2 }, true, 'update');
+    await expectWrite('#150 feud: practice answer from an earlier round is refused', anon, fp, { boxes: ['old'], updatedAt: now, practiceRound: r1 }, false, 'update');
+    await adminSet(fp, null);
+    await expectWrite('#150 feud: practice answer without a round id is refused', anon, fp, { boxes: ['old'], updatedAt: now }, false);
+    await expectWrite('#150 feud: practice answer with a text round id is refused', anon, fp, { boxes: ['old'], updatedAt: now, practiceRound: String(r2) }, false, 'update');
+    await adminSet(fp, { boxes: ['old'], updatedAt: now - 400000, submittedAt: now - 400000, practiceRound: r1 });
+    await expectWrite('#150 feud: a Submit left by an earlier round does not lock the current round', anon, fp, { boxes: ['fake'], updatedAt: now, practiceRound: r2, submittedAt: null }, true, 'update');
+    await expectWrite('#150 feud: practice Submit with the current round id is saved', anon, fp, { boxes: ['fake'], updatedAt: now, submittedAt: now, practiceRound: r2 }, true, 'update');
+    await expectWrite('#150 feud: nothing changes after a Submit in the same round', anon, fp, { boxes: ['again'], updatedAt: now, practiceRound: r2 }, false, 'update');
+    await expectWrite('#150 feud: an earlier round write cannot replace a submitted answer of this round', anon, fp, { boxes: ['old'], updatedAt: now, practiceRound: r1 }, false, 'update');
+    await adminSet(e + '/submissions/family-feud/practice', null);
+    await adminSet(e + '/games/family-feud', { status: 'open', questionId: 'f1', opensAt: now - 1000, endsAt: now + 600000 });
+    await adminSet(e + '/submissions/family-feud/f1/t1', null);
+    await expectWrite('#150 feud: a real question refuses a practice round id', anon, e + '/submissions/family-feud/f1/t1', { boxes: ['x'], updatedAt: now, practiceRound: r2 }, false, 'update');
+    await expectWrite('#150 feud: a real question still saves boxes as before', anon, e + '/submissions/family-feud/f1/t1', { boxes: ['x'], updatedAt: now }, true, 'update');
+
+    // Emoji practice, round r2 open.
+    await adminSet(e + '/games/emoji', { status: 'open', currentQuestionId: 'practice', practice: true, practiceRound: r2, opensAt: now - 1000, endsAt: now + 600000 });
+    const ep = e + '/submissions/emoji/practice/t1';
+    await expectWrite('#150 emoji: practice answer with the current round id is saved', anon, ep, { choice: 'A', at: now, practiceRound: r2 }, true);
+    await expectWrite('#150 emoji: practice answer from an earlier round is refused', anon, ep, { choice: 'B', at: now, practiceRound: r1 }, false);
+    await expectWrite('#150 emoji: practice answer without a round id is refused', anon, ep, { choice: 'B', at: now }, false);
+    await adminSet(ep, { choice: 'B', at: now - 400000, submittedAt: now - 400000, practiceRound: r1 });
+    await expectWrite('#150 emoji: a Submit left by an earlier round does not lock the current round', anon, ep, { choice: 'C', at: now, practiceRound: r2 }, true);
+    await expectWrite('#150 emoji: practice Submit with the current round id is saved', anon, ep, { choice: 'C', at: now, submittedAt: now, practiceRound: r2 }, true);
+    await expectWrite('#150 emoji: nothing changes after a Submit in the same round', anon, ep, { choice: 'D', at: now, practiceRound: r2 }, false);
+    await adminSet(e + '/submissions/emoji/practice', null);
+    await adminSet(e + '/games/emoji', { status: 'open', currentQuestionId: 'q1', opensAt: now - 1000, endsAt: now + 600000 });
+    await expectWrite('#150 emoji: a real question refuses a practice round id', anon, e + '/submissions/emoji/q1/t2', { choice: 'A', at: now, practiceRound: r2 }, false);
+    await expectWrite('#150 emoji: a real question still saves a choice as before', anon, e + '/submissions/emoji/q1/t2', { choice: 'A', at: now }, true);
+  }
 
   console.log('# Staff');
   await expectRead('staff can read the event root', staff, e, true);
@@ -285,11 +365,20 @@ async function run() {
   await expectRead('staff can read archives', staff, e + '/archives', true);
   await expectRead('staff can read an archived event', staff, 'events/' + EVENT + '-archive-1/teams', true);
   await expectWrite('staff can write scores', staff, e + '/scoreLog/s2', { teamId: 't1', points: 5, undone: false }, true);
+  // Early arrival close record (T56): written by the emoji host when Game 1 starts.
+  const earlyClose = { closedAt: now, snapshot: true, withGuests: { t1: true }, full: { t1: true } };
+  await expectWrite('anon cannot write the early arrival close record', anon, e + '/earlyArrival', earlyClose, false);
+  await expectWrite('signed-out cannot write the early arrival close record', nobody, e + '/earlyArrival', earlyClose, false);
+  await expectWrite('staff can save the early arrival close record', staff, e + '/earlyArrival', earlyClose, true);
+  await expectWrite('anon cannot mark the early arrival close done', anon, e + '/earlyArrival', { done: true }, false, 'update');
+  await expectWrite('staff can mark the early arrival close done', staff, e + '/earlyArrival', { done: true }, true, 'update');
+  await expectWrite('anon cannot write the saved Game 1 start time', anon, e + '/games/emoji/gameOneStartedAt', now, false);
+  await expectWrite('staff can write the saved Game 1 start time', staff, e + '/games/emoji/gameOneStartedAt', now, true);
   await expectWrite('staff can write teams', staff, e + '/teams/t3', { name: 'Green' }, true);
   await expectWrite('staff can write settings', staff, e + '/settings/name', 'Demo event 2', true);
   await expectWrite('staff can write game state', staff, e + '/games/verse/status', 'open', true);
   await expectWrite('staff can write content', staff, e + '/content/verse', { reference: 'Fake 1:1', text: 'lorem' }, true);
-  await expectWrite('staff can review a verse submission', staff, e + '/submissions/verse/t1/sub-a', { status: 'approved', awardedPoints: 10 }, true, 'update');
+  await expectWrite('staff can write a verse answer', staff, e + '/submissions/verse/t1', { ...verseOk, text: 'lorem' }, true);
   await expectWrite('staff can write a feud result', staff, e + '/submissions/family-feud/f1/t2', { result: { total: 3 } }, true, 'update');
   await expectWrite('staff can write an archive', staff, 'events/' + EVENT + '-archive-2/teams', { t1: { name: 'Blue' } }, true);
 
@@ -315,6 +404,64 @@ async function run() {
   await expectWrite('anon cannot write archived leadership', anon, 'events/' + EVENT + '-archive-1/leadership/t1/transfer', { toGuestId: 'g1b', at: now }, false);
   await expectWrite('staff can clear leadership on Make leader', staff, e + '/leadership/t1', null, true);
   await expectWrite('staff can write archived leadership', staff, 'events/' + EVENT + '-archive-2/leadership', { t1: { current: { guestId: 'g1b', at: now } } }, true);
+
+  // ---------- Team nicknames (T47) ----------
+  await adminSet(e + '/nicknames', null);
+  await adminSet(e + '/nicknameIndex', null);
+  await adminSet(e + '/nicknameBlocks', null);
+  await expectRead('signed-out cannot read nicknames', nobody, e + '/nicknames', false);
+  await expectRead('anon can read nicknames', anon, e + '/nicknames', true);
+  await expectRead('anon can read nicknameBlocks', anon, e + '/nicknameBlocks', true);
+  await expectRead('anon can read nicknameIndex', anon, e + '/nicknameIndex', true);
+  await expectRead('anon cannot read archived nicknames', anon, 'events/' + EVENT + '-archive-1/nicknames', false);
+  await expectRead('anon cannot read archived nicknameBlocks', anon, 'events/' + EVENT + '-archive-1/nicknameBlocks', false);
+  await expectRead('anon cannot read archived nicknameIndex', anon, 'events/' + EVENT + '-archive-1/nicknameIndex', false);
+  await expectRead('staff can read nicknames', staff, e + '/nicknames', true);
+
+  const nick = { text: 'Lions', at: now };
+  await expectWrite('anon can save a nickname for an existing team', anon, e, { 'nicknames/t1': nick, 'nicknameIndex/lions': 't1' }, true, 'update');
+  await expectWrite('anon cannot change a saved nickname', anon, e + '/nicknames/t1', { text: 'Tigers', at: now }, false);
+  await expectWrite('anon cannot remove a saved nickname', anon, e + '/nicknames/t1', null, false);
+  await expectWrite('anon cannot overwrite a claimed nickname index key', anon, e + '/nicknameIndex/lions', 't2', false);
+  await expectWrite('anon cannot remove a nickname index key', anon, e + '/nicknameIndex/lions', null, false);
+  await expectWrite('anon cannot save a second nickname for a team that has one', anon, e, { 'nicknames/t1': { text: 'Bears', at: now }, 'nicknameIndex/bears': 't1' }, false, 'update');
+  await expectWrite('anon cannot claim an index key for a team that already has a nickname', anon, e + '/nicknameIndex/bears', 't1', false);
+
+  await expectWrite('anon can save a nickname for another existing team', anon, e, { 'nicknames/t2': { text: 'Eagles', at: now }, 'nicknameIndex/eagles': 't2' }, true, 'update');
+  await expectWrite('anon cannot save a nickname for a missing team', anon, e + '/nicknames/t404', nick, false);
+  await expectWrite('anon cannot claim an index key for a missing team', anon, e + '/nicknameIndex/ghosts', 't404', false);
+  await expectWrite('anon cannot save a nickname shorter than 2 characters', anon, e + '/nicknames/t3', { text: 'A', at: now }, false);
+  await adminSet(e + '/teams/t3', { name: 'Team 3 Green', code: 'CCCC' });
+  await expectWrite('anon cannot save a nickname shorter than 2 characters', anon, e + '/nicknames/t3', { text: 'A', at: now }, false);
+  await expectWrite('anon cannot save a nickname longer than 20 characters', anon, e + '/nicknames/t3', { text: 'abcdefghijklmnopqrstuvwxyz'.repeat(4), at: now }, false);
+  await expectWrite('anon cannot save a nickname without at', anon, e + '/nicknames/t3', { text: 'Owls' }, false);
+  await expectWrite('anon cannot save a nickname with a non-number at', anon, e + '/nicknames/t3', { text: 'Owls', at: 'now' }, false);
+  await expectWrite('anon cannot save a nickname with extra fields', anon, e + '/nicknames/t3', { text: 'Owls', at: now, extra: 1 }, false);
+  await expectWrite('anon cannot save a nickname with a line break', anon, e + '/nicknames/t3', { text: 'Ow\nls'.replace('\\n', '\n'), at: now }, false);
+  await expectWrite('anon cannot write nicknameBlocks', anon, e + '/nicknameBlocks/t3', true, false);
+  await expectWrite('anon cannot write the nicknames parent', anon, e + '/nicknames', { t3: nick }, false);
+
+  await adminSet(e + '/nicknameBlocks/t3', true);
+  await expectWrite('anon cannot save a nickname for a blocked team', anon, e + '/nicknames/t3', { text: 'Owls', at: now }, false);
+  await expectWrite('anon cannot claim an index key for a blocked team', anon, e + '/nicknameIndex/owls', 't3', false);
+  await expectWrite('staff can allow a blocked team again', staff, e + '/nicknameBlocks/t3', null, true);
+  await expectWrite('anon can save a nickname after the host allows again', anon, e + '/nicknames/t3', { text: 'Owls', at: now }, true);
+
+  await expectWrite('anon cannot write an archived nickname', anon, 'events/' + EVENT + '-archive-1/nicknames/t1', nick, false);
+  await expectWrite('staff can remove a nickname', staff, e + '/nicknames/t1', null, true);
+  await expectWrite('staff can free a nickname index key', staff, e + '/nicknameIndex/lions', null, true);
+  await expectWrite('staff can block a team', staff, e + '/nicknameBlocks/t1', true, true);
+  await expectWrite('staff can write archived nicknames', staff, 'events/' + EVENT + '-archive-2/nicknames', { t1: nick }, true);
+  await expectWrite('staff can write archived nicknameBlocks', staff, 'events/' + EVENT + '-archive-2/nicknameBlocks', { t1: true }, true);
+  await expectWrite('staff can write archived nicknameIndex', staff, 'events/' + EVENT + '-archive-2/nicknameIndex', { lions: 't1' }, true);
+  await expectWrite('staff can switch nicknames off', staff, e + '/settings/nicknamesOn', false, true);
+  await expectWrite('anon cannot switch nicknames off', anon, e + '/settings/nicknamesOn', false, false);
+
+  // Two teams claiming the same index key: the second claim is refused.
+  await adminSet(e + '/teams/t4', { name: 'Team 4 Red', code: 'DDDD' });
+  await adminSet(e + '/teams/t5', { name: 'Team 5 Red', code: 'EEEE' });
+  await expectWrite('first team claims a free nickname index key', anon, e + '/nicknameIndex/wolves', 't4', true);
+  await expectWrite('second team cannot claim the same nickname index key', anon, e + '/nicknameIndex/wolves', 't5', false);
 
 }
 

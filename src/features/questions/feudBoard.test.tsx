@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { createMemoryDb } from '../../lib/db/memoryDb';
 import type { Db } from '../../lib/db/types';
 import { seedDemoEvent } from '../../lib/domain/seed';
+import { setSimplePoints } from '../../test/simplePoints';
 import type { Team } from '../../lib/domain/types';
 import { hashPin, markUnlocked } from '../auth/pin';
 import { readStoredQuestions, type FeudContentQuestion } from '../family-feud-host/feudData';
@@ -36,6 +37,7 @@ let db: Db;
 beforeEach(async () => {
   db = createMemoryDb();
   await seedDemoEvent(db, { teams: 2, eventId: EVENT });
+  await setSimplePoints(db, EVENT);
   const hash = await hashPin('2468');
   await db.set(base + '/settings/staffPinHash', hash);
   markUnlocked(hash);
@@ -138,7 +140,7 @@ describe('Family Feud tab: Try it', () => {
     for (const typed of ['Fake thing 1-3', 'alias 1-2', 'fake thing 1 4', 'Fake thing 1-9', 'nothing alike zzz', 'Fake thing 1-1']) {
       await user.clear(input);
       await user.type(input, typed);
-      const live = scoreAllTeams(q, ['t1'], { t1: { boxes: [typed], updatedAt: 0 } }, rankPoints)[0].rows[0];
+      const live = scoreAllTeams(q, ['t1'], { t1: { boxes: [typed], updatedAt: 0 } }, rankPoints, [])[0].rows[0];
       const mine = tryAnswer(typed, q, rankPoints);
       expect(mine.points).toBe(live.points);
       expect(mine.rank).toBe(live.rank ?? null);
@@ -244,7 +246,7 @@ describe('Edited answer points', () => {
     return q;
   };
   const live = (q: FeudContentQuestion, rank: number[], typed: string) =>
-    scoreAllTeams(q, ['t1'], { t1: { boxes: [typed], updatedAt: 0 } }, rank)[0].rows[0].points;
+    scoreAllTeams(q, ['t1'], { t1: { boxes: [typed], updatedAt: 0 } }, rank, [])[0].rows[0].points;
 
   it('rank 5 edited to 9 gives 9 in the live score, the Try it box and a rescore', () => {
     const q = withEdit();

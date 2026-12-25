@@ -1,3 +1,8 @@
+import { GamePointsBoxes } from '../../components/GamePointsBoxes';
+import { HostComebackNotice, ScreenComebackNotice } from './ComebackNotice';
+import { useNicknames } from '../../components/useNicknames';
+import { formatTeamLabel } from '../../lib/domain/nickname';
+import { readComebackSnapshot } from './comeback';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ProjectorBrand } from '../../components/brand/ProjectorBrand';
 import { useSearchParams } from 'react-router-dom';
@@ -9,11 +14,14 @@ import { eventPath } from '../../lib/db/event';
 import { useNow } from '../../lib/db/useNow';
 import { BigTimer } from '../../components/BigTimer';
 import { answerPoints } from '../../lib/domain/feudMatch';
+import { compareTeamNames } from '../../lib/domain/teams';
+import { readSpeedBonus } from '../../lib/domain/bonusPoints';
 import type { Team } from '../../lib/domain/types';
 import {
   HOST_PROJECTOR_WARNING,
   PRACTICE_FEUD_QUESTION,
   PRACTICE_LABEL,
+  STEP_COOLDOWN_MS,
   bestThisRound,
   boxCountOf,
   countdownSecondsLeft,
@@ -24,8 +32,11 @@ import {
   feudRankPointsPath,
   feudSubmissionsPath,
   formatTeamCount,
+  inStepCooldown,
   isPractice,
-  isTeamAnswered,
+  practiceAnswersOfRound,
+  practiceRoundOf,
+  isSubmitted,
   normalizeGameState,
   playOrder,
   readBoard,
@@ -89,8 +100,8 @@ function useGame(db: Db, eventId: string) {
   return { rawState, state, questions, list, current };
 }
 
-/** After a main-button step finishes, taps are ignored for this long, so a quick second tap cannot hit the next step. */
-export const MAIN_BUTTON_COOLDOWN_MS = 700;
+/** After a main-button step finishes on any host device, taps are disabled for this long (shared server clock). */
+export const MAIN_BUTTON_COOLDOWN_MS = STEP_COOLDOWN_MS;
 
 /** After an individual reveal tap finishes, ignore taps briefly to prevent accidental double taps. */
 export const REVEAL_BUTTON_COOLDOWN_MS = 300;
@@ -109,6 +120,7 @@ function revealedRoundTeams(
 }
 
 function HostView({ db, eventId }: { db: Db; eventId: string }) {
+  const nicknames = useNicknames(db, eventId);
   const { rawState, state, list, current: realCurrent } = useGame(db, eventId);
   const rawGame = rawState as Record<string, unknown> | null;
   const practice = isPractice(rawGame);
@@ -118,6 +130,8 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const teams = useMemo(() => teamsRaw ?? {}, [teamsRaw]);
   const rankRaw = useValue<unknown>(db, feudRankPointsPath(eventId));
   const rankPoints = useMemo(() => readRankPoints(rankRaw), [rankRaw]);
+  const speedRaw = useValue<unknown>(db, eventPath('settings/speedBonus', eventId));
+  const speedBonus = useMemo(() => readSpeedBonus(speedRaw), [speedRaw]);
   const subsRaw = useValue<Record<string, FeudSubmission>>(
     db,
     practice
@@ -126,13 +140,16 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
         ? feudSubmissionsPath(eventId, state.questionId)
         : feudSubmissionsPath(eventId, '_none'),
   );
-  const subs = useMemo(() => subsRaw ?? {}, [subsRaw]);
+  // #150: in practice only answers saved with the current practice round id count.
+  const subs = useMemo(
+    () => (practice ? practiceAnswersOfRound(subsRaw, practiceRoundOf(rawGame)) : (subsRaw ?? {})),
+    [subsRaw, practice, rawGame],
+  );
   const now = useNow(db, 250);
   const phase = effectivePhase(state, now);
 
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const cooldownUntil = useRef(0);
   const revealCooldownUntil = useRef(0);
 
   const run = async (action: Promise<ActionResult>) => {
@@ -146,7 +163,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   };
 
   const runMain = async () => {
-    if (busy || Date.now() < cooldownUntil.current) return;
+    if (busy || inStepCooldown(state, db.now())) return;
     setBusy(true);
     try {
       const r = await pressMainButton(db, eventId, db.now(), {
@@ -155,7 +172,6 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
       });
       setMessage(r.message);
     } finally {
-      cooldownUntil.current = Date.now() + MAIN_BUTTON_COOLDOWN_MS;
       setBusy(false);
     }
   };
@@ -187,8 +203,8 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const teamIds = useMemo(() => Object.keys(teams).sort(), [teams]);
   const totalTeams = teamIds.length;
   const boxCount = current ? boxCountOf(current) : state.boxCount;
-  const answeredTeamCount = teamIds.filter((id) => isTeamAnswered(subs[id], boxCount)).length;
-  const allTeamsAnswered = phase === 'open' && totalTeams > 0 && answeredTeamCount >= totalTeams;
+  const submittedCount = teamIds.filter((id) => isSubmitted(subs[id])).length;
+  const allTeamsSubmitted = phase === 'open' && totalTeams > 0 && submittedCount >= totalTeams;
 
   // Compute results in memory on the host page once time is up (without writing to DB until the last reveal).
   const board = useMemo(() => readBoard(rawGame?.board), [rawGame?.board]);
@@ -207,8 +223,11 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
 
   const liveScored = useMemo(() => {
     if (!current || (phase !== 'locked' && phase !== 'revealed' && !closedEarly)) return [];
-    return scoreAllTeams(current, teamIds, subs, rankPoints);
-  }, [current, phase, closedEarly, teamIds, subs, rankPoints]);
+    const stored = current && rawGame?.comeback && typeof rawGame.comeback === 'object'
+      ? readComebackSnapshot((rawGame.comeback as Record<string, unknown>)[current.id])
+      : null;
+    return scoreAllTeams(current, teamIds, subs, rankPoints, speedBonus, stored?.active ? stored.teamIds : []);
+  }, [current, phase, closedEarly, teamIds, subs, rankPoints, speedBonus, rawGame]);
 
   const counts = useMemo(
     () => (current ? teamCountsByRank(liveScored, current.answers.length) : []),
@@ -224,8 +243,10 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const isLastQuestion = !practice && currentIndex >= 0 && currentIndex >= list.length - 1;
   const activeStep = phase === 'countdown' || phase === 'shown' || phase === 'open' || phase === 'locked';
   const mainLabel = mainButtonLabel(phase, isLastQuestion, practice, closedEarly);
+  const coolingDown = inStepCooldown(state, now);
   const mainDisabled =
     busy ||
+    coolingDown ||
     phase === 'countdown' ||
     (phase === 'closed' && !closedEarly && list.length === 0);
 
@@ -275,8 +296,9 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
               {current.text}
               {current.multiplier !== 1 ? ' (x' + current.multiplier + ')' : ''}
             </p>
+            {!practice ? <HostComebackNotice db={db} eventId={eventId} questionId={current.id} /> : null}
             <p className="muted">
-              {boxCount} boxes · {answeredTeamCount} of {totalTeams} teams filled all boxes
+              {boxCount} boxes · {submittedCount} of {totalTeams} teams submitted
             </p>
           </>
         ) : (
@@ -292,14 +314,14 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
         <div className="feud-buttons">
           <button
             type="button"
-            className={'feud-main-button' + (allTeamsAnswered ? ' feud-all-answered' : '')}
+            className={'feud-main-button' + (allTeamsSubmitted ? ' feud-all-answered' : '')}
             data-testid="feud-main-button"
-            data-all-answered={allTeamsAnswered ? 'true' : 'false'}
+            data-all-answered={allTeamsSubmitted ? 'true' : 'false'}
             onClick={runMain}
             disabled={mainDisabled}
           >
             {mainLabel}
-            {allTeamsAnswered ? ' — All teams answered' : ''}
+            {allTeamsSubmitted ? ' — All teams submitted' : ''}
           </button>
           {!activeStep && !closedEarly ? (
             <button
@@ -406,7 +428,8 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
           <ul className="feud-scores" data-testid="feud-scores">
             {liveScored.map((s) => (
               <li key={s.teamId}>
-                <strong>{teams[s.teamId]?.name ?? s.teamId}</strong>: {s.total} pt
+                <strong>{teams[s.teamId] ? formatTeamLabel(teams[s.teamId], nicknames.of(s.teamId), { on: nicknames.on, staff: true }) : s.teamId}</strong>: {s.total} pt
+                {s.bonus > 0 ? ' +' + s.bonus + ' speed bonus' : ''}
               </li>
             ))}
           </ul>
@@ -467,13 +490,14 @@ function NotMatchedRow({
  * while phones still have no access to the question, box count, word list, or answers.
  */
 export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) {
+  const nicknames = useNicknames(db, eventId);
   const { rawState, state, list, current: realCurrent } = useGame(db, eventId);
   const rawGame = rawState as Record<string, unknown> | null;
   const practice = isPractice(rawGame);
   const current = practice ? PRACTICE_FEUD_QUESTION : realCurrent;
   const display = useValue<unknown>(db, eventPath('display', eventId));
   const teams = useValue<Record<string, Team>>(db, eventPath('teams', eventId)) ?? {};
-  const subs =
+  const subsAll =
     useValue<Record<string, FeudSubmission>>(
       db,
       practice
@@ -482,13 +506,14 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
           ? feudSubmissionsPath(eventId, state.questionId)
           : feudSubmissionsPath(eventId, '_none'),
     ) ?? {};
+  // #150: in practice only answers saved with the current practice round id count.
+  const subs = practice ? practiceAnswersOfRound(subsAll, practiceRoundOf(rawGame)) : subsAll;
   const now = useNow(db, 250);
   const phase = effectivePhase(state, now);
 
   const count = current ? current.answers.length : state.boxCount;
-  const boxCount = current ? boxCountOf(current) : state.boxCount;
   const teamIds = Object.keys(teams);
-  const answeredCount = teamIds.filter((id) => isTeamAnswered(subs[id], boxCount)).length;
+  const submittedCount = teamIds.filter((id) => isSubmitted(subs[id])).length;
 
   const board = readBoard(rawGame?.board);
   const shownByRank = new Map<number, FeudBoardEntry>();
@@ -510,11 +535,19 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
     return points === null ? [] : [{ teamId, name: t?.name ?? teamId, points }];
   });
   const best = revealed && !practice && !hideScores ? bestThisRound(roundTeams) : [];
+  const fastest =
+    revealed && !hideScores
+      ? teamIds
+          .map((id) => ({ id, name: teams[id]?.name ?? id, bonus: subs[id]?.result?.bonus ?? 0 }))
+          .filter((t) => t.bonus > 0)
+          .sort((a, b) => b.bonus - a.bonus || compareTeamNames(a.name, b.name))
+      : [];
   const resultsStage = revealed && !practice && rawGame?.resultsShown === true && Boolean(fact || source || best.length > 0);
   const questionText = current?.text || state.questionText;
 
   return (
     <section className="feud-screen" data-testid="feud-screen" data-phase={phase}>
+      <GamePointsBoxes db={db} eventId={eventId} gameId="family-feud" place="screen" />
       <h1>Family Feud</h1>
       {practice && phase !== 'closed' ? (
         <p className="feud-practice-label" data-testid="feud-screen-practice"><strong>{PRACTICE_LABEL}</strong></p>
@@ -534,15 +567,21 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
             <p className="feud-screen-progress" data-testid="feud-screen-progress">{questionLabel}</p>
           ) : null}
           <p className="feud-screen-question" data-testid="feud-screen-question">{questionText}</p>
+          {!practice && current ? <ScreenComebackNotice db={db} eventId={eventId} questionId={current.id} /> : null}
           {phase === 'open' || (phase === 'locked' && board.length === 0) ? (
             <BigTimer
               db={db}
               opensAt={state.opensAt}
               endsAt={state.endsAt}
               running={phase === 'open'}
-              answered={answeredCount}
+              answered={submittedCount}
               totalTeams={teamIds.length}
             />
+          ) : null}
+          {fastest.length > 0 ? (
+            <p className="feud-screen-fastest" data-testid="feud-screen-fastest">
+              Fastest: {fastest.map((t) => formatTeamLabel({ name: t.name }, nicknames.of(t.id), { on: nicknames.on }) + (practice ? '' : ' +' + t.bonus)).join(', ')}
+            </p>
           ) : null}
           {resultsStage ? (
             <div className="feud-results-stage" data-testid="feud-results-stage">
@@ -562,7 +601,7 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
                   <ol>
                     {best.map((t) => (
                       <li key={t.teamId}>
-                        <strong>{t.place}.</strong> {t.name}{' '}
+                        <strong>{t.place}.</strong> {formatTeamLabel({ name: t.name }, nicknames.of(t.teamId), { on: nicknames.on })}{' '}
                         <span className="feud-results-stage-points">{t.points}</span>
                       </li>
                     ))}

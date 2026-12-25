@@ -7,6 +7,7 @@ import { eventPath } from '../../lib/db/event';
 import type { LeadershipMap } from '../../lib/domain/leadership';
 import type { ScoreEntry, Settings } from '../../lib/domain/types';
 import { useDbValue } from '../board/useBoard';
+import { ComebackSwitch } from '../family-feud-host/ComebackSwitch';
 import { useNow } from '../../lib/db/useNow';
 import {
   GAMES,
@@ -25,6 +26,7 @@ import {
   setBoardHidden,
   setBoardTopN,
   setScreenMode,
+  setSideBoard,
   SCREEN_MODES,
   type ScreenMode,
   setGameOpen,
@@ -38,6 +40,10 @@ import {
   type TeamMap,
 } from './hostData';
 import { NightPlanCard } from './NightPlanCard';
+import { NicknameControls } from './NicknameControls';
+import TeamLabel from '../../components/TeamLabel';
+import { useNicknames } from '../../components/useNicknames';
+import { formatTeamLabel } from '../../lib/domain/nickname';
 import { AutoBackupSwitch } from '../event-tools/AutoBackupSwitch';
 import './host.css';
 
@@ -84,6 +90,7 @@ function HostContent({
   const display = normalizeDisplay(displayRaw.value);
   const presence = useDbValue<PresenceMap>(db, eventPath('presence', eventId));
   const now = useNow(db, 5000);
+  const nicknames = useNicknames(db, eventId);
 
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -106,7 +113,7 @@ function HostContent({
   function onExport() {
     setError(null);
     try {
-      download('teams.csv', buildTeamsCsv(rows));
+      download('teams.csv', buildTeamsCsv(rows.map((r) => ({ ...r, nickname: nicknames.of(r.id) ?? '' }))));
       download('scores.csv', buildScoresCsv(scoreLog.value, teams.value));
       setStatus('Downloaded teams.csv and scores.csv.');
     } catch (e) {
@@ -132,6 +139,10 @@ function HostContent({
       ) : null}
 
       <NightPlanCard db={db} eventId={eventId} />
+      <section className="host-section" aria-labelledby="host-comeback-title">
+        <h2 id="host-comeback-title">Comeback questions</h2>
+        <ComebackSwitch db={db} eventId={eventId} settings={settings.value} />
+      </section>
 
       <section className="host-section" aria-labelledby={id + '-overview'}>
         <h2 id={id + '-overview'}>Overview</h2>
@@ -173,7 +184,7 @@ function HostContent({
                       style={r.colorHex ? { backgroundColor: r.colorHex } : undefined}
                       aria-hidden="true"
                     />
-                    {r.name}
+                    <TeamLabel team={teams.value?.[r.id] ?? { name: r.name }} nickname={nicknames.of(r.id)} on={nicknames.on} staff />
                     <span className="host-leader-page" data-testid="host-team-leader-page">
                       {isLeaderConnected(presence.value, r.id, now) ? (
                         <span className="host-leader-connected">Leader page connected</span>
@@ -206,6 +217,7 @@ function HostContent({
         hidden={display.boardHidden}
         topN={display.boardTopN}
         screen={display.screen}
+        sideBoard={display.sideBoard}
         disabled={!loaded}
         onError={setError}
         onStatus={setStatus}
@@ -234,6 +246,8 @@ function HostContent({
         </button>
       </section>
 
+      <NicknameControls db={db} eventId={eventId} teams={teams.value} />
+
       <AutoBackupSwitch db={db} eventId={eventId} />
     </section>
   );
@@ -245,6 +259,7 @@ function DisplayControls({
   hidden,
   topN,
   screen,
+  sideBoard,
   disabled,
   onError,
   onStatus,
@@ -254,6 +269,7 @@ function DisplayControls({
   hidden: boolean;
   topN: number;
   screen: ScreenMode;
+  sideBoard: boolean;
   disabled: boolean;
   onError: (m: string | null) => void;
   onStatus: (m: string | null) => void;
@@ -290,6 +306,20 @@ function DisplayControls({
       await setScreenMode(db, eventId, mode);
       const label = SCREEN_MODES.find((m) => m.id === mode)?.label ?? mode;
       onStatus('Big screen: ' + label + '.');
+    } catch (e) {
+      onError('Could not change the big screen: ' + errText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleSideBoard(enabled: boolean) {
+    onError(null);
+    onStatus(null);
+    setBusy(true);
+    try {
+      await setSideBoard(db, eventId, enabled);
+      onStatus(enabled ? 'Leaderboard beside the game: shown.' : 'Leaderboard beside the game: hidden.');
     } catch (e) {
       onError('Could not change the big screen: ' + errText(e));
     } finally {
@@ -365,6 +395,16 @@ function DisplayControls({
             {m.label}
           </label>
         ))}
+        <label className="host-screen-option host-side-board-option">
+          <input
+            type="checkbox"
+            checked={sideBoard}
+            disabled={busy || disabled}
+            onChange={(e) => void toggleSideBoard(e.target.checked)}
+            data-testid="host-side-board-toggle"
+          />
+          Show leaderboard beside the game
+        </label>
       </fieldset>
       <p className="muted">
         A board opened with ?top=N or ?hide=1 in its address uses those values instead.
@@ -474,6 +514,8 @@ function GameRow({
         <div className="host-game-actions">
           {game.id === 'emoji' && !open ? (
             <span className="muted">Open questions from the host page so the timer starts.</span>
+          ) : game.id === 'verse' ? (
+            <span className="muted">Open it on its host page. It locks by itself when Game 1 starts.</span>
           ) : revealFirst ? (
             <span className="muted" data-testid={'host-game-reveal-first-' + game.id}>
               Reveal the question first <Link to={game.hostPath}>{game.hostPath}</Link>
@@ -507,12 +549,14 @@ function ScoreFeed({
   onError: (m: string | null) => void;
   onStatus: (m: string | null) => void;
 }) {
+  const feedNicknames = useNicknames(db, eventId);
   const id = useId();
   const feed = feedEntries(log);
   const [pendingUndo, setPendingUndo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const teamName = (tid: string) => teams?.[tid]?.name ?? tid;
+  const teamName = (tid: string) =>
+    teams?.[tid] ? formatTeamLabel(teams[tid], feedNicknames.of(tid), { on: feedNicknames.on, staff: true }) : tid;
 
   async function confirmUndo() {
     if (!pendingUndo) return;

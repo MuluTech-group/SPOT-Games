@@ -115,6 +115,13 @@ export function deleteColor(
 }
 
 /** Sets the team size soft cap. Must be a whole number of at least 1. */
+export function setPacketCount(settings: Settings, value: number): ReducerResult {
+  if (!Number.isInteger(value) || value < 1) {
+    return { ok: false, error: 'The number of packets must be a whole number of at least 1.' };
+  }
+  return { ok: true, settings: { ...settings, packetCount: value } };
+}
+
 export function setTeamSize(settings: Settings, value: number): ReducerResult {
   if (!Number.isInteger(value) || value < 1) {
     return { ok: false, error: 'Team size must be a whole number of at least 1.' };

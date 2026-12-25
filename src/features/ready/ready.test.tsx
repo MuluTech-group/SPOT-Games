@@ -21,6 +21,10 @@ import {
   checkTeamLeaders,
   checkUnassignedGuests,
   checkVerse,
+  checkPackets,
+  checkNewPoints,
+  checkNewTimers,
+  checkComeback,
   type ReadyCheckContext,
   type ReadySnapshot,
 } from './readyChecks';
@@ -90,12 +94,16 @@ function goodSnapshot(): ReadySnapshot {
           offBoard: ['Gamma Word'],
         },
       },
-      verse: {
-        reference: 'Sample 3:16',
-        text: 'Fake Verse Text for testing only',
-      },
+      verse: Array.from({ length: 10 }, (_, i) => ({
+        number: i + 1,
+        book: 'Ruth',
+        chapter: 1,
+        verse: i + 1,
+        text: 'Fake verse text for testing only ' + (i + 1),
+      })),
     },
     wordLists: {
+      verse: { label: 'Bible words', words: ['lorem'] },
       'sample-list': {
         label: 'Sample Words',
         words: ['Alpha Answer', 'Beta Answer', 'Gamma Word'],
@@ -166,7 +174,7 @@ describe('readyChecks (unit)', () => {
       },
       submissions: {
         emoji: { eq1: { t1: { choice: 'A', at: 1 } } },
-        verse: { t1: { sub1: { teamId: 't1', reference: 'Sample 1:1', text: 'fake', at: 1, status: 'pending', awardedPoints: 0 } } },
+        verse: { t1: { book: 'Ruth', chapter: 1, verse: 1, text: 'fake', at: 1 } },
       },
     });
     expect(dirty.level).toBe('yellow');
@@ -343,12 +351,12 @@ describe('readyChecks (unit)', () => {
     expect(checkUnassignedGuests(snap).message).toContain('Not started');
 
     const checks = evaluateReadyChecks(snap, goodCtx());
-    expect(checks).toHaveLength(11);
+    expect(checks).toHaveLength(15);
     expect(checks.filter((c) => c.section === 'live').every((c) => c.level === 'neutral')).toBe(true);
-    expect(summarizeChecks(checks)).toEqual({ green: 8, yellow: 0, red: 0 });
+    expect(summarizeChecks(checks)).toEqual({ green: 11, yellow: 0, red: 0 });
   });
 
-  it('4c. verse: green when saved; red when missing or incomplete', () => {
+  it('4c. verse: green with 10 verses; yellow without suggestions, red when missing or not 10', () => {
     const good = checkVerse(goodSnapshot());
     expect(good.level).toBe('green');
 
@@ -359,12 +367,9 @@ describe('readyChecks (unit)', () => {
     expect(missing.level).toBe('red');
     expect(missing.fixTo).toBe('/host/questions');
 
-    const incomplete = checkVerse({
-      ...goodSnapshot(),
-      content: { ...goodSnapshot().content, verse: { reference: 'Sample 1:1', text: '   ' } },
-    });
-    expect(incomplete.level).toBe('red');
-    expect(incomplete.message).toContain('incomplete');
+    const noWords = checkVerse({ ...goodSnapshot(), wordLists: null });
+    expect(noWords.level).toBe('yellow');
+    expect(noWords.message).toContain('no word list');
   });
 
   it('5a. games closed: green when all closed; red when any game is open or locked', () => {
@@ -381,7 +386,7 @@ describe('readyChecks (unit)', () => {
     expect(bad.level).toBe('red');
     expect(bad.fixTo).toBe('/host');
     expect(bad.message).toContain('Emoji Bible Puzzles');
-    expect(bad.message).toContain('Scrambled verse');
+    expect(bad.message).toContain('Unscramble the verse');
   });
 
   it('5b. board state: green when matching expected state; yellow when different', () => {
@@ -473,6 +478,75 @@ describe('readyChecks (unit)', () => {
   });
 });
 
+
+  it('T64. 10 verses: red when fewer or more than 10 verses are saved', () => {
+    const verses = goodSnapshot().content?.verse as unknown[];
+    expect(checkVerse(goodSnapshot()).level).toBe('green');
+    expect(checkVerse({ ...goodSnapshot(), content: { ...goodSnapshot().content, verse: verses.slice(0, 9) } }).level).toBe('red');
+    expect(checkVerse({ ...goodSnapshot(), content: { ...goodSnapshot().content, verse: verses.slice(0, 9) } }).message).toContain('needs 10 verses');
+    expect(checkVerse({ ...goodSnapshot(), content: { ...goodSnapshot().content, verse: [...verses, verses[0]] } }).level).toBe('red');
+  });
+
+  it('T64. packet numbers: green when every team with a leader has one, red when one is missing', () => {
+    const teams = {
+      t1: { color: 'blue', number: 1, teamNumber: 1, name: 'Team 1 Blue', code: 'AAAAAA', leaderGuestId: 'g1', createdAt: 1, packetNumber: 4 },
+      t2: { color: 'red', number: 1, teamNumber: 2, name: 'Team 2 Red', code: 'BBBBBB', leaderGuestId: 'g2', createdAt: 2, packetNumber: 9 },
+      t3: { color: 'green', number: 1, teamNumber: 3, name: 'Team 3 Green', code: 'CCCCCC', leaderGuestId: null, createdAt: 3 },
+    };
+    const guests = {
+      g1: { fullName: 'Test Guest A', teamId: 't1', isLeader: true, checkedInAt: 1 },
+      g2: { fullName: 'Test Guest B', teamId: 't2', isLeader: true, checkedInAt: 2 },
+      g3: { fullName: 'Test Guest C', teamId: 't3', isLeader: false, checkedInAt: 3 },
+    };
+    const snap = { ...goodSnapshot(), teams, guests } as unknown as ReadySnapshot;
+    expect(checkPackets(snap).level).toBe('green');
+    const missing = checkPackets({ ...snap, teams: { ...teams, t2: { ...teams.t2, packetNumber: null } } } as unknown as ReadySnapshot);
+    expect(missing.level).toBe('red');
+    expect(missing.message).toContain('Team 2 Red');
+    // A team without a leader does not need a packet number.
+    expect(checkPackets({ ...snap, teams: { ...teams, t3: { ...teams.t3, packetNumber: null } } } as unknown as ReadySnapshot).level).toBe('green');
+    expect(checkPackets(goodSnapshot()).level).toBe('neutral');
+  });
+
+  it('T64. new points loaded: green with the new defaults, red with an old point value', () => {
+    expect(checkNewPoints(goodSnapshot()).level).toBe('green');
+    const old = goodSnapshot();
+    const scoring = structuredClone(old.settings!.scoring!);
+    for (const c of scoring.categories) for (const a of c.activities) if (a.id === 'verse-correct') a.points = 7;
+    const bad = checkNewPoints({ ...old, settings: { ...old.settings, scoring } });
+    expect(bad.level).toBe('red');
+    expect(bad.message).toContain('not loaded');
+    expect(checkNewPoints({ ...goodSnapshot(), rankPoints: [10, 8, 6, 4, 2] }).level).toBe('red');
+  });
+
+  it('T64. timers: green with 30 and 60 seconds, red otherwise', () => {
+    expect(checkNewTimers(goodSnapshot()).level).toBe('green');
+    const bad = checkNewTimers({
+      ...goodSnapshot(),
+      settings: {
+        ...goodSnapshot().settings,
+        timers: { timers: [{ id: 'emoji', name: 'Emoji puzzle', seconds: 45 }, { id: 'emoji-extreme', name: 'Emoji puzzle extreme', seconds: 60 }] },
+      },
+    });
+    expect(bad.level).toBe('red');
+    expect(bad.message).toContain('45 seconds');
+    expect(
+      checkNewTimers({
+        ...goodSnapshot(),
+        settings: { ...goodSnapshot().settings, timers: { timers: [{ id: 'emoji', name: 'Emoji puzzle', seconds: 30 }] } },
+      }).level,
+    ).toBe('red');
+  });
+
+  it('T64. comeback: says whether Comeback questions are on or off', () => {
+    const off = checkComeback(goodSnapshot());
+    expect(off.level).toBe('green');
+    expect(off.message).toContain('off');
+    const on = checkComeback({ ...goodSnapshot(), settings: { ...goodSnapshot().settings, comebackQuestions: true } as ReadySnapshot['settings'] });
+    expect(on.level).toBe('green');
+    expect(on.message).toContain('on:');
+  });
+
 describe('ReadyPage (/host/ready)', () => {
   let db: MemoryDb;
 
@@ -510,8 +584,8 @@ describe('ReadyPage (/host/ready)', () => {
     expect(screen.getByTestId('ready-summary-red')).toHaveTextContent('0 issue');
     expect(screen.getByTestId('ready-summary-yellow')).toHaveTextContent('0 warning');
     expect(screen.getByTestId('ready-last-checked')).toHaveTextContent(/Last checked:/);
-    // Before check-in starts the "During the event" lines are neutral, so only the 8 setup checks count as OK.
-    expect(screen.getByTestId('ready-summary-green')).toHaveTextContent('8 OK');
+    // Before check-in starts the "During the event" lines are neutral, so only the 11 setup checks count as OK.
+    expect(screen.getByTestId('ready-summary-green')).toHaveTextContent('11 OK');
     for (const id of ['team-leaders', 'connected-leaders', 'unassigned-guests']) {
       const row = screen.getByTestId('ready-check-' + id);
       expect(row).toHaveAttribute('data-level', 'neutral');
@@ -569,7 +643,7 @@ describe('ReadyPage (/host/ready)', () => {
       'SECRET_FEUD_ALIAS_1',
       'SECRET_FEUD_OFFBOARD_1',
       'SECRET_WORDLIST_ONLY_WORD',
-      'SECRET_VERSE_REF_77',
+      'Obadiah',
       'SECRET_VERSE_BODY_TEXT',
     ];
 
@@ -619,12 +693,10 @@ describe('ReadyPage (/host/ready)', () => {
           offBoard: ['SECRET_FEUD_OFFBOARD_1'],
         },
       },
-      verse: {
-        reference: 'SECRET_VERSE_REF_77',
-        text: 'SECRET_VERSE_BODY_TEXT',
-      },
+      verse: Array.from({ length: 10 }, (_, i) => ({ number: i + 1, book: 'Obadiah', chapter: 1, verse: i + 1, text: 'SECRET_VERSE_BODY_TEXT more' })),
     });
     await db.set(base + '/wordLists', {
+      verse: { label: 'Bible words', words: ['lorem'] },
       'secret-list': {
         label: 'Secret List',
         words: ['SECRET_FEUD_BOARD_ANSWER_1', 'SECRET_WORDLIST_ONLY_WORD'],
@@ -659,5 +731,57 @@ describe('ReadyPage (/host/ready)', () => {
 
     const link = await screen.findByRole('link', { name: 'Ready for tonight' });
     expect(link).toHaveAttribute('href', '/host/ready');
+  });
+
+  it('T64. the ready page shows each new check in green and in red', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/host/ready']}>
+        <ReadyPage db={db} eventId={EVENT} demoMode={false} />
+      </MemoryRouter>,
+    );
+    for (const id of ['verse', 'new-points', 'new-timers', 'comeback']) {
+      expect(await screen.findByTestId('ready-check-' + id)).toHaveAttribute('data-level', 'green');
+    }
+    expect(screen.getByTestId('ready-check-comeback')).toHaveTextContent('Comeback questions are off');
+    expect(screen.getByTestId('ready-check-packets')).toHaveAttribute('data-level', 'neutral');
+
+    // Make each new setup check red.
+    const verses = goodSnapshot().content?.verse as unknown[];
+    await db.set(base + '/content/verse', verses.slice(0, 8));
+    await db.set(base + '/settings/timers/timers', [
+      { id: 'emoji', name: 'Emoji puzzle', seconds: 45 },
+      { id: 'emoji-extreme', name: 'Emoji puzzle extreme', seconds: 60 },
+    ]);
+    await db.set(base + '/settings/speedBonus', [5, 2, 1]);
+    await db.set(base + '/settings/comebackQuestions', true);
+    await db.set(base + '/teams', {
+      t1: { color: 'blue', number: 1, teamNumber: 1, name: 'Team 1 Blue', code: 'AAAAAA', leaderGuestId: 'g1', createdAt: 1 },
+    });
+    await db.set(base + '/guests', { g1: { fullName: 'Test Guest A', teamId: 't1', isLeader: true, checkedInAt: 1 } });
+    await user.click(screen.getByRole('button', { name: 'Check again' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('ready-check-verse')).toHaveAttribute('data-level', 'red');
+    });
+    expect(screen.getByTestId('ready-check-new-timers')).toHaveAttribute('data-level', 'red');
+    expect(screen.getByTestId('ready-check-new-points')).toHaveAttribute('data-level', 'red');
+    expect(screen.getByTestId('ready-check-packets')).toHaveAttribute('data-level', 'red');
+    expect(screen.getByTestId('ready-check-comeback')).toHaveTextContent('Comeback questions are on');
+
+    // Packets green once the team with a leader has a packet number, and the other checks green again.
+    await db.update(base + '/teams/t1', { packetNumber: 3 });
+    await db.set(base + '/content/verse', verses);
+    await db.set(base + '/settings/speedBonus', [3, 2, 1]);
+    await db.set(base + '/settings/timers/timers', [
+      { id: 'emoji', name: 'Emoji puzzle', seconds: 30 },
+      { id: 'emoji-extreme', name: 'Emoji puzzle extreme', seconds: 60 },
+    ]);
+    await user.click(screen.getByRole('button', { name: 'Check again' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('ready-check-packets')).toHaveAttribute('data-level', 'green');
+    });
+    for (const id of ['verse', 'new-points', 'new-timers']) {
+      expect(screen.getByTestId('ready-check-' + id)).toHaveAttribute('data-level', 'green');
+    }
   });
 });

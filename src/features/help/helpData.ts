@@ -16,12 +16,12 @@ export const GUIDES: readonly Guide[] = [
         text: 'Type the guest name, check "Team leader" if they will hold the team phone, pick a team under "Place on team", and tap "Check in".',
       },
       {
-        lead: 'Group:',
-        text: 'Tap "Add another" for each extra person in the group, check "Team leader" on one person if needed, and tap "Check in".',
+        lead: 'Group & early arrival:',
+        text: 'Tap "Add another" for each extra person in the group, check "Team leader" on one person if needed, and tap "Check in". When a team reaches the team size from settings, early arrival points are given automatically by the order teams fill up: 5 points for places 1 to 10, 3 for places 11 to 15, and 1 for later places (check /earlybird for the read-only list).',
       },
       {
         lead: 'Choose or change the leader:',
-        text: 'Find the guest in the guest list and tap "Make leader".',
+        text: 'Find the guest in the guest list and tap "Make leader". The leader draws one sealed verse packet without looking: type its number. To add or correct it later, use "Add packet" or "Change" in the teams list.',
       },
       {
         lead: 'Show the QR:',
@@ -40,15 +40,15 @@ export const GUIDES: readonly Guide[] = [
     steps: [
       {
         lead: 'Follow the night plan:',
-        text: 'Start on the Host page to check what is next, control the big screen, and jump into each game.',
+        text: 'Start on the Host page to check what is next, control the big screen, and jump into each game. Starting Game 1 (Emoji) for real (not practice) gives 1 point to teams with guests that never filled up and closes early arrival (/earlybird is read-only).',
       },
       {
         lead: 'Run each game step by step:',
-        text: 'Share /screen on the projector (never share the host page). For emoji and Family Feud, tap the main button step by step: "Start game" (5-second countdown, then question appears on the big screen only), "Start answers" (unlocks phones and starts the timer), wait for 0:00 or tap "End time early", then reveal ("Reveal answer" for Emoji, or reveal Family Feud answers in any order with "Reveal" / "Reveal all the rest"), then "Next question" (no countdown between questions) or "End game". For Scrambled verse, tap "Start game" (5-second countdown, then phones open), "Close game" to stop submissions, and approve or reject each submission.',
+        text: 'Share /screen on the projector (never share the host page). For emoji and Family Feud, tap the main button step by step: "Start game" (5-second countdown, then question appears on the big screen only), "Start answers" (unlocks phones and starts the timer), wait for 0:00 or tap "End time early", then reveal ("Reveal answer" for Emoji, or reveal Family Feud answers in any order with "Reveal" / "Reveal all the rest"), then "Next question" (no countdown between questions) or "End game". "Comeback questions" on /settings and /host is off by default. When it is on, the bottom half gets double points on the last Family Feud questions, fixed when you tap "Start answers". During each game, the big screen and every team phone show two boxes at the top: "Points in this game" and "Still to win". Both are what one team can earn: the points of all selected emoji questions, the full board of every ready Family Feud question with its multiplier, or 10 for Unscramble the verse. "Still to win" goes down when a question is fully revealed and its points are given, and it is 0 at the end of the game. Speed bonuses are not included ("plus speed bonuses"). If you change the question list during a game, the numbers follow at the next step. Between games, the leaderboard on the big screen shows the next game, for example "Next: Family Feud, up to 840 points". Unscramble the verse: tap "Open the verse" early in the evening. It locks and scores by itself when you start the emoji game, which first shows the teams that have not submitted. Correct a decision with "Mark as correct" or "Mark as wrong". A correct verse gives 10 points, a submitted but wrong verse 2, and nothing submitted 0. Before guests arrive, open "Ready for tonight" (/host/ready): it checks 10 verses, a packet number for every team with a leader, the new points, timers of 30 and 60 seconds, and whether Comeback questions are on or off.',
       },
       {
         lead: 'Hide the board before winners:',
-        text: 'On the Host page, tap "Hide scores on board" to keep ranks secret (tap "Show scores on board" to show them again).',
+        text: 'Between games, the leaderboard (/board and /screen) shows each team\'s points by game (Early arrival, Unscramble the verse, Emoji, Family Feud, and Total). On the Host page, tap "Hide scores on board" to keep all columns and ranks secret (tap "Show scores on board" to show them again).',
       },
       {
         lead: 'Reveal winners:',
@@ -56,7 +56,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Keep a backup:',
-        text: 'On the Host page, tap "Export" any time to download a copy of teams and scores.',
+        text: 'Teams can save a nickname once from the leader page, and it shows at once with no approval. Guests see "Team 7 Lions" on the projector; staff lists show "Team 7 Blue (Lions)". On the Host page, the "Nicknames" switch is on by default: turn it off to hide every nickname on every page. "Remove nickname" removes one team\'s nickname, frees the name, and stops that team from setting a new one until you tap "Allow again". This is the only way to change a saved nickname. Export adds a nickname column to teams.csv. On the Host page, tap "Export" any time to download a copy of teams and scores.',
       },
     ],
   },
@@ -71,11 +71,11 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Keep the page open:',
-        text: 'Leave your team page open during the night. Your score, rank, and every game appear here automatically.',
+        text: 'On your team page, the "Team nickname" card lets your team pick a nickname of 2 to 20 characters. Tap Save, then confirm "Save this nickname? You can\'t change it later". You can save only once, so choose carefully. A nickname that another team already has, or that looks like a team name such as "Blue" or "Team 7", is refused. With a nickname, screens show your team as "Team 7 Lions"; the wristband color name stays for check-in and scoring. A phone that is view only after passing leadership cannot set it. Leave your team page open during the night. Your score, rank, and every game appear here automatically. At the top of each game, two boxes show "Points in this game" and "Still to win": how much one team can earn in this game, and how much is still left, including the question on screen. They go down after a question is fully revealed, and speed bonuses come on top.',
       },
       {
         lead: 'Answers save automatically:',
-        text: 'Tap your choice or type your answers before the timer ends. Family Feud boxes save automatically as you type; Scrambled Verse uses "Submit".',
+        text: 'Tap your choice and "Submit" before the timer ends. Family Feud boxes save automatically as you type; tap "Submit answers" when your team is done, because the first three teams with a right answer get bonus points. You can\'t change your answers after that. For Unscramble the verse, pick the book, chapter and verse, type the words in order and tap "Submit"; you can edit it until Game 1 starts.',
       },
       {
         lead: 'Pass leadership:',
@@ -108,7 +108,7 @@ export const TROUBLESHOOTING: readonly { problem: string; fix: string }[] = [
   },
   {
     problem: 'A game is stuck',
-    fix: 'For emoji or Family Feud, go to the game host page and follow the large main button ("End time early", then reveal, then "Next question" or "End game"). For Scrambled verse, tap "Close game" on the Host page or the verse host page.',
+    fix: 'For emoji or Family Feud, go to the game host page and follow the large main button ("End time early", then reveal, then "Next question" or "End game"). If the verse locked too early because Game 1 was started by mistake, tap "Unlock the verse" on its host page.',
   },
 ];
 

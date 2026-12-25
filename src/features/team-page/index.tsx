@@ -5,6 +5,9 @@ import { db as appDb, EVENT_ID } from '../../lib/db';
 import type { Guest, ScoreEntry, Settings, Team, TeamLeadership } from '../../lib/domain/types';
 import { LoadingMessage } from '../../components/LoadingMessage';
 import GameArea from './GameArea';
+import NicknameCard from './NicknameCard';
+import TeamLabel from '../../components/TeamLabel';
+import { useNicknames } from '../../components/useNicknames';
 import PassLeadership from './PassLeadership';
 import { useTeamLeadershipState } from './useTeamLeadership';
 import { useDbValue, useOnline } from './useDbValue';
@@ -70,6 +73,7 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
   const settings = useDbValue<Settings>(db, base + '/settings');
   const display = useDbValue<unknown>(db, base + '/display');
   const online = useOnline(db);
+  const nicknames = useNicknames(db, eventId);
   const [gameOpen, setGameOpen] = useState(false);
   const [tipDismissed, setTipDismissed] = useState<boolean>(() => isLeaderTipDismissed());
   const onAnyOpenChange = useCallback((open: boolean) => setGameOpen(open), []);
@@ -152,8 +156,16 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
           <p className="team-banner-label">Your team</p>
           {offlineBadge}
         </div>
-        <h1 className="team-name">{team.name}</h1>
-        {color ? <p className="team-color-name">{color.name}</p> : null}
+        <h1 className="team-name"><TeamLabel team={team} nickname={nicknames.of(team.id)} on={nicknames.on} /></h1>
+        <p className="team-color-name">
+          {[
+            typeof team.teamNumber === 'number' ? 'Team number ' + team.teamNumber : null,
+            typeof team.packetNumber === 'number' ? 'Packet ' + team.packetNumber : null,
+            color?.name,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
         {canPlay && !tipDismissed ? (
           <aside className="team-tip" role="note" data-testid="leader-tip">
             <p>{LEADER_TIP_MESSAGE}</p>
@@ -242,6 +254,8 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
               </section>
             </>
           ) : null}
+
+          <NicknameCard db={db} eventId={eventId} team={team} viewOnly={leadershipState.isViewOnly} />
         </>
       )}
     </section>

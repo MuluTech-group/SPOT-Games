@@ -7,6 +7,8 @@ import { CHOICES } from '../emoji-host/emojiData';
 import { feudRankPointsPath, readRankPoints, readStoredQuestions } from '../family-feud-host/feudData';
 import { answerPoints } from '../../lib/domain/feudMatch';
 import { readWordLists } from '../questions/feudBoardData';
+import { defaultChanges } from '../scoring/defaultValues';
+import { readComebackEnabled } from '../family-feud-host/comeback';
 import {
   GAMES,
   gamePhase,
@@ -19,7 +21,7 @@ import {
   type TeamMap,
 } from '../host/hostData';
 import { readEmojiList } from '../questions/questionsData';
-import { flattenSubmissions } from '../verse-panel/verseData';
+import { VERSE_GAME_NAME, VERSE_WORD_LIST_ID, readSubmissions, readVerses } from '../verse-panel/verseData';
 
 /** 'neutral' means the check does not apply yet (for example, the event has not started). */
 export type CheckLevel = 'green' | 'yellow' | 'red' | 'neutral';
@@ -78,7 +80,7 @@ export function countSubmissions(raw: unknown): number {
   for (const [gameId, gameNode] of Object.entries(root)) {
     if (!gameNode || typeof gameNode !== 'object') continue;
     if (gameId === 'verse') {
-      total += Object.keys(flattenSubmissions(gameNode)).length;
+      total += Object.keys(readSubmissions(gameNode)).length;
     } else {
       for (const questionNode of Object.values(gameNode as Record<string, unknown>)) {
         if (!questionNode || typeof questionNode !== 'object') continue;
@@ -397,36 +399,158 @@ export function checkFamilyFeud(snapshot: ReadySnapshot): ReadyCheck {
   };
 }
 
-/** 4c. Verse: the scrambled verse is saved. */
+/** How many verses the night uses: one for each group of packets (packets go around the list). */
+export const EXPECTED_VERSE_COUNT = 10;
+
+/** 4c. Verse: 10 verses are saved, and there are words to suggest. */
 export function checkVerse(snapshot: ReadySnapshot): ReadyCheck {
-  const raw = snapshot.content?.verse;
-  const v = raw && typeof raw === 'object' ? (raw as { reference?: unknown; text?: unknown }) : null;
-  const hasRef = typeof v?.reference === 'string' && v.reference.trim() !== '';
-  const hasText = typeof v?.text === 'string' && v.text.trim() !== '';
-
-  if (hasRef && hasText) {
-    return {
-      id: 'verse',
-      section: 'setup',
-      label: 'Scrambled verse',
-      level: 'green',
-      message: 'The scrambled verse is saved.',
-      fixTo: '/host/questions',
-      fixLabel: 'Question board',
-    };
-  }
-
-  return {
+  const count = readVerses(snapshot.content?.verse).length;
+  const hasWords = snapshot.wordLists?.[VERSE_WORD_LIST_ID] != null;
+  const base = {
     id: 'verse',
-    section: 'setup',
-    label: 'Scrambled verse',
-    level: 'red',
-    message:
-      hasRef || hasText
-        ? 'The scrambled verse is incomplete and needs both reference and text.'
-        : 'No scrambled verse is saved yet.',
+    section: 'setup' as const,
+    label: VERSE_GAME_NAME,
     fixTo: '/host/questions',
     fixLabel: 'Question board',
+  };
+  if (count !== EXPECTED_VERSE_COUNT) {
+    return {
+      ...base,
+      level: 'red',
+      message:
+        count === 0
+          ? `No verses are saved yet. The night needs ${EXPECTED_VERSE_COUNT} verses.`
+          : `${count} ${plural(count, 'verse')} saved, but the night needs ${EXPECTED_VERSE_COUNT} verses.`,
+    };
+  }
+  return {
+    ...base,
+    level: hasWords ? 'green' : 'yellow',
+    message:
+      `${count} verses saved` +
+      (hasWords ? ', with a word list for suggestions.' : ', but there is no word list, so phones suggest nothing.'),
+  };
+}
+
+/** True when the team has a leader (the linked leader, a passed leader, or a member marked leader). */
+function teamHasLeader(snapshot: ReadySnapshot, teamId: string): boolean {
+  const team = snapshot.teams?.[teamId];
+  if (!team) return false;
+  const guests = snapshot.guests ?? {};
+  const leaderId = effectiveLeaderId({ ...team, id: teamId }, snapshot.leadership?.[teamId], guests);
+  if (leaderId && guests[leaderId] != null && guests[leaderId].teamId === teamId) return true;
+  return Object.values(guests).some((g) => g != null && g.teamId === teamId && g.isLeader === true);
+}
+
+/** Every team with a leader has the packet number the leader drew. */
+export function checkPackets(snapshot: ReadySnapshot): ReadyCheck {
+  const base = {
+    id: 'packets',
+    section: 'live' as const,
+    label: 'Packet numbers',
+    fixTo: '/checkin',
+    fixLabel: 'Check-in',
+  };
+  const teamIds = Object.entries(snapshot.teams ?? {})
+    .filter(([, t]) => t != null)
+    .map(([id]) => id);
+  if (teamIds.length === 0) {
+    return { ...base, level: 'neutral', message: 'Not started: no teams checked in yet.' };
+  }
+  const withLeader = teamIds.filter((id) => teamHasLeader(snapshot, id));
+  const missing = withLeader.filter((id) => {
+    const p = snapshot.teams?.[id]?.packetNumber;
+    return typeof p !== 'number' || !Number.isInteger(p) || p < 1;
+  });
+  if (missing.length > 0) {
+    const names = missing.map((id) => snapshot.teams?.[id]?.name ?? id).join(', ');
+    return {
+      ...base,
+      level: 'red',
+      message: `${missing.length} of ${withLeader.length} ${plural(withLeader.length, 'team')} with a leader ${missing.length === 1 ? 'has' : 'have'} no packet number: ${names}.`,
+    };
+  }
+  return {
+    ...base,
+    level: 'green',
+    message:
+      withLeader.length === 0
+        ? 'No team has a leader yet, so no packet number is needed yet.'
+        : `Every team with a leader has a packet number (${withLeader.length} ${plural(withLeader.length, 'team')}).`,
+  };
+}
+
+/** The new default points (T54) are loaded: activities, Family Feud ranks, speed bonus and early arrival. */
+export function checkNewPoints(snapshot: ReadySnapshot): ReadyCheck {
+  const base = {
+    id: 'new-points',
+    section: 'setup' as const,
+    label: 'New points loaded',
+    fixTo: '/score/settings',
+    fixLabel: 'Scoring settings',
+  };
+  const settings = snapshot.settings ?? {};
+  const changes = defaultChanges({
+    scoring: settings.scoring,
+    timers: settings.timers,
+    feudRankPoints: snapshot.rankPoints,
+    speedBonus: (settings as { speedBonus?: unknown }).speedBonus,
+    earlyArrival: (settings as { earlyArrival?: unknown }).earlyArrival,
+  }).filter((line) => !line.startsWith('Timer '));
+  if (changes.length > 0) {
+    return {
+      ...base,
+      level: 'red',
+      message: `The new points are not loaded (${changes.length} ${plural(changes.length, 'value')} differ). Use "Load the new default points and timers" on the scoring settings.`,
+    };
+  }
+  return {
+    ...base,
+    level: 'green',
+    message: 'The new points are loaded: emoji levels, verse 10 and 2, Family Feud by rank, speed bonus 3, 2, 1, and early arrival 5, 3, 1.',
+  };
+}
+
+function timerSeconds(snapshot: ReadySnapshot, id: string): number | null {
+  const t = toArray<TimerSetting>(snapshot.settings?.timers?.timers).find((x) => x && x.id === id);
+  return t && typeof t.seconds === 'number' ? t.seconds : null;
+}
+
+/** Timers: emoji 30 seconds, extreme emoji 60 seconds. */
+export function checkNewTimers(snapshot: ReadySnapshot): ReadyCheck {
+  const base = {
+    id: 'new-timers',
+    section: 'setup' as const,
+    label: 'Timers of 30 and 60 seconds',
+    fixTo: '/score/settings',
+    fixLabel: 'Scoring settings',
+  };
+  const emoji = timerSeconds(snapshot, 'emoji');
+  const extreme = timerSeconds(snapshot, 'emoji-extreme');
+  const show = (v: number | null) => (v === null ? 'missing' : v + ' seconds');
+  if (emoji !== 30 || extreme !== 60) {
+    return {
+      ...base,
+      level: 'red',
+      message: `Timers are not right: emoji ${show(emoji)} (should be 30 seconds), extreme emoji ${show(extreme)} (should be 60 seconds).`,
+    };
+  }
+  return { ...base, level: 'green', message: 'Emoji runs 30 seconds, and extreme emoji 60 seconds.' };
+}
+
+/** Whether Comeback questions are on or off. Either choice is fine on the night, so both are shown as OK. */
+export function checkComeback(snapshot: ReadySnapshot): ReadyCheck {
+  const on = readComebackEnabled(snapshot.settings);
+  return {
+    id: 'comeback',
+    section: 'setup',
+    label: 'Comeback questions',
+    level: 'green',
+    message: on
+      ? 'Comeback questions are on: in the last Family Feud questions, the bottom half gets double points.'
+      : 'Comeback questions are off: no team gets double points.',
+    fixTo: '/settings',
+    fixLabel: 'Settings',
   };
 }
 
@@ -642,9 +766,13 @@ export function evaluateReadyChecks(snapshot: ReadySnapshot, ctx: ReadyCheckCont
     checkEmoji(snapshot),
     checkFamilyFeud(snapshot),
     checkVerse(snapshot),
+    checkNewPoints(snapshot),
+    checkNewTimers(snapshot),
+    checkComeback(snapshot),
     checkGamesClosed(snapshot),
     checkBoardState(snapshot, ctx.expectedBoard),
     checkTeamLeaders(snapshot),
+    checkPackets(snapshot),
     checkConnectedLeaders(snapshot, ctx.now),
     checkUnassignedGuests(snapshot),
   ];

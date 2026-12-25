@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { createMemoryDb } from '../../lib/db/memoryDb';
 import type { Db } from '../../lib/db/types';
 import { seedDemoEvent } from '../../lib/domain/seed';
+import { setSimplePoints } from '../../test/simplePoints';
 import { hashPin, markUnlocked } from '../auth/pin';
 import type { ScoreEntry } from '../../lib/domain/types';
 import { FAKE_EMOJI_QUESTIONS, phaseOf } from './emojiData';
@@ -22,6 +23,7 @@ let teamIds: string[];
 async function setup() {
   db = createMemoryDb();
   await seedDemoEvent(db, { teams: 3, eventId: EVENT });
+  await setSimplePoints(db, EVENT);
   teamIds = Object.keys((await db.get<Record<string, unknown>>(base + '/teams')) ?? {}).sort();
   await db.set(base + '/content/emoji', FAKE_EMOJI_QUESTIONS);
   await db.set(base + '/scoreLog', null);
@@ -131,7 +133,11 @@ describe('#56 closing an emoji question early', () => {
     expect(reveal).toBeEnabled();
     await user.click(reveal);
     await screen.findByText(/Revealed\. 1 team/);
-    expect(await entriesFor(teamIds[0])).toHaveLength(1);
+    // The question is open, so Game 1 has started: the host page also finishes closing
+    // early arrival, which may add the team's early arrival entry next to its emoji points.
+    const entries = await entriesFor(teamIds[0]);
+    expect(entries.filter((e) => e.activityId !== 'early-arrival')).toHaveLength(1);
+    expect(entries.filter((e) => e.activityId === 'early-arrival').length).toBeLessThanOrEqual(1);
   });
 
   it('the host page has no Close button for emoji while it is open or locked', async () => {

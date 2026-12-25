@@ -27,9 +27,9 @@ describe('T44 home page branding and links', () => {
       Host: '/host',
       'Question board': '/host/questions',
       'Emoji puzzles': '/host/emoji',
-      'Scrambled verse': '/host/verse',
+      'Unscramble the verse': '/host/verse',
       'Family Feud': '/host/family-feud',
-      'Early bird': '/earlybird',
+      'Early arrival': '/earlybird',
       'Ready for tonight': '/host/ready',
       'Rehearsal mode': '/host/rehearsal',
       Help: '/help',
@@ -70,7 +70,9 @@ describe('T44 header and team page', () => {
     expect(document.querySelector('.app-border')).toBeNull();
   });
 
-  it('the team page /t/:code has no staff links and loads no Saint Paul image or logo', async () => {
+  // T52: the team page now has the same fixed bar with the SPOT logo and "SPOT Games".
+  // It still has no staff links and no Saint Paul, and the logo link does not go to the staff home.
+  it('the team page /t/:code has no staff links and loads no Saint Paul image, but shows the logo in the bar', async () => {
     render(
       <MemoryRouter initialEntries={['/t/BLUE']}>
         <Routes>
@@ -80,8 +82,9 @@ describe('T44 header and team page', () => {
     );
     await screen.findByText('SPOT Games');
     expect(document.querySelector('.saint-paul')).toBeNull();
-    expect(document.querySelector('.brand-logo')).toBeNull();
+    expect(document.querySelector('.app-header .brand-logo-header')).not.toBeNull();
     expect(document.querySelector('.app-header a[href="/"]')).toBeNull();
+    expect(document.querySelector('.app-header nav')).toBeNull();
   });
 });
 

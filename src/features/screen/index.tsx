@@ -1,23 +1,24 @@
+import { GamePointsBoxes } from '../../components/GamePointsBoxes';
+import { NextGameLine } from './NextGameLine';
 import { useState } from 'react';
 import { PinGate } from '../auth/PinGate';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
 import { useDbValue, useOnline } from '../board/useBoard';
-import { useNow } from '../../lib/db/useNow';
-import { verseCountdownSecondsLeft, versePhaseOf } from '../verse-panel/verseData';
+import { VERSE_GAME_NAME, readSubmissions, verseSubmissionsPath } from '../verse-panel/verseData';
 import { BoardView } from '../board';
 import { EmojiProjectorView } from '../emoji-host';
 import { FeudProjectorView } from '../family-feud-host';
 import { WinnersScreen } from '../winners';
 import {
   OFFLINE_BADGE_TEXT,
-  VERSE_SCREEN_MESSAGE,
-  VERSE_SCREEN_TITLE,
   normalizeScreenMode,
   resolveScreenView,
   type ScreenView,
 } from './screenData';
+import { SideLeaderboard } from './SideLeaderboard';
+import { shouldShowSideBoard } from './sideBoardData';
 import { useDisplayWakeLock } from './useWakeLock';
 import { BigScreenBrandScope, BrandChrome } from '../../components/brand/ProjectorBrand';
 import { BrandLogo } from '../../components/brand/BrandLogo';
@@ -29,22 +30,20 @@ export interface ScreenPageProps {
   eventId?: string;
 }
 
-function VerseScreen({ db, status }: { db: Db; status: unknown }) {
-  const now = useNow(db, 250);
-  const phase = versePhaseOf(status, now);
+/** Only the name, what to do and how many teams are done. Never a verse. */
+function VerseScreen({ db, eventId }: { db: Db; eventId: string }) {
+  const teams = useDbValue<Record<string, unknown>>(db, eventPath('teams', eventId)).value ?? {};
+  const answers = readSubmissions(useDbValue<unknown>(db, verseSubmissionsPath(eventId)).value);
+  const teamIds = Object.keys(teams);
   return (
-    <section className="screen-verse" data-testid="screen-verse" data-phase={phase}>
-      <h1 className="screen-verse-title">{VERSE_SCREEN_TITLE}</h1>
-      {phase === 'countdown' ? (
-        <div className="screen-verse-countdown-wrap" data-testid="screen-verse-countdown-wrap">
-          <p className="screen-verse-message" data-testid="screen-verse-get-ready">Get ready</p>
-          <p className="screen-verse-countdown" data-testid="screen-verse-countdown">
-            {verseCountdownSecondsLeft(status, now)}
-          </p>
-        </div>
-      ) : (
-        <p className="screen-verse-message">{VERSE_SCREEN_MESSAGE}</p>
-      )}
+    <section className="screen-verse" data-testid="screen-verse">
+      <GamePointsBoxes db={db} eventId={eventId} gameId="verse" place="screen" />
+      <h1 className="screen-verse-title">{VERSE_GAME_NAME}</h1>
+      <p className="screen-verse-message">Open your packet and submit on your leader's phone.</p>
+      <p className="screen-verse-message">You can edit until Game 1 starts.</p>
+      <p className="screen-verse-count" data-testid="screen-verse-count">
+        {teamIds.filter((id) => answers[id]).length} of {teamIds.length} teams submitted
+      </p>
     </section>
   );
 }
@@ -68,9 +67,12 @@ function WelcomeScreen({ db, eventId }: { db: Db; eventId: string }) {
 function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
   const mode = useDbValue<unknown>(db, eventPath('display/screen', eventId));
   const emoji = useDbValue<unknown>(db, eventPath('games/emoji/status', eventId));
+  const emojiEndsAt = useDbValue<unknown>(db, eventPath('games/emoji/endsAt', eventId));
   const feud = useDbValue<unknown>(db, eventPath('games/family-feud/status', eventId));
+  const feudEndsAt = useDbValue<unknown>(db, eventPath('games/family-feud/endsAt', eventId));
   const verse = useDbValue<unknown>(db, eventPath('games/verse/status', eventId));
   const winners = useDbValue<unknown>(db, eventPath('games/winners', eventId));
+  const display = useDbValue<{ sideBoard?: unknown }>(db, eventPath('display', eventId));
   const online = useOnline(db);
   useDisplayWakeLock(true);
 
@@ -87,24 +89,59 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
   if (loaded && (online || shown === null) && shown !== target) setShown(target);
   const view = shown;
 
+  const showSideBoard = shouldShowSideBoard(view, display.value?.sideBoard);
+  const timerStatus = view === 'emoji' ? emoji.value : view === 'family-feud' ? feud.value : null;
+  const timerEndsAt = view === 'emoji' ? emojiEndsAt.value : view === 'family-feud' ? feudEndsAt.value : null;
+
+  const mainView = (
+    <>
+      {view === null ? <p className="screen-loading muted">Loading…</p> : null}
+      {view === 'emoji' ? <EmojiProjectorView db={db} eventId={eventId} /> : null}
+      {view === 'family-feud' ? <FeudProjectorView db={db} eventId={eventId} /> : null}
+      {view === 'verse' ? <VerseScreen db={db} eventId={eventId} /> : null}
+      {view === 'winners' ? <WinnersScreen db={db} eventId={eventId} /> : null}
+      {view === 'leaderboard' ? (
+        <div className="screen-leaderboard-wrap" data-testid="screen-leaderboard-wrap">
+          <NextGameLine db={db} eventId={eventId} />
+          <BoardView db={db} eventId={eventId} />
+        </div>
+      ) : null}
+      {view === 'welcome' ? <WelcomeScreen db={db} eventId={eventId} /> : null}
+      {view === 'blank' ? <div className="screen-blank" data-testid="screen-blank" aria-hidden="true" /> : null}
+    </>
+  );
+
   return (
     <div
       className="screen-page"
       data-testid="screen-page"
       data-view={view ?? 'loading'}
       data-online={online}
+      data-side-board={showSideBoard}
     >
       <BigScreenBrandScope>
-      <div className="screen-view" data-testid="screen-view">
-        {view === null ? <p className="screen-loading muted">Loading…</p> : null}
-        {view === 'emoji' ? <EmojiProjectorView db={db} eventId={eventId} /> : null}
-        {view === 'family-feud' ? <FeudProjectorView db={db} eventId={eventId} /> : null}
-        {view === 'verse' ? <VerseScreen db={db} status={verse.value} /> : null}
-        {view === 'winners' ? <WinnersScreen db={db} eventId={eventId} /> : null}
-        {view === 'leaderboard' ? <BoardView db={db} eventId={eventId} /> : null}
-        {view === 'welcome' ? <WelcomeScreen db={db} eventId={eventId} /> : null}
-        {view === 'blank' ? <div className="screen-blank" data-testid="screen-blank" aria-hidden="true" /> : null}
-      </div>
+        <div
+          className={'screen-view' + (showSideBoard ? ' has-side-board' : '')}
+          data-testid="screen-view"
+          data-side-board={showSideBoard}
+        >
+          {showSideBoard ? (
+            <>
+              <div className="screen-game-area" data-testid="screen-game-area">
+                {mainView}
+              </div>
+              <SideLeaderboard
+                db={db}
+                eventId={eventId}
+                timerStatus={timerStatus}
+                timerEndsAt={timerEndsAt}
+                game={view === 'emoji' || view === 'family-feud' || view === 'verse' ? view : null}
+              />
+            </>
+          ) : (
+            mainView
+          )}
+        </div>
       </BigScreenBrandScope>
       {view !== null && view !== 'blank' ? (
         <BrandChrome tone={view === 'winners' ? 'dark' : 'ivory'} />

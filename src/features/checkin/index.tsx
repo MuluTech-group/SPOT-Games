@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { PinGate } from '../auth/PinGate';
 import { toArray } from '../auth/settingsStore';
 import { QrCode } from '../../components/QrCode';
@@ -7,16 +7,24 @@ import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
 import {
   addGuest,
+  awardEarlyArrivalIfFull,
   createTeam,
+  earlyArrivalClosedPath,
+  earlyArrivalEntryId,
+  formatTeamFullMessage,
   moveGuest,
+  packetProblem,
   placeGuests,
+  readPacketCount,
   removeGuest,
   renameGuest,
   restoreGuest,
   retireBlockedReason,
   retireTeam,
   setLeader,
+  setPacketNumber,
   swapLeader,
+  type EarlyArrivalAward,
   type GuestWithId,
   type TeamWithId,
 } from '../../lib/domain/teams';
@@ -35,6 +43,10 @@ import {
   teamList,
   teamSizeOf,
 } from './checkinData';
+import { PacketEditor } from './PacketEditor';
+import TeamLabel from '../../components/TeamLabel';
+import { useNicknames } from '../../components/useNicknames';
+import { formatTeamLabel } from '../../lib/domain/nickname';
 import './checkin.css';
 
 export interface CheckinPageProps {
@@ -69,12 +81,16 @@ interface QrTarget {
 }
 
 function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
+  const placeNicknames = useNicknames(db, eventId);
   const uid = useId();
   const settingsRes = useValue<Partial<Settings>>(db, eventPath('settings', eventId));
   const teamsRaw = useValue<Record<string, Team>>(db, eventPath('teams', eventId));
   const guestsRes = useValue<Record<string, Guest>>(db, eventPath('guests', eventId));
   const leadershipRaw = useValue<Record<string, TeamLeadership>>(db, eventPath('leadership', eventId)).value;
   const scoreLogRes = useValue<Record<string, ScoreEntry>>(db, eventPath('scoreLog', eventId));
+  const closedRes = useValue<number>(db, earlyArrivalClosedPath(eventId));
+  const [online, setOnline] = useState(true);
+  useEffect(() => db.subscribeConnection(setOnline), [db]);
   const settings = settingsRes.value;
   const guestsRaw = guestsRes.value;
   const scoreLog = scoreLogRes.value;
@@ -90,6 +106,9 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   // Add-guest form state
   const [names, setNames] = useState<string[]>(['']);
   const [leaderIndex, setLeaderIndex] = useState<number | null>(null);
+  const [packetDraft, setPacketDraft] = useState('');
+  const [packetError, setPacketError] = useState<string | null>(null);
+  const packetInput = useRef<HTMLInputElement>(null);
   const [colorId, setColorId] = useState<string>('');
   const [choice, setChoice] = useState<string | null>(null); // null = follow suggestion
   const [busy, setBusy] = useState(false);
@@ -97,6 +116,86 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [qr, setQr] = useState<QrTarget | null>(null);
+  const syncingEarly = useRef(false);
+  const resyncEarly = useRef(false);
+  const inFlightMutations = useRef(0);
+  const mounted = useRef(true);
+  const [earlySyncTick, setEarlySyncTick] = useState(0);
+  const latestEarlyState = useRef({ online, closed: closedRes.value != null, db, eventId });
+
+  useEffect(() => {
+    latestEarlyState.current = { online, closed: closedRes.value != null, db, eventId };
+  }, [online, closedRes.value, db, eventId]);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  function finishMutation() {
+    inFlightMutations.current -= 1;
+    if (inFlightMutations.current === 0 && resyncEarly.current && mounted.current) {
+      resyncEarly.current = false;
+      setEarlySyncTick((n) => n + 1);
+    }
+  }
+
+  async function runMutation<T>(fn: () => Promise<T>): Promise<T> {
+    inFlightMutations.current += 1;
+    try {
+      return await fn();
+    } finally {
+      finishMutation();
+    }
+  }
+
+  // When online (including after reconnecting from offline), award early arrival
+  // points for any full team that does not yet have its fixed early-{teamId} entry.
+  // Skip while an in-page check-in/move/restore mutation is running so it does not
+  // steal the early-arrival transaction and have its notice overwritten by the form.
+  useEffect(() => {
+    if (!online || !dataLoaded || !closedRes.loaded || closedRes.value != null) {
+      return;
+    }
+    const log = scoreLog ?? {};
+    const pending = teams.filter((t) => (counts[t.id] ?? 0) >= teamSize && log[earlyArrivalEntryId(t.id)] == null);
+    if (pending.length === 0) return;
+    if (syncingEarly.current || inFlightMutations.current > 0) {
+      resyncEarly.current = true;
+      return;
+    }
+    syncingEarly.current = true;
+    resyncEarly.current = false;
+    void (async () => {
+      try {
+        for (const t of pending) {
+          const cur = latestEarlyState.current;
+          if (!mounted.current || !cur.online || cur.closed || cur.db !== db || cur.eventId !== eventId) break;
+          if (inFlightMutations.current > 0) {
+            resyncEarly.current = true;
+            break;
+          }
+          const award = await awardEarlyArrivalIfFull(db, t.id, eventId);
+          if (
+            award &&
+            mounted.current &&
+            latestEarlyState.current.db === db &&
+            latestEarlyState.current.eventId === eventId
+          ) {
+            setNotice(formatTeamFullMessage(t.name, award) + '.');
+          }
+        }
+      } finally {
+        syncingEarly.current = false;
+        if (resyncEarly.current && mounted.current) {
+          resyncEarly.current = false;
+          setEarlySyncTick((n) => n + 1);
+        }
+      }
+    })();
+  }, [online, dataLoaded, closedRes.loaded, closedRes.value, scoreLog, teams, counts, teamSize, db, eventId, earlySyncTick]);
 
   const selectedColor = colors.find((c) => c.id === colorId) ?? colors[0];
 
@@ -105,6 +204,12 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   const suggestion = placeGuests(openTeams(teams, counts, teamSize), groupSize, teamSize);
   const suggested = 'teamId' in suggestion ? suggestion.teamId : NEW_TEAM;
   const effectiveChoice = choice !== null && (choice === NEW_TEAM || teamsById.has(choice)) ? choice : suggested;
+
+  const choiceTeam = effectiveChoice === NEW_TEAM ? undefined : teamsById.get(effectiveChoice);
+  // The packet belongs to the team, so it is only asked for when the team has none yet,
+  // and not after Game 1 started, when it no longer counts.
+  const packetsLocked = useValue<unknown>(db, eventPath('games/verse/status', eventId)).value === 'locked';
+  const askPacket = leaderIndex !== null && choiceTeam?.packetNumber == null && !packetsLocked;
 
   const openCount = teams.filter((t) => (counts[t.id] ?? 0) < teamSize).length;
 
@@ -136,9 +241,21 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
       setError('Enter at least one full name.');
       return;
     }
+    const packet = askPacket && packetDraft.trim() !== '' ? Number(packetDraft) : null;
+    if (packet !== null) {
+      const problem = packetProblem(packet, teamId, teamsRaw.value, readPacketCount(settings?.packetCount));
+      if (problem) {
+        // Shown at the box, and focused, because the button is far below it on a phone.
+        setPacketError(problem);
+        packetInput.current?.focus();
+        return;
+      }
+    }
+    setPacketError(null);
     setBusy(true);
     setError(null);
     setNotice(null);
+    inFlightMutations.current += 1;
     try {
       let targetId = teamId;
       let targetName = targetId ? teamsById.get(targetId)?.name ?? '' : '';
@@ -150,25 +267,38 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
       }
       const dups: string[] = [];
       let leaderGuest: string | null = null;
+      let fullAward: EarlyArrivalAward | null = null;
       for (const e of entries) {
-        const res = await addGuest(db, e.name, targetId);
+        const res = await addGuest(db, e.name, targetId, eventId);
         if (res.possibleDuplicate) dups.push(e.name);
         if (leaderIndex === e.index) leaderGuest = res.guestId;
+        if (res.earlyArrival) fullAward = res.earlyArrival;
       }
       if (leaderGuest) await makeLeader(targetId, leaderGuest);
-      setWarnings(dups.map((n) => 'Possible duplicate: "' + n + '" is already checked in.'));
-      setNotice(
+      const newWarnings = dups.map((n) => 'Possible duplicate: "' + n + '" is already checked in.');
+      if (leaderGuest && packet !== null) {
+        try {
+          await setPacketNumber(db, targetId, packet, eventId);
+        } catch (err) {
+          // The guests are checked in already, so only the packet has to be entered again.
+          newWarnings.push((err instanceof Error ? err.message : String(err)) + ' Add the packet again for ' + targetName + '.');
+        }
+      }
+      setWarnings(newWarnings);
+      const baseNotice =
         'Checked in ' + entries.length + (entries.length === 1 ? ' guest' : ' guests') +
-          ' on ' + targetName + '.',
-      );
+          ' on ' + targetName + '.';
+      setNotice(fullAward ? baseNotice + ' ' + formatTeamFullMessage(targetName, fullAward) + '.' : baseNotice);
       const team = await db.get<Team>(eventPath('teams/' + targetId, eventId));
       if (team?.leaderGuestId) setQr({ teamId: targetId });
       setNames(['']);
       setLeaderIndex(null);
+      setPacketDraft('');
       setChoice(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
+      finishMutation();
       setBusy(false);
     }
   }
@@ -272,6 +402,30 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
             </li>
           ))}
         </ol>
+        {askPacket ? (
+          <div className="checkin-packet-new">
+            <label htmlFor={uid + '-packet'}>Packet number the leader drew (optional)</label>
+            <input
+              id={uid + '-packet'}
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              ref={packetInput}
+              value={packetDraft}
+              onChange={(e) => {
+                setPacketDraft(e.target.value);
+                setPacketError(null);
+              }}
+              aria-invalid={packetError !== null}
+              aria-describedby={packetError ? uid + '-packet-error' : undefined}
+            />
+            {packetError ? (
+              <p className="checkin-warning" role="alert" id={uid + '-packet-error'}>
+                {packetError}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         <button type="button" onClick={addNameField} disabled={names.length >= MAX_GROUP_SIZE}>
           Add another
         </button>
@@ -322,7 +476,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
                     />
                     <span className="checkin-swatch" style={{ backgroundColor: color?.hex ?? '#ccc' }} aria-hidden="true" />
                     <span>
-                      {t.name} {count}/{teamSize}
+                      <TeamLabel team={t} nickname={placeNicknames.of(t.id)} on={placeNicknames.on} staff /> {count}/{teamSize}
                       {full ? ' (full)' : ''}
                       {suggested === t.id ? ' - suggested' : ''}
                     </span>
@@ -354,6 +508,8 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
 
       {qrTeam ? (
         <TeamQrPanel
+          db={db}
+          eventId={eventId}
           team={qrTeam}
           leadership={leadershipRaw?.[qrTeam.id] ?? null}
           guestsRaw={guestsRaw}
@@ -392,6 +548,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         onShowQr={(teamId) => setQr({ teamId })}
         onLeader={makeLeader}
         onError={setError}
+        runMutation={runMutation}
       />
     </section>
   );
@@ -403,6 +560,8 @@ function labelFor(team: TeamWithId | undefined, counts: Record<string, number>, 
 }
 
 function TeamQrPanel({
+  db,
+  eventId,
   team,
   leadership,
   guestsRaw,
@@ -412,6 +571,8 @@ function TeamQrPanel({
   onPrint,
   onClose,
 }: {
+  db: Db;
+  eventId: string;
   team: TeamWithId;
   leadership: TeamLeadership | null;
   guestsRaw: Record<string, Guest> | null;
@@ -421,23 +582,25 @@ function TeamQrPanel({
   onPrint: () => void;
   onClose: () => void;
 }) {
+  const qrNicknames = useNicknames(db, eventId);
   const link = teamLink(team.code);
   const color = colorOf(colors, team.color);
   const hasLeader = Boolean(effectiveLeaderId(team, leadership, guestsRaw));
   return (
     <section className="checkin-card checkin-qr" aria-label={'Team QR for ' + team.name} data-testid="qr-panel">
       <h2>
-        {team.name} {count}/{teamSize}
+        <TeamLabel team={team} nickname={qrNicknames.of(team.id)} on={qrNicknames.on} staff /> {count}/{teamSize}
       </h2>
       {color ? (
         <p className="checkin-qr-color">
           <span className="checkin-swatch" style={{ backgroundColor: color.hex }} aria-hidden="true" /> {color.name}
         </p>
       ) : null}
+      <PacketEditor key={team.id} db={db} eventId={eventId} team={team} />
       {hasLeader ? (
         <div className="print-card" data-testid="print-card">
           <p className="print-card-title">SPOT Games</p>
-          <p className="print-card-team">{team.name}</p>
+          <p className="print-card-team"><TeamLabel team={team} nickname={qrNicknames.of(team.id)} on={qrNicknames.on} staff /></p>
           {color ? (
             <p className="print-card-color">
               <span className="checkin-swatch" style={{ backgroundColor: color.hex }} aria-hidden="true" /> Color: {color.name}
@@ -500,6 +663,7 @@ function TeamsOverview({
   colors: TeamColor[];
   onShowQr: (teamId: string) => void;
 }) {
+  const overviewNicknames = useNicknames(db, eventId);
   const [confirmRetire, setConfirmRetire] = useState<string | null>(null);
   const [retireMessage, setRetireMessage] = useState<string | null>(null);
 
@@ -532,10 +696,11 @@ function TeamsOverview({
               <li key={t.id} data-testid={'team-' + t.name}>
                 <div className="checkin-team-head">
                   <span className="checkin-swatch" style={{ backgroundColor: color?.hex ?? '#ccc' }} aria-hidden="true" />
-                  <strong>{t.name}</strong> {count}/{teamSize}
+                  <strong><TeamLabel team={t} nickname={overviewNicknames.of(t.id)} on={overviewNicknames.on} staff /></strong> {count}/{teamSize}
                   {count >= teamSize ? ' (full)' : ''}
                 </div>
                 <div className="muted">Leader: {leader ? leader.fullName : 'none'}</div>
+                <PacketEditor db={db} eventId={eventId} team={t} />
                 {members.length > 0 ? (
                   <div className="checkin-team-members">{members.map((m) => m.fullName + (m.id === leaderId ? ' (leader)' : '')).join(', ')}</div>
                 ) : null}
@@ -605,6 +770,7 @@ function GuestList({
   onShowQr,
   onLeader,
   onError,
+  runMutation,
 }: {
   db: Db;
   eventId: string;
@@ -618,6 +784,7 @@ function GuestList({
   onShowQr: (teamId: string) => void;
   onLeader: (teamId: string, guestId: string) => Promise<void>;
   onError: (msg: string | null) => void;
+  runMutation: <T>(fn: () => Promise<T>) => Promise<T>;
 }) {
   const uid = useId();
   const [query, setQuery] = useState('');
@@ -625,6 +792,9 @@ function GuestList({
   const [showAll, setShowAll] = useState(false);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  /** Guest who was just made leader of a team without a packet: ask for the number they drew. */
+  const [packetFor, setPacketFor] = useState<string | null>(null);
+  const packetsLocked = useValue<unknown>(db, eventPath('games/verse/status', eventId)).value === 'locked';
   // The last removal is kept in sessionStorage so "Undo removal of ..." survives
   // leaving /checkin and coming back (client-side navigation or reload).
   const undoKey = 'spot-checkin-last-removed:' + eventId;
@@ -640,7 +810,8 @@ function GuestList({
       ? lastRemoved
       : null;
   const [message, setMessage] = useState<string | null>(null);
-  const matches = searchGuests(guests, query);
+  const guestNicknames = useNicknames(db, eventId);
+  const matches = searchGuests(guests, query, (id) => (guestNicknames.on ? guestNicknames.of(id) : null));
   const limited = !query.trim() && !showAll && matches.length > GUEST_LIST_LIMIT;
   const shown = limited ? matches.slice(0, GUEST_LIST_LIMIT) : matches;
 
@@ -679,13 +850,16 @@ function GuestList({
     const lastRemoved = undoTarget;
     try {
       onError(null);
-      const r = await restoreGuest(db, lastRemoved.id, eventId);
+      const r = await runMutation(() => restoreGuest(db, lastRemoved.id, eventId));
       // A former leader comes back as a normal member; when they are back on
       // their team, staff are reminded they can choose the leader again.
-      setMessage(
+      const baseMsg =
         r.wasLeader && r.teamId
           ? lastRemoved.name + ' was put back. Choose the leader again if needed.'
-          : lastRemoved.name + ' was put back.',
+          : lastRemoved.name + ' was put back.';
+      const restoredTeam = r.teamId ? teamsById.get(r.teamId)?.name : undefined;
+      setMessage(
+        r.earlyArrival && restoredTeam ? baseMsg + ' ' + formatTeamFullMessage(restoredTeam, r.earlyArrival) + '.' : baseMsg,
       );
       setLastRemoved(null);
     } catch (err) {
@@ -698,7 +872,11 @@ function GuestList({
     if (!target || target === g.teamId) return;
     try {
       onError(null);
-      await moveGuest(db, g.id, target);
+      const moved = await runMutation(() => moveGuest(db, g.id, target, eventId));
+      if (moved.earlyArrival) {
+        const targetName = teamsById.get(target)?.name ?? 'Team';
+        setMessage(formatTeamFullMessage(targetName, moved.earlyArrival) + '.');
+      }
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err));
     }
@@ -708,6 +886,7 @@ function GuestList({
     try {
       onError(null);
       await onLeader(g.teamId, g.id);
+      setPacketFor(!packetsLocked && teamsById.get(g.teamId)?.packetNumber == null ? g.id : null);
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err));
     }
@@ -777,11 +956,14 @@ function GuestList({
                     </form>
                   ) : (
                     <>
-                      <strong>{g.fullName}</strong> <span className="muted">{team ? team.name : 'no team'}</span>
+                      <strong>{g.fullName}</strong> <span className="muted">{team ? <TeamLabel team={team} nickname={guestNicknames.of(team.id)} on={guestNicknames.on} staff /> : 'no team'}</span>
                       {isLeader ? <span className="checkin-leader-tag">Leader</span> : null}
                     </>
                   )}
                 </div>
+                {packetFor === g.id && isLeader && team ? (
+                  <PacketEditor db={db} eventId={eventId} team={team} startOpen onDone={() => setPacketFor(null)} />
+                ) : null}
                 <div className="checkin-guest-actions">
                   <label className="sr-only" htmlFor={uid + '-move-' + g.id}>
                     Move {g.fullName} to team
@@ -796,7 +978,7 @@ function GuestList({
                       .filter((t) => t.id !== g.teamId)
                       .map((t) => (
                         <option key={t.id} value={t.id}>
-                          {t.name} ({counts[t.id] ?? 0}/{teamSize})
+                          {formatTeamLabel(t, guestNicknames.of(t.id), { on: guestNicknames.on, staff: true })} ({counts[t.id] ?? 0}/{teamSize})
                         </option>
                       ))}
                   </select>

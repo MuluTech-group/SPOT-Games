@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { createMemoryDb } from '../../lib/db/memoryDb';
 import { db as appDb, EVENT_ID as APP_EVENT_ID } from '../../lib/db';
 import type { Db } from '../../lib/db/types';
 import { seedDemoEvent } from '../../lib/domain/seed';
+import { setSimplePoints } from '../../test/simplePoints';
 import { undoScore } from '../../lib/domain/score';
 import { hashPin, markUnlocked } from '../auth/pin';
 import type { ScoreEntry } from '../../lib/domain/types';
@@ -13,12 +14,13 @@ import GameArea from '../team-page/GameArea';
 import { gamePanels } from '../team-page/gamePanels';
 import {
   FAKE_EMOJI_QUESTIONS,
+  emojiGamePath,
   phaseOf,
   emojiTimerSeconds,
   levelScoring,
   validateEmojiContent,
 } from './emojiData';
-import { endTimeEarly, lockQuestion, nextQuestion, openQuestion, revealQuestion, submitAnswer } from './emojiGame';
+import { endTimeEarly, lockQuestion, nextQuestion, openQuestion, pressMainButton, revealQuestion, submitAnswer } from './emojiGame';
 import EmojiHostPage from './index';
 import EmojiPanel from '../emoji-panel';
 
@@ -31,6 +33,7 @@ let teamIds: string[];
 async function setup() {
   db = createMemoryDb();
   await seedDemoEvent(db, { teams: 3, eventId: EVENT });
+  await setSimplePoints(db, EVENT);
   teamIds = Object.keys((await db.get<Record<string, unknown>>(base + '/teams')) ?? {}).sort();
   await db.set(base + '/content/emoji', FAKE_EMOJI_QUESTIONS);
   await db.set(base + '/scoreLog', null);
@@ -102,8 +105,8 @@ describe('settings lookups', () => {
     expect(levelScoring(scoring, 'medium').points).toBe(2);
     expect(levelScoring(scoring, 'hard').points).toBe(3);
     expect(levelScoring(scoring, 'extreme').points).toBe(5);
-    expect(emojiTimerSeconds(await db.get(base + '/settings/timers'))).toBe(20);
-    expect(emojiTimerSeconds({ timers: [{ id: 'x', name: 'Emoji puzzle', seconds: 35 }] })).toBe(35);
+    expect(emojiTimerSeconds(await db.get(base + '/settings/timers'), 'easy')).toBe(20);
+    expect(emojiTimerSeconds({ timers: [{ id: 'x', name: 'Emoji puzzle', seconds: 35 }] }, 'easy')).toBe(35);
   });
 });
 
@@ -139,7 +142,7 @@ describe('activities added by hand on Score settings', () => {
   it('keeps the default points without any activity', () => {
     expect(levelScoring(null, 'riddle').points).toBe(3);
     expect(levelScoring(null, 'orthodox').points).toBe(3);
-    expect(levelScoring(null, 'easy').points).toBe(0);
+    expect(levelScoring(null, 'easy').points).toBe(2);
   });
 });
 
@@ -276,7 +279,7 @@ describe('lock-in rules', () => {
     await openQuestion(db, EVENT, 'fake-1', 1000);
     expect(await submitAnswer(db, EVENT, 'fake-1', teamIds[0], 'C', () => 2000)).toBe('saved');
     expect(await submitAnswer(db, EVENT, 'fake-1', teamIds[0], 'A', () => 3000)).toBe('already-answered');
-    expect(await db.get(base + '/submissions/emoji/fake-1/' + teamIds[0])).toEqual({ choice: 'C', at: 2000 });
+    expect(await db.get(base + '/submissions/emoji/fake-1/' + teamIds[0])).toEqual({ choice: 'C', at: 2000, submittedAt: 2000 });
   });
 
   it('rejects answers after the timer ends', async () => {
@@ -313,7 +316,7 @@ describe('leader panel', () => {
     expect(gamePanels.map((p) => p.id)).toContain('emoji');
   });
 
-  it('locks in the first tap and shows the result after reveal', async () => {
+  it('locks after Submit and shows the result after reveal', async () => {
     const user = userEvent.setup();
     await openQuestion(db, EVENT, 'fake-1');
     render(<EmojiPanel team={team()} eventId={EVENT} db={db} />);
@@ -321,7 +324,8 @@ describe('leader panel', () => {
     const buttons = within(group).getAllByRole('button');
     expect(buttons).toHaveLength(4);
     await user.click(buttons[0]); // A, correct
-    expect(await screen.findByText('Answer locked in')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Submit answer A' }));
+    expect(await screen.findByText('Your answer is in.')).toBeInTheDocument();
     expect(within(group).getAllByRole('button').every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
     await user.click(buttons[1]);
     expect(await db.get<{ choice: string }>(base + '/submissions/emoji/fake-1/' + teamIds[0])).toMatchObject({ choice: 'A' });
@@ -331,7 +335,7 @@ describe('leader panel', () => {
       await revealQuestion(db, EVENT);
     });
     const result = await screen.findByTestId('emoji-panel-result');
-    expect(await within(result).findByText(/Correct! You earned 1 point/)).toBeInTheDocument();
+    expect(await within(result).findByText('Correct! +1 point')).toBeInTheDocument();
   });
 
   it('stays visible on the team page while locked and after reveal, and hides when closed', async () => {
@@ -340,6 +344,7 @@ describe('leader panel', () => {
     const appBase = 'events/' + EVENT_ID;
     await appDb.set('events', null);
     await seedDemoEvent(appDb, { teams: 3, eventId: EVENT_ID });
+    await setSimplePoints(appDb, EVENT_ID);
     await appDb.set(appBase + '/content/emoji', FAKE_EMOJI_QUESTIONS);
     const id = Object.keys((await appDb.get<Record<string, unknown>>(appBase + '/teams')) ?? {}).sort()[0];
     render(<GameArea team={{ ...team(), id }} eventId={EVENT_ID} db={appDb} />);
@@ -496,4 +501,76 @@ describe('T48 answer clock tolerance (architect check)', () => {
     expect(isAnswerInTime({ choice: 'A', at: 9_800 }, st)).toBe(true);
     expect(isAnswerInTime({ choice: 'A', at: 8_999 }, st)).toBe(false);
   });
+
+  it('two host devices: a tap on host B within 2s is disabled and refused, End time early works after 2s, and 0:00 auto-lock still works', async () => {
+    const pinHash = await hashPin('2468');
+    await db.update(base + '/settings', { staffPinHash: pinHash });
+    markUnlocked(pinHash);
+    await db.update(emojiGamePath(EVENT), {
+      status: { status: 'shown', state: 'open' },
+      currentQuestionId: 'fake-1',
+      countdownEndsAt: null,
+      stepChangedAt: null,
+    });
+
+    const hostA = render(
+      <MemoryRouter initialEntries={['/host/emoji']}>
+        <EmojiHostPage db={db} eventId={EVENT} />
+      </MemoryRouter>,
+    );
+    const hostB = render(
+      <MemoryRouter initialEntries={['/host/emoji']}>
+        <EmojiHostPage db={db} eventId={EVENT} />
+      </MemoryRouter>,
+    );
+    const btnA = (await within(hostA.container).findByTestId('emoji-main-button')) as HTMLButtonElement;
+    const btnB = (await within(hostB.container).findByTestId('emoji-main-button')) as HTMLButtonElement;
+    await waitFor(() => {
+      expect(btnA).toHaveTextContent('Start answers');
+      expect(btnB).toHaveTextContent('Start answers');
+      expect(btnA).toBeEnabled();
+      expect(btnB).toBeEnabled();
+    });
+
+    // Host A taps Start answers.
+    fireEvent.click(btnA);
+    await waitFor(async () => {
+      const g = await db.get<Record<string, unknown>>(emojiGamePath(EVENT));
+      expect(g?.status).toBe('open');
+    });
+
+    // Both host devices show "End time early" and disable the main button for 2 seconds.
+    await waitFor(() => {
+      expect(btnA).toHaveTextContent('End time early');
+      expect(btnB).toHaveTextContent('End time early');
+      expect(btnA).toBeDisabled();
+      expect(btnB).toBeDisabled();
+    });
+
+    // Even if a tap still gets through host B at 100ms, 300ms or 600ms, the transaction refuses it.
+    const rawOpen = (await db.get<Record<string, unknown>>(emojiGamePath(EVENT))) ?? {};
+    const openedAt = rawOpen.stepChangedAt as number;
+    expect(typeof openedAt).toBe('number');
+    for (const delay of [100, 300, 600, 1999]) {
+      const res = await pressMainButton(db, EVENT, openedAt + delay, { status: 'open', questionId: 'fake-1' });
+      expect(res.ok).toBe(false);
+      expect(res.message).toMatch(/already moved on/i);
+      const cur = await db.get<Record<string, unknown>>(emojiGamePath(EVENT));
+      expect(cur?.status).toBe('open');
+    }
+
+    // Automatic lock at 0:00 still works (effectivePhase becomes 'locked' when endsAt is reached).
+    const { effectivePhase, normalizeGameState } = await import('./emojiData');
+    expect(effectivePhase(normalizeGameState(rawOpen), rawOpen.endsAt as number)).toBe('locked');
+
+    // After 2 seconds, host B's button re-enables and "End time early" works.
+    await waitFor(() => expect(btnB).toBeEnabled(), { timeout: 3000 });
+    fireEvent.click(btnB);
+    await waitFor(async () => {
+      const cur = await db.get<Record<string, unknown>>(emojiGamePath(EVENT));
+      expect(cur?.status).toEqual({ status: 'locked', state: 'open' });
+    });
+    hostA.unmount();
+    hostB.unmount();
+  }, 10000);
 });

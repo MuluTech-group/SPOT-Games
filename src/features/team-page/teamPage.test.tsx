@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HOW_TO_PLAY } from './howToPlay';
 import { act, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { createMemoryDb } from '../../lib/db/memoryDb';
@@ -237,8 +238,8 @@ describe('game panel registry', () => {
   it('only renders panels whose own game is open', async () => {
     const db = createMemoryDb();
     const panels: GamePanelEntry[] = [
-      { id: 'alpha', label: 'Alpha', Panel: () => <p>Alpha panel</p> },
-      { id: 'demo', label: 'Demo game', Panel: DemoPanel },
+      { id: 'alpha', label: 'Alpha', Panel: () => <p>Alpha panel</p>, howToPlay: HOW_TO_PLAY.demo },
+      { id: 'demo', label: 'Demo game', Panel: DemoPanel, howToPlay: HOW_TO_PLAY.demo },
     ];
     await db.set(base + '/games/alpha/status', { open: true });
     render(<GameArea team={demoTeam} eventId={EVENT} db={db} panels={panels} />);

@@ -47,9 +47,9 @@ export default function HomePage({ db = appDb, eventId = EVENT_ID }: HomePagePro
             <li><Link to="/host">Host</Link></li>
             <li><Link to="/host/questions">Question board</Link></li>
             <li><Link to="/host/emoji">Emoji puzzles</Link></li>
-            <li><Link to="/host/verse">Scrambled verse</Link></li>
+            <li><Link to="/host/verse">Unscramble the verse</Link></li>
             <li><Link to="/host/family-feud">Family Feud</Link></li>
-            <li><Link to="/earlybird">Early bird</Link></li>
+            <li><Link to="/earlybird">Early arrival</Link></li>
             <li><Link to="/host/ready">Ready for tonight</Link></li>
             <li><Link to="/host/rehearsal">Rehearsal mode</Link></li>
             <li><Link to="/help">Help</Link></li>

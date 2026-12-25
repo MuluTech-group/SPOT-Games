@@ -1,506 +1,404 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { AppRoutes } from '../../routes';
-import { db } from '../../lib/db';
-import { EVENT_ID } from '../../lib/db/event';
-import { defaultSettings, seedDemoEvent } from '../../lib/domain/seed';
+import { createMemoryDb } from '../../lib/db/memoryDb';
+import type { Db } from '../../lib/db/types';
+import { defaultSettings } from '../../lib/domain/seed';
 import { computeTotals } from '../../lib/domain/score';
+import { PACKET_LOCKED_MESSAGE, setPacketNumber } from '../../lib/domain/teams';
 import type { ScoreEntry, Team } from '../../lib/domain/types';
+import { clearWordListMemoryCache } from '../../lib/domain/wordLists';
 import { hashPin, markUnlocked } from '../auth/pin';
+import EmojiHostPage from '../emoji-host';
+import { FAKE_EMOJI_QUESTIONS } from '../emoji-host/emojiData';
+import { startGame, startPractice } from '../emoji-host/emojiGame';
+import GameArea from '../team-page/GameArea';
+import type { WithId } from '../team-page/teamPageData';
+import VerseHostPage from '../verse-host';
+import VersePanel from './index';
+import VerseResult from './VerseResult';
 import {
-  FAKE_VERSE,
-  applyPenalty,
-  arrivalPlaces,
-  suggestedPoints,
-  undoApproval,
-  approveSubmission,
-  compareVerseText,
-  formatArrivalPlace,
-  verseDraftKey,
-  parseContentJson,
-  referencesMatch,
-  rejectSubmission,
+  FAKE_VERSES,
+  VERSE_LOCKED_MESSAGE,
+  isVerseCorrect,
+  lockVerse,
+  openVerse,
+  overruleVerse,
+  readVerses,
+  saveVerseDraft,
   submitVerse,
-  flattenSubmissions,
-  undoPenalty,
+  verseForPacket,
   versePoints,
-  type VerseSubmission,
+  type VerseItem,
 } from './verseData';
 
-const base = 'events/' + EVENT_ID;
-const PIN = '2468';
+const EVENT = 'verse-test';
+const base = 'events/' + EVENT;
+const [RUTH, PSALM] = FAKE_VERSES;
 
-type Log = Record<string, ScoreEntry>;
-type Subs = Record<string, VerseSubmission>;
+let db: Db;
 
-async function unlock() {
-  const hash = await hashPin(PIN);
-  await db.update(base + '/settings', { staffPinHash: hash });
-  markUnlocked(hash);
+function makeTeam(n: number): Team {
+  return {
+    color: 'red',
+    number: n,
+    teamNumber: n,
+    packetNumber: n,
+    name: 'Team ' + n + ' Red',
+    code: 'CODE' + n,
+    leaderGuestId: null,
+    createdAt: n,
+  };
 }
 
-async function log(): Promise<Log> {
-  return (await db.get<Log>(base + '/scoreLog')) ?? {};
-}
-async function subs(): Promise<Subs> {
-  return flattenSubmissions(await db.get<unknown>(base + '/submissions/verse')) as Subs;
+const team1: WithId<Team> = { ...makeTeam(1), id: 't1' };
+
+async function addTeams(count: number) {
+  await db.set(base + '/teams', Object.fromEntries(Array.from({ length: count }, (_, i) => ['t' + (i + 1), makeTeam(i + 1)])));
 }
 
-let teamA: { id: string; team: Team };
-let teamB: { id: string; team: Team };
+function answerOf(verse: VerseItem, changes: Partial<VerseItem> = {}) {
+  const { book, chapter, verse: number, text } = { ...verse, ...changes };
+  return { book, chapter, verse: number, text };
+}
+
+async function log(): Promise<ScoreEntry[]> {
+  return Object.values((await db.get<Record<string, ScoreEntry>>(base + '/scoreLog')) ?? {});
+}
+async function totals() {
+  return computeTotals(await log());
+}
 
 beforeEach(async () => {
   sessionStorage.clear();
   localStorage.clear();
-  await db.set('events', null);
-  await db.set(base + '/settings', defaultSettings());
-  await seedDemoEvent(db, { teams: 4, eventId: EVENT_ID });
-  await db.set(base + '/scoreLog', null);
-  const teams = (await db.get<Record<string, Team>>(base + '/teams')) ?? {};
-  const entries = Object.entries(teams).map(([id, team]) => ({ id, team }));
-  teamA = entries[0];
-  teamB = entries[1];
-  await db.set(base + '/content/verse', FAKE_VERSE);
-  await db.set(base + '/games/verse/status', 'open');
+  clearWordListMemoryCache();
+  db = createMemoryDb();
+  const hash = await hashPin('2468');
+  await db.set(base + '/settings', { ...defaultSettings(), staffPinHash: hash });
+  markUnlocked(hash);
+  await db.set(base + '/content/verse', FAKE_VERSES);
+  await db.set(base + '/content/emoji', FAKE_EMOJI_QUESTIONS);
+  await addTeams(4);
 });
 
-function renderAt(path: string) {
-  return render(
-    <MemoryRouter initialEntries={[path]}>
-      <AppRoutes />
-    </MemoryRouter>,
-  );
-}
-
-describe('reference matcher (fake verse)', () => {
-  const ref = FAKE_VERSE.reference; // "Fake 1:1"
-
-  it('accepts the same reference and case differences', () => {
-    expect(referencesMatch('Fake 1:1', ref)).toBe(true);
-    expect(referencesMatch('fake 1:1', ref)).toBe(true);
-    expect(referencesMatch('FAKE 1:1', ref)).toBe(true);
+describe('packets', () => {
+  it('go around the list of verses', () => {
+    const ten = Array.from({ length: 10 }, (_, i) => ({ ...RUTH, number: i + 1 }));
+    expect([1, 10, 11, 30].map((packet) => verseForPacket(packet, ten)?.number)).toEqual([1, 10, 1, 10]);
+    expect(verseForPacket(null, ten)).toBeNull();
+    expect(verseForPacket(3, [])).toBeNull();
   });
 
-  it('accepts punctuation differences and a missing colon', () => {
-    expect(referencesMatch('fake 1 1', ref)).toBe(true);
-    expect(referencesMatch('Fake. 1:1', ref)).toBe(true);
-    expect(referencesMatch('  Fake 1 : 1 ', ref)).toBe(true);
-    expect(referencesMatch('Fake 1.1', ref)).toBe(true);
-  });
-
-  it('accepts the full name and common abbreviations of real book names', () => {
-    expect(referencesMatch('Genesis 1:1', 'Gen 1:1')).toBe(true);
-    expect(referencesMatch('gen 1 1', 'Genesis 1:1')).toBe(true);
-    expect(referencesMatch('GEN. 1:1', 'genesis 1:1')).toBe(true);
-    expect(referencesMatch('Ps 23:1', 'Psalm 23:1')).toBe(true);
-    expect(referencesMatch('1 Cor 13:4', '1 Corinthians 13:4')).toBe(true);
-    expect(referencesMatch('Jn 3:16', 'John 3:16')).toBe(true);
-  });
-
-  it('rejects a wrong chapter or verse', () => {
-    expect(referencesMatch('Fake 1:2', ref)).toBe(false);
-    expect(referencesMatch('Fake 2:1', ref)).toBe(false);
-    expect(referencesMatch('Genesis 1:2', 'Genesis 1:1')).toBe(false);
-    expect(referencesMatch('Genesis 2:1', 'Gen 1:1')).toBe(false);
-  });
-
-  it('rejects a different book, a missing verse number and empty input', () => {
-    expect(referencesMatch('Other 1:1', ref)).toBe(false);
-    expect(referencesMatch('Fake 1', ref)).toBe(false);
-    expect(referencesMatch('', ref)).toBe(false);
-    expect(referencesMatch('Exodus 1:1', 'Genesis 1:1')).toBe(false);
+  it('reads stored verses in number order, without broken ones', () => {
+    expect(readVerses([PSALM, null, { ...RUTH, chapter: 40 }, RUTH]).map((v) => v.number)).toEqual([1, 2]);
+    expect(readVerses({ 3: PSALM })).toHaveLength(1);
+    // The shape of the first version of the game has no numbered verses.
+    expect(readVerses({ reference: 'Fake 1:1', text: 'lorem' })).toEqual([]);
   });
 });
 
-describe('content import', () => {
-  it('parses valid JSON and rejects bad input', () => {
-    expect(parseContentJson(JSON.stringify(FAKE_VERSE))).toEqual(FAKE_VERSE);
-    expect(() => parseContentJson('nope')).toThrow();
-    expect(() => parseContentJson('{"reference":"Fake 1:1"}')).toThrow();
-  });
-});
+describe('scoring', () => {
+  it('gives 10, 2 or 0 points, and a team that edits is scored on its last answer', async () => {
+    expect(versePoints(null)).toEqual({ correct: 10, tried: 2 });
+    await openVerse(db, EVENT);
+    expect(await submitVerse(db, 't1', answerOf(RUTH, { text: 'wrong words' }), EVENT)).toEqual({ ok: true });
+    await submitVerse(db, 't1', answerOf(RUTH), EVENT);
+    await submitVerse(db, 't2', answerOf(PSALM), EVENT);
+    await submitVerse(db, 't2', answerOf(PSALM, { text: 'wrong words' }), EVENT);
+    // Packet 3 has the first verse again.
+    await submitVerse(db, 't3', answerOf(RUTH), EVENT);
+    expect(await log()).toEqual([]);
 
-describe('verse points', () => {
-  it('reads first 10, second 5 and penalty -2 from default scoring settings', () => {
-    expect(versePoints(defaultSettings().scoring)).toEqual({ first: 10, second: 5, penalty: -2 });
-    expect(versePoints(null)).toEqual({ first: 10, second: 5, penalty: -2 });
-  });
-});
-
-describe('submissions', () => {
-  it('a team cannot have two pending submissions; a rejected team can resubmit', async () => {
-    const first = await submitVerse(db, { teamId: teamA.id, reference: 'Fake 1:1', text: 'lorem ipsum', eventId: EVENT_ID });
-    expect(first.ok).toBe(true);
-    const second = await submitVerse(db, { teamId: teamA.id, reference: 'Fake 1:1', text: 'again', eventId: EVENT_ID });
-    expect(second.ok).toBe(false);
-    expect(Object.keys(await subs())).toHaveLength(1);
-
-    const id = (first as { id: string }).id;
-    expect((await rejectSubmission(db, id, EVENT_ID)).ok).toBe(true);
-    const third = await submitVerse(db, { teamId: teamA.id, reference: 'Fake 1:1', text: 'retry', eventId: EVENT_ID });
-    expect(third.ok).toBe(true);
-    expect(Object.keys(await subs())).toHaveLength(2);
+    await lockVerse(db, EVENT);
+    expect(await totals()).toEqual({ t1: 10, t2: 2, t3: 10 });
   });
 
-  it('refuses submissions while the game is closed', async () => {
+  it('Game 1 locks and scores 30 teams once, also with two devices or a double tap', async () => {
+    await addTeams(30);
+    await openVerse(db, EVENT);
+    for (let i = 1; i <= 30; i++) await submitVerse(db, 't' + i, answerOf(i % 2 ? RUTH : PSALM), EVENT);
+    const now = db.now();
+    const starts = await Promise.all([startGame(db, EVENT, now), startGame(db, EVENT, now), startGame(db, EVENT, now)]);
+    expect(starts.filter((r) => r.ok)).toHaveLength(1);
+    expect(starts.find((r) => r.ok)?.message).toContain('30 of 30 answers correct');
+    await lockVerse(db, EVENT);
+    expect(await db.get(base + '/games/verse')).toMatchObject({ status: 'locked', scored: true });
+    expect(await log()).toHaveLength(30);
+    expect(new Set(Object.values(await totals()))).toEqual(new Set([10]));
+  });
+
+  it('a practice question does not lock the verse', async () => {
+    await openVerse(db, EVENT);
+    await submitVerse(db, 't1', answerOf(RUTH), EVENT);
+    expect((await startPractice(db, EVENT)).ok).toBe(true);
+    expect(await db.get(base + '/games/verse/status')).toBe('open');
+    expect(await log()).toEqual([]);
+  });
+
+  it('does nothing when the verse was never opened, but scores one that was closed with answers', async () => {
+    await lockVerse(db, EVENT);
+    expect(await db.get(base + '/games/verse')).toBeNull();
+    await openVerse(db, EVENT);
+    await submitVerse(db, 't1', answerOf(RUTH), EVENT);
     await db.set(base + '/games/verse/status', 'closed');
-    const r = await submitVerse(db, { teamId: teamA.id, reference: 'Fake 1:1', text: 'x', eventId: EVENT_ID });
-    expect(r.ok).toBe(false);
+    await lockVerse(db, EVENT);
+    expect(await totals()).toEqual({ t1: 10 });
   });
 
-  it('two teams submitting in order get 10 and 5 once approved; approving twice is blocked', async () => {
-    const a = await submitVerse(db, { teamId: teamA.id, reference: 'Fake 1:1', text: 'lorem ipsum', at: 1000, eventId: EVENT_ID });
-    const b = await submitVerse(db, { teamId: teamB.id, reference: 'fake 1 1', text: 'lorem ipsum dolor', at: 2000, eventId: EVENT_ID });
-    const idA = (a as { id: string }).id;
-    const idB = (b as { id: string }).id;
+  it('needs the right reference, unless the setting is off, and accepts the other numbering', async () => {
+    const at = 1;
+    const wrong = { ...answerOf(PSALM), chapter: 12, at };
+    const other = { ...answerOf(PSALM), chapter: 11, at };
+    expect(isVerseCorrect(wrong, PSALM, true)).toBe(false);
+    expect(isVerseCorrect(wrong, PSALM, false)).toBe(true);
+    expect(isVerseCorrect(other, PSALM, true)).toBe(true);
 
-    expect((await approveSubmission(db, idA, 10, EVENT_ID)).ok).toBe(true);
-    expect((await approveSubmission(db, idB, 5, EVENT_ID)).ok).toBe(true);
-    const again = await approveSubmission(db, idA, 10, EVENT_ID);
-    expect(again.ok).toBe(false);
-    expect((await rejectSubmission(db, idB, EVENT_ID)).ok).toBe(false);
-
-    const entries = Object.values(await log()).filter((e) => e.categoryId === 'games' && e.activityId.startsWith('verse-'));
-    expect(entries).toHaveLength(2);
-    expect(entries.every((e) => e.categoryId === 'games')).toBe(true);
-    const totals = computeTotals(await log());
-    expect(totals[teamA.id]).toBe(10);
-    expect(totals[teamB.id]).toBe(5);
-    const s = await subs();
-    expect(s[idA]).toMatchObject({ status: 'approved', awardedPoints: 10 });
-    expect(s[idB]).toMatchObject({ status: 'approved', awardedPoints: 5 });
+    await openVerse(db, EVENT);
+    await submitVerse(db, 't2', wrong, EVENT);
+    await lockVerse(db, EVENT);
+    expect(await totals()).toEqual({ t2: 2 });
+    await db.set(base + '/settings/verseReferenceRequired', false);
+    await openVerse(db, EVENT);
+    await lockVerse(db, EVENT);
+    expect(await totals()).toEqual({ t2: 10 });
   });
 
-  it('penalty entry (-2) is in the score log and can be undone', async () => {
-    const r = await applyPenalty(db, teamA.id, -2, EVENT_ID);
-    const id = (r as { scoreEntryId: string }).scoreEntryId;
-    let l = await log();
-    expect(l[id]).toMatchObject({ teamId: teamA.id, points: -2, categoryId: 'games', undone: false });
-    expect(computeTotals(l)[teamA.id]).toBe(-2);
-    await undoPenalty(db, id, EVENT_ID);
-    l = await log();
-    expect(l[id].undone).toBe(true);
-    expect(computeTotals(l)[teamA.id] ?? 0).toBe(0);
+  it('the host can overrule and unlock, and the total stays right', async () => {
+    await openVerse(db, EVENT);
+    await submitVerse(db, 't1', answerOf(RUTH), EVENT);
+    await submitVerse(db, 't2', answerOf(PSALM, { text: 'wrong words' }), EVENT);
+    expect((await overruleVerse(db, 't2', true, EVENT)).ok).toBe(false);
+    await lockVerse(db, EVENT);
+    await db.push(base + '/scoreLog', { teamId: 't1', points: 7, categoryId: 'games', activityId: 'emoji-extreme' });
+
+    await overruleVerse(db, 't2', true, EVENT);
+    await overruleVerse(db, 't2', true, EVENT);
+    expect(await totals()).toEqual({ t1: 17, t2: 10 });
+    await overruleVerse(db, 't2', false, EVENT);
+    expect(await totals()).toEqual({ t1: 17, t2: 2 });
+    await overruleVerse(db, 't2', true, EVENT);
+
+    // Unlock: only the verse points go, the corrections too, and answers stay.
+    await openVerse(db, EVENT);
+    expect(await totals()).toEqual({ t1: 7 });
+    expect((await submitVerse(db, 't2', answerOf(PSALM, { text: 'still wrong' }), EVENT)).ok).toBe(true);
+    await lockVerse(db, EVENT);
+    expect(await totals()).toEqual({ t1: 17, t2: 2 });
+  });
+
+  it('refuses an answer and a new packet number after the lock', async () => {
+    expect((await submitVerse(db, 't1', answerOf(RUTH), EVENT)).ok).toBe(false);
+    await openVerse(db, EVENT);
+    await lockVerse(db, EVENT);
+    expect(await submitVerse(db, 't1', answerOf(RUTH), EVENT)).toEqual({ ok: false, error: VERSE_LOCKED_MESSAGE });
+    expect(await db.get(base + '/submissions/verse')).toBeNull();
+    await expect(setPacketNumber(db, 't1', 9, EVENT)).rejects.toThrow(PACKET_LOCKED_MESSAGE);
+  });
+
+  it('says it came too late when the database refuses the write', async () => {
+    await openVerse(db, EVENT);
+    const set = db.set.bind(db);
+    vi.spyOn(db, 'set').mockImplementationOnce(async () => {
+      await set(base + '/games/verse/status', 'locked');
+      throw new Error('PERMISSION_DENIED');
+    });
+    expect(await submitVerse(db, 't1', answerOf(RUTH), EVENT)).toEqual({ ok: false, error: VERSE_LOCKED_MESSAGE });
   });
 });
 
-describe('leader panel', () => {
-  it('shows the form while open, then waiting, and updates when the host acts', async () => {
+describe('leader page', () => {
+  const book = () => screen.getByRole('combobox', { name: 'Book' }) as HTMLInputElement;
+  const chapter = () => screen.getByLabelText('Chapter') as HTMLSelectElement;
+  const verse = () => screen.getByLabelText('Verse') as HTMLSelectElement;
+  const text = () => screen.getByLabelText('The verse, in the right order') as HTMLTextAreaElement;
+  const lastOption = (select: HTMLSelectElement) => select.options[select.options.length - 1].value;
+
+  async function openPanel() {
+    await openVerse(db, EVENT);
+    const view = render(<VersePanel db={db} eventId={EVENT} team={team1} />);
+    await screen.findByLabelText('Chapter');
+    return view;
+  }
+
+  function fill(answer: { book: string; chapter: number; verse: number; text: string }) {
+    fireEvent.change(book(), { target: { value: answer.book } });
+    fireEvent.change(chapter(), { target: { value: String(answer.chapter) } });
+    fireEvent.change(verse(), { target: { value: String(answer.verse) } });
+    fireEvent.change(text(), { target: { value: answer.text } });
+  }
+
+  it('asks for the packet number when the team has none', async () => {
+    await openVerse(db, EVENT);
+    render(<VersePanel db={db} eventId={EVENT} team={{ ...team1, packetNumber: null }} />);
+    expect(screen.getByTestId('verse-no-packet')).toHaveTextContent('Ask check-in to add your packet number.');
+    expect(screen.queryByRole('button', { name: 'Submit' })).toBeNull();
+  });
+
+  it('the dropdowns follow the book and the chapter, at the limits too', async () => {
+    await openPanel();
+    expect(chapter()).toBeDisabled();
+    fireEvent.change(book(), { target: { value: 'Obadiah' } });
+    expect(lastOption(chapter())).toBe('1');
+    fireEvent.change(chapter(), { target: { value: '1' } });
+    fireEvent.change(verse(), { target: { value: '3' } });
+
+    // A short form finds the book, and a new book clears the chapter and the verse.
+    fireEvent.change(book(), { target: { value: 'Ps' } });
+    expect(chapter().value).toBe('0');
+    expect(verse()).toBeDisabled();
+    expect(lastOption(chapter())).toBe('151');
+    fireEvent.blur(book());
+    expect(book().value).toBe('Psalms');
+    fireEvent.change(chapter(), { target: { value: '119' } });
+    expect(lastOption(verse())).toBe('176');
+    fireEvent.change(verse(), { target: { value: '176' } });
+    fireEvent.change(chapter(), { target: { value: '118' } });
+    expect(verse().value).toBe('0');
+  });
+
+  it('submits, says it is saved, and can be edited', async () => {
     const user = userEvent.setup();
-    renderAt('/t/' + teamA.team.code);
-    const panel = await screen.findByTestId('verse-panel');
-    await user.type(within(panel).getByLabelText('Verse reference'), 'Fake 1:1');
-    await user.type(within(panel).getByLabelText('Verse in order'), 'lorem ipsum dolor sit amet');
-    await user.click(within(panel).getByRole('button', { name: 'Submit' }));
-    expect(await screen.findByText('Submitted, waiting for a host')).toBeInTheDocument();
-    expect(within(panel).queryByRole('button', { name: 'Submit' })).toBeNull();
+    await openPanel();
+    expect(screen.getByText('This locks when Game 1 starts.')).toBeInTheDocument();
+    fill({ ...answerOf(RUTH), chapter: 0 });
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose the book, chapter and verse.');
+    fill(answerOf(RUTH));
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    await waitFor(() => expect(screen.getByTestId('verse-status')).toHaveTextContent('Saved. You can still edit until Game 1 starts.'));
+    expect(await db.get(base + '/submissions/verse/t1')).toMatchObject(answerOf(RUTH));
 
-    const id = Object.keys(await subs())[0];
-    const start = Date.now();
-    await approveSubmission(db, id, 10, EVENT_ID);
-    await waitFor(() => expect(screen.getByTestId('verse-result')).toHaveTextContent('Approved: +10 points'), { timeout: 2000 });
-    expect(Date.now() - start).toBeLessThan(2000);
+    fireEvent.change(text(), { target: { value: 'something else' } });
+    expect(screen.getByTestId('verse-status')).toHaveTextContent('not submitted yet');
+    await user.click(screen.getByRole('button', { name: 'Submit' }));
+    await waitFor(() => expect(screen.getByTestId('verse-status')).toHaveTextContent('Saved.'));
+    expect(await db.get(base + '/submissions/verse/t1')).toMatchObject({ text: 'something else' });
   });
 
-  it('shows the rejection and lets the team submit again', async () => {
-    const r = await submitVerse(db, { teamId: teamA.id, reference: 'Fake 1:1', text: 'x', eventId: EVENT_ID });
-    renderAt('/t/' + teamA.team.code);
-    await screen.findByText('Submitted, waiting for a host');
-    await rejectSubmission(db, (r as { id: string }).id, EVENT_ID);
-    await waitFor(() => expect(screen.getByTestId('verse-result')).toHaveTextContent('Not approved'), { timeout: 2000 });
-    expect(screen.getByRole('button', { name: 'Submit' })).toBeInTheDocument();
+  it('keeps an unfinished answer on the phone through a reload', async () => {
+    const first = await openPanel();
+    fill(answerOf(RUTH, { text: 'half done' }));
+    first.unmount();
+    await openPanel();
+    expect(book().value).toBe('Ruth');
+    expect(verse().value).toBe('1');
+    expect(text().value).toBe('half done');
   });
 
-  it('is hidden while the game is closed', async () => {
-    await db.set(base + '/games/verse/status', 'closed');
-    renderAt('/t/' + teamA.team.code);
-    await screen.findByText(teamA.team.name, { selector: 'h1' });
+  it('suggests only the word being typed, from the word list and never from the verses', async () => {
+    await db.set(base + '/wordLists/verse', { label: 'x', words: ['lord', 'loud', 'love'] });
+    const get = vi.spyOn(db, 'get');
+    const subscribe = vi.spyOn(db, 'subscribe');
+    const user = userEvent.setup();
+    await openPanel();
+    const chips = () => within(screen.getByRole('group', { name: 'Word suggestions' })).queryAllByRole('button').map((b) => b.textContent);
+    await user.type(text(), 'the lo');
+    await waitFor(() => expect(chips()).toEqual(['lord', 'loud', 'love']));
+    await user.click(screen.getByRole('button', { name: 'love' }));
+    expect(text().value).toBe('the love ');
+    expect(chips()).toEqual([]);
+    // Words that are only in a verse are never offered.
+    for (const word of ['ips', 'consec']) {
+      await user.type(text(), word);
+      expect(chips()).toEqual([]);
+      await user.type(text(), ' ');
+    }
+    const paths = [...get.mock.calls, ...subscribe.mock.calls].map(([path]) => path);
+    expect(paths.filter((path) => path.includes('content'))).toEqual([]);
+  });
+
+  it('shows nothing about right or wrong before the lock, and the result after it', async () => {
+    const entry = {
+      id: 'verse',
+      label: 'Verse',
+      Panel: (p: { team: WithId<Team>; eventId: string }) => <VersePanel {...p} db={db} />,
+      WhenClosed: (p: { team: WithId<Team>; eventId: string }) => <VerseResult {...p} db={db} />,
+      howToPlay: { title: 'How', steps: ['x'] },
+    };
+    await openVerse(db, EVENT);
+    await submitVerse(db, 't1', answerOf(RUTH), EVENT);
+    render(<GameArea team={team1} eventId={EVENT} db={db} panels={[entry]} />);
+    await waitFor(() => expect(screen.getByTestId('verse-status')).toHaveTextContent('Saved.'));
+    expect(screen.queryByTestId('verse-result')).toBeNull();
+    // The T61 boxes say "Points in this game" / "plus speed bonuses"; the rest of the page says nothing about points.
+    const boxes = screen.getByTestId('game-points').textContent ?? '';
+    expect((document.body.textContent ?? '').replace(boxes, '')).not.toMatch(/correct|wrong|points/i);
+
+    await act(async () => void (await lockVerse(db, EVENT)));
+    expect(await screen.findByText('Correct! +10 points')).toBeInTheDocument();
     expect(screen.queryByTestId('verse-panel')).toBeNull();
+    expect(screen.queryByTestId('verse-too-late')).toBeNull();
+  });
+
+  it('says so when changes on the phone were not submitted before the lock', async () => {
+    await openVerse(db, EVENT);
+    await lockVerse(db, EVENT);
+    saveVerseDraft('t1', answerOf(RUTH), EVENT);
+    render(<VerseResult team={team1} eventId={EVENT} db={db} />);
+    expect(await screen.findByText('No answer was submitted.')).toBeInTheDocument();
+    expect(screen.getByTestId('verse-too-late')).toHaveTextContent('do not count');
   });
 });
 
-describe('host page', () => {
-  it('is behind the PIN gate', async () => {
-    renderAt('/host/verse');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Scrambled verse host' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Import content' })).toBeNull();
-  });
+describe('host pages', () => {
+  function show(page: React.ReactNode) {
+    return render(<MemoryRouter>{page}</MemoryRouter>);
+  }
 
-  it('imports content with a preview, opens the game and reviews the queue in order', async () => {
-    await unlock();
-    await db.set(base + '/content/verse', null);
-    await db.set(base + '/games/verse/status', 'closed');
+  it('opens the verse, lists missing teams and the packet table, and corrects a decision', async () => {
     const user = userEvent.setup();
-    renderAt('/host/verse');
-    await screen.findByRole('heading', { name: 'Import content' });
+    show(<VerseHostPage db={db} eventId={EVENT} />);
+    await user.click(await screen.findByRole('button', { name: 'Open the verse' }));
+    await waitFor(() => expect(screen.getByTestId('verse-game-status')).toHaveTextContent('Open'));
+    await act(async () => void (await submitVerse(db, 't2', answerOf(PSALM, { text: 'magna Integer vitae sed sapien vitae' }), EVENT)));
+    await waitFor(() => expect(screen.getByTestId('verse-missing')).toHaveTextContent('Not submitted (3)'));
+    expect(screen.getByTestId('verse-missing')).not.toHaveTextContent('Team 2 Red');
+    expect(screen.getByTestId('verse-answer')).toHaveTextContent(/^Team 2 Red submitted$/);
 
-    fireEvent.change(screen.getByLabelText('Content JSON'), { target: { value: JSON.stringify(FAKE_VERSE) } });
-    await user.click(screen.getByRole('button', { name: 'Preview' }));
-    expect(await screen.findByTestId('verse-preview')).toHaveTextContent('Fake 1:1');
-    await user.click(screen.getByRole('button', { name: 'Save content' }));
-    await waitFor(async () => expect(await db.get(base + '/content/verse')).toEqual(FAKE_VERSE));
+    const rows = within(screen.getByTestId('verse-packets')).getAllByRole('row');
+    expect(rows).toHaveLength(31);
+    expect(rows[3]).toHaveTextContent('31Ruth 1:1');
 
-    await user.click(screen.getByRole('button', { name: 'Start game' }));
-    await waitFor(async () => expect(await db.get(base + '/games/verse/status')).toMatchObject({ status: 'countdown', state: 'open' }));
-    await db.set(base + '/games/verse/status', 'open');
+    await act(async () => void (await lockVerse(db, EVENT)));
+    await waitFor(() => expect(screen.getByTestId('verse-decision')).toHaveTextContent('Wrong, 2 points'));
+    expect(screen.getByTestId('verse-answer')).toHaveTextContent('Missing: magna');
+    await user.click(screen.getByRole('button', { name: 'Mark as correct' }));
+    await waitFor(() => expect(screen.getByTestId('verse-decision')).toHaveTextContent('Correct, 10 points (your decision)'));
 
-    await submitVerse(db, { teamId: teamB.id, reference: 'fake 1 1', text: 'first typed text', at: 1000, eventId: EVENT_ID });
-    await submitVerse(db, { teamId: teamA.id, reference: 'Fake 9:9', text: 'second typed text', at: 2000, eventId: EVENT_ID });
-
-    const queue = await screen.findByTestId('verse-queue');
-    await waitFor(() => expect(within(queue).getAllByTestId('verse-submission')).toHaveLength(2));
-    const items = within(queue).getAllByTestId('verse-submission');
-    expect(items[0]).toHaveTextContent(teamB.team.name);
-    expect(items[0]).toHaveTextContent('first typed text');
-    expect(items[0]).toHaveTextContent('Reference matches');
-    expect(items[1]).toHaveTextContent(teamA.team.name);
-    expect(items[1]).toHaveTextContent('Reference does not match');
-
-    expect(within(items[0]).getByLabelText('Points for ' + teamB.team.name)).toHaveValue(10);
-    await user.click(within(items[0]).getByRole('button', { name: 'Approve, 10 points' }));
-    await waitFor(() => expect(within(queue).getAllByTestId('verse-submission')).toHaveLength(1));
-    const next = within(queue).getAllByTestId('verse-submission')[0];
-    expect(within(next).getByLabelText('Points for ' + teamA.team.name)).toHaveValue(5);
-    await user.click(within(next).getByRole('button', { name: 'Reject' }));
-    await waitFor(() => expect(within(queue).queryAllByTestId('verse-submission')).toHaveLength(0));
-
-    const totals = computeTotals(await log());
-    expect(totals[teamB.id]).toBe(10);
+    await user.click(screen.getByRole('button', { name: 'Unlock the verse' }));
+    await user.click(screen.getByRole('button', { name: 'Yes, unlock it' }));
+    await waitFor(() => expect(screen.getByTestId('verse-game-status')).toHaveTextContent('Open'));
+    expect(await totals()).toEqual({});
   });
 
-  it('applies and undoes a wrong order penalty from the host page', async () => {
-    await unlock();
+  it('finishes the scoring when the first device stopped halfway', async () => {
+    await openVerse(db, EVENT);
+    await submitVerse(db, 't1', answerOf(RUTH), EVENT);
+    await db.set(base + '/games/verse/status', 'locked');
+    show(<EmojiHostPage db={db} eventId={EVENT} />);
+    await waitFor(async () => expect(await totals()).toEqual({ t1: 10 }));
+  });
+
+  it('starting Game 1 first shows the teams that have not submitted', async () => {
     const user = userEvent.setup();
-    await submitVerse(db, { teamId: teamA.id, reference: 'Fake 1:1', text: 'amet sit', eventId: EVENT_ID });
-    renderAt('/host/verse');
-    const queue = await screen.findByTestId('verse-queue');
-    const item = await within(queue).findByTestId('verse-submission');
-    await user.click(within(item).getByRole('button', { name: /Wrong order/ }));
-    const penalties = await screen.findByTestId('verse-penalties');
-    await waitFor(() => expect(penalties).toHaveTextContent('-2'));
-    expect(computeTotals(await log())[teamA.id]).toBe(-2);
-    await user.click(within(penalties).getByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(penalties).toHaveTextContent('undone'));
-    expect(computeTotals(await log())[teamA.id] ?? 0).toBe(0);
-  });
-});
+    await openVerse(db, EVENT);
+    for (const id of ['t1', 't3', 't4']) await submitVerse(db, id, answerOf(RUTH), EVENT);
+    show(<EmojiHostPage db={db} eventId={EVENT} />);
+    const start = await screen.findByRole('button', { name: 'Start game' });
+    await waitFor(() => expect(start).toBeEnabled());
+    await user.click(start);
+    const check = await screen.findByTestId('emoji-start-check');
+    expect(check).toHaveTextContent('1 team has not submitted the verse');
+    expect(within(check).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Team 2 Red']);
+    await user.click(within(check).getByRole('button', { name: 'Wait' }));
+    expect(await db.get(base + '/games/verse/status')).toBe('open');
+    expect(await db.get(base + '/games/emoji/status')).toBeNull();
 
-describe('compareVerseText and formatArrivalPlace (fake text only)', () => {
-  const target = 'Lorem ipsum dolor sit amet';
-
-  it('recognizes exact match ignoring case, punctuation and extra spaces', () => {
-    const res = compareVerseText('  LOREM,   ipsum!  dolor... sit   AMET? ', target);
-    expect(res.kind).toBe('exact');
-    expect(res.label).toBe('Exact match');
-    expect(res.missingCount).toBe(0);
-    expect(res.extraCount).toBe(0);
-    expect(res.tokens.every((t) => t.state === 'ok')).toBe(true);
-  });
-
-  it('detects same words in a different order and marks moved words', () => {
-    const res = compareVerseText('ipsum lorem dolor sit amet', target);
-    expect(res.kind).toBe('reordered');
-    expect(res.label).toBe('Same words, different order');
-    expect(res.missingCount).toBe(0);
-    expect(res.extraCount).toBe(0);
-    expect(res.tokens.some((t) => t.state === 'moved')).toBe(true);
-    expect(res.tokens.every((t) => t.state !== 'extra')).toBe(true);
-  });
-
-  it('counts missing words', () => {
-    const res = compareVerseText('lorem dolor sit', target);
-    expect(res.kind).toBe('different');
-    expect(res.label).toBe('Different words: 2 missing, 0 extra');
-    expect(res.missingCount).toBe(2);
-    expect(res.extraCount).toBe(0);
-    expect(res.missingWords).toEqual(['ipsum', 'amet']);
-  });
-
-  it('counts extra words and marks them', () => {
-    const res = compareVerseText('lorem extra ipsum dolor sit amet', target);
-    expect(res.kind).toBe('different');
-    expect(res.label).toBe('Different words: 0 missing, 1 extra');
-    expect(res.missingCount).toBe(0);
-    expect(res.extraCount).toBe(1);
-    expect(res.extraWords).toEqual(['extra']);
-    expect(res.tokens.find((t) => t.raw === 'extra')?.state).toBe('extra');
-    expect(res.tokens.filter((t) => t.raw !== 'extra').every((t) => t.state === 'ok')).toBe(true);
-  });
-
-  it('counts both missing and extra words together', () => {
-    const res = compareVerseText('lorem alpha dolor sit', target);
-    expect(res.kind).toBe('different');
-    expect(res.label).toBe('Different words: 2 missing, 1 extra');
-    expect(res.missingWords).toEqual(['ipsum', 'amet']);
-    expect(res.extraWords).toEqual(['alpha']);
-    expect(res.tokens.find((t) => t.raw === 'alpha')?.state).toBe('extra');
-  });
-
-  it('formats arrival places with proper ordinals', () => {
-    expect(formatArrivalPlace(1)).toBe('1st in');
-    expect(formatArrivalPlace(2)).toBe('2nd in');
-    expect(formatArrivalPlace(3)).toBe('3rd in');
-    expect(formatArrivalPlace(4)).toBe('4th in');
-    expect(formatArrivalPlace(11)).toBe('11th in');
-    expect(formatArrivalPlace(12)).toBe('12th in');
-    expect(formatArrivalPlace(13)).toBe('13th in');
-    expect(formatArrivalPlace(21)).toBe('21st in');
-  });
-});
-
-describe('leader draft persistence and secrecy', () => {
-  it('refresh in the middle of typing keeps the text, and team A text never shows on team B page', async () => {
-    const user = userEvent.setup();
-    const firstRender = renderAt('/t/' + teamA.team.code);
-    const panelA = await screen.findByTestId('verse-panel');
-    await user.type(within(panelA).getByLabelText('Verse reference'), 'Fake 1:1');
-    await user.type(within(panelA).getByLabelText('Verse in order'), 'draft text for alpha');
-    firstRender.unmount();
-
-    // Simulate a refresh on team A: typed reference and text come back.
-    const refreshedA = renderAt('/t/' + teamA.team.code);
-    const panelARefreshed = await screen.findByTestId('verse-panel');
-    expect(within(panelARefreshed).getByLabelText('Verse reference')).toHaveValue('Fake 1:1');
-    expect(within(panelARefreshed).getByLabelText('Verse in order')).toHaveValue('draft text for alpha');
-    refreshedA.unmount();
-
-    // Open team B's page: team A's text must never appear on team B.
-    const renderB = renderAt('/t/' + teamB.team.code);
-    const panelB = await screen.findByTestId('verse-panel');
-    expect(within(panelB).getByLabelText('Verse reference')).toHaveValue('');
-    expect(within(panelB).getByLabelText('Verse in order')).toHaveValue('');
-    renderB.unmount();
-  });
-
-  it('clears the saved draft when the submission is approved', async () => {
-    const user = userEvent.setup();
-    renderAt('/t/' + teamA.team.code);
-    const panel = await screen.findByTestId('verse-panel');
-    await user.type(within(panel).getByLabelText('Verse reference'), 'Fake 1:1');
-    await user.type(within(panel).getByLabelText('Verse in order'), 'lorem ipsum dolor sit amet');
-    expect(localStorage.getItem(verseDraftKey(teamA.id, EVENT_ID))).not.toBeNull();
-
-    await user.click(within(panel).getByRole('button', { name: 'Submit' }));
-    await screen.findByText('Submitted, waiting for a host');
-    const id = Object.keys(await subs())[0];
-    await approveSubmission(db, id, 10, EVENT_ID);
-
-    await waitFor(() => expect(screen.getByTestId('verse-result')).toHaveTextContent('Approved: +10 points'));
-    await waitFor(() => expect(localStorage.getItem(verseDraftKey(teamA.id, EVENT_ID))).toBeNull());
-  });
-
-  it('leader phone never receives the saved verse or the comparison', async () => {
-    const secretVerse = { reference: 'Secret 9:9', text: 'unique fake secret phrase zeta' };
-    await db.set(base + '/content/verse', secretVerse);
-    renderAt('/t/' + teamA.team.code);
-    const panel = await screen.findByTestId('verse-panel');
-    expect(panel.textContent).not.toContain(secretVerse.text);
-    expect(panel.textContent).not.toContain(secretVerse.reference);
-    expect(panel.textContent).not.toContain('Exact match');
-    expect(panel.textContent).not.toContain('Same words, different order');
-    expect(panel.textContent).not.toContain('Different words');
-  });
-});
-
-describe('host fast review UI', () => {
-  it('shows arrival place, comparison hint, marked words, points on Approve button, and Undo after approval', async () => {
-    await unlock();
-    const user = userEvent.setup();
-    await submitVerse(db, { teamId: teamB.id, reference: 'Fake 1:1', text: 'Lorem, ipsum dolor sit amet!', at: 1000, eventId: EVENT_ID });
-    await submitVerse(db, { teamId: teamA.id, reference: 'Fake 1:1', text: 'lorem extra dolor sit', at: 2000, eventId: EVENT_ID });
-
-    renderAt('/host/verse');
-    const queue = await screen.findByTestId('verse-queue');
-    await waitFor(() => expect(within(queue).getAllByTestId('verse-submission')).toHaveLength(2));
-    const items = within(queue).getAllByTestId('verse-submission');
-
-    expect(within(items[0]).getByTestId('verse-place')).toHaveTextContent('1st in');
-    expect(within(items[0]).getByTestId('verse-comparison')).toHaveTextContent('Exact match');
-    expect(within(items[0]).getByRole('button', { name: 'Approve, 10 points' })).toBeInTheDocument();
-
-    expect(within(items[1]).getByTestId('verse-place')).toHaveTextContent('2nd in');
-    expect(within(items[1]).getByTestId('verse-comparison')).toHaveTextContent('Different words: 2 missing, 1 extra');
-    expect(within(items[1]).getByTestId('verse-missing-words')).toHaveTextContent('ipsum, amet');
-    const marked = items[1].querySelector('mark[data-word-state="extra"]');
-    expect(marked?.textContent).toBe('extra');
-
-    // Approve immediately with one click (no second dialog), then Undo stays available in Reviewed.
-    await user.click(within(items[0]).getByRole('button', { name: 'Approve, 10 points' }));
-    const reviewed = await screen.findByTestId('verse-reviewed');
-    await waitFor(() => expect(reviewed).toHaveTextContent('approved (10 points)'));
-    expect(computeTotals(await log())[teamB.id]).toBe(10);
-
-    await user.click(within(reviewed).getByRole('button', { name: 'Undo' }));
-    // Undo reverses the approval: the points come off and the submission is waiting again.
-    await waitFor(async () => expect(Object.values(await subs())[0].status).toBe('pending'));
-    await waitFor(() => expect(within(queue).getAllByTestId('verse-submission')).toHaveLength(2));
-    expect(computeTotals(await log())[teamB.id] ?? 0).toBe(0);
-  });
-
-  it('undoing approvals puts the submissions back to pending, and the next approval gets first-place points', async () => {
-    const teams = Object.keys((await db.get<Record<string, Team>>(base + '/teams')) ?? {});
-    const ids: string[] = [];
-    for (let i = 0; i < 3; i++) {
-      const r = await submitVerse(db, { teamId: teams[i], reference: 'Fake 1:1', text: 'lorem ipsum dolor sit amet', at: 1000 + i, eventId: EVENT_ID });
-      ids.push((r as { id: string }).id);
-    }
-    const first = (await approveSubmission(db, ids[0], 10, EVENT_ID)) as { ok: true; scoreEntryId: string };
-    const second = (await approveSubmission(db, ids[1], 5, EVENT_ID)) as { ok: true; scoreEntryId: string };
-    expect(first.ok && second.ok).toBe(true);
-
-    await undoApproval(db, first.scoreEntryId, EVENT_ID);
-    await undoApproval(db, second.scoreEntryId, EVENT_ID);
-
-    const s = await subs();
-    for (const id of [ids[0], ids[1]]) {
-      expect(s[id].status).toBe('pending');
-      expect(s[id].awardedPoints).toBe(0);
-      expect(s[id].scoreEntryId ?? null).toBeNull();
-    }
-    const totals = computeTotals(await log());
-    expect(totals[teams[0]] ?? 0).toBe(0);
-    expect(totals[teams[1]] ?? 0).toBe(0);
-
-    // Both teams can be approved again, and the next approval pays first-place points.
-    const points = versePoints(await db.get(base + '/settings/scoring'));
-    expect(suggestedPoints((await db.get(base + '/submissions/verse')) as never, points)).toBe(points.first);
-    const again = (await approveSubmission(db, ids[1], points.first, EVENT_ID)) as { ok: boolean; scoreEntryId: string };
-    expect(again.ok).toBe(true);
-    expect((await log())[again.scoreEntryId].activityId).toBe('verse-first');
-    expect((await subs())[ids[1]]).toMatchObject({ status: 'approved', awardedPoints: points.first });
-    expect((await approveSubmission(db, ids[0], points.second, EVENT_ID)).ok).toBe(true);
-
-    // Undoing an old score entry does not touch a later approval.
-    await expect(undoApproval(db, first.scoreEntryId, EVENT_ID)).rejects.toThrow();
-    expect((await subs())[ids[0]].status).toBe('approved');
-  });
-
-  it('keeps each submission real arrival place across all submissions of the round after reviews', async () => {
-    await unlock();
-    const user = userEvent.setup();
-    const teams = Object.keys((await db.get<Record<string, Team>>(base + '/teams')) ?? {});
-    for (let i = 0; i < 3; i++) {
-      await submitVerse(db, { teamId: teams[i], reference: 'Fake 1:1', text: 'lorem ipsum dolor sit amet', at: 1000 + i, eventId: EVENT_ID });
-    }
-    renderAt('/host/verse');
-    const queue = await screen.findByTestId('verse-queue');
-    await waitFor(() => expect(within(queue).getAllByTestId('verse-submission')).toHaveLength(3));
-
-    await user.click(within(within(queue).getAllByTestId('verse-submission')[0]).getByRole('button', { name: /^Approve/ }));
-    await waitFor(() => expect(within(queue).getAllByTestId('verse-submission')).toHaveLength(2));
-    let items = within(queue).getAllByTestId('verse-submission');
-    expect(within(items[0]).getByTestId('verse-place')).toHaveTextContent('2nd in');
-    expect(within(items[1]).getByTestId('verse-place')).toHaveTextContent('3rd in');
-
-    await user.click(within(items[0]).getByRole('button', { name: 'Reject' }));
-    await waitFor(() => expect(within(queue).getAllByTestId('verse-submission')).toHaveLength(1));
-    items = within(queue).getAllByTestId('verse-submission');
-    expect(within(items[0]).getByTestId('verse-place')).toHaveTextContent('3rd in');
-
-    const all = await subs();
-    const places = Object.values(arrivalPlaces(all as never)).sort();
-    expect(places).toEqual([1, 2, 3]);
+    await user.click(start);
+    await user.click(await screen.findByRole('button', { name: 'Start anyway' }));
+    await waitFor(async () => expect(await db.get(base + '/games/verse/status')).toBe('locked'));
+    await waitFor(() => expect(screen.getByTestId('emoji-status')).toHaveTextContent('countdown'));
   });
 });
