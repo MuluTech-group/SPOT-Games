@@ -133,7 +133,11 @@ describe('#56 closing an emoji question early', () => {
     expect(reveal).toBeEnabled();
     await user.click(reveal);
     await screen.findByText(/Revealed\. 1 team/);
-    expect(await entriesFor(teamIds[0])).toHaveLength(1);
+    // The question is open, so Game 1 has started: the host page also finishes closing
+    // early arrival, which may add the team's early arrival entry next to its emoji points.
+    const entries = await entriesFor(teamIds[0]);
+    expect(entries.filter((e) => e.activityId !== 'early-arrival')).toHaveLength(1);
+    expect(entries.filter((e) => e.activityId === 'early-arrival').length).toBeLessThanOrEqual(1);
   });
 
   it('the host page has no Close button for emoji while it is open or locked', async () => {

@@ -249,7 +249,7 @@ describe('play along with 30 pretend teams', () => {
     const endsAt = openedAt + 4000;
     while (db.now() < endsAt + 50) await sleep(50);
     const logBefore = (await db.get<Record<string, ScoreEntry>>(base + '/scoreLog')) ?? {};
-    expect(Object.keys(logBefore)).toHaveLength(0);
+    expect(Object.values(logBefore).filter((e) => e.activityId === 'family-feud')).toHaveLength(0);
 
     const revealStart = db.now();
     await revealFeud(db, EVENT);

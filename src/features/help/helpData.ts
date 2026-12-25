@@ -16,8 +16,8 @@ export const GUIDES: readonly Guide[] = [
         text: 'Type the guest name, check "Team leader" if they will hold the team phone, pick a team under "Place on team", and tap "Check in".',
       },
       {
-        lead: 'Group:',
-        text: 'Tap "Add another" for each extra person in the group, check "Team leader" on one person if needed, and tap "Check in".',
+        lead: 'Group & early arrival:',
+        text: 'Tap "Add another" for each extra person in the group, check "Team leader" on one person if needed, and tap "Check in". When a team reaches the team size from settings, early arrival points are given automatically (check /earlybird for the read-only list).',
       },
       {
         lead: 'Choose or change the leader:',
@@ -40,7 +40,7 @@ export const GUIDES: readonly Guide[] = [
     steps: [
       {
         lead: 'Follow the night plan:',
-        text: 'Start on the Host page to check what is next, control the big screen, and jump into each game.',
+        text: 'Start on the Host page to check what is next, control the big screen, and jump into each game. Starting Game 1 (Emoji) for real (not practice) gives 1 point to teams with guests that never filled up and closes early arrival (/earlybird is read-only).',
       },
       {
         lead: 'Run each game step by step:',
