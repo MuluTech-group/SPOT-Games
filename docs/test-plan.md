@@ -378,6 +378,33 @@ Use made-up questions, facts and team names only.
     - Expected: Everything fits cleanly with no horizontal overflow and all buttons are at least 44px tall.
     - Result: PASS / FAIL
 
+## 22c. Side leaderboard beside the game on the big screen (T49)
+
+Use made-up questions, answers and team names only.
+
+82. Open `/screen` at 1280x720 and 1920x1080 while each game is open: Emoji Bible Puzzles (6 emojis, 4 long choices, open and revealed), Family Feud (10 answers, open and revealed) and Scrambled verse.
+    - Expected: The game takes about 72% of the width on the left and the side leaderboard takes about 28% on the right. Nothing is cut off, covered or scrolling; the corner logo, timer and offline badge stay clear; side leaderboard text is at least 20px tall at 1280x720. The leaderboard, Welcome, Blank and winners views stay full width, and `?view=screen` pages stay full width without the side panel.
+    - Result: PASS / FAIL
+83. Check the side leaderboard with 6, 15, 16 and 30 teams.
+    - Expected: Teams are sorted by points with ties sharing a rank, matching `/board`. Up to 15 teams fit in one column with no page indicator. With 16 or 30 teams, pages of up to 15 rotate every 8 seconds with "1 of 2" / "2 of 2" at the bottom, without scrolling or shrinking text.
+    - Expected: The side table has three columns: team (the cell has the team's wristband color, with dark text on yellow and white and white text on red, blue, black and green), this game (header "Emoji", "Feud" or "Verse", matching the game on screen) and Total, with a thin rank in front. All text in the side table is at least 20px tall at 1280x720.
+    - Result: PASS / FAIL
+84. Watch the side leaderboard during the last 10 seconds of an open Emoji or Family Feud countdown timer when there are more than 15 teams.
+    - Expected: The page does not switch during the last 10 seconds of the timer, then resumes normal rotation once the timer ends.
+    - Result: PASS / FAIL
+85. With 30 teams on page 2, award points to a team (for example +3) while a game is on `/screen`.
+    - Expected: Within 1 second the side leaderboard jumps back to page 1, updates the team's score, highlights that team for 2 seconds and shows "+3". With "Reduce motion" enabled, rows change without sliding.
+    - Result: PASS / FAIL
+86. Hide scores on `/host` while a game is on `/screen`.
+    - Expected: The side leaderboard shows "Scores are hidden until the winners are announced" and lists teams in wristband color order with no points in either column (this game and Total), no ranks and no score-based order.
+    - Result: PASS / FAIL
+88. Check the "this game" and Total columns during each game. With fake data, give teams points from different games: emoji level points and the emoji speed bonus, Family Feud points and the Family Feud speed bonus, verse points (verse packets, or the older verse approvals and wrong order penalty), early arrival and a manual adjustment. Then undo one entry of the game on screen. Open `/screen` while the emoji game, Family Feud and the scrambled verse are on screen, one after the other.
+    - Expected: The header of the middle column reads "Emoji", "Feud" or "Verse" for the game on screen. The middle column shows only that team's points from that game, including its speed bonus, and Total shows all of the team's points. The undone entry counts in neither column. Early arrival and manual adjustments count only in Total.
+    - Result: PASS / FAIL
+87. Toggle "Show leaderboard beside the game" off and back on inside the Big screen control on `/host`.
+    - Expected: The switch is on by default and updates `/screen` at once; `/board` looks and behaves as before.
+    - Result: PASS / FAIL
+
 ## 23. Route coverage
 
 Every route in `src/routes.tsx` and the items that test it. When a route is added to `src/routes.tsx`, add it here and give it numbered items above.
@@ -389,7 +416,7 @@ Every route in `src/routes.tsx` and the items that test it. When a route is adde
 | `/score` | 2, 3, 16-19, section 22 (steps 9, 10) |
 | `/score/settings` | 2, 18, 30 |
 | `/earlybird` | 68 |
-| `/host` | 2, 3, 65 |
+| `/host` | 2, 3, 65, 86-87 |
 | `/host/ready` | 69 |
 | `/host/rehearsal` | 57-59 |
 | `/host/verse` | 34-36 |
@@ -401,7 +428,7 @@ Every route in `src/routes.tsx` and the items that test it. When a route is adde
 | `/settings` | 2, 3, 26 |
 | `/settings/event` | 60-61 |
 | `/board` | 2, 5, 20-22 |
-| `/screen` | 54-56 |
+| `/screen` | 54-56, 82-87 |
 | `/t/:code` | 2, 5, 12-15, 29-45, 65-67, 76-81 |
 | any unknown address | 2 |
 

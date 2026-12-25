@@ -32,39 +32,65 @@ body:has(.screen-root) {
   overflow: hidden;
 }
 
+/* Split layout during games (T49): ~72% game on the left, ~28% leaderboard on the right. */
+.screen-view.has-side-board {
+  display: grid;
+  grid-template-columns: minmax(0, 72fr) minmax(0, 28fr);
+}
+
+.screen-game-area {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  container-type: inline-size;
+}
+
 .screen-loading {
   padding: 1rem;
   text-align: center;
 }
 
-/* The embedded projector views fill the big screen instead of the app shell. */
+/* The embedded projector views fill their container instead of the full viewport. */
 .screen-view > .board-page,
 .screen-view > .emoji-screen,
-.screen-view > .feud-screen {
+.screen-view > .feud-screen,
+.screen-game-area > .emoji-screen,
+.screen-game-area > .feud-screen {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  width: 100%;
   height: 100%;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
 }
 
 /* Scrambled verse: only the game name and where to submit, never the verse. */
 .screen-verse {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2vh;
   height: 100%;
+  box-sizing: border-box;
   padding: 2vh 5vw;
+  padding: 2vh 5cqi;
   text-align: center;
 }
 .screen-verse-title {
   margin: 0;
   font-size: clamp(2rem, 9vw, 7rem);
+  font-size: clamp(2rem, 9cqi, 7rem);
   color: var(--color-emerald-dark);
 }
 .screen-verse-message {
   margin: 0;
   font-size: clamp(1.3rem, 5.5vw, 4rem);
+  font-size: clamp(1.3rem, 5.5cqi, 4rem);
   font-weight: 600;
 }
 
@@ -78,11 +104,11 @@ body:has(.screen-root) {
   background: #000;
 }
 
-/* Small offline badge; the last view stays on screen. */
+/* Small offline badge; the last view stays on screen. Clear of the bottom pattern band. */
 .screen-offline {
   position: absolute;
   right: 0.6rem;
-  bottom: 0.6rem;
+  bottom: calc(clamp(10px, 2.2vh, 24px) + 0.35rem);
   z-index: 20;
   margin: 0;
   padding: 0.15rem 0.6rem;

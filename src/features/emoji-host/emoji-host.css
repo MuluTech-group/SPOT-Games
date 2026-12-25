@@ -136,13 +136,16 @@ body:has(.emoji-screen) {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  container-type: inline-size;
   padding: 1.5vh 3vw;
+  padding: 1.5vh 3cqi;
   text-align: center;
   background: var(--color-ivory);
 }
 .emoji-screen h1 {
   margin: 0 0 0.8vh;
   font-size: min(4vw, 6.5vh);
+  font-size: min(4cqi, 6.5vh);
   line-height: 1.15;
 }
 /*
@@ -154,19 +157,23 @@ body:has(.emoji-screen) {
 .emoji-screen-emojis {
   --emoji-count: 6;
   font-size: min(16vh, calc(90vw / (var(--emoji-count) * 1.35)));
+  font-size: min(16vh, calc(90cqi / (var(--emoji-count) * 1.35)));
   line-height: 1.15;
   margin: 0.8vh 0;
   max-width: 94vw;
+  max-width: 94cqi;
   white-space: normal;
 }
 .emoji-screen-emojis-two {
   font-size: min(11vh, calc(90vw / (var(--emoji-count) * 1.35)));
+  font-size: min(11vh, calc(90cqi / (var(--emoji-count) * 1.35)));
 }
 .emoji-screen-emoji-row {
   display: block;
 }
 .emoji-screen-timer {
   font-size: min(7vw, 9vh);
+  font-size: min(7cqi, 9vh);
   line-height: 1.1;
   font-weight: 800;
   margin: 0.6vh 0;
@@ -175,14 +182,17 @@ body:has(.emoji-screen) {
   grid-template-columns: 1fr;
   width: 100%;
   font-size: min(3.3vw, 4.3vh);
+  font-size: min(3.3cqi, 4.3vh);
   line-height: 1.2;
   text-align: left;
   max-width: none;
   margin: 0.8vh auto 0;
   gap: 1vh 1.5vw;
+  gap: 1vh 1.5cqi;
 }
 .emoji-screen-options li {
   padding: 0.7vh 1vw;
+  padding: 0.7vh 1cqi;
 }
 /*
  * Steps 3 and 4 add the big timer, so with 4 long choices the T45 choice size
@@ -192,6 +202,7 @@ body:has(.emoji-screen) {
 .emoji-screen[data-phase='open'] .emoji-screen-options,
 .emoji-screen[data-phase='locked'] .emoji-screen-options {
   font-size: min(3.3vw, 3.5vh);
+  font-size: min(3.3cqi, 3.5vh);
 }
 @media (min-width: 900px) {
   .emoji-screen-options {
@@ -200,12 +211,14 @@ body:has(.emoji-screen) {
 }
 .emoji-screen-answer {
   font-size: min(3.6vw, 4.6vh);
+  font-size: min(3.6cqi, 4.6vh);
   line-height: 1.2;
   font-weight: 700;
   margin: 1vh 0 0;
 }
 .emoji-screen-wait {
   font-size: min(4vw, 6vh);
+  font-size: min(4cqi, 6vh);
 }
 .emoji-screen .emoji-practice-label {
   font-size: min(1.1rem, 3vh);

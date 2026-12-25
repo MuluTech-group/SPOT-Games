@@ -1,0 +1,250 @@
+/* Side leaderboard panel beside games on /screen (T49). */
+
+.side-board {
+  --side-bg: var(--color-ivory, #fffdf7);
+  --side-card: #ffffff;
+  --side-ink: var(--color-text, #14281f);
+  --side-accent: var(--color-emerald, #0f6b4f);
+  --side-accent-dark: var(--color-emerald-dark, #0a4d39);
+  --side-gold: var(--color-gold, #c9a227);
+  --side-gold-soft: #fdf4d4;
+  --side-border: #d9d2c0;
+
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: var(--side-bg);
+  color: var(--side-ink);
+  border-left: 3px solid var(--side-gold);
+  /* Clear top and bottom PatternBands and leave room for the bottom-right offline badge. */
+  padding-top: max(1.2vh, calc(clamp(10px, 2.2vh, 24px) + 0.5vh));
+  padding-bottom: calc(clamp(10px, 2.2vh, 24px) + 1.8rem);
+  padding-left: clamp(8px, 0.8vw, 16px);
+  padding-right: clamp(8px, 0.8vw, 16px);
+}
+
+.side-board-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 0.5vh;
+  padding-bottom: 0.4vh;
+  border-bottom: 2px solid var(--side-gold);
+}
+
+.side-board-title {
+  margin: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(20px, 2.9vh, 30px);
+  line-height: 1.1;
+  color: var(--side-accent-dark);
+}
+
+.side-board-hidden-message {
+  flex: 0 0 auto;
+  margin: 0 0 0.5vh;
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.35rem;
+  background: var(--side-gold-soft);
+  color: var(--side-accent-dark);
+  font-size: clamp(20px, 2.4vh, 24px);
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.side-board-empty {
+  flex: 1 1 auto;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  font-size: clamp(20px, 2.8vh, 28px);
+}
+
+/* Fixed 15-slot column: never scrolls and never shrinks text to fit more teams. */
+.side-board-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(15, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.side-board .side-board-row {
+  display: grid;
+  grid-template-columns: 1.1em minmax(0, 1fr) 2.6em 2.6em;
+  align-items: center;
+  gap: 0.35em;
+  min-height: 0;
+  padding: 0 0.4rem;
+  background: var(--side-card);
+  border: 1.5px solid var(--side-border);
+  border-radius: 0.35rem;
+  font-size: clamp(20px, 2.85vh, 30px);
+  font-weight: 700;
+  line-height: 1.1;
+  transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.side-board .side-board-row.is-score-hidden {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.side-board .side-board-row.is-podium {
+  border-color: var(--side-gold);
+  background: #fff8e1;
+}
+
+.side-board .side-board-row.is-changed {
+  background: #dcfce7;
+  border-color: var(--side-accent);
+  box-shadow: inset 0 0 0 1px var(--side-accent);
+}
+
+.side-board .board-rank {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--side-accent-dark);
+}
+
+.side-board .board-chip {
+  width: 0.7em;
+  height: 0.7em;
+  border-radius: 999px;
+  border: 1.5px solid rgba(0, 0, 0, 0.25);
+  background: var(--side-border);
+  flex: none;
+}
+
+.side-board .board-team {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--side-ink);
+}
+
+.side-board .board-points {
+  font-variant-numeric: tabular-nums;
+  color: var(--side-accent-dark);
+  text-align: right;
+}
+
+.side-board .board-delta {
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85em;
+  font-weight: 800;
+  color: #ffffff;
+  background: var(--side-accent);
+  padding: 0.05em 0.35em;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.side-board-footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin-top: 0.4vh;
+}
+
+.side-board-pager {
+  font-size: clamp(20px, 2.5vh, 26px);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--side-accent-dark);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .side-board .side-board-row {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* Three columns: thin rank, team (wristband color), this game, Total (T49, changed item 2 of #117). */
+.side-board .side-board-cols {
+  display: grid;
+  grid-template-columns: 1.1em minmax(0, 1fr) 2.6em 2.6em;
+  align-items: center;
+  column-gap: 0.25em;
+}
+
+.side-board .side-board-cols.is-score-hidden {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.side-board-cols-head {
+  flex: 0 0 auto;
+  padding: 0 0.3rem 0.15rem;
+  margin-bottom: 0.3vh;
+  font-size: clamp(20px, 2.4vh, 26px);
+  font-weight: 800;
+  line-height: 1.05;
+  color: var(--side-accent-dark);
+}
+
+.side-board-cols-head .side-board-col-game,
+.side-board-cols-head .side-board-col-total {
+  text-align: right;
+}
+
+.side-board .side-board-row {
+  padding: 1px 0.3rem;
+}
+
+.side-board .side-board-rank {
+  text-align: right;
+  font-size: 1em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--side-accent-dark);
+}
+
+.side-board .side-board-team-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  min-width: 0;
+  align-self: stretch;
+  margin: 1px 0;
+  padding: 0 0.35em;
+  border-radius: 0.25rem;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+  line-height: 1.3;
+}
+
+.side-board .side-board-team {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: inherit;
+}
+
+.side-board .side-board-team-cell .board-delta {
+  flex: none;
+  font-size: 0.8em;
+}
+
+.side-board .side-board-col-game,
+.side-board .side-board-col-total {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--side-accent-dark);
+  white-space: nowrap;
+}
+
+.side-board .side-board-col-total {
+  font-weight: 800;
+}
