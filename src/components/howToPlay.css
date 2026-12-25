@@ -1,0 +1,48 @@
+.how-to-play {
+  margin: 0 0 0.5rem;
+  border: 1px solid var(--color-gold);
+  border-radius: var(--radius);
+  background: var(--color-ivory);
+}
+
+.how-to-play-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0.4rem 0.75rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--color-emerald-dark);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+}
+
+.how-to-play-arrow {
+  flex: none;
+  transition: transform 0.15s ease;
+}
+
+.how-to-play-bar[aria-expanded='true'] .how-to-play-arrow {
+  transform: rotate(180deg);
+}
+
+.how-to-play-steps {
+  margin: 0;
+  padding: 0 0.75rem 0.6rem 2rem;
+}
+
+.how-to-play-steps li + li {
+  margin-top: 0.25rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .how-to-play-arrow {
+    transition: none;
+  }
+}
