@@ -5,6 +5,16 @@ name: Full night
 on:
   push:
     branches: [dev]
+  pull_request:
+    branches: [dev]
+    paths:
+      - 'src/features/*-host/**'
+      - 'src/features/*-panel/**'
+      - 'src/features/checkin/**'
+      - 'src/features/scoring/**'
+      - 'src/lib/**'
+      - 'database.rules.json'
+      - 'tests/night/**'
   workflow_dispatch:
 
 permissions:
