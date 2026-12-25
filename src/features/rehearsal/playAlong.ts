@@ -25,17 +25,18 @@ import {
   type FeudGameState,
   type FeudSubmission,
 } from '../family-feud-host/feudData';
+import type { BibleReference } from '../../lib/domain/bible';
 import {
-  flattenSubmissions,
-  listSubmissions,
+  VERSE_GAME_NAME,
+  readSubmissions,
+  readVerses,
+  submitVerse,
   verseContentPath,
+  verseForPacket,
   versePhaseOf,
   verseStatusPath,
   verseSubmissionsPath,
-  verseTeamSubmissionsPath,
-  type SubmissionMap,
-  type VerseContent,
-  type VerseSubmission,
+  type VerseItem,
 } from '../verse-panel/verseData';
 import type { ScoreEntry } from '../../lib/domain/types';
 import { findPretendTeamIds, type GuestMap, type TeamMap } from './pretendTeams';
@@ -46,7 +47,7 @@ export type GameKind = 'emoji' | 'feud' | 'verse';
 export const GAME_LABELS: Record<GameKind, string> = {
   emoji: 'Emoji',
   feud: 'Family Feud',
-  verse: 'Scrambled verse',
+  verse: VERSE_GAME_NAME,
 };
 
 /** Shortest and longest random delay before a pretend team answers (well inside the game timers). */
@@ -119,97 +120,25 @@ function shuffled(words: string[], random: () => number): string[] {
   return out;
 }
 
-/** A random verse submission: the stored verse (in order or scrambled) or made-up words. */
-export function makeVerseSubmission(
-  content: VerseContent | null,
+/** A random answer: the team's own verse, right or with its words mixed up, or made-up words. */
+export function makeVerseAnswer(
+  verse: VerseItem | null,
   random: () => number = Math.random,
-): { reference: string; text: string } {
-  const words = (content?.text ?? '').split(/\s+/).filter(Boolean);
+): BibleReference & { text: string } {
+  const words = (verse?.text ?? '').split(/\s+/).filter(Boolean);
   const roll = random();
-  const fakeRef = 'Test ' + (1 + Math.floor(random() * 9)) + ':' + (1 + Math.floor(random() * 9));
-  if (content && words.length && roll < 0.6) {
-    return {
-      reference: roll < 0.3 ? content.reference : fakeRef,
-      text: (roll < 0.3 ? words : shuffled(words, random)).join(' '),
-    };
+  if (verse && roll < 0.6) {
+    const { book, chapter, verse: number } = verse;
+    return { book, chapter, verse: number, text: (roll < 0.3 ? words : shuffled(words, random)).join(' ') };
   }
   const fake = ['lorem', 'ipsum', 'dolor', 'sit', 'amet', 'test'];
-  const n = 3 + Math.floor(random() * 4);
-  return { reference: fakeRef, text: Array.from({ length: n }, () => pick(fake, random)).join(' ') };
-}
-
-// ---------- verse rounds ----------
-// Verse has no question or round id. A round is one opening of the game as seen
-// by pages on this database; pretend submissions carry the round in their id.
-
-interface VerseRound {
-  open: boolean;
-  round: number;
-  at: number;
-}
-const verseRounds = new WeakMap<Db, Map<string, VerseRound>>();
-
-/** Records verse open/close changes. Pages call this for every status value they see. */
-export function noteVerseStatus(db: Db, eventId: string, status: unknown, now: number): void {
-  let byEvent = verseRounds.get(db);
-  if (!byEvent) {
-    byEvent = new Map();
-    verseRounds.set(db, byEvent);
-  }
-  const prev = byEvent.get(eventId);
-  const open = versePhaseOf(status, now) === 'open';
-  if (!prev) byEvent.set(eventId, { open, round: open ? 1 : 0, at: now });
-  else if (open && !prev.open) byEvent.set(eventId, { open, round: prev.round + 1, at: now });
-  else if (!open && prev.open) byEvent.set(eventId, { ...prev, open });
-}
-
-function verseRoundKey(db: Db, eventId: string): string {
-  const r = verseRounds.get(db)?.get(eventId);
-  return 'verse:' + (r ? r.round : 1) + ':' + (r ? r.at : 0);
-}
-
-const VERSE_ID_PREFIX = 'rehearsal-';
-
-function verseRoundOf(submissionId: string): string | null {
-  if (!submissionId.startsWith(VERSE_ID_PREFIX)) return null;
-  const rest = submissionId.slice(VERSE_ID_PREFIX.length);
-  const cut = rest.lastIndexOf('-');
-  return cut > 0 ? rest.slice(0, cut) : null;
-}
-
-/**
- * Adds a pending verse submission like submitVerse (same open check, same refusal
- * when the team has a pending or approved submission, same record), with an id
- * that remembers the round so toggling or reloading never submits twice.
- */
-async function submitVerseForRound(
-  db: Db,
-  eventId: string,
-  teamId: string,
-  sub: { reference: string; text: string },
-  round: string,
-): Promise<void> {
-  if ((await db.get<unknown>(verseStatusPath(eventId))) !== 'open') return;
-  const id = VERSE_ID_PREFIX + round + '-' + Math.random().toString(36).slice(2, 10);
-  // Same as submitVerse: check this team's own submissions, then one plain write at
-  // submissions/verse/{teamId}/{id}.
-  const teamPath = verseTeamSubmissionsPath(teamId, eventId);
-  const mine = Object.entries(flattenSubmissions(await db.get<unknown>(teamPath)));
-  if (mine.some(([, s]) => s.status === 'pending' || s.status === 'approved')) return;
-  if (mine.some(([sid]) => verseRoundOf(sid) === round)) return;
-  await db.set<VerseSubmission>(teamPath + '/' + id, {
-    teamId,
-    reference: sub.reference,
-    text: sub.text,
-    at: db.now(),
-    status: 'pending',
-    awardedPoints: 0,
-  });
+  const text = Array.from({ length: 3 + Math.floor(random() * 4) }, () => pick(fake, random)).join(' ');
+  return { book: 'Genesis', chapter: 1, verse: 1 + Math.floor(random() * 9), text };
 }
 
 /**
  * Plays along for the pretend teams: while started, watches the live state of
- * the emoji, Family Feud and scrambled verse games and, for each open
+ * the emoji, Family Feud and verse games and, for each open
  * question/round, makes every pretend team answer once after a random delay,
  * the same way a leader phone does. Teams whose real leader page is connected
  * (presence within 90 s) are skipped. Writes nothing unless rehearsal is allowed.
@@ -252,10 +181,7 @@ export class PlayAlong {
     this.unsubs = [
       this.db.subscribe(emojiGamePath(e), () => void this.step()),
       this.db.subscribe(feudGamePath(e), () => void this.step()),
-      this.db.subscribe<unknown>(verseStatusPath(e), (status) => {
-        noteVerseStatus(this.db, e, status, this.db.now());
-        void this.step();
-      }),
+      this.db.subscribe(verseStatusPath(e), () => void this.step()),
       this.db.subscribe(eventPath('teams', e), () => void this.step()),
       this.db.subscribe(eventPath('guests', e), () => void this.step()),
     ];
@@ -278,7 +204,6 @@ export class PlayAlong {
       this.db.get<Partial<FeudGameState>>(feudGamePath(e)),
       this.db.get<unknown>(verseStatusPath(e)),
     ]);
-    noteVerseStatus(this.db, e, verseStatus, this.db.now());
     const views: GameView[] = [];
     const now = this.db.now();
     const emoji = normalizeEmojiState(emojiRaw);
@@ -303,15 +228,9 @@ export class PlayAlong {
         answered: new Set(Object.keys(subs).filter((t) => readBoxes(subs[t], feud.boxCount).some((b) => b.trim() !== ''))),
       });
     }
-    if (verseStatus === 'open') {
-      const round = verseRoundKey(this.db, e);
-      const subs = flattenSubmissions(await this.db.get<unknown>(verseSubmissionsPath(e)));
-      const answered = new Set<string>();
-      for (const [sid, s] of Object.entries(subs)) {
-        if (!s) continue;
-        if (s.status === 'pending' || s.status === 'approved' || verseRoundOf(sid) === round) answered.add(s.teamId);
-      }
-      views.push({ kind: 'verse', roundKey: round, questionId: null, answered });
+    if (versePhaseOf(verseStatus) === 'open') {
+      const answered = new Set(Object.keys(readSubmissions(await this.db.get<unknown>(verseSubmissionsPath(e)))));
+      views.push({ kind: 'verse', roundKey: 'verse', questionId: null, answered });
     }
     return views;
   }
@@ -393,11 +312,13 @@ export class PlayAlong {
         if (state.endsAt !== null && this.db.now() >= state.endsAt) return;
         const q = readStoredQuestions(await this.db.get<unknown>(feudContentPath(e))).find((x) => x.id === view.questionId);
         const boxes = makeFeudBoxes(state.boxCount, q?.answers.map((a) => a.text) ?? [], q?.offBoard ?? [], this.random);
-        // Same write as the leader phone autosave: { boxes, updatedAt }.
-        await this.db.update(feudSubmissionPath(e, view.questionId, teamId), { boxes, updatedAt: this.db.now() });
+        // Same write as Submit on the leader phone.
+        const at = this.db.now();
+        await this.db.update(feudSubmissionPath(e, view.questionId, teamId), { boxes, updatedAt: at, submittedAt: at });
       } else if (view.kind === 'verse') {
-        const content = await this.db.get<VerseContent>(verseContentPath(e));
-        await submitVerseForRound(this.db, e, teamId, makeVerseSubmission(content, this.random), view.roundKey);
+        const verses = readVerses(await this.db.get<unknown>(verseContentPath(e)));
+        const packet = await this.db.get<number>(eventPath('teams/' + teamId + '/packetNumber', e));
+        await submitVerse(this.db, teamId, makeVerseAnswer(verseForPacket(packet, verses), this.random), e);
       }
     } catch {
       // Leave it to the host or a real leader; never loop on a failing write.
@@ -436,7 +357,7 @@ export async function readGameLines(db: Db, eventId: string): Promise<GameStatus
     db.get<Partial<EmojiGameState>>(emojiGamePath(e)),
     db.get<Partial<FeudGameState>>(feudGamePath(e)),
     db.get<unknown>(verseStatusPath(e)),
-    db.get<SubmissionMap>(verseSubmissionsPath(e)),
+    db.get<unknown>(verseSubmissionsPath(e)),
   ]);
   const pretend = findPretendTeamIds(teams, guests);
   const total = pretend.length;
@@ -486,16 +407,16 @@ export async function readGameLines(db: Db, eventId: string): Promise<GameStatus
     lines.push({ kind: 'feud', label: GAME_LABELS.feud, answered, total, phase: feud.status, scoringText });
   }
 
-  const vsubs = listSubmissions(verseSubs);
-  if (verseStatus === 'open' || vsubs.length > 0) {
-    const answered = pretend.filter((t) => vsubs.some((s) => s.teamId === t)).length;
+  const versePhase = versePhaseOf(verseStatus);
+  const verseAnswers = readSubmissions(verseSubs);
+  if (versePhase !== 'closed' || Object.keys(verseAnswers).length > 0) {
     lines.push({
       kind: 'verse',
       label: GAME_LABELS.verse,
-      answered,
+      answered: pretend.filter((t) => verseAnswers[t]).length,
       total,
-      phase: verseStatus === 'open' ? 'open' : 'closed',
-      scoringText: null,
+      phase: versePhase,
+      scoringText: versePhase === 'locked' ? 'Scored when Game 1 started' : null,
     });
   }
   return lines;

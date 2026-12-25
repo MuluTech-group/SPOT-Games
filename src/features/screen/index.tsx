@@ -4,16 +4,13 @@ import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
 import { useDbValue, useOnline } from '../board/useBoard';
-import { useNow } from '../../lib/db/useNow';
-import { verseCountdownSecondsLeft, versePhaseOf } from '../verse-panel/verseData';
+import { VERSE_GAME_NAME, readSubmissions, verseSubmissionsPath } from '../verse-panel/verseData';
 import { BoardView } from '../board';
 import { EmojiProjectorView } from '../emoji-host';
 import { FeudProjectorView } from '../family-feud-host';
 import { WinnersScreen } from '../winners';
 import {
   OFFLINE_BADGE_TEXT,
-  VERSE_SCREEN_MESSAGE,
-  VERSE_SCREEN_TITLE,
   normalizeScreenMode,
   resolveScreenView,
   type ScreenView,
@@ -31,22 +28,19 @@ export interface ScreenPageProps {
   eventId?: string;
 }
 
-function VerseScreen({ db, status }: { db: Db; status: unknown }) {
-  const now = useNow(db, 250);
-  const phase = versePhaseOf(status, now);
+/** Only the name, what to do and how many teams are done. Never a verse. */
+function VerseScreen({ db, eventId }: { db: Db; eventId: string }) {
+  const teams = useDbValue<Record<string, unknown>>(db, eventPath('teams', eventId)).value ?? {};
+  const answers = readSubmissions(useDbValue<unknown>(db, verseSubmissionsPath(eventId)).value);
+  const teamIds = Object.keys(teams);
   return (
-    <section className="screen-verse" data-testid="screen-verse" data-phase={phase}>
-      <h1 className="screen-verse-title">{VERSE_SCREEN_TITLE}</h1>
-      {phase === 'countdown' ? (
-        <div className="screen-verse-countdown-wrap" data-testid="screen-verse-countdown-wrap">
-          <p className="screen-verse-message" data-testid="screen-verse-get-ready">Get ready</p>
-          <p className="screen-verse-countdown" data-testid="screen-verse-countdown">
-            {verseCountdownSecondsLeft(status, now)}
-          </p>
-        </div>
-      ) : (
-        <p className="screen-verse-message">{VERSE_SCREEN_MESSAGE}</p>
-      )}
+    <section className="screen-verse" data-testid="screen-verse">
+      <h1 className="screen-verse-title">{VERSE_GAME_NAME}</h1>
+      <p className="screen-verse-message">Open your packet and submit on your leader's phone.</p>
+      <p className="screen-verse-message">You can edit until Game 1 starts.</p>
+      <p className="screen-verse-count" data-testid="screen-verse-count">
+        {teamIds.filter((id) => answers[id]).length} of {teamIds.length} teams submitted
+      </p>
     </section>
   );
 }
@@ -101,7 +95,7 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
       {view === null ? <p className="screen-loading muted">Loading…</p> : null}
       {view === 'emoji' ? <EmojiProjectorView db={db} eventId={eventId} /> : null}
       {view === 'family-feud' ? <FeudProjectorView db={db} eventId={eventId} /> : null}
-      {view === 'verse' ? <VerseScreen db={db} status={verse.value} /> : null}
+      {view === 'verse' ? <VerseScreen db={db} eventId={eventId} /> : null}
       {view === 'winners' ? <WinnersScreen db={db} eventId={eventId} /> : null}
       {view === 'leaderboard' ? <BoardView db={db} eventId={eventId} /> : null}
       {view === 'welcome' ? <WelcomeScreen db={db} eventId={eventId} /> : null}

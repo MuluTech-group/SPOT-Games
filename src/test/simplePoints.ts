@@ -34,7 +34,6 @@ export async function setSimplePoints(db: Db, eventId: string): Promise<void> {
       timers: [
         { id: 'emoji', name: 'Emoji puzzle', seconds: 20 },
         { id: 'emoji-extreme', name: 'Emoji puzzle extreme', seconds: 20 },
-        { id: 'verse', name: 'Scrambled verse', seconds: 600 },
         { id: 'family-feud', name: 'Family Feud', seconds: 90 },
       ],
     },

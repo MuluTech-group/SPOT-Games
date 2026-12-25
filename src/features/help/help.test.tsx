@@ -104,7 +104,7 @@ describe('Help review fixes', () => {
     expect(stuck).toContain('"End time early"');
     expect(stuck).toContain('"Next question"');
     expect(stuck).toContain('"End game"');
-    expect(stuck).toContain('Scrambled verse');
+    expect(stuck).toContain('Unlock the verse');
   });
 
   it('the guide text is rendered on /help', () => {

@@ -502,6 +502,8 @@ function GameRow({
         <div className="host-game-actions">
           {game.id === 'emoji' && !open ? (
             <span className="muted">Open questions from the host page so the timer starts.</span>
+          ) : game.id === 'verse' ? (
+            <span className="muted">Open it on its host page. It locks by itself when Game 1 starts.</span>
           ) : revealFirst ? (
             <span className="muted" data-testid={'host-game-reveal-first-' + game.id}>
               Reveal the question first <Link to={game.hostPath}>{game.hostPath}</Link>

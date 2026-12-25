@@ -1,6 +1,7 @@
 import type { GamePanelEntry } from './GameArea';
 import DemoPanel, { DEMO_GAME_ID } from './DemoPanel';
 import VersePanel, { VERSE_GAME_ID } from '../verse-panel';
+import VerseResult from '../verse-panel/VerseResult';
 import EmojiPanel from '../emoji-panel';
 import FamilyFeudPanel from '../family-feud-panel';
 import { HOW_TO_PLAY } from './howToPlay';
@@ -14,5 +15,5 @@ export const gamePanels: GamePanelEntry[] = [
   { id: DEMO_GAME_ID, label: 'Demo game', Panel: DemoPanel, howToPlay: HOW_TO_PLAY.demo },
   { id: 'emoji', label: 'Emoji Bible Puzzles', Panel: EmojiPanel, howToPlay: HOW_TO_PLAY.emoji },
   { id: 'family-feud', label: 'Family Feud', Panel: FamilyFeudPanel, howToPlay: HOW_TO_PLAY.familyFeud },
-  { id: VERSE_GAME_ID, label: 'Scrambled verse', Panel: VersePanel, howToPlay: HOW_TO_PLAY.verse },
+  { id: VERSE_GAME_ID, label: 'Unscramble the verse', Panel: VersePanel, WhenClosed: VerseResult, howToPlay: HOW_TO_PLAY.verse },
 ];

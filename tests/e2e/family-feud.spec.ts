@@ -1,0 +1,144 @@
+import { test, expect, openDevice, staffSignIn, seedTeams, dbPut, dbGet, ev } from './helpers';
+
+type ScoreEntry = { teamId: string; points: number; activityId?: string; undone?: boolean };
+
+const FEUD = [
+  {
+    id: 'e2e-feud-1',
+    text: 'Fake feud question 1',
+    order: 1,
+    ready: true,
+    multiplier: 1,
+    wordList: null,
+    answers: [1, 2, 3, 4].map((i) => ({ text: 'fakeanswer1x' + i, aliases: [] })),
+    offBoard: [],
+  },
+  {
+    id: 'e2e-feud-2',
+    text: 'Fake feud question 2',
+    order: 2,
+    ready: true,
+    multiplier: 1,
+    wordList: null,
+    answers: [1, 2, 3].map((i) => ({ text: 'fakeanswer2x' + i, aliases: [] })),
+    offBoard: [],
+  },
+];
+
+test('family feud: start, countdown, shown, answers, Submit, lock, mixed-order reveal, points, next question', async ({ browser, eventId }) => {
+  const errors: string[] = [];
+  const teams = await seedTeams(eventId, 2);
+  await dbPut(ev(eventId, 'content/feud'), Object.fromEntries(FEUD.map((q) => [q.id, q])));
+
+  const host = await openDevice(browser, eventId, '/host/family-feud', { errors });
+  await staffSignIn(host);
+  const screen = await openDevice(browser, eventId, '/screen', { width: 1280, height: 720, errors });
+  await staffSignIn(screen);
+  const board = await openDevice(browser, eventId, '/board', { width: 1280, height: 720, errors });
+  const phones = [];
+  for (const t of teams) phones.push(await openDevice(browser, eventId, '/t/' + t.code, { width: 360, height: 740, errors }));
+
+  const main = host.getByTestId('feud-main-button');
+  const status = host.getByTestId('feud-status');
+  await expect(status).toHaveText('closed');
+  await main.click();
+  await expect(status).toHaveText('shown', { timeout: 20_000 });
+  await main.click();
+  await expect(status).toHaveText('open');
+
+  const fill = async (phone: (typeof phones)[number], words: string[]) => {
+    for (let i = 0; i < words.length; i++) await phone.getByLabel('Answer ' + (i + 1), { exact: true }).fill(words[i]);
+    await phone.getByLabel('Answer ' + words.length, { exact: true }).blur();
+  };
+  const submittedAt = async (teamId: string) => {
+    const s = await dbGet<{ submittedAt?: number } | null>(ev(eventId, 'submissions/family-feud/e2e-feud-1/' + teamId));
+    return typeof s?.submittedAt === 'number';
+  };
+  // Submit asks once, then locks the boxes.
+  const submit = async (phone: (typeof phones)[number], teamId: string) => {
+    await phone.getByRole('button', { name: 'Submit answers', exact: true }).click();
+    await expect(phone.getByRole('group', { name: 'Submit your answers?' })).toBeVisible();
+    await phone.getByRole('button', { name: 'Yes, submit', exact: true }).click();
+    await expect(phone.getByTestId('feud-save-status')).toHaveText('Your answers are in.');
+    await expect(phone.getByRole('button', { name: 'Submitted', exact: true })).toBeDisabled();
+    await expect(phone.getByLabel('Answer 1', { exact: true })).toBeDisabled();
+    await expect.poll(() => submittedAt(teamId)).toBe(true);
+  };
+
+  await fill(phones[0], ['fakeanswer1x1', 'fakeanswer1x3']);
+  await expect.poll(async () => Object.keys((await dbGet<Record<string, unknown>>(ev(eventId, 'submissions/family-feud/e2e-feud-1'))) ?? {}).length).toBe(1);
+  await submit(phones[0], teams[0].id); // Team 1 submits first.
+  await fill(phones[1], ['fakeanswer1x2', 'notaboardword']);
+  await expect.poll(async () => Object.keys((await dbGet<Record<string, unknown>>(ev(eventId, 'submissions/family-feud/e2e-feud-1'))) ?? {}).length).toBe(2);
+  await submit(phones[1], teams[1].id); // Team 2 submits second.
+
+  // The short timer may lock the question by itself before the host ends it early.
+  if ((await status.innerText()) === 'open') await main.click();
+  await expect(status).toHaveText('locked');
+
+  // Reveal in a mixed order: 3, then 1, then 2.
+  for (const rank of [3, 1, 2]) {
+    const row = host.getByTestId('feud-answer-row-' + rank);
+    // Reveal buttons ignore a press within their cooldown, so press again if the row did not change.
+    for (let attempt = 0; attempt < 4; attempt++) {
+      await host.getByTestId('feud-reveal-btn-' + rank).click();
+      try {
+        await expect(row).toHaveClass(/feud-reveal-row-shown/, { timeout: 1500 });
+        break;
+      } catch {
+        if (attempt === 3) await expect(row).toHaveClass(/feud-reveal-row-shown/);
+      }
+    }
+  }
+  await expect(screen.getByText('fakeanswer1x3').first()).toBeVisible();
+  const last = host.getByTestId('feud-answer-row-4');
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await host.getByTestId('feud-reveal-all').last().click();
+    try {
+      await expect(last).toHaveClass(/feud-reveal-row-shown/, { timeout: 1500 });
+      break;
+    } catch {
+      if (attempt === 3) await expect(last).toHaveClass(/feud-reveal-row-shown/);
+    }
+  }
+  await expect(status).toHaveText('revealed');
+
+  // Rank points default to [20, 16, 14, 12, ...]: team 1 matched ranks 1 & 3 (34), team 2 matched rank 2 (16).
+  // Both have a right answer and submitted, so the first Submit gets +3 and the second +2 speed bonus.
+  await expect(phones[0].getByTestId('feud-total')).toBeVisible();
+  await expect(phones[0].getByTestId('feud-total')).toContainText('34 point');
+  await expect(phones[0].getByTestId('feud-total')).toContainText('+3 speed bonus');
+  await expect(phones[1].getByTestId('feud-total')).toContainText('16 point');
+  await expect(phones[1].getByTestId('feud-total')).toContainText('+2 speed bonus');
+  await expect
+    .poll(async () => {
+      const log = (await dbGet<Record<string, ScoreEntry>>(ev(eventId, 'scoreLog'))) ?? {};
+      return Object.values(log)
+        .filter((e) => !e.undone)
+        .map((e) => ({ teamId: e.teamId, points: e.points, speed: e.activityId === 'family-feud-speed' }))
+        .sort((a, b) => a.teamId.localeCompare(b.teamId) || a.points - b.points);
+    })
+    .toEqual(
+      [
+        { teamId: teams[0].id, points: 3, speed: true },
+        { teamId: teams[0].id, points: 34, speed: false },
+        { teamId: teams[1].id, points: 2, speed: true },
+        { teamId: teams[1].id, points: 16, speed: false },
+      ].sort((a, b) => a.teamId.localeCompare(b.teamId) || a.points - b.points),
+    );
+  await expect(phones[0].getByTestId('team-score')).toHaveText('37');
+  await expect(phones[1].getByTestId('team-score')).toHaveText('18');
+  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[0].id}"]`).getByTestId('board-points')).toHaveText('37');
+  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[1].id}"]`).getByTestId('board-points')).toHaveText('18');
+
+  await expect(main).toHaveText('Next question');
+  await main.click();
+  try {
+    await expect(status).toHaveText('shown', { timeout: 2000 });
+  } catch {
+    await main.click();
+  }
+  await expect(status).toHaveText('shown', { timeout: 20_000 });
+  await expect(host.getByTestId('feud-current-question')).toContainText('Fake feud question 2');
+  expect(errors).toEqual([]);
+});

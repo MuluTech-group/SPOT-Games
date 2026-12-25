@@ -86,14 +86,14 @@
             "$questionId": {
               "$teamId": {
                 ".read": "auth != null && !$eventId.contains('-archive-')",
-                ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && newData.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && ((root.child('events/' + $eventId + '/games/family-feud/status').val() == 'open' && (!root.child('events/' + $eventId + '/games/family-feud/endsAt').exists() || now <= root.child('events/' + $eventId + '/games/family-feud/endsAt').val() + 3000)) || (root.child('events/' + $eventId + '/games/family-feud/status/status').val() == 'locked' && root.child('events/' + $eventId + '/games/family-feud/lockedAt').isNumber() && now <= root.child('events/' + $eventId + '/games/family-feud/lockedAt').val() + 3000)) && root.child('events/' + $eventId + '/games/family-feud/questionId').val() == $questionId && newData.hasChildren(['boxes', 'updatedAt']) && newData.child('updatedAt').isNumber() && !newData.child('boxes').child('20').exists() && newData.child('result').val() == data.child('result').val())",
+                ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && !data.child('submittedAt').exists() && newData.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && ((root.child('events/' + $eventId + '/games/family-feud/status').val() == 'open' && (!root.child('events/' + $eventId + '/games/family-feud/endsAt').exists() || now <= root.child('events/' + $eventId + '/games/family-feud/endsAt').val() + 3000)) || (root.child('events/' + $eventId + '/games/family-feud/status/status').val() == 'locked' && root.child('events/' + $eventId + '/games/family-feud/lockedAt').isNumber() && now <= root.child('events/' + $eventId + '/games/family-feud/lockedAt').val() + 3000)) && root.child('events/' + $eventId + '/games/family-feud/questionId').val() == $questionId && newData.hasChildren(['boxes', 'updatedAt']) && newData.child('updatedAt').isNumber() && (!newData.child('submittedAt').exists() || (newData.child('submittedAt').isNumber() && newData.child('submittedAt').val() <= now + 1000 && (!root.child('events/' + $eventId + '/games/family-feud/opensAt').exists() || newData.child('submittedAt').val() >= root.child('events/' + $eventId + '/games/family-feud/opensAt').val() - 1000))) && !newData.child('boxes').child('20').exists() && newData.child('result').val() == data.child('result').val())",
                 "boxes": {
                   "$box": {
                     ".validate": "newData.isString() && newData.val().length <= 100"
                   }
                 },
                 "$other": {
-                  ".validate": "$other == 'boxes' || $other == 'updatedAt' || $other == 'result'"
+                  ".validate": "$other == 'boxes' || $other == 'updatedAt' || $other == 'submittedAt' || $other == 'result'"
                 }
               }
             }
@@ -101,11 +101,9 @@
           "verse": {
             "$teamId": {
               ".read": "auth != null && !$eventId.contains('-archive-')",
-              "$submissionId": {
-                ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && !data.exists() && newData.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && (root.child('events/' + $eventId + '/games/verse/status').val() == 'open' || (root.child('events/' + $eventId + '/games/verse/status/status').val() == 'countdown' && root.child('events/' + $eventId + '/games/verse/status/countdownEndsAt').isNumber() && now >= root.child('events/' + $eventId + '/games/verse/status/countdownEndsAt').val())) && newData.hasChildren(['teamId', 'reference', 'text', 'at', 'status', 'awardedPoints']) && newData.child('teamId').val() == $teamId && newData.child('reference').isString() && newData.child('reference').val().length > 0 && newData.child('reference').val().length <= 200 && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 2000 && newData.child('at').isNumber() && newData.child('status').val() == 'pending' && newData.child('awardedPoints').val() === 0)",
-                "$other": {
-                  ".validate": "$other == 'teamId' || $other == 'reference' || $other == 'text' || $other == 'at' || $other == 'status' || $other == 'awardedPoints' || $other == 'scoreEntryId'"
-                }
+              ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && newData.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && root.child('events/' + $eventId + '/games/verse/status').val() == 'open' && newData.hasChildren(['book', 'chapter', 'verse', 'text', 'at']) && newData.child('book').isString() && newData.child('book').val().length <= 40 && newData.child('chapter').isNumber() && newData.child('verse').isNumber() && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 2000 && newData.child('at').isNumber())",
+              "$other": {
+                ".validate": "$other == 'book' || $other == 'chapter' || $other == 'verse' || $other == 'text' || $other == 'at'"
               }
             }
           }

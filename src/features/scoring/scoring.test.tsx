@@ -59,7 +59,8 @@ describe('score settings page', () => {
     expect(screen.getByLabelText('Points for Unscramble the verse tried')).toHaveValue('2');
     // The page shows the default 30 seconds for a moment, until the saved timers are read.
     await waitFor(() => expect(screen.getByLabelText('Seconds for timer Emoji puzzle')).toHaveValue('20'));
-    expect(screen.getByLabelText('Seconds for timer Scrambled verse')).toHaveValue('600');
+    // The verse has no timer: it stays open until Game 1 starts.
+    expect(screen.queryByLabelText(/Seconds for timer .*verse/)).toBeNull();
   });
 
   it('is behind the staff PIN', async () => {

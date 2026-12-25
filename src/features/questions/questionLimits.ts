@@ -1,4 +1,7 @@
+import { findBook, formatReference, parseReference, referenceExists, type BibleReference } from '../../lib/domain/bible';
 import { EMOJI_LEVELS, CHOICES, toList } from '../emoji-host/emojiData';
+import { verseWords } from '../verse-panel/verseCheck';
+import type { VerseItem } from '../verse-panel/verseData';
 
 /**
  * The checks the question editor applies when staff save a question (T51, #120).
@@ -182,43 +185,44 @@ export function checkStoredEmoji(raw: unknown, where = 'Emoji'): string[] {
 }
 
 // ---------------------------------------------------------------------------
-// Scrambled verse
+// Unscramble the verse
 // ---------------------------------------------------------------------------
 
-/** Rule of the verse editor: both the reference and the verse text are required. */
-export function checkVerse(reference: unknown, text: unknown, label: string): string[] {
-  const ref = typeof reference === 'string' ? reference.trim() : '';
-  const t = typeof text === 'string' ? text.trim() : '';
-  if (!ref || !t) return [label + ': both "reference" and "text" are required.'];
-  return [];
-}
+/** Checks one verse and returns it, or adds to `errors`. */
+export function checkVerse(raw: Record<string, unknown>, label: string, errors: string[]): VerseItem | null {
+  const before = errors.length;
+  const number = Number(raw.number);
+  const book = typeof raw.book === 'string' ? findBook(raw.book) : null;
+  const ref: BibleReference = { book: book?.name ?? '', chapter: Number(raw.chapter), verse: Number(raw.verse) };
+  const text = typeof raw.text === 'string' ? raw.text.trim() : '';
+  if (!Number.isInteger(number) || number < 1) errors.push(label + ': the number must be a whole number of at least 1.');
+  if (!book) errors.push(label + ': the book is not in the list of books.');
+  else if (!referenceExists(ref)) errors.push(label + ': ' + formatReference(ref) + ' does not exist.');
+  if (verseWords(text).length < 2) errors.push(label + ': the text is missing.');
 
-/** Checks stored verse content as a backup holds it: content/verse and content/verseQuestions. */
-export function checkStoredVerse(verse: unknown, list: unknown): string[] {
-  const errors: string[] = [];
-  if (isObject(verse)) {
-    const hasVerse = ('reference' in verse && verse.reference !== '') || ('text' in verse && verse.text !== '');
-    if (hasVerse) errors.push(...checkVerse(verse.reference, verse.text, 'Scrambled verse'));
-    if (verse.questions !== undefined && verse.questions !== null) {
-      errors.push(...checkVerseItems(verse.questions, 'Scrambled verse list'));
-    }
-  } else if (verse !== undefined && verse !== null) {
-    errors.push('Scrambled verse: must be an object.');
+  const alsoAccept: BibleReference[] = [];
+  for (const other of Array.isArray(raw.alsoAccept) ? raw.alsoAccept : []) {
+    const o = (other ?? {}) as Record<string, unknown>;
+    const parsed =
+      typeof other === 'string' ? parseReference(other) : parseReference(`${o.book} ${o.chapter}:${o.verse}`);
+    if (parsed) alsoAccept.push(parsed);
+    else errors.push(label + ': one of the other references does not exist.');
   }
-  if (list !== undefined && list !== null) errors.push(...checkVerseItems(list, 'Scrambled verse list'));
-  return errors;
+  if (errors.length > before) return null;
+  return { number, ...ref, text, alsoAccept, translation: typeof raw.translation === 'string' ? raw.translation.trim() : '' };
 }
 
-function checkVerseItems(raw: unknown, where: string): string[] {
-  if (!Array.isArray(raw) && !isObject(raw)) return [where + ': must be a list.'];
+export function repeatedVerseNumbers(verses: readonly VerseItem[]): string[] {
+  const seen = new Set<number>();
+  return verses.filter((v) => seen.size === seen.add(v.number).size).map((v) => `Number ${v.number} is used twice.`);
+}
+
+/** Checks stored verses (content/verse) as a backup holds them. */
+export function checkStoredVerses(raw: unknown): string[] {
+  // Backups from before the numbered list hold one verse, which the game no longer reads.
+  if (raw === undefined || raw === null || (isObject(raw) && 'reference' in raw)) return [];
+  if (!Array.isArray(raw) && !isObject(raw)) return ['Verses: must be a list.'];
   const errors: string[] = [];
-  toList<unknown>(raw).forEach((q, i) => {
-    const label = where + ', verse ' + (i + 1);
-    if (!isObject(q)) {
-      errors.push(label + ': must be an object.');
-      return;
-    }
-    errors.push(...checkVerse(q.reference, q.text, label));
-  });
-  return errors;
+  const verses = toList<unknown>(raw).flatMap((v, i) => checkVerse(isObject(v) ? v : {}, 'Verse ' + (i + 1), errors) ?? []);
+  return [...errors, ...repeatedVerseNumbers(verses)];
 }

@@ -10,7 +10,8 @@
     "test": "vitest run",
     "preview": "vite preview",
     "test:rules": "node scripts/test-rules.mjs",
-    "test:night": "node tests/night/night.mjs"
+    "test:night": "node tests/night/night.mjs",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "firebase": "^13.5.1",
@@ -20,6 +21,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",

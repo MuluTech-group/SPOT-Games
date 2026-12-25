@@ -22,7 +22,7 @@ export const NIGHT_PLAN_PAGE_OPTIONS: ReadonlyArray<{ label: string; path: strin
   { label: 'Check-in', path: '/checkin' },
   { label: 'Emoji puzzles', path: '/host/emoji' },
   { label: 'Family Feud', path: '/host/family-feud' },
-  { label: 'Scrambled verse', path: '/host/verse' },
+  { label: 'Unscramble the verse', path: '/host/verse' },
   { label: 'Winners', path: '/host/winners' },
   { label: 'Scoring', path: '/score' },
   { label: 'Early bird', path: '/earlybird' },
@@ -31,7 +31,7 @@ export const NIGHT_PLAN_PAGE_OPTIONS: ReadonlyArray<{ label: string; path: strin
 
 export const DEFAULT_NIGHT_PLAN_STEPS: ReadonlyArray<NightPlanStep> = [
   { id: 'checkin', name: 'Check-in', status: 'not-started', path: '/checkin' },
-  { id: 'verse', name: 'Scrambled verse', status: 'not-started', path: '/host/verse' },
+  { id: 'verse', name: 'Unscramble the verse', status: 'not-started', path: '/host/verse' },
   { id: 'emoji', name: 'Emoji puzzles', status: 'not-started', path: '/host/emoji' },
   { id: 'family-feud', name: 'Family Feud', status: 'not-started', path: '/host/family-feud' },
   { id: 'winners', name: 'Winners', status: 'not-started', path: '/host/winners' },

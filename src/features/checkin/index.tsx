@@ -114,8 +114,10 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   const effectiveChoice = choice !== null && (choice === NEW_TEAM || teamsById.has(choice)) ? choice : suggested;
 
   const choiceTeam = effectiveChoice === NEW_TEAM ? undefined : teamsById.get(effectiveChoice);
-  // The packet belongs to the team, so it is only asked for when the team has none yet.
-  const askPacket = leaderIndex !== null && choiceTeam?.packetNumber == null;
+  // The packet belongs to the team, so it is only asked for when the team has none yet,
+  // and not after Game 1 started, when it no longer counts.
+  const packetsLocked = useValue<unknown>(db, eventPath('games/verse/status', eventId)).value === 'locked';
+  const askPacket = leaderIndex !== null && choiceTeam?.packetNumber == null && !packetsLocked;
 
   const openCount = teams.filter((t) => (counts[t.id] ?? 0) < teamSize).length;
 
@@ -691,6 +693,7 @@ function GuestList({
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   /** Guest who was just made leader of a team without a packet: ask for the number they drew. */
   const [packetFor, setPacketFor] = useState<string | null>(null);
+  const packetsLocked = useValue<unknown>(db, eventPath('games/verse/status', eventId)).value === 'locked';
   // The last removal is kept in sessionStorage so "Undo removal of ..." survives
   // leaving /checkin and coming back (client-side navigation or reload).
   const undoKey = 'spot-checkin-last-removed:' + eventId;
@@ -774,7 +777,7 @@ function GuestList({
     try {
       onError(null);
       await onLeader(g.teamId, g.id);
-      setPacketFor(teamsById.get(g.teamId)?.packetNumber == null ? g.id : null);
+      setPacketFor(!packetsLocked && teamsById.get(g.teamId)?.packetNumber == null ? g.id : null);
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err));
     }

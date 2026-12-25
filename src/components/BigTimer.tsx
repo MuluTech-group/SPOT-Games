@@ -63,15 +63,13 @@ export interface BigTimerProps {
   running: boolean;
   answered: number;
   totalTeams: number;
-  /** What the counted teams did: "answered" or "submitted". */
-  countLabel?: string;
 }
 
 /**
  * Big countdown for the projector views of the emoji game and Family Feud (T42).
  * Number and bar come from the shared server clock (useNow), so they match the phones.
  */
-export function BigTimer({ db, opensAt, endsAt, running, answered, totalTeams, countLabel = 'answered' }: BigTimerProps) {
+export function BigTimer({ db, opensAt, endsAt, running, answered, totalTeams }: BigTimerProps) {
   const now = useNow(db, 200);
   const left = bigSecondsLeft(endsAt, now);
   const over = endsAt !== null && now >= endsAt;
@@ -162,7 +160,7 @@ export function BigTimer({ db, opensAt, endsAt, running, answered, totalTeams, c
       ) : null}
       <div className="big-timer-foot">
       <p className="big-timer-answered" data-testid="big-timer-answered">
-        {answered} of {totalTeams} teams {countLabel}
+        {answered} of {totalTeams} teams submitted
       </p>
       <button
         type="button"

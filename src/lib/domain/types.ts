@@ -54,6 +54,8 @@ export interface Settings {
   teamSize: number;
   /** How many sealed verse packets there are. Default 30. */
   packetCount?: number;
+  /** Verse answers also need the right book, chapter and verse. Missing means true. */
+  verseReferenceRequired?: boolean;
   scoring: ScoringSettings;
   timers: TimerSettings;
   /** Family Feud points by rank (index 0 is rank 1). Default 20, 16, ... 1. */

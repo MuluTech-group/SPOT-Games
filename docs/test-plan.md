@@ -171,22 +171,31 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Expected: It says "Not sent yet. Keep this page open." and then "Your answer is in."
     - Result: PASS / FAIL
 
-## 11. Scrambled verse (`/host/verse`, leader page)
+## 11. Unscramble the verse (`/host/verse`, leader page)
 
-34. Open `/host/verse`, mark a verse Ready on the question board (or import it on `/host/verse`) and tap "Start game". Watch the 5-second countdown on /screen and the leader phone, then type the verse in order and press Submit once phones open.
-    - Expected: Submissions are blocked during the countdown, the big screen never shows the verse, the submission shows as pending on the host page after the countdown, and the leader cannot send a second pending one.
+34. Import at least 2 verses on the question board (tab "Unscramble the verse"). On `/host/verse` check the packet table, tap "Print this table", then tap "Open the verse".
+    - Expected: The packets go around the list in order. The print is one page with only the table. A team without a packet number sees "Ask check-in to add your packet number."
     - Result: PASS / FAIL
-35. Approve the first correct submission, then a second one, and mark a third as wrong order.
-    - Expected: First gets the first-place points, second gets the second-place points, wrong order gets the negative points from settings. Each entry is in the score log with who and when.
+35. On a leader phone type "Ps" in Book, pick a chapter and a verse, type the words and press Submit. Change a word, reload the page, and press Submit again.
+    - Expected: Chapter and Verse offer only numbers that exist. Suggestions finish only the word being typed. The change survives the reload. The page says "Saved. You can still edit until Game 1 starts." and never says right or wrong.
     - Result: PASS / FAIL
-36. Refresh the leader phone in the middle of typing.
-    - Expected: The typed text is kept after the refresh (or the page says clearly that it was sent). Nothing is lost.
+36. Leave one team without an answer and one with a wrong answer. Start the emoji game.
+    - Expected: The host first sees which teams have not submitted, with "Wait" and "Start anyway". After "Start anyway" the verse disappears from the phones and the team pages show the result: 10 points for correct, 2 for submitted but wrong, 0 for nothing. The practice question does not lock the verse.
+    - Result: PASS / FAIL
+36a. On `/host/verse` mark the wrong answer as correct, then unlock the verse.
+    - Expected: The points follow the correction, once. Unlocking takes back all verse points and teams can edit again. The next start of Game 1 scores again.
     - Result: PASS / FAIL
 
 ## 12. Family Feud (`/host/family-feud`, leader page)
 
-37. Open a Family Feud question with 10 answer boxes. On a leader phone, fill all 10 boxes. There is no Submit button: the page says "Your answers save automatically."
-    - Expected: All 10 boxes are saved. The host sees "X of N teams answering".
+37. Open a Family Feud question with 10 answer boxes. On a leader phone, fill all 10 boxes, then tap "Submit answers" and "Yes, submit".
+    - Expected: The boxes save while you type. Submit asks once, then locks the boxes on every phone of that team, also after a reload. The host page and the big screen show "X of N teams submitted".
+    - Result: PASS / FAIL
+37a. Submit from four phones, one after the other. The first one has no right answer. Leave a fifth team with a right answer unsubmitted.
+    - Expected: The fifth team gets its normal points. After the full reveal, the second, third and fourth team get +3, +2 and +1 on top of their points, and the big screen names them. Nothing shows this earlier.
+    - Result: PASS / FAIL
+37b. After the reveal, count the first team's answer with "Count as...".
+    - Expected: The bonus moves to the right teams, once.
     - Result: PASS / FAIL
 38. Open a question with 8 answers (8 boxes on the board).
     - Expected: The leader phone shows only as many boxes as the question has answers (8), not 10.
@@ -325,7 +334,7 @@ Run this once, in order, on the target site with made-up names only. Mark each s
 - [ ] Step 4. Open the leader pages for several teams from the QR codes and keep them open. Result: PASS / FAIL
 - [ ] Step 5. Rehearsal mode: on the dev or test site add pretend teams and switch Play along on. Result: PASS / FAIL
 - [ ] Step 6. Emoji game: run one question of each level you have, with a reveal and an undo. Result: PASS / FAIL
-- [ ] Step 7. Scrambled verse: run a round and approve first, second and wrong order. Result: PASS / FAIL
+- [ ] Step 7. Unscramble the verse: open it before the emoji game, submit from several phones, start Game 1 and check the points. Result: PASS / FAIL
 - [ ] Step 8. Family Feud: run a round and reveal. Check the 3 second grace for last typed words. Result: PASS / FAIL
 - [ ] Step 9. Scoring: add one manual adjustment with a reason and undo one entry. Result: PASS / FAIL
 - [ ] Step 10. Offline: turn one scoring device offline for 60 seconds, add a score, reconnect. Result: PASS / FAIL
@@ -434,6 +443,26 @@ Every route in `src/routes.tsx` and the items that test it. When a route is adde
 
 ## 10b. Automated full night on the Firebase emulator (T39)
 
-29a. Run `npm run test:night` (needs Java 25 or newer and `npm ci`). It starts the Firebase Realtime Database and Auth emulators with `database.rules.json` and a `demo-` project id, then plays a whole night with the app's own functions and `firebaseDb`: 300 made-up guests checked in by 3 staff clients at once, 30 teams, 30 anonymous leader clients, 5 emoji questions, 3 Family Feud questions (10, 8 and 4 answers), the scrambled verse and the winners. It also disconnects 5 leaders in the middle of a question, lets 2 host devices press the same button at the same moment, and sends one answer after the end.
+29a. Run `npm run test:night` (needs Java 25 or newer and `npm ci`). It starts the Firebase Realtime Database and Auth emulators with `database.rules.json` and a `demo-` project id, then plays a whole night with the app's own functions and `firebaseDb`: 300 made-up guests checked in by 3 staff clients at once, 30 teams, 30 anonymous leader clients, 5 emoji questions, 3 Family Feud questions (10, 8 and 4 answers), the verse (one packet per team, locked by Game 1) and the winners. It also disconnects 5 leaders in the middle of a question, lets 2 host devices press the same button at the same moment, and sends one answer after the end.
     - Expected: the run finishes in under 5 minutes and ends with "All checks passed": every guest is on one team, no two teams share a name or a code, each team's total equals the points it should have, no team is scored twice, late answers are not stored, and the winners match the totals. It prints how long check-in, scoring and reveal took. The workflow "Full night" runs the same script on every push to `dev` and on demand; it is not a required check. A bug it finds gets its own issue.
     - Result: PASS / FAIL
+
+
+## End to end tests (T53, #125)
+
+Run locally with `npm run test:e2e` (needs Java for the Firebase emulators and `npx playwright install chromium`). The tests start the local Auth and Realtime Database emulators with `database.rules.json` and a `demo-` project id. They never use the shared dev or test database. Each test gets its own event id and seeds made-up teams and questions.
+
+| Ticket item | Covered by |
+| --- | --- |
+| Check-in: a group of 5, a new team, the QR link opens the team page, a second scan | covered by e2e (`tests/e2e/checkin.spec.ts`) |
+| Emoji: start, countdown, shown, answers, lock, reveal, points, next question | covered by e2e (`tests/e2e/emoji.spec.ts`) |
+| Family Feud: same steps, answers revealed in a mixed order | covered by e2e (`tests/e2e/family-feud.spec.ts`) |
+| Scrambled verse: open, submit with book, chapter and verse, locked and scored when Game 1 starts, points once | covered by e2e (`tests/e2e/verse.spec.ts`) |
+| No spoilers before the reveal | by hand (planned for the second e2e pull request) |
+| Phone offline, back, reload, keeps its answer | by hand (planned for the second e2e pull request) |
+| Refused sign-in shows the error, then recovers | by hand (planned for the second e2e pull request) |
+| Pass leadership | by hand (planned for the second e2e pull request) |
+| Scores hidden, then winners revealed | by hand (planned for the second e2e pull request) |
+| Every page: no browser errors, no sideways scrolling, projector overflow | by hand (planned for the second e2e pull request) |
+
+The other numbered items in this plan stay **by hand** until an end to end test covers them.

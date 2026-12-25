@@ -44,7 +44,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Run each game step by step:',
-        text: 'Share /screen on the projector (never share the host page). For emoji and Family Feud, tap the main button step by step: "Start game" (5-second countdown, then question appears on the big screen only), "Start answers" (unlocks phones and starts the timer), wait for 0:00 or tap "End time early", then reveal ("Reveal answer" for Emoji, or reveal Family Feud answers in any order with "Reveal" / "Reveal all the rest"), then "Next question" (no countdown between questions) or "End game". For Scrambled verse, tap "Start game" (5-second countdown, then phones open), "Close game" to stop submissions, and approve or reject each submission.',
+        text: 'Share /screen on the projector (never share the host page). For emoji and Family Feud, tap the main button step by step: "Start game" (5-second countdown, then question appears on the big screen only), "Start answers" (unlocks phones and starts the timer), wait for 0:00 or tap "End time early", then reveal ("Reveal answer" for Emoji, or reveal Family Feud answers in any order with "Reveal" / "Reveal all the rest"), then "Next question" (no countdown between questions) or "End game". Unscramble the verse: tap "Open the verse" early in the evening. It locks and scores by itself when you start the emoji game, which first shows the teams that have not submitted. Correct a decision with "Mark as correct" or "Mark as wrong".',
       },
       {
         lead: 'Hide the board before winners:',
@@ -75,7 +75,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Answers save automatically:',
-        text: 'Tap your choice or type your answers before the timer ends. Family Feud boxes save automatically as you type; Scrambled Verse uses "Submit".',
+        text: 'Tap your choice and "Submit" before the timer ends. Family Feud boxes save automatically as you type; tap "Submit answers" when your team is done, because the first three teams with a right answer get bonus points. You can\'t change your answers after that. For Unscramble the verse, pick the book, chapter and verse, type the words in order and tap "Submit"; you can edit it until Game 1 starts.',
       },
       {
         lead: 'Pass leadership:',
@@ -108,7 +108,7 @@ export const TROUBLESHOOTING: readonly { problem: string; fix: string }[] = [
   },
   {
     problem: 'A game is stuck',
-    fix: 'For emoji or Family Feud, go to the game host page and follow the large main button ("End time early", then reveal, then "Next question" or "End game"). For Scrambled verse, tap "Close game" on the Host page or the verse host page.',
+    fix: 'For emoji or Family Feud, go to the game host page and follow the large main button ("End time early", then reveal, then "Next question" or "End game"). If the verse locked too early because Game 1 was started by mistake, tap "Unlock the verse" on its host page.',
   },
 ];
 
