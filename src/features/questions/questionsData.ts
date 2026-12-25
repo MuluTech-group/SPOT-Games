@@ -1,4 +1,5 @@
 import type { Db } from '../../lib/db/types';
+import { checkVerse } from './questionLimits';
 import { eventPath } from '../../lib/db/event';
 import {
   CHOICES,
@@ -375,7 +376,8 @@ async function changeVerses(
 }
 
 function validateVerse(reference: string, text: string): string | null {
-  if (!reference.trim() || !text.trim()) return 'Both the reference and the verse text are required.';
+  // Same rule as the verse import and the backup restore (T51, #120).
+  if (checkVerse(reference, text, 'Verse').length > 0) return 'Both the reference and the verse text are required.';
   return null;
 }
 
@@ -521,7 +523,7 @@ export function parseVerseImport(text: string): VerseImport {
     const q = raw as Record<string, unknown>;
     const reference = typeof q.reference === 'string' ? q.reference.trim() : '';
     const verseText = typeof q.text === 'string' ? q.text.trim() : '';
-    if (!reference || !verseText) errors.push(label + ': both "reference" and "text" are required.');
+    errors.push(...checkVerse(q.reference, q.text, label));
     let id = typeof q.id === 'string' || typeof q.id === 'number' ? String(q.id).trim() : '';
     if (id && /[.#$/[\]]/.test(id)) errors.push(label + ': id contains an invalid character.');
     if (!id) id = newVerseId(questions);

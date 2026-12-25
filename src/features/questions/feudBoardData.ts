@@ -15,6 +15,7 @@ import {
   type FeudContentQuestion,
 } from '../family-feud-host/feudData';
 import type { Result } from './questionsData';
+import { checkFeudQuestion, feudMultiplier } from './questionLimits';
 
 /**
  * Question board, Family Feud tab (T28): staff add and edit Family Feud questions
@@ -149,7 +150,10 @@ export function validateFeudQuestion(q: FeudContentQuestion, others: readonly { 
   if (others.some((o) => o.id === q.id)) errors.push('Another question already uses the id "' + q.id + '".');
   if (!q.text) errors.push('Enter the question text.');
   if (q.answers.length === 0) errors.push('Enter at least one answer.');
-  if (!(MULTIPLIERS as readonly number[]).includes(q.multiplier)) errors.push('The multiplier must be 1x, 2x or 3x.');
+  // The same multiplier rule the import and the backup restore use (T51, #120).
+  if (q.multiplier === undefined || q.multiplier === null || feudMultiplier(q.multiplier) === null) {
+    errors.push('The multiplier must be 1x, 2x or 3x.');
+  }
   q.answers.forEach((a, i) => {
     if (a.points !== undefined && (!Number.isFinite(a.points) || a.points < 0)) errors.push('Answer ' + (i + 1) + ': points must be 0 or more.');
   });
@@ -522,12 +526,25 @@ export function parseFeudImport(text: string, options: { allowNoQuestions?: bool
         if (typeof a === 'string') return { text: a.trim(), aliases: [] as string[] };
         if (!a || typeof a !== 'object') return null;
         const o = a as Record<string, unknown>;
-        const points = typeof o.points === 'number' && Number.isFinite(o.points) ? o.points : undefined;
-        return { text: typeof o.text === 'string' ? o.text.trim() : '', aliases: stringList(o.aliases), ...(points !== undefined ? { points } : {}) };
+        // Keep any given points as they are, so checkFeudQuestion can refuse bad ones (T51, #120).
+        const hasPoints = o.points !== undefined && o.points !== null;
+        return {
+          text: typeof o.text === 'string' ? o.text.trim() : '',
+          aliases: stringList(o.aliases),
+          ...(hasPoints ? { points: o.points as number } : {}),
+        };
       })
       .filter((a): a is { text: string; aliases: string[] } => a !== null && a.text !== '');
     if (answers.length === 0) errors.push(label + ': needs at least one answer.');
-    const mult = typeof q.multiplier === 'number' && q.multiplier > 0 ? q.multiplier : 1;
+    // Same rule as the editor: 1, 2 or 3; missing means 1. Anything else refuses the whole file.
+    const mult = feudMultiplier(q.multiplier) ?? 1;
+    errors.push(
+      ...checkFeudQuestion(
+        { id, text: qtext, multiplier: q.multiplier, answers },
+        label + (typeof q.id === 'string' || typeof q.id === 'number' ? ' ("' + String(q.id).trim() + '")' : ''),
+        { skipTextAnswersAndId: true },
+      ),
+    );
     const order = typeof q.order === 'number' && Number.isFinite(q.order) ? q.order : i + 1;
     questions.push({
       id,
