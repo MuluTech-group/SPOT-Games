@@ -265,6 +265,20 @@ async function run() {
   await expectWrite('anon cannot save feud boxes for another question inside the grace', anon, feudSub, { boxes: ['apple'], updatedAt: Date.now() }, false, 'update');
   await adminSet(feudGame, { status: 'open', questionId: 'f1', opensAt: Date.now() - 1000, endsAt: Date.now() + 600000, lockedAt: null });
 
+  console.log('# Family Feud Submit (#132)');
+  // #132: boxes can change until Submit, and submittedAt must be a number from the opening time to now (1 second tolerance).
+  await expectWrite('anon can change feud boxes before Submit', anon, feudSub, { boxes: ['apple', 'fig'], updatedAt: Date.now() }, true);
+  await expectWrite('anon cannot submit feud with a Submit time in the future', anon, feudSub, { boxes: ['apple', 'fig'], updatedAt: Date.now(), submittedAt: Date.now() + 60000 }, false);
+  await expectWrite('anon cannot submit feud with a Submit time before the question opened', anon, feudSub, { boxes: ['apple', 'fig'], updatedAt: Date.now(), submittedAt: Date.now() - 600000 }, false);
+  await expectWrite('anon cannot submit feud with a Submit time that is not a number', anon, feudSub, { boxes: ['apple', 'fig'], updatedAt: Date.now(), submittedAt: 'now' }, false);
+  await expectWrite('anon can submit its feud answers', anon, feudSub, { boxes: ['apple', 'fig'], updatedAt: Date.now(), submittedAt: Date.now() }, true);
+  await expectWrite('anon cannot change feud boxes after Submit', anon, feudSub, { boxes: ['apple', 'date'], updatedAt: Date.now() }, false);
+  await expectWrite('anon cannot change feud boxes after Submit (update)', anon, feudSub, { boxes: ['apple', 'date'], updatedAt: Date.now() }, false, 'update');
+  await expectWrite('anon cannot change the feud Submit time after Submit', anon, feudSub, { submittedAt: Date.now() - 500 }, false, 'update');
+  await expectWrite('anon cannot remove the feud Submit time after Submit', anon, feudSub + '/submittedAt', null, false);
+  await expectWrite('anon cannot remove the feud Submit time by rewriting the boxes without it', anon, feudSub, { boxes: ['apple', 'fig'], updatedAt: Date.now() }, false);
+  await expectWrite('anon cannot delete its feud answers after Submit', anon, feudSub, null, false);
+
   console.log('# Closed games');
   await adminSet('events/' + EVENT + '/games/emoji/status', 'locked');
   await adminSet('events/' + EVENT + '/games/family-feud/status', { status: 'locked', state: 'open' });

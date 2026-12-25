@@ -7,6 +7,7 @@ import { eventPath } from '../../lib/db/event';
 import type { LeadershipMap } from '../../lib/domain/leadership';
 import type { ScoreEntry, Settings } from '../../lib/domain/types';
 import { useDbValue } from '../board/useBoard';
+import { ComebackSwitch } from '../family-feud-host/ComebackSwitch';
 import { useNow } from '../../lib/db/useNow';
 import {
   GAMES,
@@ -133,6 +134,10 @@ function HostContent({
       ) : null}
 
       <NightPlanCard db={db} eventId={eventId} />
+      <section className="host-section" aria-labelledby="host-comeback-title">
+        <h2 id="host-comeback-title">Comeback questions</h2>
+        <ComebackSwitch db={db} eventId={eventId} settings={settings.value} />
+      </section>
 
       <section className="host-section" aria-labelledby={id + '-overview'}>
         <h2 id={id + '-overview'}>Overview</h2>

@@ -124,7 +124,7 @@ describe('T42 big screen timer', () => {
     view.unmount();
   });
 
-  it('shows "N of M teams submitted" for emoji and "answered" for Family Feud, without naming teams', async () => {
+  it('shows "N of M teams submitted" for emoji and Family Feud, without naming teams', async () => {
     await openQuestion(db, EVENT, 'fake-1');
     await db.set(emojiAnswersPath(EVENT, 'fake-1') + '/' + teamIds[0], { choice: 'A', at: SERVER + 1000, submittedAt: SERVER + 1000 });
     await db.set(emojiAnswersPath(EVENT, 'fake-1') + '/' + teamIds[1], { choice: 'B', at: SERVER + 1000, submittedAt: SERVER + 1000 });
@@ -138,10 +138,10 @@ describe('T42 big screen timer', () => {
 
     const qid = Object.keys(FAKE_FEUD_QUESTIONS)[0];
     await openFeudQuestion(db, EVENT, qid, db.now());
-    await db.set(feudSubmissionsPath(EVENT, qid) + '/' + teamIds[0], { boxes: ['a', 'b', 'c', 'd', 'e'], updatedAt: SERVER });
+    await db.set(feudSubmissionsPath(EVENT, qid) + '/' + teamIds[0], { boxes: ['a', 'b', 'c', 'd', 'e'], updatedAt: SERVER, submittedAt: SERVER });
     await db.set(feudSubmissionsPath(EVENT, qid) + '/' + teamIds[1], { boxes: ['only one', '', '', '', ''], updatedAt: SERVER });
     render(<FeudProjectorView db={db} eventId={EVENT} />);
-    expect(await screen.findByTestId('big-timer-answered')).toHaveTextContent('1 of 4 teams answered');
+    expect(await screen.findByTestId('big-timer-answered')).toHaveTextContent('1 of 4 teams submitted');
   });
 
   it('sound is off by default; with sound off nothing plays and nothing breaks', async () => {

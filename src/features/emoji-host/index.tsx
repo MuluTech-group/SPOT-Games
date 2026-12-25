@@ -464,7 +464,6 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
               running={phase === 'open'}
               answered={Object.keys(teams).filter((id) => isSubmitted(answers[id])).length}
               totalTeams={Object.keys(teams).length}
-              countLabel="submitted"
             />
           ) : null}
           <ol className="emoji-screen-options">
