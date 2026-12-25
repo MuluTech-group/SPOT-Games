@@ -353,6 +353,29 @@ body:has(.feud-screen) {
 .feud-slot-hidden {
   opacity: 0.35;
 }
+.feud-screen-fastest {
+  flex: none;
+  margin: 0.6vh 0 0;
+  font-size: min(2.6vw, 3.6vh);
+  font-weight: 700;
+}
+.feud-submit {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 8px;
+  font-size: 1.1rem;
+}
+.feud-submit-confirm {
+  margin-top: 8px;
+  padding: 12px;
+  border: 2px solid #0b6b45;
+  border-radius: 10px;
+  background: #fff;
+}
+.feud-submit-confirm p {
+  margin: 0;
+  font-weight: 600;
+}
 
 /* T49 owner addition: when the question is shown and nothing else is on screen yet,
    center it in the game area and make it larger. */

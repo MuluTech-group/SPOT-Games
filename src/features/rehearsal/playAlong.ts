@@ -312,8 +312,9 @@ export class PlayAlong {
         if (state.endsAt !== null && this.db.now() >= state.endsAt) return;
         const q = readStoredQuestions(await this.db.get<unknown>(feudContentPath(e))).find((x) => x.id === view.questionId);
         const boxes = makeFeudBoxes(state.boxCount, q?.answers.map((a) => a.text) ?? [], q?.offBoard ?? [], this.random);
-        // Same write as the leader phone autosave: { boxes, updatedAt }.
-        await this.db.update(feudSubmissionPath(e, view.questionId, teamId), { boxes, updatedAt: this.db.now() });
+        // Same write as Submit on the leader phone.
+        const at = this.db.now();
+        await this.db.update(feudSubmissionPath(e, view.questionId, teamId), { boxes, updatedAt: at, submittedAt: at });
       } else if (view.kind === 'verse') {
         const verses = readVerses(await this.db.get<unknown>(verseContentPath(e)));
         const packet = await this.db.get<number>(eventPath('teams/' + teamId + '/packetNumber', e));

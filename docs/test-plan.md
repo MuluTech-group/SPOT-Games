@@ -188,8 +188,14 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 
 ## 12. Family Feud (`/host/family-feud`, leader page)
 
-37. Open a Family Feud question with 10 answer boxes. On a leader phone, fill all 10 boxes. There is no Submit button: the page says "Your answers save automatically."
-    - Expected: All 10 boxes are saved. The host sees "X of N teams answering".
+37. Open a Family Feud question with 10 answer boxes. On a leader phone, fill all 10 boxes, then tap "Submit answers" and "Yes, submit".
+    - Expected: The boxes save while you type. Submit asks once, then locks the boxes on every phone of that team, also after a reload. The host page and the big screen show "X of N teams submitted".
+    - Result: PASS / FAIL
+37a. Submit from four phones, one after the other. The first one has no right answer. Leave a fifth team with a right answer unsubmitted.
+    - Expected: The fifth team gets its normal points. After the full reveal, the second, third and fourth team get +3, +2 and +1 on top of their points, and the big screen names them. Nothing shows this earlier.
+    - Result: PASS / FAIL
+37b. After the reveal, count the first team's answer with "Count as...".
+    - Expected: The bonus moves to the right teams, once.
     - Result: PASS / FAIL
 38. Open a question with 8 answers (8 boxes on the board).
     - Expected: The leader phone shows only as many boxes as the question has answers (8), not 10.
@@ -440,3 +446,23 @@ Every route in `src/routes.tsx` and the items that test it. When a route is adde
 29a. Run `npm run test:night` (needs Java 25 or newer and `npm ci`). It starts the Firebase Realtime Database and Auth emulators with `database.rules.json` and a `demo-` project id, then plays a whole night with the app's own functions and `firebaseDb`: 300 made-up guests checked in by 3 staff clients at once, 30 teams, 30 anonymous leader clients, 5 emoji questions, 3 Family Feud questions (10, 8 and 4 answers), the verse (one packet per team, locked by Game 1) and the winners. It also disconnects 5 leaders in the middle of a question, lets 2 host devices press the same button at the same moment, and sends one answer after the end.
     - Expected: the run finishes in under 5 minutes and ends with "All checks passed": every guest is on one team, no two teams share a name or a code, each team's total equals the points it should have, no team is scored twice, late answers are not stored, and the winners match the totals. It prints how long check-in, scoring and reveal took. The workflow "Full night" runs the same script on every push to `dev` and on demand; it is not a required check. A bug it finds gets its own issue.
     - Result: PASS / FAIL
+
+
+## End to end tests (T53, #125)
+
+Run locally with `npm run test:e2e` (needs Java for the Firebase emulators and `npx playwright install chromium`). The tests start the local Auth and Realtime Database emulators with `database.rules.json` and a `demo-` project id. They never use the shared dev or test database. Each test gets its own event id and seeds made-up teams and questions.
+
+| Ticket item | Covered by |
+| --- | --- |
+| Check-in: a group of 5, a new team, the QR link opens the team page, a second scan | covered by e2e (`tests/e2e/checkin.spec.ts`) |
+| Emoji: start, countdown, shown, answers, lock, reveal, points, next question | covered by e2e (`tests/e2e/emoji.spec.ts`) |
+| Family Feud: same steps, answers revealed in a mixed order | covered by e2e (`tests/e2e/family-feud.spec.ts`) |
+| Scrambled verse: open, submit with book, chapter and verse, locked and scored when Game 1 starts, points once | covered by e2e (`tests/e2e/verse.spec.ts`) |
+| No spoilers before the reveal | by hand (planned for the second e2e pull request) |
+| Phone offline, back, reload, keeps its answer | by hand (planned for the second e2e pull request) |
+| Refused sign-in shows the error, then recovers | by hand (planned for the second e2e pull request) |
+| Pass leadership | by hand (planned for the second e2e pull request) |
+| Scores hidden, then winners revealed | by hand (planned for the second e2e pull request) |
+| Every page: no browser errors, no sideways scrolling, projector overflow | by hand (planned for the second e2e pull request) |
+
+The other numbered items in this plan stay **by hand** until an end to end test covers them.

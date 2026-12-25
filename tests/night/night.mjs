@@ -616,12 +616,41 @@ async function runNight(ports) {
       const n = q.answers.length;
       // Team i finds the first k answers (in rank order) and leaves the other boxes blank.
       const found = teamIds.map((_, i) => (i + qi) % (n + 1));
+      // Every fifth team never presses Submit: its boxes count, without a speed bonus.
+      const submits = (i) => i % 5 !== 2;
+      const mineFeud = ev('submissions/family-feud/' + q.id + '/' + teamIds[0]);
+      const boxes0 = Array.from({ length: n }, () => 'typing');
+      if (qi === 0) {
+        const at = await admin.call('now');
+        const tries = [
+          [true, 'save boxes', { boxes: boxes0, updatedAt: at }],
+          [true, 'change boxes before Submit', { boxes: ['other', ...boxes0.slice(1)], updatedAt: at + 1 }],
+          [false, 'submit boxes with a time in the future', { boxes: boxes0, updatedAt: at, submittedAt: at + 60000 }],
+          [false, 'submit boxes with a time before the question opened', { boxes: boxes0, updatedAt: at, submittedAt: at - 600000 }],
+          [false, 'submit boxes without a real time', { boxes: boxes0, updatedAt: at, submittedAt: 'now' }],
+          [false, 'give itself a result', { boxes: boxes0, updatedAt: at, result: { total: 100 } }],
+        ];
+        for (const [ok, what, value] of tries) {
+          if ((await allowed(leaders[0], mineFeud, value)) !== ok) failures.push('A phone ' + (ok ? 'could not ' : 'could ') + what + '.');
+        }
+      }
       await Promise.all(
         leaders.map((d, i) => {
           const boxes = Array.from({ length: n }, (_, b) => (b < found[i] ? q.answers[b].text : ''));
-          return d.call('feudSave', { questionId: q.id, teamId: teamIds[i], boxes });
+          return d.call('feudSave', { questionId: q.id, teamId: teamIds[i], boxes, submit: submits(i) });
         }),
       );
+      if (qi === 0) {
+        const saved = await admin.call('get', { path: mineFeud });
+        for (const [what, value] of [
+          ['change a box after Submit', { ...saved, boxes: boxes0 }],
+          ['change the Family Feud Submit time', { ...saved, submittedAt: saved.submittedAt - 1 }],
+          ['take back the Family Feud Submit', { boxes: saved.boxes, updatedAt: saved.updatedAt }],
+          ['remove the boxes after Submit', null],
+        ]) {
+          if (await allowed(leaders[0], mineFeud, value)) failures.push('A phone could ' + what + '.');
+        }
+      }
       const lock = await hostA.call('feudPress');
       if (!lock.ok) throw new Error('feud lock failed: ' + lock.message + ' state=' + JSON.stringify(await admin.call('get', { path: ev('games/family-feud') })));
 
@@ -680,6 +709,11 @@ async function runNight(ports) {
         for (let b = 0; b < found[i]; b++) pts += RANK_POINTS[b];
         expected[id] += pts;
       });
+      // Speed bonus for the first three with at least one right answer.
+      const storedFeud = (await admin.call('get', { path: ev('submissions/family-feud/' + q.id) })) ?? {};
+      const quick = teamIds.map((id, i) => ({ id, at: found[i] > 0 ? storedFeud[id]?.submittedAt : undefined })).filter((t) => typeof t.at === 'number');
+      if (quick.length === 0) failures.push('No team submitted ' + q.id + '.');
+      for (const t of quick) expected[t.id] += SPEED_BONUS[quick.filter((o) => o.at < t.at).length] ?? 0;
       await hostA.call('feudPress'); // Next
     }
 
