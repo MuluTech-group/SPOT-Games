@@ -61,7 +61,7 @@ test('scrambled verse: open, submit with book, chapter and verse, locked and sco
     return Object.entries(log)
       .filter(([, e]) => !e.undone)
       .map(([id, e]) => ({ id, teamId: e.teamId, points: e.points, activityId: e.activityId }))
-      .sort((a, b) => a.teamId.localeCompare(b.teamId));
+      .sort((a, b) => a.teamId.localeCompare(b.teamId) || a.id.localeCompare(b.id));
   };
   // Nothing is scored while the verse is open.
   expect(await activeEntries()).toEqual([]);
@@ -72,17 +72,21 @@ test('scrambled verse: open, submit with book, chapter and verse, locked and sco
   await expect(phones[0].getByTestId('verse-panel')).toHaveCount(0);
 
   // Correct: 10. Submitted but wrong: 2. One fixed entry per team.
+  // Early arrival (T56): both teams have their leader but are not full, so each also gets 1 point when Game 1 starts.
   const expected = [
     { id: 'verse-' + teams[0].id, teamId: teams[0].id, points: 10, activityId: 'verse-correct' },
     { id: 'verse-' + teams[1].id, teamId: teams[1].id, points: 2, activityId: 'verse-tried' },
-  ].sort((a, b) => a.teamId.localeCompare(b.teamId));
+    { id: 'early-' + teams[0].id, teamId: teams[0].id, points: 1, activityId: 'early-arrival' },
+    { id: 'early-' + teams[1].id, teamId: teams[1].id, points: 1, activityId: 'early-arrival' },
+  ].sort((a, b) => a.teamId.localeCompare(b.teamId) || a.id.localeCompare(b.id));
   await expect.poll(activeEntries).toEqual(expected);
   await expect(phones[0].getByTestId('verse-result')).toContainText('Correct! +10 points');
   await expect(phones[1].getByTestId('verse-result')).toContainText('Not correct, but you tried: +2 points');
-  await expect(phones[0].getByTestId('team-score')).toHaveText('10');
-  await expect(phones[1].getByTestId('team-score')).toHaveText('2');
-  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[0].id}"]`).getByTestId('board-points')).toHaveText('10');
-  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[1].id}"]`).getByTestId('board-points')).toHaveText('2');
+  // Totals include the 1 early arrival point of each team: 10 + 1 = 11, and 2 + 1 = 3.
+  await expect(phones[0].getByTestId('team-score')).toHaveText('11');
+  await expect(phones[1].getByTestId('team-score')).toHaveText('3');
+  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[0].id}"]`).getByTestId('board-points')).toHaveText('11');
+  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[1].id}"]`).getByTestId('board-points')).toHaveText('3');
 
   // Points once: the verse stays locked through the emoji question, and each team keeps its one entry.
   await expect(emojiHost.getByTestId('emoji-status')).toHaveText('shown', { timeout: 20_000 });

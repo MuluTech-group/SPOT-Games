@@ -447,7 +447,8 @@ async function runNight(ports) {
         if (r && !r.ok) failures.push('The verse of team ' + (i + 1) + ' was refused: ' + r.error);
       });
     }
-    if (Object.values((await adminGet(ports.dbPort, ev('scoreLog'))) ?? {}).length > 0) failures.push('The verse gave points before Game 1.');
+    const verseBefore = Object.values((await adminGet(ports.dbPort, ev('scoreLog'))) ?? {}).filter((e) => e && /^verse-/.test(e.activityId ?? ''));
+    if (verseBefore.length > 0) failures.push('The verse gave points before Game 1.');
     teamIds.forEach((id, i) => {
       expected[id] += versePoints(i);
     });

@@ -175,11 +175,18 @@ export async function startGame(
     };
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not start the game.' };
-  await closeEarlyArrival(db, eventId, now);
-  // Only the device whose start was accepted gets here. The game goes on if the
-  // verse can't be scored; the host pages then finish it (useVerseScoring).
+  // Only the device whose start was accepted gets here. The game goes on if early
+  // arrival can't be closed; the host page then finishes it (useEarlyArrivalClose).
+  let earlyArrivalFailed = false;
+  try {
+    await closeEarlyArrival(db, eventId, now);
+  } catch {
+    earlyArrivalFailed = true;
+  }
+  // The game goes on if the verse can't be scored; the host pages then finish it (useVerseScoring).
   const verse = await lockVerse(db, eventId).catch(() => ({ message: 'The verse could not be scored yet. Open its host page.' }));
-  return { ok: true, message: ('Game starting: 5 second countdown. ' + verse.message).trim() };
+  const early = earlyArrivalFailed ? ' Early arrival points could not be saved yet. This page will try again.' : '';
+  return { ok: true, message: ('Game starting: 5 second countdown. ' + verse.message + early).trim() };
 }
 
 /**

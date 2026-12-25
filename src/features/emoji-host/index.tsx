@@ -10,6 +10,7 @@ import { useNow } from '../../lib/db/useNow';
 import { readSpeedBonus } from '../../lib/domain/bonusPoints';
 import { speedBonuses } from '../../lib/domain/speedBonus';
 import { useVerseScoring } from '../verse-host/useVerseScoring';
+import { useEarlyArrivalClose } from './useEarlyArrivalClose';
 import { readSubmissions, teamsWithoutAnswer, versePhaseOf, verseStatusPath, verseSubmissionsPath } from '../verse-panel/verseData';
 import { BigTimer } from '../../components/BigTimer';
 import type { ScoreEntry, Team, TimerSettings } from '../../lib/domain/types';
@@ -120,6 +121,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const verseMissing = verseOpen ? teamsWithoutAnswer(teams, readSubmissions(verseAnswers)) : [];
   const [askingStart, setAskingStart] = useState(false);
   useVerseScoring(db, eventId);
+  useEarlyArrivalClose(db, eventId);
 
   const run = async (action: Promise<ActionResult>) => {
     setBusy(true);

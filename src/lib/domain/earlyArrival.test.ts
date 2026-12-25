@@ -11,6 +11,9 @@ import {
   closeEarlyArrival,
   createTeam,
   earlyArrivalClosedPath,
+  earlyArrivalCloseDone,
+  earlyArrivalPath,
+  EARLY_ARRIVAL_NOT_FULL_REASON,
   earlyArrivalEntryId,
   formatTeamFullMessage,
   moveGuest,
@@ -20,6 +23,7 @@ import {
 } from './teams';
 import type { ScoreEntry, TeamColor } from './types';
 import { saveEmojiContent, startGame, startPractice } from '../../features/emoji-host/emojiGame';
+import { openVerse } from '../../features/verse-panel/verseData';
 
 const RED: TeamColor = { id: 'red', name: 'Red', hex: '#b91c1c' };
 const BLUE: TeamColor = { id: 'blue', name: 'Blue', hex: '#1d4ed8' };
@@ -305,5 +309,152 @@ describe('early arrival points (T56)', () => {
     expect(await awardEarlyArrivalForFullTeams(flakyDb, EVENT_ID, 5000)).toEqual([]);
     expect(await awardEarlyArrivalIfFull(flakyDb, t1, EVENT_ID, 6000)).toBeNull();
     expect(computeTotals(await getLog())[t1]).toBe(5);
+  });
+});
+
+describe('early arrival close survives a failed write (T56 review)', () => {
+  /** Wraps the in-memory database so that chosen writes fail once, like a dropped connection. */
+  function failingDb(fail: (kind: 'transaction' | 'update', path: string) => boolean): Db {
+    return {
+      get: (p) => db.get(p),
+      set: (p, v) => db.set(p, v),
+      update: (p, v) => (fail('update', p) ? Promise.reject(new Error('write failed')) : db.update(p, v)),
+      push: (p, v) => db.push(p, v),
+      subscribe: (p, l) => db.subscribe(p, l),
+      subscribeConnection: (l) => db.subscribeConnection(l),
+      now: () => db.now(),
+      runTransaction: (p, u) => (fail('transaction', p) ? Promise.reject(new Error('write failed')) : db.runTransaction(p, u)),
+    };
+  }
+
+  async function verseStatus(): Promise<unknown> {
+    return db.get(base + '/games/verse/status');
+  }
+
+  async function setupTeams() {
+    await db.update(base + '/settings', { teamSize: 3 });
+    await saveEmojiContent(db, EVENT_ID, SAMPLE_EMOJI);
+    await openVerse(db, EVENT_ID);
+    const fullTeam = (await createTeam(db, RED, EVENT_ID)).teamId;
+    const partialTeam = (await createTeam(db, BLUE, EVENT_ID)).teamId;
+    const emptyTeam = (await createTeam(db, GREEN, EVENT_ID)).teamId;
+    await fillTeam(db, fullTeam, 3, 'Full');
+    await fillTeam(db, partialTeam, 2, 'Partial');
+    return { fullTeam, partialTeam, emptyTeam };
+  }
+
+  it('closedAt write fails: the verse is still locked, the host sees a message, and a later call closes and awards', async () => {
+    const { fullTeam, partialTeam, emptyTeam } = await setupTeams();
+    let fail = true;
+    const flaky = failingDb((kind, p) => fail && kind === 'transaction' && p === earlyArrivalPath(EVENT_ID));
+
+    const s = await startGame(flaky, EVENT_ID, 2000);
+    expect(s.ok).toBe(true);
+    expect(s.message).toContain('Early arrival points could not be saved yet');
+    expect(await verseStatus()).toBe('locked');
+    expect(await db.get(earlyArrivalClosedPath(EVENT_ID))).toBeNull();
+    expect((await getLog())[earlyArrivalEntryId(partialTeam)]).toBeUndefined();
+
+    // The host page tries again once the connection is back.
+    fail = false;
+    const retry = await closeEarlyArrival(flaky, EVENT_ID, 3000);
+    expect(retry.awardedTeamIds).toEqual([partialTeam]);
+    expect(await db.get(earlyArrivalClosedPath(EVENT_ID))).toBe(3000);
+    expect(earlyArrivalCloseDone(await db.get(earlyArrivalPath(EVENT_ID)))).toBe(true);
+    const log = await getLog();
+    expect(log[earlyArrivalEntryId(partialTeam)]?.points).toBe(1);
+    expect(log[earlyArrivalEntryId(fullTeam)]?.points).toBe(5);
+    expect(log[earlyArrivalEntryId(emptyTeam)]).toBeUndefined();
+  });
+
+  it('score write fails after closedAt: the verse is still locked, and a later call gives the 1 point without late teams', async () => {
+    const { fullTeam, partialTeam, emptyTeam } = await setupTeams();
+    let fail = true;
+    const flaky = failingDb((kind, p) => fail && kind === 'transaction' && p === scoreLogPath(EVENT_ID));
+
+    const s = await startGame(flaky, EVENT_ID, 2000);
+    expect(s.ok).toBe(true);
+    expect(s.message).toContain('Early arrival points could not be saved yet');
+    expect(await verseStatus()).toBe('locked');
+    expect(await db.get(earlyArrivalClosedPath(EVENT_ID))).toBe(2000);
+    expect(earlyArrivalCloseDone(await db.get(earlyArrivalPath(EVENT_ID)))).toBe(false);
+    expect((await getLog())[earlyArrivalEntryId(partialTeam)]).toBeUndefined();
+
+    // A team with no guests gets its first guest after the close: it must get nothing.
+    fail = false;
+    await addGuest(db, 'Late Guest', emptyTeam, EVENT_ID);
+
+    const retry = await closeEarlyArrival(flaky, EVENT_ID, 4000);
+    expect(retry.awardedTeamIds).toEqual([partialTeam]);
+    expect(await db.get(earlyArrivalClosedPath(EVENT_ID))).toBe(2000);
+    expect(earlyArrivalCloseDone(await db.get(earlyArrivalPath(EVENT_ID)))).toBe(true);
+    const log = await getLog();
+    expect(log[earlyArrivalEntryId(partialTeam)]?.points).toBe(1);
+    expect(log[earlyArrivalEntryId(partialTeam)]?.reason).toBe(EARLY_ARRIVAL_NOT_FULL_REASON);
+    expect(log[earlyArrivalEntryId(emptyTeam)]).toBeUndefined();
+    expect(log[earlyArrivalEntryId(fullTeam)]?.points).toBe(5);
+
+    // Finished: calling again changes nothing.
+    const again = await closeEarlyArrival(db, EVENT_ID, 5000);
+    expect(again.alreadyClosed).toBe(true);
+    expect(again.awardedTeamIds).toEqual([]);
+    expect(await getLog()).toEqual(log);
+  });
+
+  it('done flag write fails after the points: a later call sets it and adds nothing', async () => {
+    const { partialTeam } = await setupTeams();
+    let fail = true;
+    const flaky = failingDb((kind, p) => fail && kind === 'update' && p === earlyArrivalPath(EVENT_ID));
+    await expect(closeEarlyArrival(flaky, EVENT_ID, 2000)).rejects.toThrow();
+    expect((await getLog())[earlyArrivalEntryId(partialTeam)]?.points).toBe(1);
+    expect(earlyArrivalCloseDone(await db.get(earlyArrivalPath(EVENT_ID)))).toBe(false);
+    fail = false;
+    await closeEarlyArrival(flaky, EVENT_ID, 3000);
+    expect(earlyArrivalCloseDone(await db.get(earlyArrivalPath(EVENT_ID)))).toBe(true);
+    expect(computeTotals(await getLog())[partialTeam]).toBe(1);
+  });
+
+  it('two host devices finishing the close at the same time never give points twice', async () => {
+    const { partialTeam, emptyTeam } = await setupTeams();
+    const other = (await createTeam(db, RED, EVENT_ID)).teamId;
+    await fillTeam(db, other, 1, 'Other');
+    let fail = true;
+    const flaky = failingDb((kind, p) => fail && kind === 'transaction' && p === scoreLogPath(EVENT_ID));
+    await expect(closeEarlyArrival(flaky, EVENT_ID, 2000)).rejects.toThrow();
+    fail = false;
+
+    const results = await Promise.all([
+      closeEarlyArrival(db, EVENT_ID, 3000),
+      closeEarlyArrival(db, EVENT_ID, 3001),
+      closeEarlyArrival(db, EVENT_ID, 3002),
+    ]);
+    const awarded = results.flatMap((r) => r.awardedTeamIds).sort();
+    expect(awarded).toEqual([partialTeam, other].sort());
+    const log = await getLog();
+    expect(computeTotals(log)[partialTeam]).toBe(1);
+    expect(computeTotals(log)[other]).toBe(1);
+    expect(log[earlyArrivalEntryId(emptyTeam)]).toBeUndefined();
+    expect(Object.keys(log).filter((id) => id.startsWith('early-'))).toHaveLength(3);
+  });
+
+  it('a full team with no entry when Game 1 starts gets its place points, not the 1 point for teams that are not full', async () => {
+    await db.update(base + '/settings', { teamSize: 3 });
+    const placed = (await createTeam(db, RED, EVENT_ID)).teamId;
+    const missed = (await createTeam(db, BLUE, EVENT_ID)).teamId;
+    const partialTeam = (await createTeam(db, GREEN, EVENT_ID)).teamId;
+    await fillTeam(db, placed, 3, 'Placed');
+    // Guests written straight into the database, so no check-in awarded the place.
+    for (let i = 1; i <= 3; i++) {
+      await db.set(base + '/guests/direct-' + i, { fullName: 'Direct Guest ' + i, teamId: missed, isLeader: false, checkedInAt: 1000 });
+    }
+    await fillTeam(db, partialTeam, 1, 'Partial');
+    expect((await getLog())[earlyArrivalEntryId(missed)]).toBeUndefined();
+
+    await closeEarlyArrival(db, EVENT_ID, 2000);
+    const log = await getLog();
+    expect(log[earlyArrivalEntryId(placed)]?.points).toBe(5);
+    expect(parseEarlyArrivalPlace(log[earlyArrivalEntryId(missed)]?.reason)).toBe(2);
+    expect(log[earlyArrivalEntryId(missed)]?.points).toBe(5);
+    expect(log[earlyArrivalEntryId(partialTeam)]?.points).toBe(1);
   });
 });
