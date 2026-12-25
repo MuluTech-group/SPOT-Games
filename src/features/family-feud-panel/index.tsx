@@ -10,6 +10,7 @@ import {
   boxesLocked,
   countdownSecondsLeft,
   effectivePhase,
+  isSubmitted,
   feudGamePath,
   isPractice,
   practiceRoundOf,
@@ -37,33 +38,50 @@ function useValue<T>(db: Db, path: string): { value: T | null; loaded: boolean }
   return { value: state.value, loaded: state.loaded };
 }
 
-function readLocal(key: string): { boxes: string[]; at: number } | null {
+interface LocalBoxes {
+  boxes: string[];
+  at: number;
+  /** Set once the leader pressed Submit on this phone. */
+  submittedAt?: number;
+}
+
+function readLocal(key: string): LocalBoxes | null {
   try {
     const text = window.localStorage.getItem(key);
-    const parsed = text ? (JSON.parse(text) as { boxes?: unknown; at?: unknown }) : null;
+    const parsed = text ? (JSON.parse(text) as Partial<Record<keyof LocalBoxes, unknown>>) : null;
     if (!parsed || !Array.isArray(parsed.boxes)) return null;
-    return { boxes: parsed.boxes.map((b) => (typeof b === 'string' ? b : '')), at: typeof parsed.at === 'number' ? parsed.at : 0 };
+    return {
+      boxes: parsed.boxes.map((b) => (typeof b === 'string' ? b : '')),
+      at: typeof parsed.at === 'number' ? parsed.at : 0,
+      ...(typeof parsed.submittedAt === 'number' ? { submittedAt: parsed.submittedAt } : {}),
+    };
   } catch {
     return null;
   }
 }
 
-function writeLocal(key: string, boxes: string[], at: number) {
+function writeLocal(key: string, value: LocalBoxes) {
   try {
-    window.localStorage.setItem(key, JSON.stringify({ boxes, at }));
+    window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
     // Storage blocked: the database copy still keeps the answers.
   }
 }
 
 export const AUTOSAVE_DELAY_MS = 500;
+export const SUBMIT_NOT_SENT =
+  'Your Submit was not sent before time ran out. Answers saved before that still count, without the speed bonus.';
+
+/** Everything a phone saves for one question. After a write with submittedAt the database takes no more changes. */
+type FeudDraft = Pick<FeudSubmission, 'boxes' | 'submittedAt'>;
 
 /**
  * Leader panel for Family Feud. Registered in team-page/gamePanels.ts.
  * Never loads content/feud: the question text, box count and word list id come
  * from the public game state, and results come from the team's own submission.
  * Typing autosaves (debounced) and is also kept on the phone, so nothing is
- * lost by not pressing a button or by a refresh.
+ * lost by not pressing a button or by a refresh. Submit locks the boxes for the
+ * whole team and saves the time for the speed bonus.
  */
 export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanelProps) {
   const game = useValue<Partial<FeudGameState>>(db, feudGamePath(eventId));
@@ -82,7 +100,10 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
   const [boxes, setBoxes] = useState<string[] | null>(null);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const dirty = useRef(false);
-  const latest = useRef<string[]>([]);
+  const latest = useRef<FeudDraft>({ boxes: [] });
+  /** Submit pressed on this phone. `sent` once the database has it. */
+  const [submitTap, setSubmitTap] = useState<{ loadKey: string | null; at: number; sent: boolean } | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const saveTimer = useRef<number | null>(null);
   /** Where the boxes on screen belong, so unsaved text is flushed to the right team if the team changes. */
   const owner = useRef<{ path: string; key: string } | null>(null);
@@ -119,11 +140,15 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
     const remote = readBoxes(effectiveSub, boxCount);
     const local = readLocal(localKey);
     const remoteAt = typeof effectiveSub?.updatedAt === 'number' ? effectiveSub.updatedAt : 0;
-    const useLocal = local !== null && local.at > remoteAt;
+    // A submitted answer is final; an unsent Submit on this phone comes before saved typing.
+    const useLocal =
+      local !== null && !isSubmitted(effectiveSub) && (local.submittedAt !== undefined || local.at > remoteAt);
     const start = Array.from({ length: boxCount }, (_, i) => (useLocal ? local?.boxes[i] ?? '' : remote[i] ?? ''));
     setLoadedFor(loadKey);
     setBoxes(start);
     setRestoreLocal(useLocal);
+    setConfirming(false);
+    setSubmitTap(useLocal && local?.submittedAt !== undefined ? { loadKey, at: local.submittedAt, sent: false } : null);
   }
 
   // When a different team (or question) is shown on the same mounted panel, save any unsaved text
@@ -137,7 +162,7 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
     }
     const prev = owner.current;
     if (dirty.current && prev && prev.path !== subPath) {
-      void db.update(prev.path, { boxes: latest.current, updatedAt: db.now() }).catch(() => {
+      void db.update(prev.path, { ...latest.current, updatedAt: db.now() }).catch(() => {
         // Offline: the previous team's copy on the phone keeps the text.
       });
     }
@@ -150,20 +175,34 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
       window.clearTimeout(saveTimer.current);
       saveTimer.current = null;
     }
-    latest.current = boxes ?? [];
+    latest.current = { boxes: boxes ?? [], ...(submitTap ? { submittedAt: submitTap.at } : {}) };
     owner.current = { path: subPath, key: localKey };
     dirty.current = restoreLocal;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadedFor]);
 
   const locked = boxesLocked(state, now);
+  const teamSubmitted = isSubmitted(effectiveSub);
+  const tap = submitTap && submitTap.loadKey === loadKey ? submitTap : null;
+  const submitted = teamSubmitted || tap !== null;
+  // Submitted here and not confirmed yet, unless another phone of this team was first.
+  const submitUnsent = tap !== null && !tap.sent && (!teamSubmitted || effectiveSub?.submittedAt === tap.at);
+  const editable = !locked && !submitted;
+  // For the timers below, which outlive a render.
+  const teamSubmittedRef = useRef(false);
+  useEffect(() => {
+    teamSubmittedRef.current = teamSubmitted;
+  }, [teamSubmitted]);
 
-  const save = (values: string[]) => {
-    if (!questionId) return;
-    const at = db.now();
-    db.update(subPath, { boxes: values, updatedAt: at })
+  const save = (draft: FeudDraft) => {
+    // Nothing may change after a Submit, also when another phone of the team pressed it.
+    if (!questionId || teamSubmittedRef.current) return;
+    db.update(subPath, { ...draft, updatedAt: db.now() })
       .then(() => {
+        // Typed again (or submitted) while this was on its way: the newer draft still has to be sent.
+        if (latest.current !== draft) return;
         dirty.current = false;
+        if (draft.submittedAt !== undefined) setSubmitTap((t) => (t ? { ...t, sent: true } : t));
       })
       .catch(() => {
         // Offline: kept on the phone and retried below.
@@ -171,17 +210,33 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
   };
 
   const change = (index: number, value: string) => {
-    if (locked || !boxes || loadedFor !== loadKey) return;
+    if (!editable || !boxes || loadedFor !== loadKey) return;
     const next = boxes.map((b, i) => (i === index ? value : b));
     setBoxes(next);
-    latest.current = next;
+    latest.current = { boxes: next };
     dirty.current = true;
-    writeLocal(localKey, next, db.now());
+    writeLocal(localKey, { boxes: next, at: db.now() });
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
       saveTimer.current = null;
       save(latest.current);
     }, AUTOSAVE_DELAY_MS);
+  };
+
+  // The boxes go together with the Submit time in one write, so the last typed word is never left behind.
+  const submit = () => {
+    setConfirming(false);
+    if (!editable || !boxes || loadedFor !== loadKey) return;
+    if (saveTimer.current !== null) {
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    const at = db.now();
+    latest.current = { boxes, submittedAt: at };
+    dirty.current = true;
+    writeLocal(localKey, { boxes, at, submittedAt: at });
+    setSubmitTap({ loadKey, at, sent: false });
+    save(latest.current);
   };
 
   // Retry unsaved text (for example after reconnecting), and flush when the boxes lock.
@@ -206,7 +261,13 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
   const rows: FeudResultRow[] = result ? toList<FeudResultRow>(result.rows) : [];
   // Until this team's boxes are loaded, show empty boxes so another team's answers never appear or get typed over.
   const showingThisTeam = loadedFor !== null && loadedFor === loadKey;
-  const values = showingThisTeam && boxes ? boxes : Array.from({ length: boxCount }, () => '');
+  const values = teamSubmitted
+    ? readBoxes(effectiveSub, boxCount)
+    : showingThisTeam && boxes
+      ? boxes
+      : Array.from({ length: boxCount }, () => '');
+  const empty = values.every((v) => v.trim() === '');
+  const bonus = result?.bonus ?? 0;
 
   return (
     <div className="game-panel feud-panel" data-testid="feud-panel" data-phase={phase}>
@@ -229,6 +290,7 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
       {phase === 'locked' ? (
         <div data-testid="feud-panel-locked">
           <p role="status">Answers locked. Watch the big screen.</p>
+          {submitUnsent ? <p role="alert">{SUBMIT_NOT_SENT}</p> : null}
         </div>
       ) : null}
       {questionId && (phase === 'open' || phase === 'revealed') ? (
@@ -244,7 +306,7 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
               return (
                 <li key={i} className="feud-box">
                   <label htmlFor={'feud-box-' + team.id + '-' + i}>{i + 1}.</label>
-                  {wordListId && !locked ? (
+                  {wordListId && editable ? (
                     <SuggestInput
                       id={'feud-box-' + team.id + '-' + i}
                       value={value}
@@ -260,7 +322,7 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
                       autoComplete="off"
                       aria-label={'Answer ' + (i + 1)}
                       value={value}
-                      disabled={locked || !showingThisTeam}
+                      disabled={!editable || !showingThisTeam}
                       onChange={(e) => change(i, e.target.value)}
                     />
                   )}
@@ -280,10 +342,40 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
             })}
           </ol>
           {phase === 'revealed' && !result ? <p role="status">Loading your results…</p> : null}
-          {!locked ? <p className="muted" role="status">Your answers save automatically.</p> : null}
+          {editable && confirming ? (
+            <div className="feud-submit-confirm" role="group" aria-label="Submit your answers?">
+              <p>Submit? You can't change your answers after this.</p>
+              <button type="button" className="btn-primary feud-submit" onClick={submit}>
+                Yes, submit
+              </button>
+              <button type="button" className="feud-submit" onClick={() => setConfirming(false)}>
+                Keep typing
+              </button>
+            </div>
+          ) : null}
+          {!locked && !(editable && confirming) ? (
+            <button
+              type="button"
+              className="btn-primary feud-submit"
+              onClick={() => setConfirming(true)}
+              disabled={!editable || empty || !showingThisTeam}
+            >
+              {submitted ? 'Submitted' : 'Submit answers'}
+            </button>
+          ) : null}
+          {!locked ? (
+            <p className="muted" role="status" data-testid="feud-save-status">
+              {submitUnsent
+                ? 'Not sent yet. Keep this page open.'
+                : submitted
+                  ? 'Your answers are in.'
+                  : 'Your answers save automatically. Submit when your team is done.'}
+            </p>
+          ) : null}
           {result ? (
             <p className="feud-total" data-testid="feud-total" role="status">
               {practice ? 'Practice, no points. ' : ''}Team total: <strong>{result.total}</strong> point(s)
+              {!practice && bonus > 0 ? ', +' + bonus + ' speed bonus' : ''}
             </p>
           ) : null}
         </>

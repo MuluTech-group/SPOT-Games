@@ -86,14 +86,14 @@
             "$questionId": {
               "$teamId": {
                 ".read": "auth != null && !$eventId.contains('-archive-')",
-                ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && newData.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && ((root.child('events/' + $eventId + '/games/family-feud/status').val() == 'open' && (!root.child('events/' + $eventId + '/games/family-feud/endsAt').exists() || now <= root.child('events/' + $eventId + '/games/family-feud/endsAt').val() + 3000)) || (root.child('events/' + $eventId + '/games/family-feud/status/status').val() == 'locked' && root.child('events/' + $eventId + '/games/family-feud/lockedAt').isNumber() && now <= root.child('events/' + $eventId + '/games/family-feud/lockedAt').val() + 3000)) && root.child('events/' + $eventId + '/games/family-feud/questionId').val() == $questionId && newData.hasChildren(['boxes', 'updatedAt']) && newData.child('updatedAt').isNumber() && !newData.child('boxes').child('20').exists() && newData.child('result').val() == data.child('result').val())",
+                ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && !data.child('submittedAt').exists() && newData.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && ((root.child('events/' + $eventId + '/games/family-feud/status').val() == 'open' && (!root.child('events/' + $eventId + '/games/family-feud/endsAt').exists() || now <= root.child('events/' + $eventId + '/games/family-feud/endsAt').val() + 3000)) || (root.child('events/' + $eventId + '/games/family-feud/status/status').val() == 'locked' && root.child('events/' + $eventId + '/games/family-feud/lockedAt').isNumber() && now <= root.child('events/' + $eventId + '/games/family-feud/lockedAt').val() + 3000)) && root.child('events/' + $eventId + '/games/family-feud/questionId').val() == $questionId && newData.hasChildren(['boxes', 'updatedAt']) && newData.child('updatedAt').isNumber() && (!newData.child('submittedAt').exists() || (newData.child('submittedAt').isNumber() && newData.child('submittedAt').val() <= now + 1000 && (!root.child('events/' + $eventId + '/games/family-feud/opensAt').exists() || newData.child('submittedAt').val() >= root.child('events/' + $eventId + '/games/family-feud/opensAt').val() - 1000))) && !newData.child('boxes').child('20').exists() && newData.child('result').val() == data.child('result').val())",
                 "boxes": {
                   "$box": {
                     ".validate": "newData.isString() && newData.val().length <= 100"
                   }
                 },
                 "$other": {
-                  ".validate": "$other == 'boxes' || $other == 'updatedAt' || $other == 'result'"
+                  ".validate": "$other == 'boxes' || $other == 'updatedAt' || $other == 'submittedAt' || $other == 'result'"
                 }
               }
             }

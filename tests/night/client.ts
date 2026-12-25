@@ -121,6 +121,7 @@ const handlers: Record<string, (a: Args) => Promise<unknown>> = {
       await db.update(feudSubmissionPath(eventId, s(a, 'questionId'), s(a, 'teamId')), {
         boxes: a.boxes,
         updatedAt: db.now(),
+        ...(a.submit ? { submittedAt: db.now() } : {}),
       });
       return 'saved';
     } catch (e) {
