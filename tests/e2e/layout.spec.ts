@@ -277,6 +277,37 @@ async function projectorProblems(page: Page, width: number, height: number) {
           out.push('covered: ' + label(el) + ' by ' + label(top));
         }
       }
+      // #175: side leaderboard column headers ("Emoji" / "Feud" / "Verse" and "Total")
+      // have aria-hidden="true", so check explicitly that they fit their boxes and stay
+      // visibly separated.
+      const head = document.querySelector<HTMLElement>('.side-board-cols-head:not(.is-score-hidden)');
+      if (head && visible(head)) {
+        const gameHead = head.querySelector<HTMLElement>('.side-board-col-game');
+        const totalHead = head.querySelector<HTMLElement>('.side-board-col-total');
+        if (gameHead && totalHead && visible(gameHead) && visible(totalHead)) {
+          if (gameHead.scrollWidth > gameHead.clientWidth + 1) {
+            out.push('side leaderboard game header overflows: ' + label(gameHead));
+          }
+          if (totalHead.scrollWidth > totalHead.clientWidth + 1) {
+            out.push('side leaderboard total header overflows: ' + label(totalHead));
+          }
+          const gr = document.createRange();
+          gr.selectNodeContents(gameHead);
+          const tr = document.createRange();
+          tr.selectNodeContents(totalHead);
+          const gap = tr.getBoundingClientRect().left - gr.getBoundingClientRect().right;
+          if (gap < 3) {
+            out.push(
+              'side leaderboard headers touch (' +
+                gap.toFixed(1) +
+                'px gap): ' +
+                label(gameHead) +
+                ' and ' +
+                label(totalHead),
+            );
+          }
+        }
+      }
       return out;
     },
     { width, height },

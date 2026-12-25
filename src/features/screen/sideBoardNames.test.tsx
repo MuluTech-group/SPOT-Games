@@ -110,4 +110,11 @@ describe('side leaderboard team names (#148, #154)', () => {
     // While the badge shows, the team cell also uses the place of the rank number.
     expect(css).toMatch(/\.side-board \.side-board-row:has\(\.board-delta\) \{[^}]*grid-template-columns: 0 minmax\(0, 1fr\)/);
   });
+
+  it('gives the column header row enough width and gap so Emoji and Total do not touch (#175)', () => {
+    const css = readFileSync(resolve(__dirname, 'side-board.css'), 'utf8');
+    const head = [...css.matchAll(/\.side-board \.side-board-cols-head \{([^}]*)\}/g)].map((m) => m[1]).join('\n');
+    expect(head).toMatch(/minmax\(max-content,/);
+    expect(head).toMatch(/column-gap:\s*0\.4em;/);
+  });
 });

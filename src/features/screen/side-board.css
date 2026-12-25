@@ -259,11 +259,22 @@
   column-gap: 1px;
 }
 
+/* #175: give the column header row enough width and gap so "Emoji" / "Verse" never
+   overflow into "Total", without taking width away from the team names in the rows below. */
+.side-board .side-board-cols-head {
+  grid-template-columns:
+    1.1em minmax(0, 1fr)
+    minmax(max-content, clamp(52px, 6.4vh, 72px))
+    minmax(max-content, clamp(52px, 6.4vh, 72px));
+  column-gap: 0.4em;
+}
+
 .side-board .side-board-row {
   gap: 1px;
 }
 
 .side-board .side-board-cols.is-score-hidden,
+.side-board .side-board-cols-head.is-score-hidden,
 .side-board .side-board-row.is-score-hidden {
   grid-template-columns: minmax(0, 1fr);
 }
