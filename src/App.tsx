@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { matchPath, useLocation } from 'react-router-dom';
 import { db as appDb, isDemoMode, type Db } from './lib/db';
 import { AppHeader } from './components/AppHeader';
@@ -11,12 +11,40 @@ import { AppRoutes } from './routes';
 export default function App({ db = appDb }: { db?: Db } = {}) {
   const { pathname } = useLocation();
   const mainRef = useRef<HTMLElement | null>(null);
+  const topRef = useRef<HTMLDivElement | null>(null);
+
+  // T52: keep --app-top-offset equal to the real height of the fixed top (demo banner, bar and
+  // pattern band), so page content and projector views always start right below it.
+  useEffect(() => {
+    const el = topRef.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const apply = () => {
+      const h = el.getBoundingClientRect().height;
+      if (h > 0) root.style.setProperty('--app-top-offset', h + 'px');
+    };
+    apply();
+    let observer: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(apply);
+      observer.observe(el);
+    }
+    window.addEventListener('resize', apply);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', apply);
+      root.style.removeProperty('--app-top-offset');
+    };
+  }, []);
+
   const isDisplayOnly = matchPath('/board', pathname) !== null || matchPath('/screen', pathname) !== null;
 
   return (
     <div className="app">
-      {isDemoMode ? <DemoBanner /> : null}
-      <AppHeader db={db} />
+      <div className="app-top" ref={topRef}>
+        {isDemoMode ? <DemoBanner /> : null}
+        <AppHeader db={db} />
+      </div>
       <main className="app-main" ref={mainRef}>
         {!isDisplayOnly ? <DataErrorBanner db={db} /> : null}
         <SlowConnectionWatch containerRef={mainRef} />
