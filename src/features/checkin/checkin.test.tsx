@@ -357,4 +357,37 @@ describe('early arrival notice and reconnect on check-in', () => {
     });
     expect(await screen.findByRole('status')).toHaveTextContent('Team 1 Red is full: place 1, +5 points');
   });
+
+  it('awards early arrival points to all pending full teams in one pass without reopening check-in', async () => {
+    await db.update(base + '/settings', { teamSize: 2 });
+    const { teamId: t1 } = await createTeam(db, { id: 'red', name: 'Red', hex: '#b91c1c' }, EVENT_ID);
+    const { teamId: t2 } = await createTeam(db, { id: 'blue', name: 'Blue', hex: '#1d4ed8' }, EVENT_ID);
+    const { teamId: t3 } = await createTeam(db, { id: 'gold', name: 'Gold', hex: '#b45309' }, EVENT_ID);
+
+    // Three teams are already full without early-{teamId} entries (e.g. offline writes or preloaded data)
+    (db as MemoryDb).setOnline(false);
+    await db.set(base + '/guests/g-a1', { fullName: 'Alpha One', teamId: t1, isLeader: false, checkedInAt: 100 });
+    await db.set(base + '/guests/g-a2', { fullName: 'Alpha Two', teamId: t1, isLeader: false, checkedInAt: 101 });
+    await db.set(base + '/guests/g-b1', { fullName: 'Beta One', teamId: t2, isLeader: false, checkedInAt: 102 });
+    await db.set(base + '/guests/g-b2', { fullName: 'Beta Two', teamId: t2, isLeader: false, checkedInAt: 103 });
+    await db.set(base + '/guests/g-c1', { fullName: 'Gamma One', teamId: t3, isLeader: false, checkedInAt: 104 });
+    await db.set(base + '/guests/g-c2', { fullName: 'Gamma Two', teamId: t3, isLeader: false, checkedInAt: 105 });
+
+    open();
+    await ready();
+    act(() => (db as MemoryDb).setOnline(true));
+
+    await waitFor(async () => {
+      const e1 = await db.get<ScoreEntry>(base + '/scoreLog/' + earlyArrivalEntryId(t1));
+      const e2 = await db.get<ScoreEntry>(base + '/scoreLog/' + earlyArrivalEntryId(t2));
+      const e3 = await db.get<ScoreEntry>(base + '/scoreLog/' + earlyArrivalEntryId(t3));
+      expect(e1?.points).toBe(5);
+      expect(e2?.points).toBe(5);
+      expect(e3?.points).toBe(5);
+      const reasons = [e1?.reason, e2?.reason, e3?.reason];
+      expect(reasons.some((r) => r?.includes('place 1'))).toBe(true);
+      expect(reasons.some((r) => r?.includes('place 2'))).toBe(true);
+      expect(reasons.some((r) => r?.includes('place 3'))).toBe(true);
+    });
+  });
 });

@@ -113,14 +113,37 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [qr, setQr] = useState<QrTarget | null>(null);
   const syncingEarly = useRef(false);
+  const resyncEarly = useRef(false);
   const inFlightMutations = useRef(0);
+  const mounted = useRef(true);
+  const [earlySyncTick, setEarlySyncTick] = useState(0);
+  const latestEarlyState = useRef({ online, closed: closedRes.value != null, db, eventId });
+
+  useEffect(() => {
+    latestEarlyState.current = { online, closed: closedRes.value != null, db, eventId };
+  }, [online, closedRes.value, db, eventId]);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  function finishMutation() {
+    inFlightMutations.current -= 1;
+    if (inFlightMutations.current === 0 && resyncEarly.current && mounted.current) {
+      resyncEarly.current = false;
+      setEarlySyncTick((n) => n + 1);
+    }
+  }
 
   async function runMutation<T>(fn: () => Promise<T>): Promise<T> {
     inFlightMutations.current += 1;
     try {
       return await fn();
     } finally {
-      inFlightMutations.current -= 1;
+      finishMutation();
     }
   }
 
@@ -129,36 +152,46 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   // Skip while an in-page check-in/move/restore mutation is running so it does not
   // steal the early-arrival transaction and have its notice overwritten by the form.
   useEffect(() => {
-    if (
-      !online ||
-      !dataLoaded ||
-      !closedRes.loaded ||
-      closedRes.value != null ||
-      syncingEarly.current ||
-      inFlightMutations.current > 0
-    ) {
+    if (!online || !dataLoaded || !closedRes.loaded || closedRes.value != null) {
       return;
     }
     const log = scoreLog ?? {};
     const pending = teams.filter((t) => (counts[t.id] ?? 0) >= teamSize && log[earlyArrivalEntryId(t.id)] == null);
     if (pending.length === 0) return;
-    let cancelled = false;
+    if (syncingEarly.current || inFlightMutations.current > 0) {
+      resyncEarly.current = true;
+      return;
+    }
     syncingEarly.current = true;
+    resyncEarly.current = false;
     void (async () => {
       try {
         for (const t of pending) {
-          if (cancelled) break;
+          const cur = latestEarlyState.current;
+          if (!mounted.current || !cur.online || cur.closed || cur.db !== db || cur.eventId !== eventId) break;
+          if (inFlightMutations.current > 0) {
+            resyncEarly.current = true;
+            break;
+          }
           const award = await awardEarlyArrivalIfFull(db, t.id, eventId);
-          if (award && !cancelled) setNotice(formatTeamFullMessage(t.name, award) + '.');
+          if (
+            award &&
+            mounted.current &&
+            latestEarlyState.current.db === db &&
+            latestEarlyState.current.eventId === eventId
+          ) {
+            setNotice(formatTeamFullMessage(t.name, award) + '.');
+          }
         }
       } finally {
         syncingEarly.current = false;
+        if (resyncEarly.current && mounted.current) {
+          resyncEarly.current = false;
+          setEarlySyncTick((n) => n + 1);
+        }
       }
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [online, dataLoaded, closedRes.loaded, closedRes.value, scoreLog, teams, counts, teamSize, db, eventId]);
+  }, [online, dataLoaded, closedRes.loaded, closedRes.value, scoreLog, teams, counts, teamSize, db, eventId, earlySyncTick]);
 
   const selectedColor = colors.find((c) => c.id === colorId) ?? colors[0];
 
@@ -259,7 +292,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
-      inFlightMutations.current -= 1;
+      finishMutation();
       setBusy(false);
     }
   }
