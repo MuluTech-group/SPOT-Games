@@ -415,6 +415,15 @@
   font-size: 1rem;
   padding: 0.5rem 0.6rem;
 }
+/* #159: the team page lets every child shrink (min-width: 0) and break words
+   anywhere, which squeezed the Save button until "Save" broke as "Sav" / "e".
+   Keep the button at its natural width with the label on one line. */
+.team-nickname-card .team-nickname-row .btn {
+  flex: 0 0 auto;
+  min-width: max-content;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
 .team-nickname-card .team-nickname-confirm {
   margin-top: 0.6rem;
   padding: 0.6rem;
