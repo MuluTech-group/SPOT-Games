@@ -23,8 +23,8 @@
   /* Clear top and bottom PatternBands and leave room for the bottom-right offline badge. */
   padding-top: max(1.2vh, calc(clamp(10px, 2.2vh, 24px) + 0.5vh));
   padding-bottom: calc(clamp(10px, 2.2vh, 24px) + 1.8rem);
-  padding-left: clamp(8px, 0.8vw, 16px);
-  padding-right: clamp(8px, 0.8vw, 16px);
+  padding-left: 3px;
+  padding-right: 3px;
 }
 
 .side-board-header {
@@ -201,7 +201,7 @@
 }
 
 .side-board .side-board-row {
-  padding: 1px 0.3rem;
+  padding: 1px 1px;
 }
 
 .side-board .side-board-rank {
@@ -247,4 +247,72 @@
 
 .side-board .side-board-col-total {
   font-weight: 800;
+}
+
+/* #148, #154: the number and color of every team stay fully visible, also while the
+   "+points" badge shows. The badge sits on the right of the team cell without taking
+   width from the name, the side padding and gaps are smaller, and the two points
+   columns are only as wide as their headers need. The panel stays about 28% wide. */
+.side-board .side-board-row,
+.side-board .side-board-cols {
+  grid-template-columns: 1.1em minmax(0, 1fr) clamp(52px, 6.4vh, 72px) clamp(52px, 6.4vh, 72px);
+  column-gap: 1px;
+}
+
+.side-board .side-board-row {
+  gap: 1px;
+}
+
+.side-board .side-board-cols.is-score-hidden,
+.side-board .side-board-row.is-score-hidden {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.side-board .side-board-team-cell {
+  position: relative;
+  gap: 0;
+  padding-left: 0.15em;
+  padding-right: 0.15em;
+  overflow: visible;
+}
+
+/* Same size as the row, but never wider than the panel can show at 1280px (1.64vw),
+   and never below 20px. */
+.side-board .side-board-team.board-team {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  text-overflow: clip;
+  white-space: nowrap;
+  font-size: clamp(20px, min(2.85vh, 1.64vw), 30px);
+}
+
+/* Number and color (or "Team N" before a nickname): never cut. */
+.side-board .side-board-team-base {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+/* A long nickname may end with "...". */
+.side-board .side-board-team-nick {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.side-board .side-board-team-cell .board-delta {
+  position: absolute;
+  right: -0.2em;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* While the badge shows, a long nickname ends before the badge instead of running under it. */
+.side-board .side-board-team-cell:has(.board-delta) .side-board-team {
+  padding-right: 2.6em;
 }
