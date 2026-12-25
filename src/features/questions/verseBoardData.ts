@@ -1,5 +1,5 @@
 import type { Db } from '../../lib/db/types';
-import { findBook, formatReference, parseReference, referenceExists, type BibleReference } from '../../lib/domain/bible';
+import { formatReference } from '../../lib/domain/bible';
 import { parseWordList, saveWordList } from '../../lib/domain/wordLists';
 import {
   VERSE_WORD_LIST_ID,
@@ -10,6 +10,7 @@ import {
   type VerseItem,
 } from '../verse-panel/verseData';
 import { verseWords } from '../verse-panel/verseCheck';
+import { checkVerse, repeatedVerseNumbers } from './questionLimits';
 import type { Result } from './questionsData';
 
 /** The verse tab of the question board: the numbered list that the packets go around. */
@@ -60,35 +61,6 @@ async function writeVerses(db: Db, eventId: string, verses: VerseItem[], done: s
   return { ok: true, message: done };
 }
 
-/** Checks one verse and returns it, or adds to `errors`. */
-function checkVerse(raw: Record<string, unknown>, label: string, errors: string[]): VerseItem | null {
-  const before = errors.length;
-  const number = Number(raw.number);
-  const book = typeof raw.book === 'string' ? findBook(raw.book) : null;
-  const ref: BibleReference = { book: book?.name ?? '', chapter: Number(raw.chapter), verse: Number(raw.verse) };
-  const text = typeof raw.text === 'string' ? raw.text.trim() : '';
-  if (!Number.isInteger(number) || number < 1) errors.push(label + ': the number must be a whole number of at least 1.');
-  if (!book) errors.push(label + ': the book is not in the list of books.');
-  else if (!referenceExists(ref)) errors.push(label + ': ' + formatReference(ref) + ' does not exist.');
-  if (verseWords(text).length < 2) errors.push(label + ': the text is missing.');
-
-  const alsoAccept: BibleReference[] = [];
-  for (const other of Array.isArray(raw.alsoAccept) ? raw.alsoAccept : []) {
-    const o = (other ?? {}) as Record<string, unknown>;
-    const parsed =
-      typeof other === 'string' ? parseReference(other) : parseReference(`${o.book} ${o.chapter}:${o.verse}`);
-    if (parsed) alsoAccept.push(parsed);
-    else errors.push(label + ': one of the other references does not exist.');
-  }
-  if (errors.length > before) return null;
-  return { number, ...ref, text, alsoAccept, translation: typeof raw.translation === 'string' ? raw.translation.trim() : '' };
-}
-
-function repeatedNumbers(verses: readonly VerseItem[]): string[] {
-  const seen = new Set<number>();
-  return verses.filter((v) => seen.size === seen.add(v.number).size).map((v) => `Number ${v.number} is used twice.`);
-}
-
 /** Adds a verse, or replaces the one with `originalNumber`. */
 export async function saveVerse(
   db: Db,
@@ -102,7 +74,7 @@ export async function saveVerse(
   if (!verse) return { ok: false, error: errors.join(' ') };
   const others = readVerses(await db.get<unknown>(verseContentPath(eventId))).filter((v) => v.number !== originalNumber);
   const next = [...others, verse];
-  const repeated = repeatedNumbers(next);
+  const repeated = repeatedVerseNumbers(next);
   if (repeated.length > 0) return { ok: false, error: repeated[0] };
   return writeVerses(db, eventId, next, originalNumber === null ? 'Verse added.' : 'Verse saved.');
 }
@@ -146,7 +118,7 @@ export function parseVerseImport(text: string): VerseImport {
     const verse = checkVerse((raw ?? {}) as Record<string, unknown>, 'Verse ' + (i + 1), errors);
     if (verse) verses.push(verse);
   });
-  errors.push(...repeatedNumbers(verses));
+  errors.push(...repeatedVerseNumbers(verses));
   const lists = (file as { wordLists?: Record<string, unknown> | null }).wordLists;
   const list = lists ? parseWordList(lists[VERSE_WORD_LIST_ID]) : null;
   if (lists && !list) errors.push('"wordLists" has no words for "' + VERSE_WORD_LIST_ID + '".');
