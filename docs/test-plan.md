@@ -482,11 +482,11 @@ Run locally with `npm run test:e2e` (needs Java for the Firebase emulators and `
 | Emoji: start, countdown, shown, answers, lock, reveal, points, next question | covered by e2e (`tests/e2e/emoji.spec.ts`) |
 | Family Feud: same steps, answers revealed in a mixed order | covered by e2e (`tests/e2e/family-feud.spec.ts`) |
 | Unscramble the verse: open, submit with book, chapter and verse, locked and scored when Game 1 starts, points once | covered by e2e (`tests/e2e/verse.spec.ts`) |
-| No spoilers before the reveal | by hand (planned for the second e2e pull request) |
-| Phone offline, back, reload, keeps its answer | by hand (planned for the second e2e pull request) |
-| Refused sign-in shows the error, then recovers | by hand (planned for the second e2e pull request) |
-| Pass leadership | by hand (planned for the second e2e pull request) |
-| Scores hidden, then winners revealed | by hand (planned for the second e2e pull request) |
+| No spoilers before the reveal | covered by e2e (`tests/e2e/no-spoilers.spec.ts`) |
+| Phone offline, back, reload, keeps its answer | covered by e2e (`tests/e2e/offline.spec.ts`) |
+| Refused sign-in shows the error, then recovers | covered by e2e (`tests/e2e/refused-sign-in.spec.ts`) |
+| Pass leadership | covered by e2e (`tests/e2e/pass-leadership.spec.ts`) |
+| Scores hidden, then winners revealed | covered by e2e (`tests/e2e/winners.spec.ts`) |
 | Every page: no browser errors, no sideways scrolling, projector overflow | by hand (planned for the second e2e pull request) |
 
 The other numbered items in this plan stay **by hand** until an end to end test covers them.

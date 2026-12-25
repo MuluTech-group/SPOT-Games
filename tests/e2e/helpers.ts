@@ -122,4 +122,4 @@ export async function staffSignIn(page: Page) {
   await expect(pin).toBeHidden();
 }
 
-export { AUTH_PORT };
+export { AUTH_PORT, DB_PORT, PROJECT_ID };
