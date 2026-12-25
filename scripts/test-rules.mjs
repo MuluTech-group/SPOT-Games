@@ -190,6 +190,14 @@ async function run() {
   await expectWrite('anon can change an emoji answer before Submit', anon, e + '/submissions/emoji/q1/t1', { choice: 'B', at: now }, true);
   await expectWrite('anon can submit its emoji answer', anon, e + '/submissions/emoji/q1/t1', { choice: 'B', at: now, submittedAt: now }, true);
   await expectWrite('anon cannot change an emoji answer after Submit', anon, e + '/submissions/emoji/q1/t1', { choice: 'C', at: now }, false);
+  // #131: submittedAt cannot be changed or removed once it is set.
+  await expectWrite('anon cannot change the emoji Submit time after Submit', anon, e + '/submissions/emoji/q1/t1', { submittedAt: now + 1 }, false, 'update');
+  await expectWrite('anon cannot remove the emoji Submit time after Submit', anon, e + '/submissions/emoji/q1/t1/submittedAt', null, false);
+  await expectWrite('anon cannot remove the emoji Submit time by rewriting the answer without it', anon, e + '/submissions/emoji/q1/t1', { choice: 'B', at: now }, false);
+  // #131: submittedAt must be a number from the opening time to now (1 second tolerance). t2 has not submitted yet.
+  await expectWrite('anon cannot submit emoji with a Submit time in the future', anon, e + '/submissions/emoji/q1/t2', { choice: 'A', at: now, submittedAt: now + 60000 }, false);
+  await expectWrite('anon cannot submit emoji with a Submit time before the question opened', anon, e + '/submissions/emoji/q1/t2', { choice: 'A', at: now, submittedAt: now - 60000 }, false);
+  await expectWrite('anon cannot submit emoji with a Submit time that is not a number', anon, e + '/submissions/emoji/q1/t2', { choice: 'A', at: now, submittedAt: 'now' }, false);
   await expectWrite('anon cannot answer for a missing team', anon, e + '/submissions/emoji/q2/t404', { choice: 'A', at: now }, false);
   await expectWrite('anon cannot answer another question', anon, e + '/submissions/emoji/q2/t2', { choice: 'A', at: now }, false);
   await expectWrite('anon cannot write an invalid choice', anon, e + '/submissions/emoji/q1/t2x', { choice: 'Z', at: now }, false);
