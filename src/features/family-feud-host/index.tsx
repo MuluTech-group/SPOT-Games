@@ -1,5 +1,7 @@
 import { GamePointsBoxes } from '../../components/GamePointsBoxes';
 import { HostComebackNotice, ScreenComebackNotice } from './ComebackNotice';
+import { useNicknames } from '../../components/useNicknames';
+import { formatTeamLabel } from '../../lib/domain/nickname';
 import { readComebackSnapshot } from './comeback';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ProjectorBrand } from '../../components/brand/ProjectorBrand';
@@ -114,6 +116,7 @@ function revealedRoundTeams(
 }
 
 function HostView({ db, eventId }: { db: Db; eventId: string }) {
+  const nicknames = useNicknames(db, eventId);
   const { rawState, state, list, current: realCurrent } = useGame(db, eventId);
   const rawGame = rawState as Record<string, unknown> | null;
   const practice = isPractice(rawGame);
@@ -417,7 +420,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
           <ul className="feud-scores" data-testid="feud-scores">
             {liveScored.map((s) => (
               <li key={s.teamId}>
-                <strong>{teams[s.teamId]?.name ?? s.teamId}</strong>: {s.total} pt
+                <strong>{teams[s.teamId] ? formatTeamLabel(teams[s.teamId], nicknames.of(s.teamId), { on: nicknames.on, staff: true }) : s.teamId}</strong>: {s.total} pt
                 {s.bonus > 0 ? ' +' + s.bonus + ' speed bonus' : ''}
               </li>
             ))}
@@ -479,6 +482,7 @@ function NotMatchedRow({
  * while phones still have no access to the question, box count, word list, or answers.
  */
 export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) {
+  const nicknames = useNicknames(db, eventId);
   const { rawState, state, list, current: realCurrent } = useGame(db, eventId);
   const rawGame = rawState as Record<string, unknown> | null;
   const practice = isPractice(rawGame);
@@ -566,7 +570,7 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
           ) : null}
           {fastest.length > 0 ? (
             <p className="feud-screen-fastest" data-testid="feud-screen-fastest">
-              Fastest: {fastest.map((t) => t.name + (practice ? '' : ' +' + t.bonus)).join(', ')}
+              Fastest: {fastest.map((t) => formatTeamLabel({ name: t.name }, nicknames.of(t.id), { on: nicknames.on }) + (practice ? '' : ' +' + t.bonus)).join(', ')}
             </p>
           ) : null}
           {resultsStage ? (
@@ -587,7 +591,7 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
                   <ol>
                     {best.map((t) => (
                       <li key={t.teamId}>
-                        <strong>{t.place}.</strong> {t.name}{' '}
+                        <strong>{t.place}.</strong> {formatTeamLabel({ name: t.name }, nicknames.of(t.teamId), { on: nicknames.on })}{' '}
                         <span className="feud-results-stage-points">{t.points}</span>
                       </li>
                     ))}

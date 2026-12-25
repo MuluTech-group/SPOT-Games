@@ -140,6 +140,37 @@
               ".validate": "$other == 'transfer' || $other == 'current'"
             }
           }
+        },
+        "nicknames": {
+          ".read": "auth != null && !$eventId.contains('-archive-')",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+          "$teamId": {
+            ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && auth.token.firebase.sign_in_provider == 'anonymous' && !$eventId.contains('-archive-') && newData.exists() && !data.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && root.child('events/' + $eventId + '/nicknameBlocks/' + $teamId).val() != true && newData.hasChildren(['text', 'at']))",
+            "text": {
+              ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 80 && !newData.val().contains('\\n') && !newData.val().contains('\\r')"
+            },
+            "at": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": "$other == 'text' || $other == 'at'"
+            }
+          }
+        },
+        "nicknameBlocks": {
+          ".read": "auth != null && !$eventId.contains('-archive-')",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+          "$teamId": {
+            ".validate": "newData.isBoolean()"
+          }
+        },
+        "nicknameIndex": {
+          ".read": "auth != null && !$eventId.contains('-archive-')",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+          "$nameKey": {
+            ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && auth.token.firebase.sign_in_provider == 'anonymous' && !$eventId.contains('-archive-') && newData.exists() && !data.exists() && newData.isString() && root.child('events/' + $eventId + '/teams/' + newData.val()).exists() && root.child('events/' + $eventId + '/nicknameBlocks/' + newData.val()).val() != true && !root.child('events/' + $eventId + '/nicknames/' + newData.val()).exists())",
+            ".validate": "newData.isString()"
+          }
         }
       }
     }

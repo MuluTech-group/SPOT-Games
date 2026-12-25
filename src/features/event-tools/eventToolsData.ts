@@ -13,6 +13,9 @@ export const ARCHIVE_KEYS = [
   'display',
   'submissions',
   'leadership',
+  'nicknames',
+  'nicknameBlocks',
+  'nicknameIndex',
 ] as const;
 
 export interface ArchiveCounts {

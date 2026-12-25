@@ -4,6 +4,9 @@ import { PinGate } from '../auth/PinGate';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
+import TeamLabel from '../../components/TeamLabel';
+import { useNicknames } from '../../components/useNicknames';
+import { formatTeamLabel } from '../../lib/domain/nickname';
 import { addScore, undoScore } from '../../lib/domain/score';
 import type { ScoreEntry, ScoringActivity, TeamColor } from '../../lib/domain/types';
 import { toArray } from '../auth/settingsStore';
@@ -80,7 +83,8 @@ function ScoreContent({ db, eventId }: { db: Db; eventId: string }) {
     }
   }
 
-  const matches = searchTeams(teams, colors, query);
+  const nicknames = useNicknames(db, eventId);
+  const matches = searchTeams(teams, colors, query, (id) => (nicknames.on ? nicknames.of(id) : null));
   const selectedTeam = teamId ? teams[teamId] : undefined;
 
   function onPickActivity(nextId: string) {
@@ -101,7 +105,7 @@ function ScoreContent({ db, eventId }: { db: Db; eventId: string }) {
     setPending({
       kind: 'add',
       teamId,
-      teamName: selectedTeam.name,
+      teamName: formatTeamLabel(selectedTeam, nicknames.of(teamId), { on: nicknames.on, staff: true }),
       activity,
       categoryId: found.category.id,
       points,
@@ -149,7 +153,8 @@ function ScoreContent({ db, eventId }: { db: Db; eventId: string }) {
     }
     return entry.activityId;
   };
-  const teamName = (tid: string) => teams[tid]?.name ?? tid;
+  const teamName = (tid: string) =>
+    teams[tid] ? formatTeamLabel(teams[tid], nicknames.of(tid), { on: nicknames.on, staff: true }) : tid;
 
   return (
     <section className="page scoring-page">
@@ -181,7 +186,7 @@ function ScoreContent({ db, eventId }: { db: Db; eventId: string }) {
           placeholder="e.g. Blue or Red"
         />
         <p className="scoring-selected" data-testid="selected-team">
-          {selectedTeam ? 'Selected team: ' + selectedTeam.name : 'No team selected'}
+          {selectedTeam ? 'Selected team: ' + formatTeamLabel(selectedTeam, nicknames.of(teamId ?? ''), { on: nicknames.on, staff: true }) : 'No team selected'}
         </p>
         <ul className="scoring-team-list" aria-label="Teams">
           {matches.map(({ id: tid, team }) => (
@@ -192,7 +197,7 @@ function ScoreContent({ db, eventId }: { db: Db; eventId: string }) {
                 aria-pressed={tid === teamId}
                 onClick={() => setTeamId(tid)}
               >
-                {team.name}
+                <TeamLabel team={team} nickname={nicknames.of(tid)} on={nicknames.on} staff />
               </button>
             </li>
           ))}

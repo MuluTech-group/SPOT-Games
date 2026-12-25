@@ -53,6 +53,9 @@ import {
   startPractice,
   type ActionResult,
 } from './emojiGame';
+import TeamLabel from '../../components/TeamLabel';
+import { useNicknames } from '../../components/useNicknames';
+import { formatTeamLabel } from '../../lib/domain/nickname';
 import './emoji-host.css';
 
 interface PageProps {
@@ -91,6 +94,7 @@ function useEmojiGame(db: Db, eventId: string) {
 }
 
 function HostView({ db, eventId }: { db: Db; eventId: string }) {
+  const nicknames = useNicknames(db, eventId);
   const { rawState, state, questions, list, current: realCurrent } = useEmojiGame(db, eventId);
   const practice = isPractice(rawState);
   const current = practice ? PRACTICE_EMOJI_QUESTION : realCurrent;
@@ -273,7 +277,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
             <p>Starting Game 1 locks the verse. Teams without an answer get 0 points for it.</p>
             <ul>
               {verseMissing.map((t) => (
-                <li key={t.id}>{t.name}</li>
+                <li key={t.id}><TeamLabel team={t} nickname={nicknames.of(t.id)} on={nicknames.on} staff /></li>
               ))}
             </ul>
             <div className="emoji-buttons">
@@ -295,7 +299,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
         {answeredEntries.length === 0 ? <p className="muted">No answers yet.</p> : null}
         <ul className="emoji-answers" data-testid="emoji-answers">
           {answeredEntries.map(([teamId, a]) => {
-            const name = teams[teamId]?.name ?? teamId;
+            const name = teams[teamId] ? formatTeamLabel(teams[teamId], nicknames.of(teamId), { on: nicknames.on, staff: true }) : teamId;
             const inTime = isAnswerInTime(a, state);
             const correct = current ? a.choice === current.answer : false;
             return (
@@ -410,6 +414,7 @@ function EmojiRow({ emojis }: { emojis: string }) {
  * while phones still have no access to the question or choices.
  */
 export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string }) {
+  const nicknames = useNicknames(db, eventId);
   const { rawState, state, list, current: realCurrent } = useEmojiGame(db, eventId);
   const practice = isPractice(rawState);
   const current = practice ? PRACTICE_EMOJI_QUESTION : realCurrent;
@@ -483,7 +488,7 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
           ) : null}
           {revealed && fastest.length > 0 ? (
             <p className="emoji-screen-fastest" data-testid="emoji-screen-fastest">
-              Fastest: {fastest.map((t) => (teams[t.teamId]?.name ?? '') + (practice ? '' : ' +' + t.points)).join(', ')}
+              Fastest: {fastest.map((t) => (teams[t.teamId] ? formatTeamLabel(teams[t.teamId], nicknames.of(t.teamId), { on: nicknames.on }) : '') + (practice ? '' : ' +' + t.points)).join(', ')}
             </p>
           ) : null}
         </>

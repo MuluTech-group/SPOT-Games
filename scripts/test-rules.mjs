@@ -366,6 +366,64 @@ async function run() {
   await expectWrite('staff can clear leadership on Make leader', staff, e + '/leadership/t1', null, true);
   await expectWrite('staff can write archived leadership', staff, 'events/' + EVENT + '-archive-2/leadership', { t1: { current: { guestId: 'g1b', at: now } } }, true);
 
+  // ---------- Team nicknames (T47) ----------
+  await adminSet(e + '/nicknames', null);
+  await adminSet(e + '/nicknameIndex', null);
+  await adminSet(e + '/nicknameBlocks', null);
+  await expectRead('signed-out cannot read nicknames', nobody, e + '/nicknames', false);
+  await expectRead('anon can read nicknames', anon, e + '/nicknames', true);
+  await expectRead('anon can read nicknameBlocks', anon, e + '/nicknameBlocks', true);
+  await expectRead('anon can read nicknameIndex', anon, e + '/nicknameIndex', true);
+  await expectRead('anon cannot read archived nicknames', anon, 'events/' + EVENT + '-archive-1/nicknames', false);
+  await expectRead('anon cannot read archived nicknameBlocks', anon, 'events/' + EVENT + '-archive-1/nicknameBlocks', false);
+  await expectRead('anon cannot read archived nicknameIndex', anon, 'events/' + EVENT + '-archive-1/nicknameIndex', false);
+  await expectRead('staff can read nicknames', staff, e + '/nicknames', true);
+
+  const nick = { text: 'Lions', at: now };
+  await expectWrite('anon can save a nickname for an existing team', anon, e, { 'nicknames/t1': nick, 'nicknameIndex/lions': 't1' }, true, 'update');
+  await expectWrite('anon cannot change a saved nickname', anon, e + '/nicknames/t1', { text: 'Tigers', at: now }, false);
+  await expectWrite('anon cannot remove a saved nickname', anon, e + '/nicknames/t1', null, false);
+  await expectWrite('anon cannot overwrite a claimed nickname index key', anon, e + '/nicknameIndex/lions', 't2', false);
+  await expectWrite('anon cannot remove a nickname index key', anon, e + '/nicknameIndex/lions', null, false);
+  await expectWrite('anon cannot save a second nickname for a team that has one', anon, e, { 'nicknames/t1': { text: 'Bears', at: now }, 'nicknameIndex/bears': 't1' }, false, 'update');
+  await expectWrite('anon cannot claim an index key for a team that already has a nickname', anon, e + '/nicknameIndex/bears', 't1', false);
+
+  await expectWrite('anon can save a nickname for another existing team', anon, e, { 'nicknames/t2': { text: 'Eagles', at: now }, 'nicknameIndex/eagles': 't2' }, true, 'update');
+  await expectWrite('anon cannot save a nickname for a missing team', anon, e + '/nicknames/t404', nick, false);
+  await expectWrite('anon cannot claim an index key for a missing team', anon, e + '/nicknameIndex/ghosts', 't404', false);
+  await expectWrite('anon cannot save a nickname shorter than 2 characters', anon, e + '/nicknames/t3', { text: 'A', at: now }, false);
+  await adminSet(e + '/teams/t3', { name: 'Team 3 Green', code: 'CCCC' });
+  await expectWrite('anon cannot save a nickname shorter than 2 characters', anon, e + '/nicknames/t3', { text: 'A', at: now }, false);
+  await expectWrite('anon cannot save a nickname longer than 20 characters', anon, e + '/nicknames/t3', { text: 'abcdefghijklmnopqrstuvwxyz'.repeat(4), at: now }, false);
+  await expectWrite('anon cannot save a nickname without at', anon, e + '/nicknames/t3', { text: 'Owls' }, false);
+  await expectWrite('anon cannot save a nickname with a non-number at', anon, e + '/nicknames/t3', { text: 'Owls', at: 'now' }, false);
+  await expectWrite('anon cannot save a nickname with extra fields', anon, e + '/nicknames/t3', { text: 'Owls', at: now, extra: 1 }, false);
+  await expectWrite('anon cannot save a nickname with a line break', anon, e + '/nicknames/t3', { text: 'Ow\nls'.replace('\\n', '\n'), at: now }, false);
+  await expectWrite('anon cannot write nicknameBlocks', anon, e + '/nicknameBlocks/t3', true, false);
+  await expectWrite('anon cannot write the nicknames parent', anon, e + '/nicknames', { t3: nick }, false);
+
+  await adminSet(e + '/nicknameBlocks/t3', true);
+  await expectWrite('anon cannot save a nickname for a blocked team', anon, e + '/nicknames/t3', { text: 'Owls', at: now }, false);
+  await expectWrite('anon cannot claim an index key for a blocked team', anon, e + '/nicknameIndex/owls', 't3', false);
+  await expectWrite('staff can allow a blocked team again', staff, e + '/nicknameBlocks/t3', null, true);
+  await expectWrite('anon can save a nickname after the host allows again', anon, e + '/nicknames/t3', { text: 'Owls', at: now }, true);
+
+  await expectWrite('anon cannot write an archived nickname', anon, 'events/' + EVENT + '-archive-1/nicknames/t1', nick, false);
+  await expectWrite('staff can remove a nickname', staff, e + '/nicknames/t1', null, true);
+  await expectWrite('staff can free a nickname index key', staff, e + '/nicknameIndex/lions', null, true);
+  await expectWrite('staff can block a team', staff, e + '/nicknameBlocks/t1', true, true);
+  await expectWrite('staff can write archived nicknames', staff, 'events/' + EVENT + '-archive-2/nicknames', { t1: nick }, true);
+  await expectWrite('staff can write archived nicknameBlocks', staff, 'events/' + EVENT + '-archive-2/nicknameBlocks', { t1: true }, true);
+  await expectWrite('staff can write archived nicknameIndex', staff, 'events/' + EVENT + '-archive-2/nicknameIndex', { lions: 't1' }, true);
+  await expectWrite('staff can switch nicknames off', staff, e + '/settings/nicknamesOn', false, true);
+  await expectWrite('anon cannot switch nicknames off', anon, e + '/settings/nicknamesOn', false, false);
+
+  // Two teams claiming the same index key: the second claim is refused.
+  await adminSet(e + '/teams/t4', { name: 'Team 4 Red', code: 'DDDD' });
+  await adminSet(e + '/teams/t5', { name: 'Team 5 Red', code: 'EEEE' });
+  await expectWrite('first team claims a free nickname index key', anon, e + '/nicknameIndex/wolves', 't4', true);
+  await expectWrite('second team cannot claim the same nickname index key', anon, e + '/nicknameIndex/wolves', 't5', false);
+
 }
 
 async function main() {
