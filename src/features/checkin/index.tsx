@@ -113,11 +113,32 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [qr, setQr] = useState<QrTarget | null>(null);
   const syncingEarly = useRef(false);
+  const inFlightMutations = useRef(0);
+
+  async function runMutation<T>(fn: () => Promise<T>): Promise<T> {
+    inFlightMutations.current += 1;
+    try {
+      return await fn();
+    } finally {
+      inFlightMutations.current -= 1;
+    }
+  }
 
   // When online (including after reconnecting from offline), award early arrival
   // points for any full team that does not yet have its fixed early-{teamId} entry.
+  // Skip while an in-page check-in/move/restore mutation is running so it does not
+  // steal the early-arrival transaction and have its notice overwritten by the form.
   useEffect(() => {
-    if (!online || !dataLoaded || !closedRes.loaded || closedRes.value != null || syncingEarly.current) return;
+    if (
+      !online ||
+      !dataLoaded ||
+      !closedRes.loaded ||
+      closedRes.value != null ||
+      syncingEarly.current ||
+      inFlightMutations.current > 0
+    ) {
+      return;
+    }
     const log = scoreLog ?? {};
     const pending = teams.filter((t) => (counts[t.id] ?? 0) >= teamSize && log[earlyArrivalEntryId(t.id)] == null);
     if (pending.length === 0) return;
@@ -195,6 +216,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
     setBusy(true);
     setError(null);
     setNotice(null);
+    inFlightMutations.current += 1;
     try {
       let targetId = teamId;
       let targetName = targetId ? teamsById.get(targetId)?.name ?? '' : '';
@@ -237,6 +259,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
+      inFlightMutations.current -= 1;
       setBusy(false);
     }
   }
@@ -486,6 +509,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         onShowQr={(teamId) => setQr({ teamId })}
         onLeader={makeLeader}
         onError={setError}
+        runMutation={runMutation}
       />
     </section>
   );
@@ -705,6 +729,7 @@ function GuestList({
   onShowQr,
   onLeader,
   onError,
+  runMutation,
 }: {
   db: Db;
   eventId: string;
@@ -718,6 +743,7 @@ function GuestList({
   onShowQr: (teamId: string) => void;
   onLeader: (teamId: string, guestId: string) => Promise<void>;
   onError: (msg: string | null) => void;
+  runMutation: <T>(fn: () => Promise<T>) => Promise<T>;
 }) {
   const uid = useId();
   const [query, setQuery] = useState('');
@@ -781,7 +807,7 @@ function GuestList({
     const lastRemoved = undoTarget;
     try {
       onError(null);
-      const r = await restoreGuest(db, lastRemoved.id, eventId);
+      const r = await runMutation(() => restoreGuest(db, lastRemoved.id, eventId));
       // A former leader comes back as a normal member; when they are back on
       // their team, staff are reminded they can choose the leader again.
       const baseMsg =
@@ -803,7 +829,7 @@ function GuestList({
     if (!target || target === g.teamId) return;
     try {
       onError(null);
-      const moved = await moveGuest(db, g.id, target, eventId);
+      const moved = await runMutation(() => moveGuest(db, g.id, target, eventId));
       if (moved.earlyArrival) {
         const targetName = teamsById.get(target)?.name ?? 'Team';
         setMessage(formatTeamFullMessage(targetName, moved.earlyArrival) + '.');

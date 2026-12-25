@@ -280,7 +280,7 @@ describe('packet number at check-in', () => {
 });
 
 describe('early arrival notice and reconnect on check-in', () => {
-  it('shows the full-team place and points notice when check-in fills a team', async () => {
+  it('keeps the full-team place and points notice after single check-in settles', async () => {
     const user = userEvent.setup();
     await db.update(base + '/settings', { teamSize: 2 });
     const { teamId } = await createTeam(db, { id: 'blue', name: 'Blue', hex: '#1d4ed8' }, EVENT_ID);
@@ -290,7 +290,51 @@ describe('early arrival notice and reconnect on check-in', () => {
     await ready();
     await addOne(user, 'Early Two');
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Team 1 Blue is full: place 1, +5 points');
+    await waitFor(() => {
+      const status = screen.getByRole('status');
+      expect(status).toHaveTextContent('Checked in 1 guest on Team 1 Blue.');
+      expect(status).toHaveTextContent('Team 1 Blue is full: place 1, +5 points.');
+    });
+  });
+
+  it('keeps the full-team place and points notice when checking in a 2-guest group', async () => {
+    const user = userEvent.setup();
+    await db.update(base + '/settings', { teamSize: 2 });
+    await createTeam(db, { id: 'red', name: 'Red', hex: '#b91c1c' }, EVENT_ID);
+
+    open();
+    await ready();
+    await user.type(screen.getByLabelText('Full name'), 'Group One');
+    await user.click(screen.getByRole('button', { name: 'Add another' }));
+    await user.type(screen.getByLabelText('Full name 2'), 'Group Two');
+    await user.click(screen.getByRole('button', { name: 'Check in' }));
+
+    await waitFor(() => {
+      const status = screen.getByRole('status');
+      expect(status).toHaveTextContent('Checked in 2 guests on Team 1 Red.');
+      expect(status).toHaveTextContent('Team 1 Red is full: place 1, +5 points.');
+    });
+  });
+
+  it('shows the full-team notice in GuestList when moving a guest fills a team', async () => {
+    const user = userEvent.setup();
+    await db.update(base + '/settings', { teamSize: 2 });
+    const { teamId: t1 } = await createTeam(db, { id: 'red', name: 'Red', hex: '#b91c1c' }, EVENT_ID);
+    const { teamId: t2 } = await createTeam(db, { id: 'blue', name: 'Blue', hex: '#1d4ed8' }, EVENT_ID);
+    await addGuest(db, 'Mover Guest', t1, EVENT_ID);
+    await addGuest(db, 'Waiting Guest', t2, EVENT_ID);
+
+    open();
+    await ready();
+    const select = await screen.findByLabelText('Move Mover Guest to team');
+    const row = select.closest('li')!;
+    await user.selectOptions(select, t2);
+    await user.click(within(row).getByRole('button', { name: 'Move' }));
+
+    await waitFor(() => {
+      const statuses = screen.getAllByRole('status');
+      expect(statuses.some((s) => s.textContent?.includes('Team 2 Blue is full: place 1, +5 points.'))).toBe(true);
+    });
   });
 
   it('awards early arrival points when a device comes back online after a team filled up', async () => {
