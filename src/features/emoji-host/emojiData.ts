@@ -34,6 +34,9 @@ export type EmojiStatus = 'closed' | 'countdown' | 'shown' | 'open' | 'locked' |
 /** Length of the game-start countdown in milliseconds (5, 4, 3, 2, 1). */
 export const COUNTDOWN_MS = 5000;
 
+/** Minimum time between main-button step changes across all host devices (shared server clock). */
+export const STEP_COOLDOWN_MS = 2000;
+
 /** Warning shown on every host page so nobody shares it on the projector. */
 export const HOST_PROJECTOR_WARNING = 'Do not share this page on the projector. Share /screen.';
 
@@ -114,6 +117,7 @@ export interface EmojiGameState {
   opensAt: number | null;
   endsAt: number | null;
   lockedAt: number | null;
+  stepChangedAt: number | null;
   question?: PublicEmojiQuestion | null;
 }
 
@@ -149,6 +153,7 @@ export const CLOSED_STATE: EmojiGameState = {
   opensAt: null,
   endsAt: null,
   lockedAt: null,
+  stepChangedAt: null,
 };
 
 /** Public part of a question (no answer, no reference). */
@@ -185,6 +190,7 @@ export function normalizeGameState(
     opensAt?: unknown;
     endsAt?: unknown;
     lockedAt?: unknown;
+    stepChangedAt?: unknown;
   } | null | undefined,
 ): EmojiGameState {
   if (!raw || typeof raw !== 'object') return { ...CLOSED_STATE };
@@ -195,7 +201,13 @@ export function normalizeGameState(
     opensAt: typeof raw.opensAt === 'number' ? raw.opensAt : null,
     endsAt: typeof raw.endsAt === 'number' ? raw.endsAt : null,
     lockedAt: typeof raw.lockedAt === 'number' ? raw.lockedAt : null,
+    stepChangedAt: typeof raw.stepChangedAt === 'number' && Number.isFinite(raw.stepChangedAt) ? raw.stepChangedAt : null,
   };
+}
+
+/** True while a step changed on any host device less than STEP_COOLDOWN_MS ago (shared server clock). */
+export function inStepCooldown(state: Pick<EmojiGameState, 'stepChangedAt'>, now: number): boolean {
+  return state.stepChangedAt !== null && now - state.stepChangedAt < STEP_COOLDOWN_MS;
 }
 
 /** Turns a Firebase value that may be an array or an object keyed by index into an array. */
