@@ -27,7 +27,44 @@ async function waitFor(url: string, ms: number, label: string) {
   throw new Error(label + ' did not start');
 }
 
-export default async function globalSetup() {
+function groupAlive(pid: number) {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Stops a detached process group and waits until it is gone, so its ports are free again. */
+async function stopGroup(p: ChildProcess | null) {
+  if (!p?.pid) return;
+  const pid = p.pid;
+  try {
+    process.kill(-pid, 'SIGTERM');
+  } catch {
+    return; /* already gone */
+  }
+  const end = Date.now() + 10_000;
+  while (Date.now() < end && groupAlive(pid)) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  if (groupAlive(pid)) {
+    try {
+      process.kill(-pid, 'SIGKILL');
+    } catch {
+      /* already gone */
+    }
+  }
+}
+
+async function stopAll() {
+  for (const p of [app, emu]) await stopGroup(p);
+  app = null;
+  emu = null;
+}
+
+async function startAll() {
   const root = process.cwd();
   const dir = mkdtempSync(join(tmpdir(), 'spot-e2e-'));
   copyFileSync(join(root, 'database.rules.json'), join(dir, 'database.rules.json'));
@@ -47,14 +84,20 @@ export default async function globalSetup() {
     ['emulators:start', '--only', 'database,auth', '--project', PROJECT_ID, '--config', join(dir, 'firebase.json')],
     { cwd: dir, stdio: 'ignore', detached: true },
   );
+  // Both emulators must answer before the sign-up call below (#162).
   await waitFor('http://127.0.0.1:' + DB_PORT + '/.json?ns=' + PROJECT_ID, 120_000, 'Database emulator');
+  await waitFor('http://127.0.0.1:' + AUTH_PORT + '/', 120_000, 'Auth emulator');
 
   // Fake staff account, emulator only.
-  await fetch('http://127.0.0.1:' + AUTH_PORT + '/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-api-key', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email: STAFF_EMAIL, password: STAFF_PASSWORD, returnSecureToken: true }),
-  });
+  const signUp = await fetch(
+    'http://127.0.0.1:' + AUTH_PORT + '/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-api-key',
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: STAFF_EMAIL, password: STAFF_PASSWORD, returnSecureToken: true }),
+    },
+  );
+  if (!signUp.ok) throw new Error('Fake staff sign-up failed with status ' + signUp.status);
 
   const env = {
     ...process.env,
@@ -77,16 +120,18 @@ export default async function globalSetup() {
     detached: true,
   });
   await waitFor('http://127.0.0.1:' + APP_PORT + '/', 60_000, 'Preview server');
+}
+
+export default async function globalSetup() {
+  try {
+    await startAll();
+  } catch (err) {
+    // Playwright does not call the teardown when globalSetup throws, so clean up here (#162).
+    await stopAll();
+    throw err;
+  }
 
   return async () => {
-    for (const p of [app, emu]) {
-      if (p?.pid) {
-        try {
-          process.kill(-p.pid, 'SIGTERM');
-        } catch {
-          /* already gone */
-        }
-      }
-    }
+    await stopAll();
   };
 }
