@@ -14,6 +14,15 @@ export interface BoardRow extends RankedTeam {
   colorName: string | null;
 }
 
+/** A team row when scores are hidden (no rank or points). */
+export interface HiddenBoardRow {
+  teamId: string;
+  name: string;
+  colorId: string;
+  colorHex: string | null;
+  colorName: string | null;
+}
+
 export interface BoardOptions {
   /** How many teams to show. */
   top: number;
@@ -61,6 +70,41 @@ export function buildBoardRows(
   });
 }
 
+/**
+ * Lists all teams in wristband color order (matching settings.teamColors), then by team name.
+ * Used when scores are hidden so neither points nor score-based order are revealed.
+ */
+export function buildHiddenBoardRows(
+  teams: TeamMap,
+  colors: readonly TeamColor[] | null | undefined,
+): HiddenBoardRow[] {
+  const colorOrder = new Map<string, number>();
+  (colors ?? []).forEach((c, index) => colorOrder.set(c.id, index));
+
+  return Object.entries(teams ?? {})
+    .filter(([, team]) => Boolean(team))
+    .map(([id, team]) => {
+      const colorId = team.color ?? '';
+      const color = colors?.find((c) => c.id === colorId) ?? null;
+      return {
+        teamId: id,
+        name: team.name ?? id,
+        colorId,
+        colorHex: color?.hex ?? null,
+        colorName: color?.name ?? null,
+      };
+    })
+    .sort((a, b) => {
+      const orderA = colorOrder.has(a.colorId) ? colorOrder.get(a.colorId)! : Number.MAX_SAFE_INTEGER;
+      const orderB = colorOrder.has(b.colorId) ? colorOrder.get(b.colorId)! : Number.MAX_SAFE_INTEGER;
+      if (orderA !== orderB) return orderA - orderB;
+      if (a.colorId !== b.colorId) return a.colorId.localeCompare(b.colorId, undefined, { sensitivity: 'base' });
+      const byName = a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+      if (byName !== 0) return byName;
+      return a.teamId.localeCompare(b.teamId);
+    });
+}
+
 /** The first N rows of the ranking. */
 export function takeTop<T>(rows: readonly T[], top: number): T[] {
   return rows.slice(0, Math.max(0, top));
@@ -70,10 +114,17 @@ export function takeTop<T>(rows: readonly T[], top: number): T[] {
 export interface BoardDisplaySettings {
   boardHidden?: unknown;
   boardTopN?: unknown;
+  sideBoard?: unknown;
 }
 
 function isTrue(value: unknown): boolean {
   return value === true || value === 'true' || value === 1 || value === '1';
+}
+
+/** Reads display/sideBoard. On by default; only explicit false/0 turns it off. */
+export function normalizeSideBoard(raw: unknown): boolean {
+  if (raw === false || raw === 'false' || raw === 0 || raw === '0') return false;
+  return true;
 }
 
 /**
@@ -105,4 +156,3 @@ export function resolveBoardOptions(search: string, display: BoardDisplaySetting
   }
   return { top, hidden };
 }
-
