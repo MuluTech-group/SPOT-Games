@@ -171,16 +171,19 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Expected: It says "Not sent yet. Keep this page open." and then "Your answer is in."
     - Result: PASS / FAIL
 
-## 11. Scrambled verse (`/host/verse`, leader page)
+## 11. Unscramble the verse (`/host/verse`, leader page)
 
-34. Open `/host/verse`, mark a verse Ready on the question board (or import it on `/host/verse`) and tap "Start game". Watch the 5-second countdown on /screen and the leader phone, then type the verse in order and press Submit once phones open.
-    - Expected: Submissions are blocked during the countdown, the big screen never shows the verse, the submission shows as pending on the host page after the countdown, and the leader cannot send a second pending one.
+34. Import at least 2 verses on the question board (tab "Unscramble the verse"). On `/host/verse` check the packet table, tap "Print this table", then tap "Open the verse".
+    - Expected: The packets go around the list in order. The print is one page with only the table. A team without a packet number sees "Ask check-in to add your packet number."
     - Result: PASS / FAIL
-35. Approve the first correct submission, then a second one, and mark a third as wrong order.
-    - Expected: First gets the first-place points, second gets the second-place points, wrong order gets the negative points from settings. Each entry is in the score log with who and when.
+35. On a leader phone type "Ps" in Book, pick a chapter and a verse, type the words and press Submit. Change a word, reload the page, and press Submit again.
+    - Expected: Chapter and Verse offer only numbers that exist. Suggestions finish only the word being typed. The change survives the reload. The page says "Saved. You can still edit until Game 1 starts." and never says right or wrong.
     - Result: PASS / FAIL
-36. Refresh the leader phone in the middle of typing.
-    - Expected: The typed text is kept after the refresh (or the page says clearly that it was sent). Nothing is lost.
+36. Leave one team without an answer and one with a wrong answer. Start the emoji game.
+    - Expected: The host first sees which teams have not submitted, with "Wait" and "Start anyway". After "Start anyway" the verse disappears from the phones and the team pages show the result: 10 points for correct, 2 for submitted but wrong, 0 for nothing. The practice question does not lock the verse.
+    - Result: PASS / FAIL
+36a. On `/host/verse` mark the wrong answer as correct, then unlock the verse.
+    - Expected: The points follow the correction, once. Unlocking takes back all verse points and teams can edit again. The next start of Game 1 scores again.
     - Result: PASS / FAIL
 
 ## 12. Family Feud (`/host/family-feud`, leader page)
@@ -325,7 +328,7 @@ Run this once, in order, on the target site with made-up names only. Mark each s
 - [ ] Step 4. Open the leader pages for several teams from the QR codes and keep them open. Result: PASS / FAIL
 - [ ] Step 5. Rehearsal mode: on the dev or test site add pretend teams and switch Play along on. Result: PASS / FAIL
 - [ ] Step 6. Emoji game: run one question of each level you have, with a reveal and an undo. Result: PASS / FAIL
-- [ ] Step 7. Scrambled verse: run a round and approve first, second and wrong order. Result: PASS / FAIL
+- [ ] Step 7. Unscramble the verse: open it before the emoji game, submit from several phones, start Game 1 and check the points. Result: PASS / FAIL
 - [ ] Step 8. Family Feud: run a round and reveal. Check the 3 second grace for last typed words. Result: PASS / FAIL
 - [ ] Step 9. Scoring: add one manual adjustment with a reason and undo one entry. Result: PASS / FAIL
 - [ ] Step 10. Offline: turn one scoring device offline for 60 seconds, add a score, reconnect. Result: PASS / FAIL
@@ -407,6 +410,6 @@ Every route in `src/routes.tsx` and the items that test it. When a route is adde
 
 ## 10b. Automated full night on the Firebase emulator (T39)
 
-29a. Run `npm run test:night` (needs Java 25 or newer and `npm ci`). It starts the Firebase Realtime Database and Auth emulators with `database.rules.json` and a `demo-` project id, then plays a whole night with the app's own functions and `firebaseDb`: 300 made-up guests checked in by 3 staff clients at once, 30 teams, 30 anonymous leader clients, 5 emoji questions, 3 Family Feud questions (10, 8 and 4 answers), the scrambled verse and the winners. It also disconnects 5 leaders in the middle of a question, lets 2 host devices press the same button at the same moment, and sends one answer after the end.
+29a. Run `npm run test:night` (needs Java 25 or newer and `npm ci`). It starts the Firebase Realtime Database and Auth emulators with `database.rules.json` and a `demo-` project id, then plays a whole night with the app's own functions and `firebaseDb`: 300 made-up guests checked in by 3 staff clients at once, 30 teams, 30 anonymous leader clients, 5 emoji questions, 3 Family Feud questions (10, 8 and 4 answers), the verse (one packet per team, locked by Game 1) and the winners. It also disconnects 5 leaders in the middle of a question, lets 2 host devices press the same button at the same moment, and sends one answer after the end.
     - Expected: the run finishes in under 5 minutes and ends with "All checks passed": every guest is on one team, no two teams share a name or a code, each team's total equals the points it should have, no team is scored twice, late answers are not stored, and the winners match the totals. It prints how long check-in, scoring and reveal took. The workflow "Full night" runs the same script on every push to `dev` and on demand; it is not a required check. A bug it finds gets its own issue.
     - Result: PASS / FAIL

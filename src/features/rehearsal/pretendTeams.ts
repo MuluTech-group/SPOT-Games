@@ -1,6 +1,6 @@
 import type { Db } from '../../lib/db/types';
 import { eventPath } from '../../lib/db/event';
-import { addGuest, createTeam, setLeader } from '../../lib/domain/teams';
+import { addGuest, createTeam, setLeader, setPacketNumber } from '../../lib/domain/teams';
 import { DEFAULT_TEAM_COLORS } from '../../lib/domain/seed';
 import type { Guest, Settings, Team, TeamColor } from '../../lib/domain/types';
 import { isRehearsalAllowed, type RehearsalEnv } from './rehearsalGuard';
@@ -66,6 +66,15 @@ export function clampTeamCount(value: unknown): number {
   return Math.max(MIN_PRETEND_TEAMS, Math.min(MAX_PRETEND_TEAMS, n));
 }
 
+/** Gives the team the lowest packet that is still free. Without a free packet it stays without one. */
+async function giveFreePacket(db: Db, eventId: string, teamId: string): Promise<void> {
+  const teams = Object.values((await db.get<Record<string, Team>>(eventPath('teams', eventId))) ?? {});
+  const used = new Set(teams.map((t) => t?.packetNumber));
+  let packet = 1;
+  while (used.has(packet)) packet += 1;
+  await setPacketNumber(db, teamId, packet, eventId).catch(() => undefined);
+}
+
 export interface AddPretendTeamsResult {
   ok: boolean;
   teamIds: string[];
@@ -80,7 +89,7 @@ export interface AddPretendTeamsOptions {
 
 /**
  * Adds `count` (1 to 30) pretend teams through the normal domain functions:
- * createTeam, addGuest (about 10 made-up "Test Team ..." members) and setLeader.
+ * createTeam, addGuest (about 10 made-up "Test Team ..." members), setLeader and setPacketNumber.
  * Refuses to write anything when rehearsal mode is not allowed.
  */
 export async function addPretendTeams(
@@ -111,6 +120,7 @@ export async function addPretendTeams(
       Array.from({ length: members - 1 }, (_, k) => addGuest(db, pretendMemberName(n, k + 2), teamId)),
     );
     await setLeader(db, teamId, leader.guestId);
+    await giveFreePacket(db, eventId, teamId);
     teamIds.push(teamId);
     options.onProgress?.(i + 1, total);
     // Let the page repaint between teams.

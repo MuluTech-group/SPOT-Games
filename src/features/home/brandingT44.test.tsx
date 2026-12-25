@@ -27,7 +27,7 @@ describe('T44 home page branding and links', () => {
       Host: '/host',
       'Question board': '/host/questions',
       'Emoji puzzles': '/host/emoji',
-      'Scrambled verse': '/host/verse',
+      'Unscramble the verse': '/host/verse',
       'Family Feud': '/host/family-feud',
       'Early bird': '/earlybird',
       'Ready for tonight': '/host/ready',

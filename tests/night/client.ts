@@ -5,7 +5,7 @@
  */
 import { createFirebaseDb, type FirebaseDb } from '../../src/lib/db/firebaseDb';
 import { eventPath } from '../../src/lib/db/event';
-import { addGuest, createTeam, setLeader } from '../../src/lib/domain/teams';
+import { addGuest, createTeam, setLeader, setPacketNumber } from '../../src/lib/domain/teams';
 import type { TeamColor } from '../../src/lib/domain/types';
 import * as emoji from '../../src/features/emoji-host/emojiGame';
 import type { Choice } from '../../src/features/emoji-host/emojiData';
@@ -128,22 +128,18 @@ const handlers: Record<string, (a: Args) => Promise<unknown>> = {
     }
   },
   // Verse
-  async verseStart() {
-    await verse.startVerseGame(db, eventId);
+  async setPacket(a) {
+    await setPacketNumber(db, s(a, 'teamId'), Number(a.packet), eventId);
     return true;
   },
-  async verseStatus(a) {
-    await verse.setVerseStatus(db, s(a, 'status') as 'open' | 'closed', eventId);
-    return true;
+  async verseOpen() {
+    return verse.openVerse(db, eventId);
   },
   async verseSubmit(a) {
-    return verse.submitVerse(db, { teamId: s(a, 'teamId'), reference: s(a, 'reference'), text: s(a, 'text'), eventId });
+    return verse.submitVerse(db, s(a, 'teamId'), a.answer as Parameters<typeof verse.submitVerse>[2], eventId);
   },
-  async verseApprove(a) {
-    return verse.approveSubmission(db, s(a, 'submissionId'), Number(a.points), eventId);
-  },
-  async verseReject(a) {
-    return verse.rejectSubmission(db, s(a, 'submissionId'), eventId);
+  async verseOverrule(a) {
+    return verse.overruleVerse(db, s(a, 'teamId'), a.correct === true, eventId);
   },
   // Winners
   async winnersPrepare() {

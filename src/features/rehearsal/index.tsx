@@ -14,9 +14,8 @@ import {
   type GuestMap,
   type TeamMap,
 } from './pretendTeams';
-import { PlayAlong, noteVerseStatus, readGameLines, type GameStatusLine } from './playAlong';
+import { PlayAlong, readGameLines, type GameStatusLine } from './playAlong';
 import { currentRehearsalEnv, isRehearsalAllowed, type RehearsalEnv } from './rehearsalGuard';
-import { verseStatusPath } from '../verse-panel/verseData';
 import './rehearsal.css';
 
 export interface RehearsalPageProps {
@@ -119,12 +118,6 @@ function RehearsalContent({
       runner.current = null;
     };
   }, [playAlong, db, eventId, env, playAlongTiming]);
-
-  // Keep track of verse openings (rounds) even while Play along is off.
-  useEffect(
-    () => db.subscribe<unknown>(verseStatusPath(eventId), (s) => noteVerseStatus(db, eventId, s, db.now())),
-    [db, eventId],
-  );
 
   // Live status lines, refreshed twice a second.
   useEffect(() => {
