@@ -446,3 +446,23 @@ Every route in `src/routes.tsx` and the items that test it. When a route is adde
 29a. Run `npm run test:night` (needs Java 25 or newer and `npm ci`). It starts the Firebase Realtime Database and Auth emulators with `database.rules.json` and a `demo-` project id, then plays a whole night with the app's own functions and `firebaseDb`: 300 made-up guests checked in by 3 staff clients at once, 30 teams, 30 anonymous leader clients, 5 emoji questions, 3 Family Feud questions (10, 8 and 4 answers), the verse (one packet per team, locked by Game 1) and the winners. It also disconnects 5 leaders in the middle of a question, lets 2 host devices press the same button at the same moment, and sends one answer after the end.
     - Expected: the run finishes in under 5 minutes and ends with "All checks passed": every guest is on one team, no two teams share a name or a code, each team's total equals the points it should have, no team is scored twice, late answers are not stored, and the winners match the totals. It prints how long check-in, scoring and reveal took. The workflow "Full night" runs the same script on every push to `dev` and on demand; it is not a required check. A bug it finds gets its own issue.
     - Result: PASS / FAIL
+
+
+## End to end tests (T53, #125)
+
+Run locally with `npm run test:e2e` (needs Java for the Firebase emulators and `npx playwright install chromium`). The tests start the local Auth and Realtime Database emulators with `database.rules.json` and a `demo-` project id. They never use the shared dev or test database. Each test gets its own event id and seeds made-up teams and questions.
+
+| Ticket item | Covered by |
+| --- | --- |
+| Check-in: a group of 5, a new team, the QR link opens the team page, a second scan | covered by e2e (`tests/e2e/checkin.spec.ts`) |
+| Emoji: start, countdown, shown, answers, lock, reveal, points, next question | covered by e2e (`tests/e2e/emoji.spec.ts`) |
+| Family Feud: same steps, answers revealed in a mixed order | covered by e2e (`tests/e2e/family-feud.spec.ts`) |
+| Scrambled verse: open, submit with book, chapter and verse, locked and scored when Game 1 starts, points once | covered by e2e (`tests/e2e/verse.spec.ts`) |
+| No spoilers before the reveal | by hand (planned for the second e2e pull request) |
+| Phone offline, back, reload, keeps its answer | by hand (planned for the second e2e pull request) |
+| Refused sign-in shows the error, then recovers | by hand (planned for the second e2e pull request) |
+| Pass leadership | by hand (planned for the second e2e pull request) |
+| Scores hidden, then winners revealed | by hand (planned for the second e2e pull request) |
+| Every page: no browser errors, no sideways scrolling, projector overflow | by hand (planned for the second e2e pull request) |
+
+The other numbered items in this plan stay **by hand** until an end to end test covers them.

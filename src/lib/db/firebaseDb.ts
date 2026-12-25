@@ -1,5 +1,6 @@
 import { initializeApp, type FirebaseOptions } from 'firebase/app';
 import {
+  connectAuthEmulator,
   getAuth,
   signInAnonymously,
   signInWithEmailAndPassword,
@@ -8,6 +9,7 @@ import {
   type User,
 } from 'firebase/auth';
 import {
+  connectDatabaseEmulator,
   getDatabase,
   ref,
   get,
@@ -22,6 +24,7 @@ import {
 } from 'firebase/database';
 import type { Db, DbListener, TransactionResult, TransactionUpdater, Unsubscribe, UpdateValues } from './types';
 import { normalizePath } from './paths';
+import { EMULATOR_AUTH_PORT, EMULATOR_DB_PORT, EMULATOR_HOST, USE_EMULATOR } from './emulator';
 
 /** Firebase web config read from Vite env vars. */
 export interface FirebaseConfig {
@@ -86,6 +89,10 @@ export class FirebaseDb implements Db {
     const app = initializeApp(config as FirebaseOptions);
     this.db = getDatabase(app);
     this.auth = getAuth(app);
+    if (USE_EMULATOR) {
+      connectDatabaseEmulator(this.db, EMULATOR_HOST, EMULATOR_DB_PORT);
+      connectAuthEmulator(this.auth, 'http://' + EMULATOR_HOST + ':' + EMULATOR_AUTH_PORT, { disableWarnings: true });
+    }
 
     this.handleOnline = () => {
       if (this.disposed) return;
