@@ -391,6 +391,17 @@ function ImportBox({ db, eventId, onSaved }: { db: Db; eventId: string; onSaved:
   );
 }
 
+/**
+ * #125: choices longer than this get smaller text on the projector, so the
+ * question, all 4 choices and the points boxes fit at 1280x720 and 1920x1080.
+ */
+const LONG_CHOICE_CHARS = 60;
+
+function longChoices(options: EmojiQuestion['options'] | undefined): boolean {
+  if (!options) return false;
+  return CHOICES.some((c) => (options[c] ?? '').trim().length > LONG_CHOICE_CHARS);
+}
+
 /** Displays an emoji puzzle on one line up to 8 emojis, or two balanced lines when longer. */
 function EmojiRow({ emojis }: { emojis: string }) {
   const { rows, count } = layoutEmojis(emojis);
@@ -475,7 +486,13 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
               totalTeams={Object.keys(teams).length}
             />
           ) : null}
-          <ol className="emoji-screen-options">
+          <ol
+            className={
+              'emoji-screen-options' +
+              (longChoices(current.options) ? ' emoji-screen-options-long' : '')
+            }
+            data-long-choices={longChoices(current.options) ? 'true' : undefined}
+          >
             {CHOICES.map((c) => (
               <li key={c} className={revealed && current.answer === c ? 'emoji-correct' : revealed ? 'emoji-dim' : ''}>
                 <strong>{c}</strong> {current.options?.[c]}

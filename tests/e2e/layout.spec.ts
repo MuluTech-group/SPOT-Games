@@ -1,0 +1,390 @@
+import type { Browser, Page } from '@playwright/test';
+import { test, expect, openDevice, staffSignIn, dbPut, ev, COLORS } from './helpers';
+import { longTimers, pressUntil } from './part2-helpers';
+
+/** Records console errors and uncaught page errors. */
+function watchErrors(page: Page, errors: string[], label: string) {
+  page.on('pageerror', (e) => errors.push(label + ' pageerror: ' + e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(label + ' console: ' + m.text());
+  });
+}
+
+async function sideways(page: Page) {
+  return page.evaluate(() => {
+    const d = document.documentElement;
+    const b = document.body;
+    return {
+      doc: d.scrollWidth - d.clientWidth,
+      body: b.scrollWidth - b.clientWidth,
+    };
+  });
+}
+
+/** 130 characters, made-up words. */
+function chars130(tag: string) {
+  const base = 'Fake choice ' + tag + ' with made up words for the layout test ';
+  return (base + 'fake word '.repeat(20)).slice(0, 130).trimEnd().padEnd(130, 'y');
+}
+
+const LONG_EMOJI = [
+  {
+    id: 'e2e-emoji-long',
+    level: 'hard',
+    emojis: '🍎 🍌 🍇 🍉 🍒 🥝',
+    options: { A: chars130('A'), B: chars130('B'), C: chars130('C'), D: chars130('D') },
+    answer: 'B',
+    reference: 'Fake 1:1',
+    selected: true,
+  },
+];
+
+const LONG_FEUD = {
+  id: 'e2e-feud-long',
+  text: 'Fake feud question with ten answers for the layout test',
+  order: 1,
+  ready: true,
+  multiplier: 1,
+  wordList: null,
+  answers: Array.from({ length: 10 }, (_, i) => ({ text: 'fake answer number ' + (i + 1), aliases: [] })),
+  offBoard: [],
+};
+
+async function seedLongTeams(eventId: string, count: number) {
+  const teamMap: Record<string, unknown> = {};
+  const guestMap: Record<string, unknown> = {};
+  const nickMap: Record<string, unknown> = {};
+  const teams = [];
+  for (let i = 0; i < count; i++) {
+    const c = COLORS[i % COLORS.length];
+    const id = 'team-' + (i + 1);
+    const code = 'E2E' + String(i + 1).padStart(2, '0') + 'Z';
+    const name = 'Team ' + (i + 1) + ' ' + c.name;
+    teamMap[id] = { name, color: c.id, code, teamNumber: i + 1, leaderGuestId: 'guest-' + (i + 1), createdAt: 1000 + i };
+    guestMap['guest-' + (i + 1)] = { fullName: 'Fake Leader ' + (i + 1), teamId: id, isLeader: true, createdAt: 1000 + i };
+    nickMap[id] = { text: 'Long Nickname ' + String(i + 1).padStart(2, '0'), at: 1000 + i };
+    teams.push({ id, name, code });
+  }
+  await dbPut(ev(eventId, 'teams'), teamMap);
+  await dbPut(ev(eventId, 'guests'), guestMap);
+  await dbPut(ev(eventId, 'nicknames'), nickMap);
+  await dbPut(
+    ev(eventId, 'scoreLog'),
+    Object.fromEntries(teams.map((t, i) => ['seed-' + t.id, { teamId: t.id, points: (i * 7) % 40, activityId: 'emoji-easy', at: 5000 + i }])),
+  );
+  return teams;
+}
+
+const STAFF_PAGES = [
+  '/checkin',
+  '/score',
+  '/score/settings',
+  '/earlybird',
+  '/host',
+  '/host/ready',
+  '/host/rehearsal',
+  '/host/verse',
+  '/host/emoji',
+  '/host/questions',
+  '/host/winners',
+  '/host/family-feud',
+  '/settings',
+  '/settings/event',
+  '/screen',
+];
+const PUBLIC_PAGES = ['/', '/board', '/winners', '/help', '/no-such-page'];
+
+test('layout: every page has no browser errors and no sideways scrolling at 360px', async ({ browser, eventId }) => {
+  const errors: string[] = [];
+  const teams = await seedLongTeams(eventId, 12);
+  await dbPut(ev(eventId, 'content/emoji'), LONG_EMOJI);
+  await dbPut(ev(eventId, 'content/feud'), { [LONG_FEUD.id]: LONG_FEUD });
+
+  const problems: string[] = [];
+  const visit = async (path: string, staff: boolean) => {
+    const ctx = await browser.newContext({ viewport: { width: 360, height: 740 } });
+    const page = await ctx.newPage();
+    watchErrors(page, errors, path);
+    await page.goto(path + '?event=' + eventId);
+    if (staff) await staffSignIn(page);
+    await expect(page.locator('body')).not.toBeEmpty();
+    await page.waitForLoadState('networkidle');
+    const s = await sideways(page);
+    if (s.doc > 0 || s.body > 0) problems.push(path + ' scrolls sideways at 360px: ' + JSON.stringify(s));
+    if (path === '/checkin') {
+      // Every counter, including "Open teams", is fully inside the 360px screen.
+      const counters = page.locator('.checkin-counters > div');
+      await expect(counters).toHaveCount(3);
+      for (let i = 0; i < 3; i++) {
+        const box = await counters.nth(i).boundingBox();
+        const text = (await counters.nth(i).innerText()).replace(/\s+/g, ' ').trim();
+        if (!box || box.x < 0 || box.x + box.width > 360) {
+          problems.push('/checkin counter "' + text + '" is not fully on the 360px screen: ' + JSON.stringify(box));
+        }
+      }
+    }
+    await ctx.close();
+  };
+
+  for (const p of PUBLIC_PAGES) await visit(p, false);
+  await visit('/t/' + teams[0].code, false);
+  for (const p of STAFF_PAGES) await visit(p, true);
+
+  expect(problems).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+/**
+ * Waits until the layout stops moving: the leaderboard reorders its rows with a
+ * short animation, so measure only when every text box is in the same place twice.
+ */
+async function settled(page: Page) {
+  const snapshot = () =>
+    page.evaluate(() =>
+      Array.from(document.body.querySelectorAll<HTMLElement>('*'))
+        // The timer bar shrinks every tick while a question is open; that is not a layout change.
+        .filter((el) => !el.closest('.big-timer-bar, .big-timer-bar-fill'))
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)].join(',');
+        })
+        .join(';'),
+    );
+  let last = await snapshot();
+  await expect
+    .poll(
+      async () => {
+        await page.waitForTimeout(250);
+        const now = await snapshot();
+        const same = now === last;
+        last = now;
+        return same;
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(true);
+}
+
+/** Projector checks: nothing sticks out of the viewport, and no text is cut off or covered. */
+async function projectorProblems(page: Page, width: number, height: number) {
+  return page.evaluate(
+    ({ width, height }) => {
+      const out: string[] = [];
+      const d = document.documentElement;
+      if (d.scrollWidth > d.clientWidth) out.push('page scrolls sideways: ' + d.scrollWidth + ' > ' + d.clientWidth);
+      if (d.scrollHeight > d.clientHeight + 1) out.push('page scrolls down: ' + d.scrollHeight + ' > ' + d.clientHeight);
+
+      const visible = (el: Element) => {
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false;
+        const r = el.getBoundingClientRect();
+        if (!(r.width > 0 && r.height > 0)) return false;
+        // Skip text that an ancestor with overflow hidden clips away completely
+        // (for example rows past the last one shown on the leaderboard).
+        let p = el.parentElement;
+        while (p && p !== document.body) {
+          const pcs = getComputedStyle(p);
+          if (pcs.overflowX !== 'visible' || pcs.overflowY !== 'visible') {
+            const pr = p.getBoundingClientRect();
+            if (r.bottom <= pr.top + 1 || r.top >= pr.bottom - 1 || r.right <= pr.left + 1 || r.left >= pr.right - 1) return false;
+          }
+          p = p.parentElement;
+        }
+        return true;
+      };
+      const label = (el: Element) =>
+        el.tagName.toLowerCase() +
+        (el.getAttribute('data-testid') ? '[' + el.getAttribute('data-testid') + ']' : '') +
+        ' "' + (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) + '"';
+
+      // Leaf elements that show their own text.
+      const leaves: HTMLElement[] = [];
+      for (const el of Array.from(document.body.querySelectorAll<HTMLElement>('*'))) {
+        if (!visible(el)) continue;
+        if (el.closest('[aria-hidden="true"]')) continue;
+        const ownText = Array.from(el.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim());
+        if (ownText) leaves.push(el);
+      }
+
+      for (const el of leaves) {
+        const r = el.getBoundingClientRect();
+        if (r.left < -1 || r.top < -1 || r.right > width + 1 || r.bottom > height + 1) {
+          out.push('outside the screen: ' + label(el));
+        }
+        // A long nickname may end with "..." when the full team number (and the
+        // color, when the label shows it) still fits (#125, #148). Anything else
+        // cut off sideways is a problem.
+        const nicknameShortenedOk = (node: HTMLElement) => {
+          const text = (node.textContent ?? '').trim().replace(/\s+/g, ' ');
+          const m = /^(Team \d+)(?:\s+(Red|Yellow|Blue|Black|Green|White))?(?=\s|$)/.exec(text);
+          if (!m || !node.closest('.side-board, .board-page')) return false;
+          // The box that clips the label with "...".
+          let clip: HTMLElement | null = node;
+          while (clip && getComputedStyle(clip).textOverflow !== 'ellipsis') clip = clip.parentElement;
+          if (!clip) return false;
+          const cs = getComputedStyle(node);
+          const ctx = document.createElement('canvas').getContext('2d');
+          if (!ctx) return false;
+          ctx.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+          const need = ctx.measureText(m[0]).width;
+          const ccs = getComputedStyle(clip);
+          const room = clip.clientWidth - parseFloat(ccs.paddingLeft) - parseFloat(ccs.paddingRight);
+          return need <= room + 1;
+        };
+
+        // Text cut off inside its own box or a clipping ancestor.
+        let node: HTMLElement | null = el;
+        while (node && node !== document.body) {
+          const cs = getComputedStyle(node);
+          const clipsX = cs.overflowX !== 'visible';
+          const clipsY = cs.overflowY !== 'visible';
+          if (clipsX && node.scrollWidth > node.clientWidth + 1) {
+            if (!nicknameShortenedOk(el)) {
+              out.push('text cut off sideways: ' + label(el) + ' in ' + label(node));
+            }
+            break;
+          }
+          if (clipsY && node.scrollHeight > node.clientHeight + 1 && node === el) {
+            out.push('text cut off vertically: ' + label(el));
+            break;
+          }
+          node = node.parentElement;
+        }
+        // Covered by something else on top at its center.
+        const cx = Math.min(width - 1, Math.max(0, r.left + r.width / 2));
+        const cy = Math.min(height - 1, Math.max(0, r.top + r.height / 2));
+        const top = document.elementFromPoint(cx, cy);
+        if (top && top !== el && !el.contains(top) && !top.contains(el)) {
+          out.push('covered: ' + label(el) + ' by ' + label(top));
+        }
+      }
+      return out;
+    },
+    { width, height },
+  );
+}
+
+/** The emoji question, all 4 choices and both points boxes are inside the screen and not covered. */
+async function emojiFitProblems(page: Page, width: number, height: number) {
+  return page.evaluate(
+    ({ width, height }) => {
+      const out: string[] = [];
+      const items: [string, Element | null][] = [
+        ['question (emojis)', document.querySelector('[data-testid="emoji-screen-emojis"]')],
+        ['points box "Points in this game"', document.querySelector('[data-testid="game-points-in-game"]')],
+        ['points box "Still to win"', document.querySelector('[data-testid="game-points-still"]')],
+      ];
+      const choices = Array.from(document.querySelectorAll('.emoji-screen-options li'));
+      if (choices.length !== 4) out.push('expected 4 choices, found ' + choices.length);
+      choices.forEach((li, i) => items.push(['choice ' + 'ABCD'[i], li]));
+      for (const [name, el] of items) {
+        if (!el) {
+          out.push(name + ' is missing');
+          continue;
+        }
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) out.push(name + ' is not shown');
+        if (r.left < -1 || r.top < -1 || r.right > width + 1 || r.bottom > height + 1) {
+          out.push(
+            name + ' is outside the screen: ' + [r.left, r.top, r.right, r.bottom].map(Math.round).join(',') +
+              ' in ' + width + 'x' + height,
+          );
+        }
+        const top = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+        if (top && top !== el && !el.contains(top) && !top.contains(el)) {
+          out.push(name + ' is covered by ' + top.tagName.toLowerCase() + '.' + (top as HTMLElement).className);
+        }
+      }
+      return out;
+    },
+    { width, height },
+  );
+}
+
+async function openProjector(browser: Browser, eventId: string, path: string, width: number, height: number, errors: string[]) {
+  const page = await openDevice(browser, eventId, path, { width, height });
+  watchErrors(page, errors, path + ' ' + width + 'x' + height);
+  if (path === '/screen') await staffSignIn(page);
+  return page;
+}
+
+for (const size of [
+  { width: 1280, height: 720 },
+  { width: 1920, height: 1080 },
+]) {
+  test(
+    'layout: projector pages have no overflow and nothing covered at ' + size.width + 'x' + size.height,
+    async ({ browser, eventId }) => {
+      const errors: string[] = [];
+      await seedLongTeams(eventId, 30);
+      await longTimers(eventId);
+      await dbPut(ev(eventId, 'content/emoji'), LONG_EMOJI);
+      await dbPut(ev(eventId, 'content/feud'), { [LONG_FEUD.id]: LONG_FEUD });
+
+      const problems: string[] = [];
+      const check = async (page: Page, where: string) => {
+        await page.waitForLoadState('networkidle');
+        await settled(page);
+        const found = await projectorProblems(page, size.width, size.height);
+        for (const f of found) problems.push(where + ': ' + f);
+      };
+
+      const emojiHost = await openDevice(browser, eventId, '/host/emoji', { errors });
+      await staffSignIn(emojiHost);
+      const feudHost = await openDevice(browser, eventId, '/host/family-feud', { errors });
+      await staffSignIn(feudHost);
+      const screen = await openProjector(browser, eventId, '/screen', size.width, size.height, errors);
+      const board = await openProjector(browser, eventId, '/board', size.width, size.height, errors);
+      const winners = await openProjector(browser, eventId, '/winners', size.width, size.height, errors);
+
+      await expect(board.getByTestId('board-page')).toBeVisible();
+      await check(board, '/board leaderboard');
+      await check(winners, '/winners idle');
+      await check(screen, '/screen leaderboard');
+
+      const emojiFit = async (where: string) => {
+        await settled(screen);
+        for (const f of await emojiFitProblems(screen, size.width, size.height)) problems.push(where + ': ' + f);
+      };
+
+      // Emoji: 6 emojis, 4 choices of 130 characters.
+      const emojiStatus = emojiHost.getByTestId('emoji-status');
+      await emojiHost.getByTestId('emoji-main-button').click();
+      await expect(emojiStatus).toHaveText('shown', { timeout: 20_000 });
+      await expect(screen.getByTestId('emoji-screen')).toBeVisible();
+      await check(screen, '/screen emoji shown');
+      await emojiFit('/screen emoji shown');
+      await emojiHost.getByTestId('emoji-main-button').click();
+      await expect(emojiStatus).toHaveText('open');
+      await check(screen, '/screen emoji open');
+      await emojiFit('/screen emoji open');
+      await pressUntil(emojiHost, 'emoji-main-button', 'emoji-status', 'locked');
+      await check(screen, '/screen emoji locked');
+      await emojiFit('/screen emoji locked');
+      await pressUntil(emojiHost, 'emoji-main-button', 'emoji-status', 'revealed');
+      await expect(screen.getByTestId('emoji-screen-answer')).toBeVisible();
+      await check(screen, '/screen emoji revealed');
+      await emojiFit('/screen emoji revealed');
+
+      // End the emoji game so /screen follows Family Feud.
+      await pressUntil(emojiHost, 'emoji-main-button', 'emoji-status', 'closed');
+
+      // Family Feud: 10 answers, shown, open, locked and revealed.
+      const feudStatus = feudHost.getByTestId('feud-status');
+      await feudHost.getByTestId('feud-main-button').click();
+      await expect(feudStatus).toHaveText('shown', { timeout: 20_000 });
+      await expect(screen.getByTestId('feud-screen')).toBeVisible();
+      await check(screen, '/screen feud shown');
+      await pressUntil(feudHost, 'feud-main-button', 'feud-status', 'open');
+      await check(screen, '/screen feud open');
+      await pressUntil(feudHost, 'feud-main-button', 'feud-status', 'locked');
+      await check(screen, '/screen feud locked');
+      await feudHost.getByTestId('feud-reveal-all').click();
+      await expect(feudStatus).toHaveText('revealed');
+      await check(screen, '/screen feud revealed');
+
+      expect(problems, problems.join('\n')).toEqual([]);
+      expect(errors).toEqual([]);
+    },
+  );
+}
