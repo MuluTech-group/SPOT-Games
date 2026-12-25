@@ -241,7 +241,7 @@ describe('T48 must keep working: ?view=screen pages at each step', () => {
 
     await emojiGame.startAnswers(db, EVENT);
     await waitFor(() => expect(view.container.querySelector('[data-testid=big-timer]')).not.toBeNull());
-    expect(text(view.container)).toContain('of 2 teams answered');
+    expect(text(view.container)).toContain('of 2 teams submitted');
 
     await emojiGame.endTimeEarly(db, EVENT);
     await waitFor(() => expect(text(view.container)).toContain("Time's up"));

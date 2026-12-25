@@ -88,6 +88,22 @@
 .emoji-choice-mine {
   outline: 3px solid #c9a227;
 }
+.emoji-submit {
+  width: 100%;
+  min-height: 52px;
+  margin-top: 8px;
+  font-size: 1.1rem;
+}
+.emoji-panel-status {
+  margin: 0.3rem 0 0;
+  font-size: 0.9rem;
+  text-align: center;
+}
+.emoji-screen-fastest {
+  margin: 0.6vh 0 0;
+  font-size: clamp(1.1rem, min(2.6vw, 4vh), 2.6rem);
+  font-weight: 700;
+}
 .emoji-panel-timer {
   margin: 0.25rem 0 0.4rem;
   text-align: center;
@@ -282,4 +298,10 @@ body:has(.emoji-screen) {
 }
 :is(.emoji-screen[data-phase='revealed']:has(.brand-chrome), .screen-page:has(.brand-chrome) .emoji-screen[data-phase='revealed']) .emoji-screen-answer {
   margin-top: 0.5vh;
+}
+
+/* The submitted answer stays easy to read; only the others fade. */
+.emoji-choice-mine:disabled {
+  opacity: 1;
+  color: var(--color-text);
 }

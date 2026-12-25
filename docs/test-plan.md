@@ -161,6 +161,16 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Expected: Closed at first. A tap opens three short steps and turns the arrow, another tap closes it. The typed answer stays. It never opens or closes by itself.
     - Result: PASS / FAIL
 
+33d. On a leader's phone during an emoji question, tap A, then C, then B, and press "Submit answer B". Tap A again.
+    - Expected: The choice changes with every tap. After Submit the answers are locked and it says "Your answer is in."
+    - Result: PASS / FAIL
+33e. Let three teams submit the right answer one after the other, one team choose it without Submit, and one team submit a wrong answer first. Then reveal.
+    - Expected: The big screen counted submitted teams only and showed no team's choice before the reveal. Then it names the three fastest correct teams with +3, +2 and +1. The team that did not submit gets the points without a bonus. The phone shows points and bonus separately.
+    - Result: PASS / FAIL
+33f. Turn off a leader phone's connection, choose and submit, reload the page, and turn the connection on again before time runs out.
+    - Expected: It says "Not sent yet. Keep this page open." and then "Your answer is in."
+    - Result: PASS / FAIL
+
 ## 11. Scrambled verse (`/host/verse`, leader page)
 
 34. Open `/host/verse`, mark a verse Ready on the question board (or import it on `/host/verse`) and tap "Start game". Watch the 5-second countdown on /screen and the leader phone, then type the verse in order and press Submit once phones open.

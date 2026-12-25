@@ -87,13 +87,17 @@ describe('T20 shared clock', () => {
       await act(async () => {
         await user.click(within(group).getAllByRole('button')[0]);
       });
-      expect(await screen.findByText('Answer locked in')).toBeInTheDocument();
+      await act(async () => {
+        await user.click(screen.getByRole('button', { name: 'Submit answer A' }));
+      });
+      expect(await screen.findByText('Your answer is in.')).toBeInTheDocument();
       view.unmount();
     }
     const answers = (await db.get<Record<string, EmojiAnswer>>(base + '/submissions/emoji/fake-1')) ?? {};
     expect(Object.keys(answers).sort()).toEqual([teamIds[0], teamIds[1]].sort());
     for (const a of Object.values(answers)) {
       expect(a.at).toBe(SERVER + 10_000);
+      expect(a.submittedAt).toBe(SERVER + 10_000);
       expect(a.at).toBeLessThanOrEqual(s.endsAt as number);
     }
   });
