@@ -5,7 +5,8 @@
   overflow-wrap: anywhere;
 }
 
-.verse-host-section {
+.verse-host-section,
+.verse-confirm {
   display: grid;
   gap: 0.5rem;
   border: 1px solid #e2e8f0;
@@ -13,140 +14,114 @@
   padding: 0.75rem;
 }
 
-.verse-host textarea,
-.verse-host input[type='number'] {
-  font: inherit;
-  padding: 0.5rem;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.verse-host input[type='number'] {
-  width: 5rem;
-}
-
-.verse-queue,
-.verse-reviewed,
-.verse-penalties {
-  list-style: none;
-  padding: 0;
+.verse-host-section p,
+.verse-host-section h2 {
   margin: 0;
-  display: grid;
-  gap: 0.75rem;
 }
 
-.verse-submission {
-  border: 1px solid #cbd5e1;
-  border-radius: 8px;
-  padding: 0.6rem;
-  display: grid;
-  gap: 0.35rem;
+.verse-host .btn {
+  justify-self: start;
+  min-height: 44px;
 }
 
-.verse-submission-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.verse-typed-ref,
-.verse-typed-text {
-  margin: 0;
-  white-space: pre-wrap;
-}
-
-.verse-match {
-  color: #15803d;
-  font-weight: 600;
-}
-
-.verse-nomatch {
+.verse-host-alert {
   color: #b91c1c;
-  font-weight: 600;
 }
 
 .verse-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: end;
   gap: 0.5rem;
 }
 
-.verse-actions label {
-  display: grid;
-  gap: 0.2rem;
-}
-
-.verse-host .btn {
-  min-height: 44px;
-}
-
-.verse-inline-btn {
-  margin-left: 0.5rem;
-}
-
-.verse-preview {
-  background: #f8fafc;
-  border-radius: 6px;
-  padding: 0.5rem;
-}
-
-.verse-preview p {
-  margin: 0.2rem 0;
-}
-
-.verse-penalties li.is-undone {
-  opacity: 0.6;
-  text-decoration: line-through;
-}
-
-.verse-submission-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
+.verse-missing {
+  display: flex;
   flex-wrap: wrap;
-}
-
-.verse-place {
-  display: inline-block;
-  font-size: 0.8rem;
-  font-weight: 700;
-  background: #e2e8f0;
-  color: #0f172a;
-  border-radius: 999px;
-  padding: 0.1rem 0.5rem;
-}
-
-.verse-comparison {
+  gap: 0.35rem 0.75rem;
   margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.verse-reordered {
-  color: #b45309;
+.verse-missing li {
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #713f12;
   font-weight: 600;
 }
 
-.verse-word-extra {
+.verse-answers {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.verse-answer {
+  display: grid;
+  gap: 0.35rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 0.6rem;
+}
+
+.verse-right {
+  color: #15803d;
+  font-weight: 600;
+}
+
+.verse-wrong {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.verse-answer mark {
+  border-radius: 3px;
+  padding: 0 0.2rem;
+}
+
+.verse-answer mark[data-word-state='extra'] {
   background: #fee2e2;
   color: #991b1b;
-  border-radius: 3px;
-  padding: 0 0.2rem;
 }
 
-.verse-word-moved {
+.verse-answer mark[data-word-state='moved'] {
   background: #fef3c7;
   color: #92400e;
-  border-radius: 3px;
-  padding: 0 0.2rem;
 }
 
-.verse-missing {
-  margin: 0;
-  font-size: 0.9rem;
+.verse-print table {
+  width: 100%;
+  border-collapse: collapse;
 }
 
-.verse-reviewed li.is-undone {
-  opacity: 0.6;
-  text-decoration: line-through;
+.verse-print th,
+.verse-print td {
+  border-bottom: 1px solid #e2e8f0;
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+}
+
+/* Print only the packet table, on one page. Scoped with :has, so other pages print as before. */
+@media print {
+  body:has(.verse-print) *:not(:has(.verse-print)):not(.verse-print):not(.verse-print *) {
+    display: none !important;
+  }
+
+  .verse-print {
+    border: 0;
+    padding: 0;
+  }
+
+  .verse-print-hide {
+    display: none !important;
+  }
+
+  .verse-print th,
+  .verse-print td {
+    padding: 0.1rem 0.5rem;
+    font-size: 11pt;
+  }
 }

@@ -47,9 +47,9 @@ There is a single active event id in `VITE_EVENT_ID` (default `nye-2026`). All d
 ### Content and games
 
 - `content/emoji`, `content/verse`, `content/feud`: the questions staff keep on the question board.
-- `wordLists/{id}`: `{ label, words }` suggestion word lists for Family Feud.
+- `wordLists/{id}`: `{ label, words }` suggestion word lists for Family Feud and the verse (`verse`).
 - `games/{gameId}/status` (and `endsAt`, `lockedAt`, `questionId` for Family Feud): the state of each game. Leaders may read `status` only.
-- `submissions/emoji/{questionId}/{teamId}`, `submissions/family-feud/{questionId}/{teamId}`, `submissions/verse/{teamId}/{submissionId}`: what leader phones send.
+- `submissions/emoji/{questionId}/{teamId}`, `submissions/family-feud/{questionId}/{teamId}`, `submissions/verse/{teamId}`: what leader phones send.
 - `settings/feudRankPoints`: points by rank for Family Feud. An answer's own `points` is stored only when it differs from this setting.
 - `display`: what the big screen and the board show.
 - `presence/{teamId}`: a number written by an open leader page.
@@ -86,7 +86,7 @@ A new team gets the next `teamNumber` across all colors (1, 2, 3 ...) and is nam
 | `/host` | Host | Staff PIN |
 | `/host/ready` | Ready for tonight check page | Staff PIN |
 | `/host/rehearsal` | Rehearsal mode (dev and test only) | Staff PIN |
-| `/host/verse` | Scrambled verse host | Staff PIN |
+| `/host/verse` | Unscramble the verse host | Staff PIN |
 | `/host/emoji` | Emoji game host | Staff PIN |
 | `/host/questions` | Question board (emoji, verse, Family Feud, word lists) | Staff PIN |
 | `/host/winners` | Winners host | Staff PIN |

@@ -23,6 +23,8 @@ export interface GamePanelEntry {
   id: string;
   label: string;
   Panel: ComponentType<GamePanelProps>;
+  /** Shown under the games while this game is not open, for example its result. */
+  WhenClosed?: ComponentType<GamePanelProps>;
   /** The steps shown when the leader taps "How to Play". */
   howToPlay: HowToPlaySteps;
 }
@@ -129,6 +131,13 @@ export default function GameArea({
         />
       ))}
       {anyOpen ? null : <p className="muted game-area-empty">No game is open right now.</p>}
+      {panels.map(({ id, WhenClosed }) =>
+        WhenClosed && !openIds[id] ? (
+          <ErrorBoundary key={id}>
+            <WhenClosed team={team} eventId={eventId} />
+          </ErrorBoundary>
+        ) : null,
+      )}
     </section>
   );
 }

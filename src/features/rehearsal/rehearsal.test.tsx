@@ -6,7 +6,6 @@ import { createMemoryDb } from '../../lib/db/memoryDb';
 import { EVENT_ID } from '../../lib/db/event';
 import type { Db } from '../../lib/db/types';
 import { seedDemoEvent } from '../../lib/domain/seed';
-import { computeTotals } from '../../lib/domain/score';
 import { hashPin, markUnlocked } from '../auth/pin';
 import type { Guest, ScoreEntry, Team } from '../../lib/domain/types';
 import { FAKE_EMOJI_QUESTIONS } from '../emoji-host/emojiData';
@@ -18,16 +17,12 @@ import {
   revealQuestion as revealFeud,
 } from '../family-feud-host/feudGame';
 import {
-  FAKE_VERSE,
-  approveSubmission,
-  listSubmissions,
-  verseTeamSubmissionsPath,
-  type VerseSubmission,
-  rejectSubmission,
-  saveVerseContent,
-  setVerseStatus,
+  FAKE_VERSES,
+  lockVerse,
+  openVerse,
+  readSubmissions,
+  verseContentPath,
   verseSubmissionsPath,
-  type SubmissionMap,
 } from '../verse-panel/verseData';
 import { startFresh } from '../event-tools/eventToolsData';
 import HostPage from '../host';
@@ -58,7 +53,7 @@ beforeEach(async () => {
   await db.set(base + '/scoreLog', null);
   await db.set(base + '/content/emoji', FAKE_EMOJI_QUESTIONS);
   await db.set(base + '/content/feud', FAKE_FEUD_QUESTIONS);
-  await saveVerseContent(db, FAKE_VERSE, EVENT);
+  await db.set(verseContentPath(EVENT), FAKE_VERSES);
   await unlock();
 });
 
@@ -265,62 +260,29 @@ describe('play along with 30 pretend teams', () => {
     await nextFeud(db, EVENT);
   }, 20000);
 
-  it('submits verse answers for pretend teams', async () => {
+  it('submits one verse answer per pretend team, and Game 1 scores them', async () => {
     const ids = await setupThirty();
+    const teams = (await db.get<Record<string, Team>>(base + '/teams')) ?? {};
+    expect(new Set(ids.map((id) => teams[id].packetNumber)).size).toBe(30);
     const user = userEvent.setup();
-    await setVerseStatus(db, 'open', EVENT);
+    await openVerse(db, EVENT);
     await user.click(screen.getByTestId('rehearsal-play-along'));
     await waitFor(
       () => expect(screen.getByTestId('rehearsal-line-verse')).toHaveTextContent('30 of 30 teams answered'),
       { timeout: 10000 },
     );
-    let subs = listSubmissions(await db.get<SubmissionMap>(verseSubmissionsPath(EVENT)));
-    expect(subs).toHaveLength(30);
-    for (const s of subs) {
-      expect(ids).toContain(s.teamId);
-      expect(s.status).toBe('pending');
-      expect(s.reference).toBeTruthy();
-      expect(s.text).toBeTruthy();
-    }
-    // A rejected team does not get a second pretend submission in the same round.
-    await rejectSubmission(db, subs[0].id, EVENT);
+    const first = await db.get<unknown>(verseSubmissionsPath(EVENT));
+    expect(Object.keys(readSubmissions(first)).sort()).toEqual([...ids].sort());
+
+    // Switching Play along off and on does not answer again.
     await user.click(screen.getByTestId('rehearsal-play-along'));
     await user.click(screen.getByTestId('rehearsal-play-along'));
     await sleep(400);
-    subs = listSubmissions(await db.get<SubmissionMap>(verseSubmissionsPath(EVENT)));
-    expect(subs).toHaveLength(30);
-  });
+    expect(await db.get<unknown>(verseSubmissionsPath(EVENT))).toEqual(first);
 
-  it('lets the host approve a pretend team verse and gives that team its points', async () => {
-    const ids = await setupThirty();
-    const user = userEvent.setup();
-    await setVerseStatus(db, 'open', EVENT);
-    await user.click(screen.getByTestId('rehearsal-play-along'));
-    await waitFor(
-      () => expect(screen.getByTestId('rehearsal-line-verse')).toHaveTextContent('30 of 30 teams answered'),
-      { timeout: 10000 },
-    );
-    await user.click(screen.getByTestId('rehearsal-play-along'));
-
-    const subs = listSubmissions(await db.get<SubmissionMap>(verseSubmissionsPath(EVENT)));
-    expect(subs).toHaveLength(30);
-    const sub = subs[0];
-    expect(ids).toContain(sub.teamId);
-    // Stored per team: submissions/verse/{teamId}/{submissionId}.
-    const stored = await db.get<VerseSubmission>(verseTeamSubmissionsPath(sub.teamId, EVENT) + '/' + sub.id);
-    expect(stored).toMatchObject({ teamId: sub.teamId, status: 'pending' });
-
-    const before = computeTotals((await db.get<Record<string, ScoreEntry>>(base + '/scoreLog')) ?? {})[sub.teamId] ?? 0;
-    const result = await approveSubmission(db, sub.id, 10, EVENT);
-    expect(result.ok).toBe(true);
-
-    const after = await db.get<VerseSubmission>(verseTeamSubmissionsPath(sub.teamId, EVENT) + '/' + sub.id);
-    expect(after).toMatchObject({ status: 'approved', awardedPoints: 10 });
-    const log = (await db.get<Record<string, ScoreEntry>>(base + '/scoreLog')) ?? {};
-    const mine = Object.values(log).filter((e) => e.teamId === sub.teamId && e.activityId.startsWith('verse-'));
-    expect(mine).toHaveLength(1);
-    expect(mine[0].points).toBe(10);
-    expect(computeTotals(log)[sub.teamId]).toBe(before + 10);
+    await lockVerse(db, EVENT);
+    const log = Object.values((await db.get<Record<string, ScoreEntry>>(base + '/scoreLog')) ?? {});
+    expect(log.filter((e) => e.activityId.startsWith('verse-'))).toHaveLength(30);
   });
 });
 

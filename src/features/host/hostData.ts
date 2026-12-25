@@ -227,7 +227,7 @@ export interface GameDef {
 
 export const GAMES: GameDef[] = [
   { id: 'emoji', label: 'Emoji Bible Puzzles', hostPath: '/host/emoji', folder: 'emoji-host' },
-  { id: 'verse', label: 'Scrambled verse', hostPath: '/host/verse', folder: 'verse-host' },
+  { id: 'verse', label: 'Unscramble the verse', hostPath: '/host/verse', folder: 'verse-host' },
   { id: 'family-feud', label: 'Family Feud', hostPath: '/host/family-feud', folder: 'family-feud-host' },
 ];
 

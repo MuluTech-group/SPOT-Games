@@ -1,7 +1,7 @@
 import { useState, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { Db } from '../../lib/db/types';
-import { db as appDb } from '../../lib/db';
+import { db as appDb, isDemoMode } from '../../lib/db';
 import { EVENT_ID, eventPath } from '../../lib/db/event';
 import { PinGate } from '../auth/PinGate';
 import { useDbValue } from '../team-page/useDbValue';
@@ -16,30 +16,41 @@ import {
   type EmojiLevel,
   type EmojiQuestion,
 } from '../emoji-host/emojiData';
-import { verseContentPath, verseStatusPath } from '../verse-panel/verseData';
+import { formatReference, BIBLE_BOOK_NAMES } from '../../lib/domain/bible';
+import { SuggestInput } from '../../components/SuggestInput';
+import {
+  FAKE_VERSES,
+  VERSE_GAME_NAME,
+  readVerses,
+  verseContentPath,
+  versePhaseOf,
+  verseStatusPath,
+} from '../verse-panel/verseData';
+import { verseWords } from '../verse-panel/verseCheck';
 import {
   LIVE_VERSE_MESSAGE,
+  deleteVerse,
+  exportVerses,
+  importVerses,
+  parseVerseImport,
+  saveVerse,
+  verseForm,
+  wordCountWarning,
+  type VerseForm,
+  type VerseImport,
+} from './verseBoardData';
+import {
   blankEmojiQuestion,
   deleteEmojiQuestion,
-  deleteVerseQuestion,
   duplicateEmojiQuestion,
-  duplicateVerseQuestion,
   exportEmoji,
-  exportVerses,
   importEmoji,
-  importVerses,
   liveEmojiQuestionId,
   moveEmojiQuestion,
-  moveVerseQuestion,
   parseEmojiImport,
-  parseVerseImport,
   readEmojiList,
-  readVerseList,
-  verseListPath,
   saveEmojiQuestion,
-  saveVerseQuestion,
   setEmojiReady,
-  setVerseReady,
   type Result,
 } from './questionsData';
 import { FeudTab } from './FeudTab';
@@ -64,7 +75,7 @@ interface TabDef {
 /** Tabs of the question board. Later tickets add a tab by adding one entry here. */
 const QUESTION_TABS: readonly TabDef[] = [
   { id: 'emoji', label: 'Emoji', Component: EmojiTab },
-  { id: 'verse', label: 'Scrambled verse', Component: VerseTab },
+  { id: 'verse', label: VERSE_GAME_NAME, Component: VerseTab },
   { id: 'feud', label: 'Family Feud', Component: FeudTab },
 ];
 
@@ -507,62 +518,101 @@ function EmojiForm({
 }
 
 // ---------------------------------------------------------------------------
-// Scrambled verse tab
+// Verse tab
 // ---------------------------------------------------------------------------
+
+const VERSE_FIELDS: readonly { key: 'number' | 'chapter' | 'verse'; label: string }[] = [
+  { key: 'number', label: 'Number in the list' },
+  { key: 'chapter', label: 'Chapter' },
+  { key: 'verse', label: 'Verse' },
+];
 
 function VerseTab({ db, eventId }: TabProps) {
   const raw = useDbValue<unknown>(db, verseContentPath(eventId));
-  const storedList = useDbValue<unknown>(db, verseListPath(eventId));
   const status = useDbValue<unknown>(db, verseStatusPath(eventId));
-  const list = readVerseList(raw.value, storedList.value);
-  const open = status.value === 'open';
+  const verses = readVerses(raw.value);
+  const live = versePhaseOf(status.value) === 'open';
+  const lengths = wordCountWarning(verses);
   const { run, view } = useMessages();
 
-  const [editing, setEditing] = useState<{ originalId: string | null; reference: string; text: string } | null>(null);
+  const [editing, setEditing] = useState<{ original: number | null; form: VerseForm } | null>(null);
+  const [deleting, setDeleting] = useState<number | null>(null);
   const [importText, setImportText] = useState('');
-  const [importErrors, setImportErrors] = useState<string[]>([]);
-  const [preview, setPreview] = useState<ReturnType<typeof parseVerseImport>['questions'] | null>(null);
+  const [checked, setChecked] = useState<VerseImport | null>(null);
+
+  function edit(form: Partial<VerseForm>) {
+    setEditing((e) => (e ? { ...e, form: { ...e.form, ...form } } : e));
+  }
+
+  function changeImport(text: string) {
+    setImportText(text);
+    setChecked(null);
+  }
 
   return (
     <div data-testid="qb-verse-tab">
       <div className="qb-toolbar">
-        <h2>Scrambled verses ({list.length})</h2>
+        <h2>Verses ({verses.length})</h2>
         <button
           type="button"
           className="btn btn-primary"
-          onClick={() => setEditing({ originalId: null, reference: '', text: '' })}
+          disabled={live}
+          onClick={() => setEditing({ original: null, form: verseForm(null, (verses.at(-1)?.number ?? 0) + 1) })}
         >
           Add verse
         </button>
       </div>
-      <p className="muted">The game uses the verse marked Ready.</p>
+      <p className="muted">
+        Packets go around this list in order: with 10 verses, packets 1, 11 and 21 have verse 1. The full table is on the{' '}
+        <Link to="/host/verse">verse host page</Link>.
+      </p>
       {view}
-      {open ? <p className="muted">{LIVE_VERSE_MESSAGE}</p> : null}
+      {live ? <p className="qb-warning">{LIVE_VERSE_MESSAGE}</p> : null}
+      {lengths ? (
+        <p className="qb-warning" data-testid="qb-verse-lengths">
+          {lengths}
+        </p>
+      ) : null}
 
       {editing ? (
         <form
           className="qb-card qb-form"
-          aria-label={editing.originalId === null ? 'New verse' : 'Edit verse'}
+          aria-label={editing.original === null ? 'New verse' : 'Edit verse'}
           onSubmit={async (e) => {
             e.preventDefault();
-            const { originalId, reference, text } = editing;
-            if (await run(() => saveVerseQuestion(db, eventId, { reference, text }, originalId))) setEditing(null);
+            if (await run(() => saveVerse(db, eventId, editing.form, editing.original))) setEditing(null);
           }}
         >
-          <h3>{editing.originalId === null ? 'New verse' : 'Edit verse'}</h3>
-          <label htmlFor="qb-verse-reference">Reference</label>
-          <input
-            id="qb-verse-reference"
-            value={editing.reference}
-            onChange={(e) => setEditing({ ...editing, reference: e.target.value })}
+          <h3>{editing.original === null ? 'New verse' : 'Edit verse'}</h3>
+          <label htmlFor="qb-verse-book">Book</label>
+          <SuggestInput
+            id="qb-verse-book"
+            value={editing.form.book}
+            words={BIBLE_BOOK_NAMES}
+            onChange={(book) => edit({ book })}
           />
-          <label htmlFor="qb-verse-text">Verse text</label>
-          <textarea
-            id="qb-verse-text"
-            rows={3}
-            value={editing.text}
-            onChange={(e) => setEditing({ ...editing, text: e.target.value })}
-          />
+          {VERSE_FIELDS.map(({ key, label }) => (
+            <label key={key}>
+              {label}
+              <input inputMode="numeric" value={editing.form[key]} onChange={(e) => edit({ [key]: e.target.value })} />
+            </label>
+          ))}
+          <label>
+            Verse text
+            <textarea rows={3} value={editing.form.text} onChange={(e) => edit({ text: e.target.value })} />
+          </label>
+          <label>
+            Also accept (other references, separated by commas)
+            <input
+              value={editing.form.alsoAccept}
+              placeholder="Psalms 11:1"
+              onChange={(e) => edit({ alsoAccept: e.target.value })}
+            />
+          </label>
+          <label>
+            Translation
+            <input value={editing.form.translation} onChange={(e) => edit({ translation: e.target.value })} />
+          </label>
           <div className="qb-buttons">
             <button type="submit" className="btn btn-primary">
               Save
@@ -574,70 +624,71 @@ function VerseTab({ db, eventId }: TabProps) {
         </form>
       ) : null}
 
-      {raw.loaded && list.length === 0 ? <p className="muted">No verses yet.</p> : null}
-      {list.length > 0 && !list.some((q) => q.ready) ? (
-        <p className="qb-warning" role="alert" data-testid="qb-verse-none-ready">
-          No verse is Ready, so the game has no verse. Switch one verse to Ready.
-        </p>
-      ) : null}
+      {raw.loaded && verses.length === 0 ? <p className="muted">No verses yet.</p> : null}
       <ol className="qb-list" data-testid="qb-verse-list">
-        {list.map((q, index) => {
-          const live = open && q.ready;
-          const label = 'verse ' + (index + 1);
-          return (
-            <li key={q.id} className={'qb-item' + (live ? ' is-live' : '')} data-testid="qb-verse-item" data-id={q.id}>
-              <div className="qb-item-main">
-                <strong>{q.reference}</strong>
-                <span>{q.text}</span>
-                <span className="muted">
-                  {q.ready ? 'Ready' : 'Not ready'}
-                  {live ? ' · live now' : ''}
-                </span>
-              </div>
-              <RowActions
-                label={label}
-                index={index}
-                count={list.length}
-                ready={q.ready}
-                live={live}
-                onEdit={() => setEditing({ originalId: q.id, reference: q.reference, text: q.text })}
-                onDuplicate={() => run(() => duplicateVerseQuestion(db, eventId, q.id))}
-                onDelete={() => run(() => deleteVerseQuestion(db, eventId, q.id))}
-                onMove={(d) => run(() => moveVerseQuestion(db, eventId, q.id, d))}
-                onReady={(ready) => run(() => setVerseReady(db, eventId, q.id, ready))}
-              />
-            </li>
-          );
-        })}
+        {verses.map((v) => (
+          <li key={v.number} className="qb-item" data-testid="qb-verse-item">
+            <div className="qb-item-main">
+              <strong>
+                {v.number}. {formatReference(v)}
+              </strong>
+              <span>{v.text}</span>
+              <span className="muted">
+                {verseWords(v.text).length} words
+                {v.translation ? ' · ' + v.translation : ''}
+                {v.alsoAccept.length > 0 ? ' · also accepts ' + v.alsoAccept.map(formatReference).join(', ') : ''}
+              </span>
+            </div>
+            <div className="qb-row-actions">
+              <button
+                type="button"
+                className="btn"
+                aria-label={'Edit: verse ' + v.number}
+                disabled={live}
+                onClick={() => setEditing({ original: v.number, form: verseForm(v, 0) })}
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                className="btn qb-danger"
+                aria-label={(deleting === v.number ? 'Confirm delete' : 'Delete') + ': verse ' + v.number}
+                disabled={live}
+                onClick={() => {
+                  if (deleting !== v.number) return setDeleting(v.number);
+                  setDeleting(null);
+                  void run(() => deleteVerse(db, eventId, v.number));
+                }}
+              >
+                {deleting === v.number ? 'Confirm delete' : 'Delete'}
+              </button>
+            </div>
+          </li>
+        ))}
       </ol>
 
+      {isDemoMode ? (
+        <button type="button" className="btn" onClick={() => changeImport(exportVerses(FAKE_VERSES))}>
+          Use demo verses
+        </button>
+      ) : null}
       <ImportExport
         name="verse"
         text={importText}
-        exported={exportVerses(list)}
-        errors={importErrors}
-        canImport={preview !== null}
-        onText={(t) => {
-          setImportText(t);
-          setPreview(null);
-          setImportErrors([]);
-        }}
-        onCheck={() => {
-          const r = parseVerseImport(importText);
-          setImportErrors(r.errors);
-          setPreview(r.ok ? r.questions : null);
-        }}
+        exported={exportVerses(verses)}
+        errors={checked?.errors ?? []}
+        canImport={checked?.ok === true}
+        onText={changeImport}
+        onCheck={() => setChecked(parseVerseImport(importText))}
         onImport={async () => {
-          if (!preview) return;
-          if (await run(() => importVerses(db, eventId, preview))) {
-            setPreview(null);
-            setImportText('');
-          }
+          if (checked?.ok && (await run(() => importVerses(db, eventId, checked)))) changeImport('');
         }}
         preview={
-          preview ? (
+          checked?.ok ? (
             <p data-testid="qb-verse-preview" role="status">
-              Ready to import {preview.length} verse(s).
+              Ready to import {checked.verses.length} verse(s)
+              {checked.words ? ' and ' + checked.words.length + ' words for suggestions' : ''}.{' '}
+              {wordCountWarning(checked.verses)}
             </p>
           ) : null
         }

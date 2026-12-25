@@ -4,7 +4,9 @@ import { FAKE_EMOJI_QUESTIONS } from '../emoji-host/emojiData';
 import { FAKE_FEUD_QUESTIONS } from '../family-feud-host/feudData';
 import { backupText, buildBackup, parseBackup, restoreBackup } from '../event-tools/backup';
 import { exportFeud, importFeud, parseFeudImport, validateFeudQuestion } from './feudBoardData';
-import { exportEmoji, exportVerses, importEmoji, importVerses, parseEmojiImport, parseVerseImport } from './questionsData';
+import { FAKE_VERSES } from '../verse-panel/verseData';
+import { exportEmoji, importEmoji, parseEmojiImport } from './questionsData';
+import { exportVerses, importVerses, parseVerseImport } from './verseBoardData';
 
 // T51 (#120): imports and the backup restore use the same checks as the question editor.
 // All questions here are fake.
@@ -122,14 +124,10 @@ describe('T51 existing good files still import unchanged', () => {
 
   it('a good verse list imports unchanged', async () => {
     const db = createMemoryDb();
-    const list = [
-      { id: 'v1', reference: 'Fake 1:1', text: 'fake verse words one', ready: true },
-      { id: 'v2', reference: 'Fake 1:2', text: 'fake verse words two', ready: false },
-    ];
-    const parsed = parseVerseImport(JSON.stringify(list));
+    const parsed = parseVerseImport(JSON.stringify(FAKE_VERSES));
     expect(parsed.ok).toBe(true);
-    expect((await importVerses(db, EVENT, parsed.questions)).ok).toBe(true);
-    expect(JSON.parse(exportVerses(parsed.questions))).toEqual(list);
+    expect((await importVerses(db, EVENT, parsed)).ok).toBe(true);
+    expect(JSON.parse(exportVerses(parsed.verses))).toEqual(FAKE_VERSES);
   });
 });
 
@@ -143,10 +141,10 @@ describe('T51 emoji and verse imports use the editor checks', () => {
   });
 
   it('verse: refuses a verse without text or reference, and names the verse', () => {
-    const r = parseVerseImport(JSON.stringify([{ id: 'v1', reference: 'Fake 1:1', text: '' }]));
+    const r = parseVerseImport(JSON.stringify([{ ...FAKE_VERSES[0], text: '' }]));
     expect(r.ok).toBe(false);
     expect(r.errors.join(' ')).toContain('Verse 1');
-    expect(parseVerseImport(JSON.stringify({ reference: 'Fake 1:1' })).ok).toBe(false);
+    expect(parseVerseImport(JSON.stringify([{ ...FAKE_VERSES[0], book: 'Fake' }])).ok).toBe(false);
   });
 });
 
@@ -154,7 +152,7 @@ describe('T51 backup restore checks questions like the editor', () => {
   const content = {
     emoji: FAKE_EMOJI_QUESTIONS,
     feud: FAKE_FEUD_QUESTIONS,
-    verse: { reference: 'Fake 1:1', text: 'fake verse words' },
+    verse: FAKE_VERSES,
   };
 
   function backupWith(c: unknown) {
@@ -186,8 +184,12 @@ describe('T51 backup restore checks questions like the editor', () => {
 
   it('refuses backup emoji and verse questions the editor would refuse', () => {
     expect(parseBackup(backupWith({ ...content, emoji: [{ ...FAKE_EMOJI_QUESTIONS[0], level: 'impossible' }] })).ok).toBe(false);
-    expect(parseBackup(backupWith({ ...content, verse: { reference: 'Fake 1:1', text: '' } })).ok).toBe(false);
-    expect(parseBackup(backupWith({ ...content, verseQuestions: [{ id: 'v1', reference: '', text: 'fake' }] })).ok).toBe(false);
+    expect(parseBackup(backupWith({ ...content, verse: [{ ...FAKE_VERSES[0], text: '' }] })).ok).toBe(false);
+    expect(parseBackup(backupWith({ ...content, verse: [FAKE_VERSES[0], FAKE_VERSES[0]] })).ok).toBe(false);
+  });
+
+  it('still accepts a backup with the single verse of an earlier version', () => {
+    expect(parseBackup(backupWith({ ...content, verse: { reference: 'Fake 1:1', text: 'fake' } })).ok).toBe(true);
   });
 
   it('a backup without questions is still accepted', () => {

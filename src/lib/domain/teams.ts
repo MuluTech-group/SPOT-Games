@@ -488,6 +488,8 @@ export async function retireTeam(
 /** How many sealed packets there are when the setting was never saved. */
 export const DEFAULT_PACKET_COUNT = 30;
 
+export const PACKET_LOCKED_MESSAGE = "Game 1 has started, so packets can't change any more.";
+
 /** Reads the number of packets from settings. */
 export function readPacketCount(raw: unknown): number {
   return typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 ? raw : DEFAULT_PACKET_COUNT;
@@ -510,7 +512,8 @@ export function packetProblem(
 /**
  * Saves the number of the packet the team's leader drew, or null to clear it.
  * Runs in a transaction on all teams, so two devices can never give the same
- * packet to two teams. Throws an error that staff can read when it is refused.
+ * packet to two teams. The packet decides the team's verse, so it can't change once
+ * the verse is locked and scored. Throws an error that staff can read when it is refused.
  */
 export async function setPacketNumber(
   db: Db,
@@ -519,6 +522,7 @@ export async function setPacketNumber(
   eventId: string = EVENT_ID,
 ): Promise<void> {
   const base = eventBase(eventId);
+  if ((await db.get(base + '/games/verse/status')) === 'locked') throw new Error(PACKET_LOCKED_MESSAGE);
   const packetCount = readPacketCount(await db.get(base + '/settings/packetCount'));
   let problem: string | null = null;
   const result = await db.runTransaction<TeamMap>(base + '/teams', (teams) => {

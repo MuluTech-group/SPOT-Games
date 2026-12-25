@@ -133,7 +133,7 @@ function seed() {
       submissions: {
         emoji: { q1: { t2: { choice: 'B', at: now } } },
         'family-feud': { f1: { t1: { boxes: ['apple'], updatedAt: now, result: { total: 3 } } } },
-        verse: { t2: { v2: { teamId: 't2', reference: 'Fake 1:1', text: 'lorem', at: now, status: 'pending', awardedPoints: 0 } } },
+        verse: { t2: { book: 'Ruth', chapter: 1, verse: 1, text: 'lorem', at: now } },
       },
       presence: { t2: now },
       removedGuests: { g9: { fullName: 'Demo removed' } },
@@ -186,7 +186,18 @@ async function run() {
 
   console.log('# Emoji answers');
   await expectWrite('anon can answer emoji for an existing team while open', anon, e + '/submissions/emoji/q1/t1', { choice: 'A', at: now }, true);
-  await expectWrite('anon cannot change an emoji answer', anon, e + '/submissions/emoji/q1/t1', { choice: 'B', at: now }, false);
+  // Since #131 a team can change its choice until it presses Submit.
+  await expectWrite('anon can change an emoji answer before Submit', anon, e + '/submissions/emoji/q1/t1', { choice: 'B', at: now }, true);
+  await expectWrite('anon can submit its emoji answer', anon, e + '/submissions/emoji/q1/t1', { choice: 'B', at: now, submittedAt: now }, true);
+  await expectWrite('anon cannot change an emoji answer after Submit', anon, e + '/submissions/emoji/q1/t1', { choice: 'C', at: now }, false);
+  // #131: submittedAt cannot be changed or removed once it is set.
+  await expectWrite('anon cannot change the emoji Submit time after Submit', anon, e + '/submissions/emoji/q1/t1', { submittedAt: now + 1 }, false, 'update');
+  await expectWrite('anon cannot remove the emoji Submit time after Submit', anon, e + '/submissions/emoji/q1/t1/submittedAt', null, false);
+  await expectWrite('anon cannot remove the emoji Submit time by rewriting the answer without it', anon, e + '/submissions/emoji/q1/t1', { choice: 'B', at: now }, false);
+  // #131: submittedAt must be a number from the opening time to now (1 second tolerance). t2 has not submitted yet.
+  await expectWrite('anon cannot submit emoji with a Submit time in the future', anon, e + '/submissions/emoji/q1/t2', { choice: 'A', at: now, submittedAt: now + 60000 }, false);
+  await expectWrite('anon cannot submit emoji with a Submit time before the question opened', anon, e + '/submissions/emoji/q1/t2', { choice: 'A', at: now, submittedAt: now - 60000 }, false);
+  await expectWrite('anon cannot submit emoji with a Submit time that is not a number', anon, e + '/submissions/emoji/q1/t2', { choice: 'A', at: now, submittedAt: 'now' }, false);
   await expectWrite('anon cannot answer for a missing team', anon, e + '/submissions/emoji/q2/t404', { choice: 'A', at: now }, false);
   await expectWrite('anon cannot answer another question', anon, e + '/submissions/emoji/q2/t2', { choice: 'A', at: now }, false);
   await expectWrite('anon cannot write an invalid choice', anon, e + '/submissions/emoji/q1/t2x', { choice: 'Z', at: now }, false);
@@ -200,15 +211,17 @@ async function run() {
   await expectWrite('anon cannot write feud boxes for a missing team', anon, e + '/submissions/family-feud/f1/t404', { boxes: ['a'], updatedAt: now }, false);
   await expectWrite('anon cannot write a too long feud box', anon, e + '/submissions/family-feud/f1/t2', { boxes: ['x'.repeat(101)], updatedAt: now }, false);
 
-  console.log('# Verse submissions');
-  const verseOk = { teamId: 't1', reference: 'Fake 1:1', text: 'lorem ipsum', at: now, status: 'pending', awardedPoints: 0 };
-  await expectWrite('anon can submit verse for own team while open', anon, e + '/submissions/verse/t1/sub-a', verseOk, true);
-  await expectWrite('anon cannot submit verse as approved', anon, e + '/submissions/verse/t1/sub-b', { ...verseOk, status: 'approved' }, false);
-  await expectWrite('anon cannot submit verse with points', anon, e + '/submissions/verse/t1/sub-c', { ...verseOk, awardedPoints: 10 }, false);
-  await expectWrite("anon cannot change another team's review", anon, e + '/submissions/verse/t2/v2', { status: 'approved' }, false, 'update');
-  await expectWrite('anon cannot submit verse for a missing team', anon, e + '/submissions/verse/t404/sub-d', { ...verseOk, teamId: 't404' }, false);
-  await expectWrite('anon cannot submit a mismatched teamId', anon, e + '/submissions/verse/t1/sub-e', { ...verseOk, teamId: 't2' }, false);
-  await expectWrite('anon cannot submit a too long verse', anon, e + '/submissions/verse/t1/sub-f', { ...verseOk, text: 'x'.repeat(2001) }, false);
+  console.log('# Verse answer (one answer per team, #133)');
+  const verseOk = { book: 'Ruth', chapter: 1, verse: 1, text: 'lorem ipsum', at: now };
+  await expectWrite('anon can submit verse for own team while open', anon, e + '/submissions/verse/t1', verseOk, true);
+  await expectWrite('anon can replace its verse answer while open', anon, e + '/submissions/verse/t1', { ...verseOk, verse: 2 }, true);
+  await expectWrite('anon cannot store something else with the verse', anon, e + '/submissions/verse/t1', { correct: true }, false, 'update');
+  await expectWrite('anon cannot submit verse without a text', anon, e + '/submissions/verse/t1', { ...verseOk, text: '' }, false);
+  await expectWrite('anon cannot submit verse for a missing team', anon, e + '/submissions/verse/t404', verseOk, false);
+  await expectWrite('anon cannot submit a too long verse', anon, e + '/submissions/verse/t1', { ...verseOk, text: 'x'.repeat(2001) }, false);
+  await expectWrite('anon cannot delete its verse answer', anon, e + '/submissions/verse/t1', null, false);
+  await expectWrite('anon cannot write an old nested verse submission', anon, e + '/submissions/verse/t1/sub-a', verseOk, false);
+  await expectWrite("anon cannot change another team's review fields", anon, e + '/submissions/verse/t2', { status: 'approved' }, false, 'update');
 
   console.log('# Presence');
   await expectWrite('anon can write a presence time', anon, e + '/presence/t1', now, true);
@@ -258,7 +271,9 @@ async function run() {
   await adminSet('events/' + EVENT + '/games/verse/status', 'closed');
   await expectWrite('anon cannot answer emoji when not open', anon, e + '/submissions/emoji/q1/t2', { choice: 'A', at: now }, false);
   await expectWrite('anon cannot save feud boxes when locked', anon, e + '/submissions/family-feud/f1/t2', { boxes: ['x'], updatedAt: now }, false, 'update');
-  await expectWrite('anon cannot submit verse when closed', anon, e + '/submissions/verse/t1/sub-g', verseOk, false);
+  await expectWrite('anon cannot submit verse when closed', anon, e + '/submissions/verse/t1', verseOk, false);
+  await adminSet('events/' + EVENT + '/games/verse/status', 'locked');
+  await expectWrite('anon cannot change the verse after the lock', anon, e + '/submissions/verse/t1', verseOk, false);
 
 
   console.log('# T48 step-by-step countdown and shown steps');
@@ -266,17 +281,17 @@ async function run() {
   await expectRead('anon cannot read feud content', anon, e + '/content/feud', false);
   await expectRead('anon cannot read verse content', anon, e + '/content/verse', false);
   await adminSet('events/' + EVENT + '/games/emoji', { status: { status: 'countdown', state: 'open' }, currentQuestionId: 'q1', countdownEndsAt: Date.now() + 5000 });
-  await expectWrite('anon cannot answer emoji during countdown', anon, e + '/submissions/emoji/q1/t1', { choice: 'A', at: now }, false);
+  await expectWrite('anon cannot answer emoji during countdown', anon, e + '/submissions/emoji/q1/t2', { choice: 'A', at: now }, false);
   await adminSet('events/' + EVENT + '/games/emoji', { status: { status: 'shown', state: 'open' }, currentQuestionId: 'q1' });
-  await expectWrite('anon cannot answer emoji during step 2 (shown)', anon, e + '/submissions/emoji/q1/t1', { choice: 'A', at: now }, false);
+  await expectWrite('anon cannot answer emoji during step 2 (shown)', anon, e + '/submissions/emoji/q1/t2', { choice: 'A', at: now }, false);
   await adminSet('events/' + EVENT + '/games/family-feud', { status: { status: 'countdown', state: 'open' }, questionId: 'f1', countdownEndsAt: Date.now() + 5000 });
   await expectWrite('anon cannot save feud boxes during countdown', anon, e + '/submissions/family-feud/f1/t2', { boxes: ['x'], updatedAt: now }, false, 'update');
   await adminSet('events/' + EVENT + '/games/family-feud', { status: { status: 'shown', state: 'open' }, questionId: 'f1' });
   await expectWrite('anon cannot save feud boxes during step 2 (shown)', anon, e + '/submissions/family-feud/f1/t2', { boxes: ['x'], updatedAt: now }, false, 'update');
-  await adminSet('events/' + EVENT + '/games/verse/status', { status: 'countdown', state: 'open', countdownEndsAt: Date.now() + 5000 });
-  await expectWrite('anon cannot submit verse during countdown', anon, e + '/submissions/verse/t1/sub-cd-1', verseOk, false);
-  await adminSet('events/' + EVENT + '/games/verse/status', { status: 'countdown', state: 'open', countdownEndsAt: Date.now() - 1000 });
-  await expectWrite('anon can submit verse once countdown ends', anon, e + '/submissions/verse/t1/sub-cd-2', verseOk, true);
+  await adminSet('events/' + EVENT + '/games/verse/status', 'closed');
+  await expectWrite('anon cannot submit verse while it is not open', anon, e + '/submissions/verse/t1', verseOk, false);
+  await adminSet('events/' + EVENT + '/games/verse/status', 'open');
+  await expectWrite('anon can submit verse again once it is open', anon, e + '/submissions/verse/t1', verseOk, true);
 
   console.log('# Staff');
   await expectRead('staff can read the event root', staff, e, true);
@@ -289,7 +304,7 @@ async function run() {
   await expectWrite('staff can write settings', staff, e + '/settings/name', 'Demo event 2', true);
   await expectWrite('staff can write game state', staff, e + '/games/verse/status', 'open', true);
   await expectWrite('staff can write content', staff, e + '/content/verse', { reference: 'Fake 1:1', text: 'lorem' }, true);
-  await expectWrite('staff can review a verse submission', staff, e + '/submissions/verse/t1/sub-a', { status: 'approved', awardedPoints: 10 }, true, 'update');
+  await expectWrite('staff can write a verse answer', staff, e + '/submissions/verse/t1', { ...verseOk, text: 'lorem' }, true);
   await expectWrite('staff can write a feud result', staff, e + '/submissions/family-feud/f1/t2', { result: { total: 3 } }, true, 'update');
   await expectWrite('staff can write an archive', staff, 'events/' + EVENT + '-archive-2/teams', { t1: { name: 'Blue' } }, true);
 

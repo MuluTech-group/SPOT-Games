@@ -1,5 +1,5 @@
 import type { Db } from '../../lib/db/types';
-import { checkStoredEmoji, checkStoredFeud, checkStoredVerse } from '../questions/questionLimits';
+import { checkStoredEmoji, checkStoredFeud, checkStoredVerses } from '../questions/questionLimits';
 import { countsOf, eventRoot, startFresh, type ArchiveCounts } from './eventToolsData';
 
 /** Marker that identifies a SPOT Games backup file. */
@@ -143,7 +143,7 @@ export function parseBackup(text: string): ParsedBackup {
     ? [
         ...checkStoredEmoji(content.emoji),
         ...checkStoredFeud(content.feud),
-        ...checkStoredVerse(content.verse, content.verseQuestions),
+        ...checkStoredVerses(content.verse),
       ]
     : [];
   if (questionErrors.length > 0) {
