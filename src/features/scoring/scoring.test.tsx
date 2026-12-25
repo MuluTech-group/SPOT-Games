@@ -57,7 +57,8 @@ describe('score settings page', () => {
     expect(screen.getByRole('heading', { level: 3, name: 'Bonus' })).toBeInTheDocument();
     expect(screen.getByLabelText('Points for Unscramble the verse correct')).toHaveValue('10');
     expect(screen.getByLabelText('Points for Unscramble the verse tried')).toHaveValue('2');
-    expect(screen.getByLabelText('Seconds for timer Emoji puzzle')).toHaveValue('20');
+    // The page shows the default 30 seconds for a moment, until the saved timers are read.
+    await waitFor(() => expect(screen.getByLabelText('Seconds for timer Emoji puzzle')).toHaveValue('20'));
     expect(screen.getByLabelText('Seconds for timer Scrambled verse')).toHaveValue('600');
   });
 
