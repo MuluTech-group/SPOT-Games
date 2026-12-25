@@ -7,6 +7,8 @@ import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
 import { useNow } from '../../lib/db/useNow';
+import { readSpeedBonus } from '../../lib/domain/bonusPoints';
+import { speedBonuses } from '../../lib/domain/speedBonus';
 import { BigTimer } from '../../components/BigTimer';
 import type { ScoreEntry, Team, TimerSettings } from '../../lib/domain/types';
 import {
@@ -29,6 +31,9 @@ import {
   playOrder,
   readStoredContent,
   secondsLeft,
+  isSubmitted,
+  correctTeams,
+  teamQuestionBonus,
   teamQuestionPoints,
   validateEmojiContent,
   type EmojiAnswer,
@@ -137,7 +142,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const answeredEntries = Object.entries(answers).filter(([, a]) => a != null);
   const teamIds = Object.keys(teams);
   const totalTeams = teamIds.length;
-  const answeredTeamCount = teamIds.filter((id) => id in answers).length;
+  const answeredTeamCount = teamIds.filter((id) => isSubmitted(answers[id])).length;
   const allTeamsAnswered = phase === 'open' && totalTeams > 0 && answeredTeamCount >= totalTeams;
 
   const closedEarly =
@@ -231,7 +236,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
             disabled={mainDisabled}
           >
             {mainLabel}
-            {allTeamsAnswered ? ' — All teams answered' : ''}
+            {allTeamsAnswered ? ' — All teams submitted' : ''}
           </button>
           {!activeStep && !closedEarly ? (
             <button
@@ -248,7 +253,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
 
       <section className="emoji-card" aria-labelledby="emoji-answers-title">
         <h2 id="emoji-answers-title">
-          Answers ({answeredTeamCount} of {totalTeams} teams)
+          Answers ({answeredTeamCount} of {totalTeams} teams submitted)
         </h2>
         {answeredEntries.length === 0 ? <p className="muted">No answers yet.</p> : null}
         <ul className="emoji-answers" data-testid="emoji-answers">
@@ -259,9 +264,12 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
             return (
               <li key={teamId}>
                 <strong>{name}</strong>: {a.choice}
-                {!inTime ? ' (late)' : ''}
+                {!inTime ? ' (late)' : isSubmitted(a) ? '' : ' (not submitted)'}
                 {phase === 'revealed' && inTime ? (correct ? ' · correct' : ' · wrong') : ''}
                 {phase === 'revealed' && inTime && current && !practice ? ' · ' + teamQuestionPoints(log, current.id, teamId) + ' pt' : ''}
+                {phase === 'revealed' && current && teamQuestionBonus(log, current.id, teamId) > 0
+                  ? ' (with +' + teamQuestionBonus(log, current.id, teamId) + ' speed bonus)'
+                  : ''}
                 {phase === 'revealed' && inTime && practice ? ' · no points' : ''}
               </li>
             );
@@ -381,6 +389,11 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
   const now = useNow(db, 250);
   const phase = effectivePhase(state, now);
   const revealed = phase === 'revealed';
+  const speedBonus = useValue<unknown>(db, eventPath('settings/speedBonus', eventId));
+  const fastest =
+    revealed && current
+      ? speedBonuses(correctTeams(answers, current.answer, state), readSpeedBonus(speedBonus)).filter((t) => t.teamId in teams)
+      : [];
   const showQuestion = Boolean(current) && (phase === 'shown' || phase === 'open' || phase === 'locked' || phase === 'revealed');
   const currentIndex = !practice && current ? list.findIndex((q) => q.id === current.id) : -1;
   const questionLabel =
@@ -413,8 +426,9 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
               opensAt={state.opensAt}
               endsAt={state.endsAt}
               running={phase === 'open'}
-              answered={Object.keys(teams).filter((id) => id in answers).length}
+              answered={Object.keys(teams).filter((id) => isSubmitted(answers[id])).length}
               totalTeams={Object.keys(teams).length}
+              countLabel="submitted"
             />
           ) : null}
           <ol className="emoji-screen-options">
@@ -428,6 +442,11 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
             <p className="emoji-screen-answer" data-testid="emoji-screen-answer">
               Answer: {current.answer}. {current.options?.[current.answer]}
               {current.reference ? ' (' + current.reference + ')' : ''}
+            </p>
+          ) : null}
+          {revealed && fastest.length > 0 ? (
+            <p className="emoji-screen-fastest" data-testid="emoji-screen-fastest">
+              Fastest: {fastest.map((t) => (teams[t.teamId]?.name ?? '') + (practice ? '' : ' +' + t.points)).join(', ')}
             </p>
           ) : null}
         </>

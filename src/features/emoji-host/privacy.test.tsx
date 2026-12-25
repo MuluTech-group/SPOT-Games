@@ -73,7 +73,8 @@ describe('T21 leader panel never reads content/', () => {
     render(<EmojiPanel team={team(0)} eventId={EVENT} db={rec.db} />);
     const group = await screen.findByRole('group', { name: 'Answers' });
     await user.click(within(group).getAllByRole('button')[0]);
-    expect(await screen.findByText('Answer locked in')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Submit answer A' }));
+    expect(await screen.findByText('Your answer is in.')).toBeInTheDocument();
     await act(async () => {
       await lockQuestion(db, EVENT);
     });

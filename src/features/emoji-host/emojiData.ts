@@ -1,4 +1,5 @@
 import type { ScoreEntry, ScoringSettings, TimerSettings } from '../../lib/domain/types';
+import type { CorrectTeam } from '../../lib/domain/speedBonus';
 import { checkEmojiQuestion, emojiId } from '../questions/questionLimits';
 import { eventPath } from '../../lib/db/event';
 
@@ -119,7 +120,10 @@ export interface EmojiGameState {
 /** /events/{eventId}/submissions/emoji/{questionId}/{teamId} */
 export interface EmojiAnswer {
   choice: Choice;
+  /** When the choice was last changed (shared clock). */
   at: number;
+  /** When the leader pressed Submit. Missing: the choice still counts at time out, without a speed bonus. */
+  submittedAt?: number;
 }
 
 export const EMOJI_GAME_ID = 'emoji';
@@ -361,7 +365,20 @@ export function hasQuestionEntries(
   return Object.values(log).some((e) => e && typeof e.reason === 'string' && e.reason.includes(marker));
 }
 
-/** Points this team earned for a question (counting entries only). */
+/** Activity id of the speed bonus in the score log. */
+export const EMOJI_SPEED_ACTIVITY_ID = 'emoji-speed';
+
+/** Speed bonus this team earned for a question (already part of teamQuestionPoints). */
+export function teamQuestionBonus(
+  log: Record<string, ScoreEntry> | null | undefined,
+  questionId: string,
+  teamId: string,
+): number {
+  const bonusOnly = Object.entries(log ?? {}).filter(([, e]) => e?.activityId === EMOJI_SPEED_ACTIVITY_ID);
+  return teamQuestionPoints(Object.fromEntries(bonusOnly), questionId, teamId);
+}
+
+/** All points this team earned for a question, with the speed bonus (counting entries only). */
 export function teamQuestionPoints(
   log: Record<string, ScoreEntry> | null | undefined,
   questionId: string,
@@ -396,6 +413,30 @@ export function isAnswerInTime(answer: EmojiAnswer | null | undefined, state: Em
   if (state.opensAt !== null && answer.at < state.opensAt - ANSWER_TIME_TOLERANCE_MS) return false;
   if (state.endsAt !== null && answer.at > state.endsAt + ANSWER_TIME_TOLERANCE_MS) return false;
   return true;
+}
+
+/** True when the team pressed Submit. */
+export function isSubmitted(answer: EmojiAnswer | null | undefined): boolean {
+  return typeof answer?.submittedAt === 'number';
+}
+
+/**
+ * Teams whose answer is correct and in time, with the time of their Submit.
+ * A Submit time outside the question's time counts as not submitted.
+ */
+export function correctTeams(
+  answers: Record<string, EmojiAnswer> | null | undefined,
+  correct: Choice,
+  state: EmojiGameState,
+): CorrectTeam[] {
+  return Object.entries(answers ?? {})
+    .filter(([, a]) => a && a.choice === correct && isAnswerInTime(a, state))
+    .map(([teamId, a]) => ({
+      teamId,
+      submittedAt:
+        typeof a.submittedAt === 'number' && isAnswerInTime({ ...a, at: a.submittedAt }, state) ? a.submittedAt : null,
+    }))
+    .sort((a, b) => a.teamId.localeCompare(b.teamId));
 }
 
 /** Seconds left on the countdown (0 when over). */
