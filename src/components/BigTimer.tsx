@@ -192,6 +192,7 @@ const BIG_TIMER_CSS = `
 .big-timer-number {
   margin: 0;
   font-size: clamp(3rem, min(14vw, 17vh), 12rem);
+  font-size: clamp(3rem, min(14cqi, 17vh), 12rem);
   font-weight: 900;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -201,6 +202,7 @@ const BIG_TIMER_CSS = `
 .big-timer-urgent {
   color: var(--color-crimson, #9f1239);
   font-size: clamp(3.4rem, min(16vw, 23vh), 15rem);
+  font-size: clamp(3.4rem, min(16cqi, 23vh), 15rem);
   transform: scale(1.08);
 }
 .big-timer-hurry {
@@ -243,6 +245,7 @@ const BIG_TIMER_CSS = `
 .big-timer-answered {
   margin: 0;
   font-size: clamp(1.2rem, min(3.2vw, 5vh), 3rem);
+  font-size: clamp(1.2rem, min(3.2cqi, 5vh), 3rem);
   font-weight: 700;
 }
 /* Wide screens: countdown and bar side by side, answered count and sound button on one line, to keep the height small on 720p projectors. */
@@ -253,6 +256,7 @@ const BIG_TIMER_CSS = `
     justify-items: center;
     align-items: center;
     column-gap: 3vw;
+    column-gap: 3cqi;
     row-gap: min(0.6vh, 0.4rem);
     max-width: 90rem;
   }
@@ -323,6 +327,7 @@ const BIG_TIMER_CSS = `
   .big-timer-urgent {
     transform: none;
     font-size: clamp(3rem, min(14vw, 20vh), 13rem);
+    font-size: clamp(3rem, min(14cqi, 20vh), 13rem);
   }
 }
 `;

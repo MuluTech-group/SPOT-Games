@@ -91,8 +91,10 @@
   font-size: 1.15rem;
 }
 .feud-screen {
+  container-type: inline-size;
   text-align: center;
   padding: 1.5vh 2vw;
+  padding: 1.5vh 2cqi;
   /* Fill the window (also when opened from the host page with ?view=screen, under
      the app header), so the projector never needs scrolling. */
   position: fixed;
@@ -113,12 +115,15 @@ body:has(.feud-screen) {
 .feud-screen-question {
   margin: 0.4vh 0;
   font-size: min(3.6vw, 5.6vh);
+  /* T49 owner addition: at least 40px at 1280x720, also beside the side leaderboard. */
+  font-size: max(40px, min(4.6cqi, 6vh));
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
 .feud-screen-timer {
   margin: 0.4vh 0;
   font-size: min(4.6vw, 7vh);
+  font-size: min(4.6cqi, 7vh);
   line-height: 1.1;
 }
 .feud-screen-board {
@@ -128,13 +133,22 @@ body:has(.feud-screen) {
   /* Two columns that balance: 4 answers as 2 + 2, 8 as 4 + 4, 10 as 5 + 5. */
   columns: 2;
   column-gap: 2vw;
+  column-gap: 2cqi;
   width: 100%;
   max-width: none;
   flex: 1 1 auto;
   min-height: 0;
   margin: 1vh auto 0;
   font-size: min(3.4vh, 2.2vw);
+  /* T49 owner addition: answers at least 30px at 1280x720, also beside the side leaderboard. */
+  font-size: max(30px, min(3.4cqi, 4.6vh));
   line-height: 1.2;
+  /* Grid rows instead of CSS columns, so long answers never spill into a third column. */
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  gap: 1vh 2cqi;
 }
 .feud-screen-board li {
   display: flex;
@@ -148,6 +162,7 @@ body:has(.feud-screen) {
   border: 2px solid #d9d2c0;
   border-radius: 10px;
   padding: 0.5vh 1vw;
+  padding: 0.5vh 1cqi;
   background: #fff;
   overflow-wrap: anywhere;
 }
@@ -329,10 +344,121 @@ body:has(.feud-screen) {
 .feud-slot-meta {
   flex: none;
   font-size: 0.72em;
+  /* T49 owner addition: points and team count at least 22px at 1280x720. */
+  font-size: max(22px, 0.74em);
   font-weight: 700;
   color: #0b6b45;
   white-space: nowrap;
 }
 .feud-slot-hidden {
   opacity: 0.35;
+}
+
+/* T49 owner addition: when the question is shown and nothing else is on screen yet,
+   center it in the game area and make it larger. */
+.feud-screen[data-phase='shown'] {
+  justify-content: center;
+}
+.feud-screen[data-phase='shown'] .feud-screen-question {
+  font-size: max(56px, min(7cqi, 9vh));
+  line-height: 1.12;
+  margin: 1.5vh 0;
+}
+
+/* T49 owner addition: 10 answers at 30px or more beside the side leaderboard.
+   Grid rows split the board height evenly and keep the balanced columns of before
+   (4 answers as 2 + 2, 8 as 4 + 4, 10 as 5 + 5). */
+.feud-screen-board li {
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+}
+.feud-screen-board li .feud-slot-text {
+  line-height: 1.1;
+}
+.feud-screen-board:not(:has(> li:nth-child(3))) {
+  grid-template-rows: minmax(0, 1fr);
+}
+.feud-screen-board:has(> li:nth-child(3)):not(:has(> li:nth-child(5))) {
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+}
+.feud-screen-board:has(> li:nth-child(5)):not(:has(> li:nth-child(7))) {
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+}
+.feud-screen-board:has(> li:nth-child(7)):not(:has(> li:nth-child(9))) {
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+}
+
+/* Revealed answers: points and team count under the answer, so the answer gets the full width. */
+.feud-screen-board li[data-shown='true'] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.5em;
+  row-gap: 0;
+  padding-top: 0.2vh;
+  padding-bottom: 0.2vh;
+}
+.feud-screen-board li[data-shown='true'] > strong {
+  grid-row: 1 / span 2;
+}
+.feud-screen-board li[data-shown='true'] .feud-slot-text {
+  align-self: center;
+  line-height: 1.05;
+}
+.feud-screen-board li[data-shown='true'] .feud-slot-meta {
+  grid-column: 2;
+  justify-self: end;
+  align-self: start;
+  line-height: 1.05;
+}
+/* Board on screen: the title and question number give their room to the answers. */
+.feud-screen:has(.feud-screen-board) > h1,
+.feud-screen:has(.feud-screen-board) .feud-screen-progress {
+  display: none;
+}
+.feud-screen:has(.feud-screen-board) .feud-screen-question {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+.feud-screen:has(.feud-screen-board) .feud-screen-board {
+  margin-top: 0.6vh;
+}
+
+/* With the fixed menu bar of #124 (it sets --app-top-offset and hides the corner logo) the board
+   has less height, and the corner logo no longer needs room below. Then the board may use the
+   room under it, down to just above the bottom band. Without #124 the padding stays as before.
+   The switch is 1px when --app-top-offset is not set and 0px when #124 sets it. */
+.feud-screen:has(.feud-screen-board) {
+  padding-bottom: calc((clamp(10px, 2.2vh, 24px) + 0.8vh) + (clamp(18px, 4.2vh, 46px) + 0.8vh) * clamp(0px, (1px - var(--app-top-offset, 0px)) * 1000, 1px) / 1px) !important;
+}
+
+/* /host/family-feud?view=screen keeps the demo banner above the menu bar, so the board is shorter
+   than on /screen. Long answers that wrap onto two lines were cut at the top of their boxes.
+   Give the board a little more height (less room above the question, tighter line spacing and
+   smaller gaps between rows) and start the answer text at the top of its box. */
+.feud-screen:has(.feud-screen-board) {
+  padding-top: calc(clamp(10px, 2.2vh, 24px) + 0.3vh) !important;
+}
+.feud-screen:has(.feud-screen-board) .feud-screen-question {
+  line-height: 1.02;
+}
+.feud-screen:has(.feud-screen-board) .feud-screen-board {
+  gap: 0.4vh 2cqi;
+}
+.feud-screen-board li .feud-slot-text,
+.feud-screen-board li[data-shown='true'] .feud-slot-text {
+  line-height: 1;
+}
+.feud-screen-board li[data-shown='true'] {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.feud-screen-board li[data-shown='true'] .feud-slot-text {
+  align-self: start;
+}
+.feud-screen-board li[data-shown='true'] .feud-slot-meta {
+  line-height: 1;
 }
