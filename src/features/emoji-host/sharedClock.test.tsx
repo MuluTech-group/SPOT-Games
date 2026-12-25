@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { createMemoryDb, type MemoryDb } from '../../lib/db/memoryDb';
 import { seedDemoEvent } from '../../lib/domain/seed';
+import { setSimplePoints } from '../../test/simplePoints';
 import { hashPin, markUnlocked } from '../auth/pin';
 import { FAKE_EMOJI_QUESTIONS, type EmojiAnswer, type EmojiGameState } from './emojiData';
 import { openQuestion, submitAnswer } from './emojiGame';
@@ -39,6 +40,7 @@ beforeEach(async () => {
   vi.setSystemTime(SERVER);
   db = createMemoryDb();
   await seedDemoEvent(db, { teams: 3, eventId: EVENT });
+  await setSimplePoints(db, EVENT);
   teamIds = Object.keys((await db.get<Record<string, unknown>>(base + '/teams')) ?? {}).sort();
   await db.set(base + '/content/emoji', FAKE_EMOJI_QUESTIONS);
   await db.set(base + '/settings/staffPinHash', await hashPin('2468'));

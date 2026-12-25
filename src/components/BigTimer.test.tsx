@@ -3,6 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryDb, type MemoryDb } from '../lib/db/memoryDb';
 import { seedDemoEvent } from '../lib/domain/seed';
+import { setSimplePoints } from '../test/simplePoints';
 import { FAKE_EMOJI_QUESTIONS, emojiAnswersPath } from '../features/emoji-host/emojiData';
 import { openQuestion } from '../features/emoji-host/emojiGame';
 import { FAKE_FEUD_QUESTIONS, feudSubmissionsPath } from '../features/family-feud-host/feudData';
@@ -48,6 +49,7 @@ beforeEach(async () => {
   vi.setSystemTime(SERVER);
   db = createMemoryDb();
   await seedDemoEvent(db, { teams: 4, eventId: EVENT });
+  await setSimplePoints(db, EVENT);
   teamIds = Object.keys((await db.get<Record<string, unknown>>(base + '/teams')) ?? {}).sort();
   await db.set(base + '/content/emoji', FAKE_EMOJI_QUESTIONS);
   await db.set(base + '/content/feud', FAKE_FEUD_QUESTIONS);

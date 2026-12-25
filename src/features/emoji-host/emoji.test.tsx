@@ -6,6 +6,7 @@ import { createMemoryDb } from '../../lib/db/memoryDb';
 import { db as appDb, EVENT_ID as APP_EVENT_ID } from '../../lib/db';
 import type { Db } from '../../lib/db/types';
 import { seedDemoEvent } from '../../lib/domain/seed';
+import { setSimplePoints } from '../../test/simplePoints';
 import { undoScore } from '../../lib/domain/score';
 import { hashPin, markUnlocked } from '../auth/pin';
 import type { ScoreEntry } from '../../lib/domain/types';
@@ -31,6 +32,7 @@ let teamIds: string[];
 async function setup() {
   db = createMemoryDb();
   await seedDemoEvent(db, { teams: 3, eventId: EVENT });
+  await setSimplePoints(db, EVENT);
   teamIds = Object.keys((await db.get<Record<string, unknown>>(base + '/teams')) ?? {}).sort();
   await db.set(base + '/content/emoji', FAKE_EMOJI_QUESTIONS);
   await db.set(base + '/scoreLog', null);
@@ -102,8 +104,8 @@ describe('settings lookups', () => {
     expect(levelScoring(scoring, 'medium').points).toBe(2);
     expect(levelScoring(scoring, 'hard').points).toBe(3);
     expect(levelScoring(scoring, 'extreme').points).toBe(5);
-    expect(emojiTimerSeconds(await db.get(base + '/settings/timers'))).toBe(20);
-    expect(emojiTimerSeconds({ timers: [{ id: 'x', name: 'Emoji puzzle', seconds: 35 }] })).toBe(35);
+    expect(emojiTimerSeconds(await db.get(base + '/settings/timers'), 'easy')).toBe(20);
+    expect(emojiTimerSeconds({ timers: [{ id: 'x', name: 'Emoji puzzle', seconds: 35 }] }, 'easy')).toBe(35);
   });
 });
 
@@ -139,7 +141,7 @@ describe('activities added by hand on Score settings', () => {
   it('keeps the default points without any activity', () => {
     expect(levelScoring(null, 'riddle').points).toBe(3);
     expect(levelScoring(null, 'orthodox').points).toBe(3);
-    expect(levelScoring(null, 'easy').points).toBe(0);
+    expect(levelScoring(null, 'easy').points).toBe(2);
   });
 });
 
@@ -340,6 +342,7 @@ describe('leader panel', () => {
     const appBase = 'events/' + EVENT_ID;
     await appDb.set('events', null);
     await seedDemoEvent(appDb, { teams: 3, eventId: EVENT_ID });
+    await setSimplePoints(appDb, EVENT_ID);
     await appDb.set(appBase + '/content/emoji', FAKE_EMOJI_QUESTIONS);
     const id = Object.keys((await appDb.get<Record<string, unknown>>(appBase + '/teams')) ?? {}).sort()[0];
     render(<GameArea team={{ ...team(), id }} eventId={EVENT_ID} db={appDb} />);

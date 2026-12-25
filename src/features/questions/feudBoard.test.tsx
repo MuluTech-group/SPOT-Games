@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { createMemoryDb } from '../../lib/db/memoryDb';
 import type { Db } from '../../lib/db/types';
 import { seedDemoEvent } from '../../lib/domain/seed';
+import { setSimplePoints } from '../../test/simplePoints';
 import type { Team } from '../../lib/domain/types';
 import { hashPin, markUnlocked } from '../auth/pin';
 import { readStoredQuestions, type FeudContentQuestion } from '../family-feud-host/feudData';
@@ -36,6 +37,7 @@ let db: Db;
 beforeEach(async () => {
   db = createMemoryDb();
   await seedDemoEvent(db, { teams: 2, eventId: EVENT });
+  await setSimplePoints(db, EVENT);
   const hash = await hashPin('2468');
   await db.set(base + '/settings/staffPinHash', hash);
   markUnlocked(hash);

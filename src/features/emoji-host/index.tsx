@@ -195,7 +195,10 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
             <span> · Question {currentIndex + 1} of {list.length}</span>
           ) : null}
         </p>
-        <p className="muted">Timer setting: {emojiTimerSeconds(timers)} s (applies to the next question opened)</p>
+        <p className="muted">
+          Timer setting: {emojiTimerSeconds(timers, current?.level ?? 'easy')} s for this question (a change applies to the
+          next question opened)
+        </p>
         {current ? (
           <div className="emoji-current">
             <p className="emoji-emojis" data-testid="emoji-current-emojis">{current.emojis}</p>
