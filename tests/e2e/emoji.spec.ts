@@ -1,5 +1,7 @@
 import { test, expect, openDevice, staffSignIn, seedTeams, dbPut, dbGet, ev } from './helpers';
 
+type ScoreEntry = { teamId: string; points: number; undone?: boolean };
+
 const EMOJI = [
   {
     id: 'e2e-emoji-1',
@@ -29,6 +31,7 @@ test('emoji: start, countdown, shown, answers, lock, reveal, points, next questi
   const host = await openDevice(browser, eventId, '/host/emoji', { errors });
   await staffSignIn(host);
   const screen = await openDevice(browser, eventId, '/screen', { width: 1280, height: 720, errors });
+  const board = await openDevice(browser, eventId, '/board', { width: 1280, height: 720, errors });
   const phones = [];
   for (const t of teams) phones.push(await openDevice(browser, eventId, '/t/' + t.code, { width: 360, height: 740, errors }));
 
@@ -49,8 +52,19 @@ test('emoji: start, countdown, shown, answers, lock, reveal, points, next questi
   await main.click(); // Reveal answer
   await expect(host.getByTestId('emoji-status')).toHaveText('revealed');
 
-  await expect.poll(async () => Object.keys((await dbGet<Record<string, unknown>>(ev(eventId, 'scoreLog'))) ?? {}).length).toBe(1);
+  await expect
+    .poll(async () => {
+      const log = (await dbGet<Record<string, ScoreEntry>>(ev(eventId, 'scoreLog'))) ?? {};
+      return Object.values(log)
+        .filter((e) => !e.undone)
+        .map((e) => ({ teamId: e.teamId, points: e.points }));
+    })
+    .toEqual([{ teamId: teams[0].id, points: 1 }]);
   await expect(phones[0].getByText(/correct/i).first()).toBeVisible();
+  await expect(phones[0].getByTestId('team-score')).toHaveText('1');
+  await expect(phones[1].getByTestId('team-score')).toHaveText('0');
+  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[0].id}"]`).getByTestId('board-points')).toHaveText('1');
+  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[1].id}"]`).getByTestId('board-points')).toHaveText('0');
 
   await expect(main).toHaveText('Next question');
   await main.click(); // Next question -> shown. The host ignores a press within 700 ms of the last one.

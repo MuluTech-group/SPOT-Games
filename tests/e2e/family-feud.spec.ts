@@ -1,5 +1,7 @@
 import { test, expect, openDevice, staffSignIn, seedTeams, dbPut, dbGet, ev } from './helpers';
 
+type ScoreEntry = { teamId: string; points: number; undone?: boolean };
+
 const FEUD = [
   {
     id: 'e2e-feud-1',
@@ -32,6 +34,7 @@ test('family feud: start, countdown, shown, answers, lock, mixed-order reveal, p
   await staffSignIn(host);
   const screen = await openDevice(browser, eventId, '/screen', { width: 1280, height: 720, errors });
   await staffSignIn(screen);
+  const board = await openDevice(browser, eventId, '/board', { width: 1280, height: 720, errors });
   const phones = [];
   for (const t of teams) phones.push(await openDevice(browser, eventId, '/t/' + t.code, { width: 360, height: 740, errors }));
 
@@ -82,13 +85,24 @@ test('family feud: start, countdown, shown, answers, lock, mixed-order reveal, p
   }
   await expect(status).toHaveText('revealed');
 
+  // Rank points default to [20, 16, 14, 12, ...]: team 0 matched ranks 1 & 3 (34), team 1 matched rank 2 (16).
   await expect(phones[0].getByTestId('feud-total')).toBeVisible();
-  const total0 = await phones[0].getByTestId('feud-total').innerText();
-  const total1 = await phones[1].getByTestId('feud-total').innerText();
-  expect(total0).toMatch(/Team total: \d+/);
-  expect(Number(total0.match(/(\d+) point/)?.[1])).toBeGreaterThan(0);
-  expect(Number(total1.match(/(\d+) point/)?.[1])).toBeGreaterThan(0);
-  await expect.poll(async () => Object.keys((await dbGet<Record<string, unknown>>(ev(eventId, 'scoreLog'))) ?? {}).length).toBeGreaterThan(0);
+  await expect(phones[0].getByTestId('feud-total')).toContainText('34 point');
+  await expect(phones[1].getByTestId('feud-total')).toContainText('16 point');
+  await expect
+    .poll(async () => {
+      const log = (await dbGet<Record<string, ScoreEntry>>(ev(eventId, 'scoreLog'))) ?? {};
+      return Object.fromEntries(
+        Object.values(log)
+          .filter((e) => !e.undone)
+          .map((e) => [e.teamId, e.points]),
+      );
+    })
+    .toEqual({ [teams[0].id]: 34, [teams[1].id]: 16 });
+  await expect(phones[0].getByTestId('team-score')).toHaveText('34');
+  await expect(phones[1].getByTestId('team-score')).toHaveText('16');
+  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[0].id}"]`).getByTestId('board-points')).toHaveText('34');
+  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[1].id}"]`).getByTestId('board-points')).toHaveText('16');
 
   await expect(main).toHaveText('Next question');
   await main.click();
