@@ -21,6 +21,7 @@ import {
   HOST_PROJECTOR_WARNING,
   PRACTICE_FEUD_QUESTION,
   PRACTICE_LABEL,
+  STEP_COOLDOWN_MS,
   bestThisRound,
   boxCountOf,
   countdownSecondsLeft,
@@ -31,6 +32,7 @@ import {
   feudRankPointsPath,
   feudSubmissionsPath,
   formatTeamCount,
+  inStepCooldown,
   isPractice,
   isSubmitted,
   normalizeGameState,
@@ -96,8 +98,8 @@ function useGame(db: Db, eventId: string) {
   return { rawState, state, questions, list, current };
 }
 
-/** After a main-button step finishes, taps are ignored for this long, so a quick second tap cannot hit the next step. */
-export const MAIN_BUTTON_COOLDOWN_MS = 700;
+/** After a main-button step finishes on any host device, taps are disabled for this long (shared server clock). */
+export const MAIN_BUTTON_COOLDOWN_MS = STEP_COOLDOWN_MS;
 
 /** After an individual reveal tap finishes, ignore taps briefly to prevent accidental double taps. */
 export const REVEAL_BUTTON_COOLDOWN_MS = 300;
@@ -142,7 +144,6 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
 
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const cooldownUntil = useRef(0);
   const revealCooldownUntil = useRef(0);
 
   const run = async (action: Promise<ActionResult>) => {
@@ -156,7 +157,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   };
 
   const runMain = async () => {
-    if (busy || Date.now() < cooldownUntil.current) return;
+    if (busy || inStepCooldown(state, db.now())) return;
     setBusy(true);
     try {
       const r = await pressMainButton(db, eventId, db.now(), {
@@ -165,7 +166,6 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
       });
       setMessage(r.message);
     } finally {
-      cooldownUntil.current = Date.now() + MAIN_BUTTON_COOLDOWN_MS;
       setBusy(false);
     }
   };
@@ -237,8 +237,10 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const isLastQuestion = !practice && currentIndex >= 0 && currentIndex >= list.length - 1;
   const activeStep = phase === 'countdown' || phase === 'shown' || phase === 'open' || phase === 'locked';
   const mainLabel = mainButtonLabel(phase, isLastQuestion, practice, closedEarly);
+  const coolingDown = inStepCooldown(state, now);
   const mainDisabled =
     busy ||
+    coolingDown ||
     phase === 'countdown' ||
     (phase === 'closed' && !closedEarly && list.length === 0);
 

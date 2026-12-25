@@ -109,14 +109,14 @@ describe('Family Feud practice question', () => {
     await startPractice(db, EVENT, 10000);
     await startAnswers(db, EVENT, 15000);
     await lockQuestion(db, EVENT, 16000);
-    await pressMainButton(db, EVENT, 17000); // Reveal all the rest
+    await pressMainButton(db, EVENT, 18000); // Reveal all the rest
     expect((await game()).practice).toBe(true);
-    await pressMainButton(db, EVENT, 18000); // End practice
+    await pressMainButton(db, EVENT, 20000); // End practice
     let g = await game();
     expect(g.status).toBe('closed');
     expect(g.questionId).toBe(Q2);
     expect(g.practice ?? null).toBeNull();
-    await pressMainButton(db, EVENT, 19000); // Start game
+    await pressMainButton(db, EVENT, 22000); // Start game
     g = await game();
     expect(g.status).toEqual({ status: 'countdown', state: 'open' });
     expect(g.questionId).toBe(Q2);

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { createMemoryDb } from '../../lib/db/memoryDb';
@@ -14,12 +14,13 @@ import GameArea from '../team-page/GameArea';
 import { gamePanels } from '../team-page/gamePanels';
 import {
   FAKE_EMOJI_QUESTIONS,
+  emojiGamePath,
   phaseOf,
   emojiTimerSeconds,
   levelScoring,
   validateEmojiContent,
 } from './emojiData';
-import { endTimeEarly, lockQuestion, nextQuestion, openQuestion, revealQuestion, submitAnswer } from './emojiGame';
+import { endTimeEarly, lockQuestion, nextQuestion, openQuestion, pressMainButton, revealQuestion, submitAnswer } from './emojiGame';
 import EmojiHostPage from './index';
 import EmojiPanel from '../emoji-panel';
 
@@ -500,4 +501,76 @@ describe('T48 answer clock tolerance (architect check)', () => {
     expect(isAnswerInTime({ choice: 'A', at: 9_800 }, st)).toBe(true);
     expect(isAnswerInTime({ choice: 'A', at: 8_999 }, st)).toBe(false);
   });
+
+  it('two host devices: a tap on host B within 2s is disabled and refused, End time early works after 2s, and 0:00 auto-lock still works', async () => {
+    const pinHash = await hashPin('2468');
+    await db.update(base + '/settings', { staffPinHash: pinHash });
+    markUnlocked(pinHash);
+    await db.update(emojiGamePath(EVENT), {
+      status: { status: 'shown', state: 'open' },
+      currentQuestionId: 'fake-1',
+      countdownEndsAt: null,
+      stepChangedAt: null,
+    });
+
+    const hostA = render(
+      <MemoryRouter initialEntries={['/host/emoji']}>
+        <EmojiHostPage db={db} eventId={EVENT} />
+      </MemoryRouter>,
+    );
+    const hostB = render(
+      <MemoryRouter initialEntries={['/host/emoji']}>
+        <EmojiHostPage db={db} eventId={EVENT} />
+      </MemoryRouter>,
+    );
+    const btnA = (await within(hostA.container).findByTestId('emoji-main-button')) as HTMLButtonElement;
+    const btnB = (await within(hostB.container).findByTestId('emoji-main-button')) as HTMLButtonElement;
+    await waitFor(() => {
+      expect(btnA).toHaveTextContent('Start answers');
+      expect(btnB).toHaveTextContent('Start answers');
+      expect(btnA).toBeEnabled();
+      expect(btnB).toBeEnabled();
+    });
+
+    // Host A taps Start answers.
+    fireEvent.click(btnA);
+    await waitFor(async () => {
+      const g = await db.get<Record<string, unknown>>(emojiGamePath(EVENT));
+      expect(g?.status).toBe('open');
+    });
+
+    // Both host devices show "End time early" and disable the main button for 2 seconds.
+    await waitFor(() => {
+      expect(btnA).toHaveTextContent('End time early');
+      expect(btnB).toHaveTextContent('End time early');
+      expect(btnA).toBeDisabled();
+      expect(btnB).toBeDisabled();
+    });
+
+    // Even if a tap still gets through host B at 100ms, 300ms or 600ms, the transaction refuses it.
+    const rawOpen = (await db.get<Record<string, unknown>>(emojiGamePath(EVENT))) ?? {};
+    const openedAt = rawOpen.stepChangedAt as number;
+    expect(typeof openedAt).toBe('number');
+    for (const delay of [100, 300, 600, 1999]) {
+      const res = await pressMainButton(db, EVENT, openedAt + delay, { status: 'open', questionId: 'fake-1' });
+      expect(res.ok).toBe(false);
+      expect(res.message).toMatch(/already moved on/i);
+      const cur = await db.get<Record<string, unknown>>(emojiGamePath(EVENT));
+      expect(cur?.status).toBe('open');
+    }
+
+    // Automatic lock at 0:00 still works (effectivePhase becomes 'locked' when endsAt is reached).
+    const { effectivePhase, normalizeGameState } = await import('./emojiData');
+    expect(effectivePhase(normalizeGameState(rawOpen), rawOpen.endsAt as number)).toBe('locked');
+
+    // After 2 seconds, host B's button re-enables and "End time early" works.
+    await waitFor(() => expect(btnB).toBeEnabled(), { timeout: 3000 });
+    fireEvent.click(btnB);
+    await waitFor(async () => {
+      const cur = await db.get<Record<string, unknown>>(emojiGamePath(EVENT));
+      expect(cur?.status).toEqual({ status: 'locked', state: 'open' });
+    });
+    hostA.unmount();
+    hostB.unmount();
+  }, 10000);
 });
