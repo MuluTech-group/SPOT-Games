@@ -341,3 +341,28 @@ body:has(.emoji-screen) {
 .emoji-start-check li {
   margin-right: 0.5rem;
 }
+
+/*
+ * #125: with 6 emojis, 4 choices of about 130 characters and the two points boxes,
+ * the choices C and D ran off the bottom and the points boxes were pushed under
+ * the top bar at 1280x720 and 1920x1080. When a choice is long, make the choice
+ * text smaller and tighten the gaps, in every step. Short choices keep their size.
+ */
+.emoji-screen .emoji-screen-options.emoji-screen-options-long,
+.emoji-screen[data-phase='open'] .emoji-screen-options.emoji-screen-options-long,
+.emoji-screen[data-phase='locked'] .emoji-screen-options.emoji-screen-options-long {
+  font-size: min(2.3cqi, 2.7vh);
+  line-height: 1.15;
+  gap: 0.6vh 1.2cqi;
+  margin-top: 0.5vh;
+}
+.emoji-screen .emoji-screen-options.emoji-screen-options-long li {
+  padding: 0.35vh 0.9cqi;
+}
+.emoji-screen:has(.emoji-screen-options-long) .emoji-screen-emojis {
+  font-size: min(11vh, calc(90cqi / (var(--emoji-count) * 1.35)));
+  margin: 0.3vh 0;
+}
+.emoji-screen:has(.emoji-screen-options-long) h1 {
+  margin-bottom: 0.3vh;
+}

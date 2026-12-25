@@ -24,7 +24,7 @@ import {
   pageSlice,
   readableTextOn,
 } from './sideBoardData';
-import TeamLabel from '../../components/TeamLabel';
+import { teamLabelParts } from '../../lib/domain/nickname';
 import { useNicknames } from '../../components/useNicknames';
 import './side-board.css';
 
@@ -245,7 +245,7 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
                   data-color={row.colorId}
                   style={bg ? { backgroundColor: bg, color: readableTextOn(bg) } : undefined}
                 >
-                  <span className="board-team side-board-team"><TeamLabel team={{ name: row.name }} nickname={nicknames.of(row.teamId)} on={nicknames.on} /></span>
+                  <SideTeamName name={row.name} nickname={nicknames.of(row.teamId)} on={nicknames.on} />
                   {ranked && delta ? (
                     <span className="board-delta" data-testid="side-board-delta">
                       {formatDelta(delta)}
@@ -276,5 +276,28 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
         </footer>
       ) : null}
     </aside>
+  );
+}
+
+/**
+ * Team name in the side leaderboard (#148, #154). The number and color are in their own
+ * span that never shrinks, so they are never cut with "...". A nickname (which replaces
+ * the color on the big screen) is in a second span that may end with "...".
+ */
+function SideTeamName({ name, nickname, on }: { name: string; nickname: string | null; on: boolean }) {
+  const parts = teamLabelParts({ name }, nickname, { on });
+  if (!parts.nickname) {
+    return (
+      <span className="board-team side-board-team">
+        <span className="side-board-team-base">{parts.base}</span>
+      </span>
+    );
+  }
+  const prefix = /^Team \d+(?=\s|$)/.exec(name)?.[0] ?? '';
+  return (
+    <span className="board-team side-board-team">
+      {prefix ? <span className="side-board-team-base">{prefix}</span> : null}
+      <span className="side-board-team-nick">{(prefix ? ' ' : '') + parts.nickname}</span>
+    </span>
   );
 }

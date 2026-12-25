@@ -487,7 +487,7 @@ Run locally with `npm run test:e2e` (needs Java for the Firebase emulators and `
 | Refused sign-in shows the error, then recovers | covered by e2e (`tests/e2e/refused-sign-in.spec.ts`) |
 | Pass leadership | covered by e2e (`tests/e2e/pass-leadership.spec.ts`) |
 | Scores hidden, then winners revealed | covered by e2e (`tests/e2e/winners.spec.ts`) |
-| Every page: no browser errors, no sideways scrolling, projector overflow | by hand (planned for the second e2e pull request) |
+| Every page: no browser errors, no sideways scrolling, projector overflow | covered by e2e (`tests/e2e/layout.spec.ts`) |
 
 The other numbered items in this plan stay **by hand** until an end to end test covers them.
 

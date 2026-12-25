@@ -29,6 +29,8 @@ import {
   inStepCooldown,
   isAnswerInTime,
   isPractice,
+  practiceAnswersOfRound,
+  practiceRoundOf,
   levelScoring,
   normalizeGameState,
   playOrder,
@@ -622,17 +624,29 @@ export async function sendAnswer(
   teamId: string,
   tap: AnswerTap,
   now: () => number = () => db.now(),
+  /** #150, practice only: the practice round the phone was on when it tapped. */
+  tapRound?: number,
 ): Promise<SubmitResult> {
   const state = await readState(db, eventId);
   if (state.status !== 'open' || state.currentQuestionId !== questionId) return 'not-open';
   if (state.endsAt !== null && now() > state.endsAt) return 'late';
 
   const path = emojiAnswerPath(eventId, questionId, teamId);
-  if ((await db.get<EmojiAnswer>(path))?.submittedAt != null) return 'already-answered';
+  // #150: a practice answer carries the id of its practice round.
+  const rawGame = questionId === PRACTICE_ID ? await db.get<unknown>(emojiGamePath(eventId)) : null;
+  const practice = questionId === PRACTICE_ID && isPractice(rawGame);
+  const round = practice ? practiceRoundOf(rawGame) : 0;
+  // #150: a tap from an earlier practice round is never saved into the current one.
+  if (practice && tapRound !== undefined && tapRound !== round) return 'not-open';
+  const fromEarlierRound = (a: EmojiAnswer | null | undefined) => practice && a != null && a.practiceRound !== round;
+  const before = await db.get<EmojiAnswer>(path);
+  if (before?.submittedAt != null && !fromEarlierRound(before)) return 'already-answered';
   const tx = await db.runTransaction<EmojiAnswer>(path, (current) => {
-    if (current?.submittedAt != null) return undefined;
+    // An answer left from an earlier practice round does not lock this round.
+    if (current?.submittedAt != null && !fromEarlierRound(current)) return undefined;
     const answer: EmojiAnswer = { choice: tap.choice, at: tap.at };
     if (tap.submit) answer.submittedAt = tap.at;
+    if (practice) answer.practiceRound = round;
     return answer;
   });
   return tx.committed ? 'saved' : 'already-answered';
@@ -669,7 +683,6 @@ export async function startPractice(db: Db, eventId: string, now: number = db.no
   if (!isPractice(raw) && (await blocksMovingOn(db, eventId, state))) {
     return { ok: false, message: REVEAL_FIRST_MESSAGE };
   }
-  await db.set(emojiPracticeAnswersPath(eventId), null);
   const returnId = isPractice(raw)
     ? (typeof raw?.practiceReturnId === 'string' ? raw.practiceReturnId : null)
     : state.currentQuestionId;
@@ -686,6 +699,8 @@ export async function startPractice(db: Db, eventId: string, now: number = db.no
     practiceReturnId: returnId,
     question: null,
   });
+  // #150: clear after the new round id is saved, so an old answer that arrives in between is cleared too.
+  await db.set(emojiPracticeAnswersPath(eventId), null);
   return { ok: true, message: 'Practice starting: 5 second countdown. No points.' };
 }
 
@@ -734,7 +749,10 @@ async function revealPractice(
   if (!revealTx.committed) {
     return { ...STALE_STEP, scoredTeamIds: [], alreadyScored: false };
   }
-  const answers = (await db.get<Record<string, EmojiAnswer>>(emojiPracticeAnswersPath(eventId))) ?? {};
+  const answers = practiceAnswersOfRound(
+    await db.get<Record<string, EmojiAnswer>>(emojiPracticeAnswersPath(eventId)),
+    practiceRoundOf(raw),
+  );
   const right = Object.keys(answers).filter((t) => {
     const a = answers[t];
     return a && a.choice === PRACTICE_EMOJI_QUESTION.answer && isAnswerInTime(a, state);
