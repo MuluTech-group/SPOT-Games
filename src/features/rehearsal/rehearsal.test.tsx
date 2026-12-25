@@ -199,7 +199,7 @@ describe('play along with 30 pretend teams', () => {
     await user.click(screen.getByTestId('rehearsal-play-along'));
 
     await waitFor(
-      () => expect(screen.getByTestId('rehearsal-line-emoji')).toHaveTextContent('29 of 30 teams answered'),
+      () => expect(screen.getByTestId('rehearsal-line-emoji')).toHaveTextContent('29 of 30 teams submitted'),
       { timeout: 10000 },
     );
     await sleep(300);
@@ -233,7 +233,7 @@ describe('play along with 30 pretend teams', () => {
     await user.click(screen.getByTestId('rehearsal-play-along'));
 
     await waitFor(
-      () => expect(screen.getByTestId('rehearsal-line-feud')).toHaveTextContent('29 of 30 teams answered'),
+      () => expect(screen.getByTestId('rehearsal-line-feud')).toHaveTextContent('29 of 30 teams submitted'),
       { timeout: 3500 },
     );
     const subs = (await db.get<Record<string, FeudSubmission>>(feudSubmissionsPath(EVENT, 'fake-feud-1'))) ?? {};
@@ -268,7 +268,7 @@ describe('play along with 30 pretend teams', () => {
     await openVerse(db, EVENT);
     await user.click(screen.getByTestId('rehearsal-play-along'));
     await waitFor(
-      () => expect(screen.getByTestId('rehearsal-line-verse')).toHaveTextContent('30 of 30 teams answered'),
+      () => expect(screen.getByTestId('rehearsal-line-verse')).toHaveTextContent('30 of 30 teams submitted'),
       { timeout: 10000 },
     );
     const first = await db.get<unknown>(verseSubmissionsPath(EVENT));

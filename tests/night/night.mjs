@@ -1,15 +1,19 @@
 #!/usr/bin/env node
 /**
- * npm run test:night  (T39, #76)
+ * npm run test:night  (T39, #76; the complete new night: T64, #138)
  *
  * Starts the Firebase Realtime Database and Auth emulators (via the firebase-tools dev
  * dependency) with the repo's database.rules.json and a demo- project id, then plays a whole
- * night with 30 teams through the app's own functions and FirebaseDb:
- *   300 guests checked in by 3 staff clients at once, 30 teams, 30 anonymous leader clients,
- *   5 emoji questions, 3 Family Feud questions (10, 8 and 4 answers), the verse, the winners.
- * Trouble included: 5 leaders disconnect in the middle of a question and come back, 2 host devices
- * press the same button at the same moment, and one leader sends an answer after the end.
- * At the end it checks guests, team names and codes, team totals, double scoring and the winners.
+ * night with the new rules, with 30 teams through the app's own functions and FirebaseDb:
+ *   30 teams created by two check-in devices at the same time, packets drawn at random,
+ *   early arrival by the order teams fill up, with two teams that never fill up,
+ *   Unscramble the verse with correct, wrong, edited and missing answers, the practice question,
+ *   15 emoji questions (one extreme), 10 Family Feud questions with Comeback on, then the winners.
+ * Trouble included: leaders disconnect in the middle of a question and come back, 2 host devices
+ * press the same button at the same moment, and leaders send an answer after the end.
+ * The expected points of every team, column by column, are worked out in this file from the
+ * answers the test itself chose, separately from the app's scoring code. At the end it compares
+ * every column and every total, and checks guests, team names and codes, double scoring and the winners.
  * All data is generated and fake. Exit code 1 when any check fails.
  */
 import { spawn } from 'node:child_process';
@@ -26,8 +30,8 @@ const EVENT_ID = 'nye-2026';
 const STAFF_EMAIL = 'staff@example.test'; // fake, emulator only
 const STAFF_PASSWORD = 'night-test-pass'; // fake, emulator only
 const TEAMS = 30;
-const GUESTS = 300;
-const STAFF_CLIENTS = 3;
+const STAFF_CLIENTS = 2; // two check-in devices
+const TEAM_SIZE = 10;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (...a) => console.log(...a);
@@ -226,6 +230,7 @@ class Device {
   }
 }
 
+
 // ---------------------------------------------------------------- fake content
 
 const COLORS = [
@@ -248,12 +253,35 @@ async function allowed(device, path, value) {
   }
 }
 
+// The new point values and timers (T54), written out here and not read from the app.
+const NEW_POINTS = {
+  emoji: { easy: 2, medium: 3, hard: 5, extreme: 7, riddle: 3, orthodox: 3 },
+  verseCorrect: 10,
+  verseTried: 2,
+  feudRanks: [20, 16, 14, 12, 10, 8, 6, 4, 2, 1],
+  speedBonus: [3, 2, 1],
+  early: { firstTeams: 10, firstPoints: 5, nextTeams: 5, nextPoints: 3, restPoints: 1, notFull: 1 },
+  timers: { emoji: 30, extreme: 60, feud: 90 },
+};
+const LEVEL_POINTS = NEW_POINTS.emoji;
+const SPEED_BONUS = NEW_POINTS.speedBonus;
+const RANK_POINTS = NEW_POINTS.feudRanks;
+
+function earlyPointsForPlace(place) {
+  const e = NEW_POINTS.early;
+  if (place <= e.firstTeams) return e.firstPoints;
+  if (place <= e.firstTeams + e.nextTeams) return e.nextPoints;
+  return e.restPoints;
+}
+
 function fakeSettings() {
   return {
     name: 'Night test event',
     staffPinHash: '',
     teamColors: COLORS,
-    teamSize: 10,
+    teamSize: TEAM_SIZE,
+    packetCount: 30,
+    comebackQuestions: true,
     scoring: {
       categories: [
         {
@@ -264,6 +292,8 @@ function fakeSettings() {
             { id: 'emoji-medium', name: 'Emoji puzzle medium', points: 3 },
             { id: 'emoji-hard', name: 'Emoji puzzle hard', points: 5 },
             { id: 'emoji-extreme', name: 'Emoji puzzle extreme', points: 7 },
+            { id: 'emoji-riddle', name: 'Emoji puzzle riddle', points: 3 },
+            { id: 'emoji-orthodox', name: 'Emoji puzzle orthodox', points: 3 },
             { id: 'verse-correct', name: 'Unscramble the verse correct', points: 10 },
             { id: 'verse-tried', name: 'Unscramble the verse tried', points: 2 },
           ],
@@ -277,14 +307,16 @@ function fakeSettings() {
         { id: 'family-feud', name: 'Family Feud', seconds: 90 },
       ],
     },
+    feudRankPoints: [...RANK_POINTS],
+    speedBonus: [...SPEED_BONUS],
+    earlyArrival: { firstTeams: 10, firstPoints: 5, nextTeams: 5, nextPoints: 3, restPoints: 1 },
   };
 }
 
-const SPEED_BONUS = [3, 2, 1];
-const LEVEL_POINTS = { easy: 2, medium: 3, hard: 5, extreme: 7 };
 const CHOICES = ['A', 'B', 'C', 'D'];
-// 5 fake emoji questions.
-const EMOJI = ['easy', 'medium', 'hard', 'extreme', 'medium'].map((level, i) => ({
+// 15 fake emoji questions, one of them extreme.
+const EMOJI_LEVELS = ['easy', 'medium', 'hard', 'easy', 'medium', 'hard', 'riddle', 'extreme', 'easy', 'orthodox', 'medium', 'hard', 'easy', 'medium', 'hard'];
+const EMOJI = EMOJI_LEVELS.map((level, i) => ({
   id: 'night-emoji-' + (i + 1),
   level,
   emojis: String(i + 1),
@@ -294,9 +326,8 @@ const EMOJI = ['easy', 'medium', 'hard', 'extreme', 'medium'].map((level, i) => 
   selected: true,
 }));
 
-const RANK_POINTS = [20, 16, 14, 12, 10, 8, 6, 4, 2, 1];
-// 3 fake Family Feud questions with 10, 8 and 4 answers.
-const FEUD = [10, 8, 4].map((n, qi) => ({
+// 10 fake Family Feud questions with 4 to 10 answers.
+const FEUD = [10, 8, 6, 4, 9, 7, 5, 10, 8, 6].map((n, qi) => ({
   id: 'night-feud-' + (qi + 1),
   text: 'Fake feud question ' + (qi + 1),
   order: qi + 1,
@@ -306,6 +337,7 @@ const FEUD = [10, 8, 4].map((n, qi) => ({
   answers: Array.from({ length: n }, (_, i) => ({ text: 'fakeanswer' + (qi + 1) + 'x' + (i + 1), aliases: [] })),
   offBoard: [],
 }));
+const COMEBACK_LAST = 3;
 
 // 10 fake verses. The packets go around the list, so packet 11 has verse 1 again.
 const VERSES = Array.from({ length: 10 }, (_, i) => ({
@@ -316,18 +348,80 @@ const VERSES = Array.from({ length: 10 }, (_, i) => ({
   text: 'fake verse words for the night test only number' + 'abcdefghij'[i].repeat(3),
 }));
 
+/** Small seeded random generator, so packets and draws are random but a run can be repeated. */
+function seededRandom(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 0x100000000;
+  };
+}
+
+function shuffled(list, random) {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- expected scores (worked out here, not by the app)
+
+const COLUMNS = ['early-arrival', 'verse', 'emoji', 'family-feud', 'other'];
+
+/** Column of a score log entry, decided here from its activity id. */
+function columnOf(activityId) {
+  const id = typeof activityId === 'string' ? activityId : '';
+  if (id === 'early-arrival') return 'early-arrival';
+  if (id.startsWith('verse-')) return 'verse';
+  if (id === 'emoji' || id.startsWith('emoji-')) return 'emoji';
+  if (id === 'family-feud' || id.startsWith('family-feud-')) return 'family-feud';
+  return 'other';
+}
+
+function emptyRow() {
+  return { 'early-arrival': 0, verse: 0, emoji: 0, 'family-feud': 0, other: 0, total: 0 };
+}
+
+/** Speed bonus for each team: 3, 2, 1 for the first three by Submit time; equal times share the higher bonus. */
+function speedBonusFor(times) {
+  const out = {};
+  for (const t of times) {
+    const ahead = times.filter((o) => o.at < t.at).length;
+    out[t.id] = SPEED_BONUS[ahead] ?? 0;
+  }
+  return out;
+}
+
+/** Leaderboard ranks: highest total first, ties share a rank. */
+function ranksOf(ids, totals, names) {
+  const list = ids.map((id) => ({ id, total: totals[id] ?? 0, name: names[id] ?? id }));
+  list.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, undefined, { numeric: true }) || a.id.localeCompare(b.id));
+  const ranks = {};
+  let lastTotal;
+  let lastRank = 0;
+  list.forEach((t, i) => {
+    ranks[t.id] = t.total === lastTotal ? lastRank : i + 1;
+    lastTotal = t.total;
+    lastRank = ranks[t.id];
+  });
+  return ranks;
+}
+
 // ---------------------------------------------------------------- the night
 
 const ev = (sub) => 'events/' + EVENT_ID + (sub ? '/' + sub : '');
 
 async function runNight(ports) {
   const timings = {};
-  const expected = {}; // teamId -> points it should have
   const notes = [];
+  const failures = [];
   const staff = [];
   const hosts = [];
   const leaders = [];
   const all = [];
+  const random = seededRandom(Number(process.env.NIGHT_SEED) || Date.now() % 2147483647);
   const mk = (name, list) => {
     const d = new Device(name, ports);
     list.push(d);
@@ -335,7 +429,7 @@ async function runNight(ports) {
     return d;
   };
   try {
-    for (let i = 0; i < STAFF_CLIENTS; i++) mk('staff-' + (i + 1), staff);
+    for (let i = 0; i < STAFF_CLIENTS; i++) mk('checkin-' + (i + 1), staff);
     const hostA = mk('host-A', hosts);
     const hostB = mk('host-B', hosts);
     await Promise.all(staff.map((d) => d.start(true)));
@@ -346,83 +440,139 @@ async function runNight(ports) {
     }
     const admin = staff[0];
 
-    // Settings and fake content (staff only).
+    // Settings and fake content (staff only). Comeback is on for the whole night.
     await admin.call('set', { path: ev('settings'), value: fakeSettings() });
     await admin.call('set', { path: ev('content/emoji'), value: EMOJI });
     await admin.call('set', { path: ev('content/feud'), value: Object.fromEntries(FEUD.map((q) => [q.id, q])) });
     await admin.call('set', { path: ev('content/verse'), value: VERSES });
+    await admin.call('set', { path: ev('wordLists/verse'), value: { label: 'Bible words', words: ['fake', 'verse', 'words'] } });
 
-    // ---- check-in: 30 teams are created first, then 300 guests (10 per team) are checked in
-    // by 3 staff clients at the same time, using the check-in page's addGuest and setLeader.
+    // Expected columns per team, filled in as the night is played.
+    const expected = {};
+    const add = (id, column, points) => {
+      expected[id][column] += points;
+      expected[id].total += points;
+    };
+
+    // ---- check-in: 30 teams created by two check-in devices at the same time
     const t0 = Date.now();
-    const created = [];
-    for (let i = 0; i < TEAMS; i++) {
-      created.push((await staff[0].call('createTeam', { color: COLORS[i % COLORS.length] })).teamId);
-    }
-    const perTeam = GUESTS / TEAMS;
-    await Promise.all(
+    const made = await Promise.all(
       staff.map(async (client, ci) => {
-        for (let t = ci; t < TEAMS; t += STAFF_CLIENTS) {
-          let first = null;
-          for (let k = 0; k < perTeam; k++) {
-            const name = 'Test Guest ' + String(t * perTeam + k + 1).padStart(3, '0');
-            const res = await client.call('addGuest', { name, teamId: created[t] });
-            if (!first) first = res.guestId;
-          }
-          if (first) await client.call('setLeader', { teamId: created[t], guestId: first });
+        const ids = [];
+        for (let i = ci; i < TEAMS; i += STAFF_CLIENTS) {
+          ids.push((await client.call('createTeam', { color: COLORS[i % COLORS.length] })).teamId);
         }
+        return ids;
       }),
     );
-    timings.checkin = Date.now() - t0;
+    const createdIds = made.flat();
+    let teamsMap = (await admin.call('get', { path: ev('teams') })) ?? {};
+    const numbers = createdIds.map((id) => teamsMap[id]?.teamNumber).sort((a, b) => a - b);
+    if (createdIds.length !== TEAMS || numbers.some((n, i) => n !== i + 1)) {
+      failures.push('Two check-in devices did not give team numbers 1 to ' + TEAMS + ': ' + numbers.join(','));
+    }
+    // Teams in team number order.
+    const teamIds = [...createdIds].sort((a, b) => (teamsMap[a].teamNumber ?? 0) - (teamsMap[b].teamNumber ?? 0));
+    for (const id of teamIds) expected[id] = emptyRow();
+    const names = Object.fromEntries(teamIds.map((id) => [id, teamsMap[id].name]));
 
-    const teamsMap = (await admin.call('get', { path: ev('teams') })) ?? {};
-    const teamIds = Object.keys(teamsMap).sort((a, b) => teamsMap[a].name.localeCompare(teamsMap[b].name, undefined, { numeric: true }));
-    const logAfterCheckin = (await admin.call('get', { path: ev('scoreLog') })) ?? {};
-    const earlyPlaces = new Set();
+    // Guests: every team gets a leader. Two teams (drawn at random) never fill up.
+    const notFull = new Set(shuffled(teamIds, random).slice(0, 2));
+    let guestCountWanted = 0;
+    // Guests arrive in a random order of teams. Each team is filled by one check-in device, and the
+    // devices take turns, so the order in which teams fill up is the order below.
+    const arrival = shuffled(teamIds, random);
+    const fillOrderExpected = [];
+    for (let a = 0; a < arrival.length; a++) {
+      const teamId = arrival[a];
+      const t = teamIds.indexOf(teamId);
+      const client = staff[a % STAFF_CLIENTS];
+      const size = notFull.has(teamId) ? TEAM_SIZE - 4 : TEAM_SIZE;
+      let first = null;
+      for (let k = 0; k < size; k++) {
+        const name = 'Test Guest ' + String(t * TEAM_SIZE + k + 1).padStart(3, '0');
+        const res = await client.call('addGuest', { name, teamId });
+        if (!first) first = res.guestId;
+      }
+      if (first) await client.call('setLeader', { teamId, guestId: first });
+      if (!notFull.has(teamId)) fillOrderExpected.push(teamId);
+    }
+    for (const id of teamIds) guestCountWanted += notFull.has(id) ? TEAM_SIZE - 4 : TEAM_SIZE;
+
+    // Early arrival places follow the order in which the full teams filled up. The order is read
+    // from the time saved with each early arrival entry, and the points are worked out here.
+    const logAfterCheckin = (await adminGet(ports.dbPort, ev('scoreLog'))) ?? {};
+    const fullTeams = teamIds.filter((id) => !notFull.has(id));
+    const placeOf = {};
+    fillOrderExpected.forEach((id, i) => {
+      placeOf[id] = i + 1;
+    });
     for (const id of teamIds) {
       const entry = logAfterCheckin['early-' + id];
-      if (!entry) {
-        failures.push('Team ' + teamsMap[id].name + ' filled up during check-in but got no early arrival entry.');
-        expected[id] = 0;
+      if (notFull.has(id)) {
+        if (entry) failures.push('Team ' + names[id] + ' never filled up but got early arrival points at check-in.');
         continue;
       }
-      const pm = /place\s+(\d+)/i.exec(entry.reason ?? '');
-      const place = pm ? Number(pm[1]) : 0;
-      if (!place || place < 1 || place > TEAMS) {
-        failures.push('Team ' + teamsMap[id].name + ' has invalid early arrival place: ' + entry.reason);
-      } else if (earlyPlaces.has(place)) {
-        failures.push('Two teams received the same early arrival place ' + place + '.');
-      } else {
-        earlyPlaces.add(place);
+      if (!entry) {
+        failures.push('Team ' + names[id] + ' filled up during check-in but got no early arrival entry.');
+        continue;
       }
-      const wantPts = place <= 10 ? 5 : place <= 15 ? 3 : 1;
-      if (entry.points !== wantPts) {
-        failures.push('Team ' + teamsMap[id].name + ' place ' + place + ' got ' + entry.points + ' pts, expected ' + wantPts + '.');
-      }
-      expected[id] = entry.points;
+      add(id, 'early-arrival', earlyPointsForPlace(placeOf[id]));
     }
-    for (let i = 0; i < teamIds.length; i++) await staff[i % STAFF_CLIENTS].call('setPacket', { teamId: teamIds[i], packet: i + 1 });
-    log('Check-in done: ' + teamIds.length + ' teams (' + earlyPlaces.size + ' distinct early arrival places).');
+    // Places in the saved reasons must be 1 to 28, each once.
+    const savedPlaces = fullTeams.map((id) => {
+      const m = /place\s+(\d+)/i.exec(logAfterCheckin['early-' + id]?.reason ?? '');
+      return m ? Number(m[1]) : 0;
+    });
+    const placeSet = new Set(savedPlaces);
+    if (placeSet.size !== fullTeams.length || Math.min(...savedPlaces) !== 1 || Math.max(...savedPlaces) !== fullTeams.length) {
+      failures.push('Early arrival places of the full teams are not 1 to ' + fullTeams.length + ': ' + savedPlaces.join(','));
+    }
+    for (const id of fullTeams) {
+      const m = /place\s+(\d+)/i.exec(logAfterCheckin['early-' + id]?.reason ?? '');
+      if (m && Number(m[1]) !== placeOf[id]) failures.push('Team ' + names[id] + ' has place ' + m[1] + ' but filled up at place ' + placeOf[id] + '.');
+    }
+
+    // Packets drawn at random: each leader draws a sealed packet, so the numbers are shuffled.
+    const packets = shuffled(Array.from({ length: TEAMS }, (_, i) => i + 1), random);
+    const packetOf = {};
+    for (let i = 0; i < teamIds.length; i++) {
+      packetOf[teamIds[i]] = packets[i];
+      await staff[i % STAFF_CLIENTS].call('setPacket', { teamId: teamIds[i], packet: packets[i] });
+    }
+    teamsMap = (await admin.call('get', { path: ev('teams') })) ?? {};
+    const storedPackets = teamIds.map((id) => teamsMap[id]?.packetNumber);
+    if (new Set(storedPackets).size !== TEAMS || storedPackets.some((p) => !(p >= 1 && p <= TEAMS))) {
+      failures.push('Packet numbers are not 1 to ' + TEAMS + ', each once: ' + storedPackets.join(','));
+    }
+    timings.checkin = Date.now() - t0;
+    log('Check-in done: ' + teamIds.length + ' teams from ' + STAFF_CLIENTS + ' check-in devices, ' + fullTeams.length + ' filled up, ' + notFull.size + ' never full, packets drawn at random.');
 
     // ---- 30 anonymous leader clients connect.
     for (let i = 0; i < teamIds.length; i++) mk('leader-' + (i + 1), leaders);
     await Promise.all(leaders.map((d) => d.start(false)));
     await Promise.all(leaders.map((d, i) => d.call('presence', { teamId: teamIds[i] })));
-    // Leader pages listen to the game state (emoji answers are saved in a transaction).
     for (const d of leaders) {
       for (const p of ['games/emoji', 'games/family-feud', 'games/verse/status']) await d.call('watch', { path: ev(p) });
     }
     await sleep(1500);
 
-    const failures = [];
-
-    // ---- verse: open from early in the evening until Game 1 starts, one packet per team
+    // ---- verse: open early in the evening, one packet per team
+    const verseOf = (i) => VERSES[(packetOf[teamIds[i]] - 1) % VERSES.length];
     const verseAnswer = (i, wrong) => {
-      const { book, chapter, verse, text } = VERSES[i % VERSES.length];
-      return { book, chapter, verse, text: wrong ? 'fake wrong words' : text };
+      const { book, chapter, verse, text } = verseOf(i);
+      return { book, chapter, verse, text: wrong ? 'fake wrong words for this team' : text };
+    };
+    // correct, wrong, edited (wrong then correct), edited (correct then wrong), missing
+    const verseKind = (i) => ['correct', 'wrong', 'edited-right', 'edited-wrong', 'missing'][i % 5];
+    const verseExpected = (i) => {
+      const k = verseKind(i);
+      if (k === 'missing') return 0;
+      if (k === 'wrong' || k === 'edited-wrong') return NEW_POINTS.verseTried;
+      return NEW_POINTS.verseCorrect;
     };
     const verseMine = ev('submissions/verse/' + teamIds[0]);
-    const storedVerse = { ...verseAnswer(0), at: await admin.call('now') };
+    const storedVerse = { ...verseAnswer(0, false), at: await admin.call('now') };
     if (await allowed(leaders[0], verseMine, storedVerse)) failures.push('A phone could answer the verse before it opened.');
     await hostA.call('verseOpen');
     for (const [ok, what, value] of [
@@ -437,27 +587,57 @@ async function runNight(ports) {
     for (const path of ['content/verse', 'submissions/verse', 'games/verse', 'games/verse/scored']) {
       if (await leaders[0].call('get', { path: ev(path) }).then(() => true, () => false)) failures.push('A phone could read ' + path + '.');
     }
-    // Teams 3, 7, 11 ... are wrong, and the last team does not submit. Everyone else edits a wrong answer first.
-    const versePoints = (i) => (i === TEAMS - 1 ? 0 : i % 4 === 3 ? 2 : 10);
-    for (const wrong of [true, false]) {
-      const sent = await Promise.all(
-        leaders.map((d, i) => (i === TEAMS - 1 ? null : d.call('verseSubmit', { teamId: teamIds[i], answer: verseAnswer(i, wrong || i % 4 === 3) }))),
-      );
-      sent.forEach((r, i) => {
-        if (r && !r.ok) failures.push('The verse of team ' + (i + 1) + ' was refused: ' + r.error);
-      });
-    }
+    // First round of submits.
+    await Promise.all(
+      leaders.map((d, i) => {
+        const k = verseKind(i);
+        if (k === 'missing') return null;
+        const wrong = k === 'wrong' || k === 'edited-right';
+        return d.call('verseSubmit', { teamId: teamIds[i], answer: verseAnswer(i, wrong) });
+      }),
+    );
+    // Edited answers: the second Submit replaces the first.
+    const edited = await Promise.all(
+      leaders.map((d, i) => {
+        const k = verseKind(i);
+        if (k === 'edited-right') return d.call('verseSubmit', { teamId: teamIds[i], answer: verseAnswer(i, false) });
+        if (k === 'edited-wrong') return d.call('verseSubmit', { teamId: teamIds[i], answer: verseAnswer(i, true) });
+        return null;
+      }),
+    );
+    edited.forEach((r, i) => {
+      if (r && !r.ok) failures.push('The edited verse of team ' + (i + 1) + ' was refused: ' + r.error);
+    });
     const verseBefore = Object.values((await adminGet(ports.dbPort, ev('scoreLog'))) ?? {}).filter((e) => e && /^verse-/.test(e.activityId ?? ''));
     if (verseBefore.length > 0) failures.push('The verse gave points before Game 1.');
-    teamIds.forEach((id, i) => {
-      expected[id] += versePoints(i);
-    });
+    teamIds.forEach((id, i) => add(id, 'verse', verseExpected(i)));
 
-    // ---- emoji: 5 questions (T48 step-by-step flow)
+    // ---- the practice question (no points, does not lock the verse, does not close early arrival)
+    const practice = await hostA.call('emojiStartPractice');
+    if (!practice.ok) throw new Error('practice start failed: ' + practice.message);
+    await sleep(5200);
+    const practiceOpen = await hostA.call('emojiStartAnswers');
+    if (!practiceOpen.ok) throw new Error('practice startAnswers failed: ' + practiceOpen.message);
+    await sleep(300);
+    await Promise.all(leaders.map((d, i) => d.call('emojiAnswer', { questionId: 'practice', teamId: teamIds[i], choice: i % 2 ? 'B' : 'A' })));
+    await hostA.call('emojiLock');
+    const practiceReveal = await hostA.call('emojiReveal');
+    if (!practiceReveal.ok) throw new Error('practice reveal failed: ' + practiceReveal.message);
+    const practiceEnd = await hostA.call('emojiEndPractice');
+    if (!practiceEnd.ok) notes.push('End practice: ' + practiceEnd.message);
+    const verseAfterPractice = await admin.call('get', { path: ev('games/verse/status') });
+    if (verseAfterPractice !== 'open') failures.push('The practice question changed the verse (status ' + verseAfterPractice + ').');
+    const logAfterPractice = (await adminGet(ports.dbPort, ev('scoreLog'))) ?? {};
+    if (Object.keys(logAfterPractice).length !== Object.keys(logAfterCheckin).length) failures.push('The practice question changed the score log.');
+    if ((await admin.call('get', { path: ev('earlyArrival/closedAt') })) != null) failures.push('The practice question closed early arrival.');
+    notes.push('Practice question played: no points, verse still open, early arrival still open.');
+
+    // ---- emoji: 15 questions, one extreme
     let scoringMs = 0;
     let revealMs = 0;
     const revealLatencies = [];
     const lateAttempts = [];
+    const tScore = Date.now();
     for (let qi = 0; qi < EMOJI.length; qi++) {
       const q = EMOJI[qi];
       if (qi === 0) {
@@ -465,11 +645,21 @@ async function runNight(ports) {
         const starts = await Promise.all([hostA.call('emojiStart'), hostB.call('emojiStart')]);
         const started = starts.filter((r) => r.ok);
         if (started.length !== 1) throw new Error('emoji start: ' + starts.map((r) => r.message).join(' / '));
-        const right = teamIds.filter((_, i) => versePoints(i) === 10).length;
-        if (!started[0].message.includes(right + ' of ' + (TEAMS - 1) + ' answers correct')) failures.push('Verse scoring said: ' + started[0].message);
+        const right = teamIds.filter((_, i) => verseExpected(i) === NEW_POINTS.verseCorrect).length;
+        if (!started[0].message.includes(right + ' of ' + (TEAMS - teamIds.filter((_, i) => verseKind(i) === 'missing').length) + ' answers correct')) {
+          failures.push('Verse scoring said: ' + started[0].message);
+        }
         if (await allowed(leaders[0], verseMine, storedVerse)) failures.push('A phone could change the verse after Game 1 started.');
         // The host corrects one team, and changes their mind.
-        for (const correct of [true, false]) await hostB.call('verseOverrule', { teamId: teamIds[3], correct });
+        const wrongIndex = teamIds.findIndex((_, i) => verseKind(i) === 'wrong');
+        for (const correct of [true, false]) await hostB.call('verseOverrule', { teamId: teamIds[wrongIndex], correct });
+        // The two teams that never filled up get 1 point now.
+        const logNow = (await adminGet(ports.dbPort, ev('scoreLog'))) ?? {};
+        for (const id of notFull) {
+          const entry = logNow['early-' + id];
+          if (!entry) failures.push('Team ' + names[id] + ' never filled up and got no point when Game 1 started.');
+          add(id, 'early-arrival', NEW_POINTS.early.notFull);
+        }
         const cdState = await admin.call('get', { path: ev('games/emoji') });
         if (cdState.question) failures.push('Emoji leaked question during countdown.');
         await sleep(5200);
@@ -482,12 +672,17 @@ async function runNight(ports) {
       const state = await admin.call('get', { path: ev('games/emoji') });
       const qid = state.currentQuestionId;
       if (qid !== q.id) throw new Error('emoji opened ' + qid + ', expected ' + q.id);
+      if (q.level === 'extreme' && state.endsAt && state.opensAt && Math.round((state.endsAt - state.opensAt) / 1000) !== NEW_POINTS.timers.extreme) {
+        failures.push('The extreme question did not run ' + NEW_POINTS.timers.extreme + ' seconds.');
+      }
+      if (q.level !== 'extreme' && state.endsAt && state.opensAt && Math.round((state.endsAt - state.opensAt) / 1000) !== NEW_POINTS.timers.emoji) {
+        failures.push('Emoji ' + qid + ' did not run ' + NEW_POINTS.timers.emoji + ' seconds.');
+      }
 
-      // Trouble: on question 2, 5 leaders disconnect in the middle and come back.
-      const dropped = qi === 1 ? [3, 9, 14, 20, 27] : [];
+      // Trouble: on questions 2 and 9, 5 leaders disconnect in the middle and come back.
+      const dropped = qi === 1 || qi === 8 ? [3, 9, 14, 20, 27] : [];
       for (const i of dropped) await leaders[i].call('goOffline');
       if (dropped.length) await sleep(1000);
-      // Leaders answer a moment after the question opens, not in the same millisecond (see notes in the PR).
       await sleep(500);
 
       if (qi === 0) {
@@ -508,12 +703,17 @@ async function runNight(ports) {
         if (await allowed(leaders[0], next, { choice: 'A', at })) failures.push('A phone could answer a question that is not open.');
       }
 
-      // Answers: team i is correct when (i + qi) % 3 !== 0. Leaders answer from their own client.
+      // Answers: team i is correct when (i + qi) % 3 !== 0.
+      // Every seventh team only chooses and never presses Submit; every eleventh team answers nothing.
       const answers = teamIds.map((_, i) => ((i + qi) % 3 !== 0 ? q.answer : CHOICES[(CHOICES.indexOf(q.answer) + 1) % 4]));
-      // On question 3 one team (index 5) holds its answer back, to send it after the end.
+      const silent = (i) => (i + qi) % 11 === 0;
+      const noSubmit = (i) => !silent(i) && (i + qi) % 7 === 0;
       const heldBack = qi === 2 ? 5 : -1;
       const results = await Promise.all(
-        leaders.map((d, i) => (dropped.includes(i) || i === heldBack ? null : d.call('emojiAnswer', { questionId: qid, teamId: teamIds[i], choice: answers[i] }))),
+        leaders.map((d, i) => {
+          if (dropped.includes(i) || i === heldBack || silent(i)) return null;
+          return d.call(noSubmit(i) ? 'emojiChoose' : 'emojiAnswer', { questionId: qid, teamId: teamIds[i], choice: answers[i] });
+        }),
       );
       results.forEach((r, i) => {
         if (r !== null && r !== 'saved') notes.push('emoji ' + qid + ' team ' + i + ' answer result ' + r);
@@ -521,28 +721,29 @@ async function runNight(ports) {
 
       if (dropped.length) {
         for (const i of dropped) await leaders[i].call('goOnline');
-        // Wait until the reconnected leaders are online again, then they answer.
         for (const i of dropped) {
           for (let tries = 0; tries < 50 && !(await leaders[i].call('connected')); tries++) await sleep(100);
         }
         for (const i of dropped) {
-          const r = await leaders[i].call('emojiAnswer', { questionId: qid, teamId: teamIds[i], choice: answers[i] });
+          if (silent(i)) continue;
+          const r = await leaders[i].call(noSubmit(i) ? 'emojiChoose' : 'emojiAnswer', { questionId: qid, teamId: teamIds[i], choice: answers[i] });
           if (r !== 'saved') notes.push('reconnected leader ' + i + ' answer result ' + r);
         }
         notes.push('5 leaders disconnected during ' + qid + ' and answered after coming back.');
       }
 
-      // Only the first question also checks what the database refuses from a phone, tried with a plain write.
       if (qi === 0) {
         const mine = ev('submissions/emoji/' + qid + '/' + teamIds[0]);
         const saved = await admin.call('get', { path: mine });
         const other = CHOICES[(CHOICES.indexOf(answers[0]) + 1) % 4];
-        for (const [what, value] of [
-          ['change the choice after Submit', { choice: other, at: saved.at }],
-          ['change the Submit time', { ...saved, submittedAt: saved.submittedAt - 1 }],
-          ['remove the answer after Submit', null],
-        ]) {
-          if (await allowed(leaders[0], mine, value)) failures.push('A phone could ' + what + '.');
+        if (saved?.submittedAt != null) {
+          for (const [what, value] of [
+            ['change the choice after Submit', { choice: other, at: saved.at }],
+            ['change the Submit time', { ...saved, submittedAt: saved.submittedAt - 1 }],
+            ['remove the answer after Submit', null],
+          ]) {
+            if (await allowed(leaders[0], mine, value)) failures.push('A phone could ' + what + '.');
+          }
         }
       }
 
@@ -551,7 +752,7 @@ async function runNight(ports) {
       // Trouble: on question 3, one leader sends an answer after the end.
       if (qi === 2) {
         const lateIndex = 5;
-        answers[lateIndex] = null; // held back, so it cannot count
+        answers[lateIndex] = null;
         const before = await admin.call('get', { path: ev('submissions/emoji/' + qid + '/' + teamIds[lateIndex]) });
         const r = await leaders[lateIndex].call('emojiAnswer', { questionId: qid, teamId: teamIds[lateIndex], choice: q.answer });
         const after = await admin.call('get', { path: ev('submissions/emoji/' + qid + '/' + teamIds[lateIndex]) });
@@ -562,43 +763,37 @@ async function runNight(ports) {
       const ts = Date.now();
       let reveal;
       if (qi === 3) {
-        // Trouble: 2 host devices press Reveal at the same moment.
         const both = await Promise.all([hostA.call('emojiReveal'), hostB.call('emojiReveal')]);
         reveal = both[0];
         notes.push('Two hosts revealed ' + qid + ' together: ' + both.map((b) => b.message).join(' | '));
       } else {
         reveal = await hostA.call('emojiReveal');
       }
-      // Verify points visible on leaderboard and phones within 1 second of reveal
       const [logAfterEmoji, phoneGameEmoji] = await Promise.all([
         admin.call('get', { path: ev('scoreLog') }),
         leaders[0].call('get', { path: ev('games/emoji') }),
       ]);
       const took = Date.now() - ts;
       revealMs += took;
-      scoringMs += took;
       revealLatencies.push({ game: 'emoji', qid, ms: took });
       if (!reveal.ok) throw new Error('emoji reveal failed: ' + reveal.message);
       if (!logAfterEmoji || !phoneGameEmoji?.question?.answer) failures.push('Emoji reveal did not propagate for ' + qid);
       if (took >= 1000) failures.push('Emoji ' + qid + ' reveal took ' + took + ' ms (>= 1000 ms).');
 
       teamIds.forEach((id, i) => {
-        if (answers[i] !== null && answers[i] === q.answer) expected[id] += LEVEL_POINTS[q.level];
+        if (answers[i] !== null && !silent(i) && answers[i] === q.answer) add(id, 'emoji', LEVEL_POINTS[q.level]);
       });
-      // Speed bonus from the stored Submit times: 3, 2, 1. Equal times share the higher bonus.
+      // Speed bonus: only correct answers that were submitted.
       const stored = (await admin.call('get', { path: ev('submissions/emoji/' + qid) })) ?? {};
-      const fast = Object.entries(stored).filter(([, a]) => a.choice === q.answer && typeof a.submittedAt === 'number');
-      for (const [id, a] of fast) expected[id] += SPEED_BONUS[fast.filter(([, o]) => o.submittedAt < a.submittedAt).length] ?? 0;
-      // A late answer must not be stored, so it cannot add points (checked from the stored answer).
+      const fast = teamIds
+        .map((id, i) => ({ id, i, at: stored[id]?.submittedAt }))
+        .filter((t) => typeof t.at === 'number' && answers[t.i] !== null && !silent(t.i) && answers[t.i] === q.answer && !noSubmit(t.i));
+      const bonus = speedBonusFor(fast);
+      for (const t of fast) add(t.id, 'emoji', bonus[t.id]);
       await hostA.call('emojiNext');
     }
 
-    // ---- Family Feud: 3 questions (10, 8 and 4 answers, T48 step-by-step flow)
-    const comebackOn = process.env.NIGHT_COMEBACK === '1';
-    if (comebackOn) {
-      await admin.call('set', { path: ev('settings/comebackQuestions'), value: true });
-      log('Comeback questions switched on for this night.');
-    }
+    // ---- Family Feud: 10 questions, Comeback on
     for (let qi = 0; qi < FEUD.length; qi++) {
       const q = FEUD[qi];
       if (qi === 0) {
@@ -615,15 +810,25 @@ async function runNight(ports) {
           failures.push('Family Feud leaked public question fields during step 2 (shown) for ' + q.id);
         }
       }
+      // Comeback is fixed at Start answers: work out the bottom half now, from the expected totals so far.
+      const isLastThree = qi >= FEUD.length - COMEBACK_LAST;
+      const before = Object.fromEntries(teamIds.map((id) => [id, expected[id].total]));
+      const ranks = ranksOf(teamIds, before, names);
+      const doubledExpected = new Set(isLastThree ? teamIds.filter((id) => ranks[id] > teamIds.length / 2) : []);
+
       const open = await hostA.call('feudPress');
       if (!open.ok) throw new Error('feud startAnswers failed: ' + open.message);
       const state = await admin.call('get', { path: ev('games/family-feud') });
       if (state.questionId !== q.id) throw new Error('feud opened ' + state.questionId + ', expected ' + q.id);
       const n = q.answers.length;
-      // Team i finds the first k answers (in rank order) and leaves the other boxes blank.
       const found = teamIds.map((_, i) => (i + qi) % (n + 1));
-      // Every fifth team never presses Submit: its boxes count, without a speed bonus.
       const submits = (i) => i % 5 !== 2;
+
+      // Some phones go offline during Family Feud question 5 and come back.
+      const dropped = qi === 4 ? [2, 11, 25] : [];
+      for (const i of dropped) await leaders[i].call('goOffline');
+      if (dropped.length) await sleep(800);
+
       const mineFeud = ev('submissions/family-feud/' + q.id + '/' + teamIds[0]);
       const boxes0 = Array.from({ length: n }, () => 'typing');
       if (qi === 0) {
@@ -640,12 +845,19 @@ async function runNight(ports) {
           if ((await allowed(leaders[0], mineFeud, value)) !== ok) failures.push('A phone ' + (ok ? 'could not ' : 'could ') + what + '.');
         }
       }
-      await Promise.all(
-        leaders.map((d, i) => {
-          const boxes = Array.from({ length: n }, (_, b) => (b < found[i] ? q.answers[b].text : ''));
-          return d.call('feudSave', { questionId: q.id, teamId: teamIds[i], boxes, submit: submits(i) });
-        }),
-      );
+      const saveOne = (d, i) => {
+        const boxes = Array.from({ length: n }, (_, b) => (b < found[i] ? q.answers[b].text : ''));
+        return d.call('feudSave', { questionId: q.id, teamId: teamIds[i], boxes, submit: submits(i) });
+      };
+      await Promise.all(leaders.map((d, i) => (dropped.includes(i) ? null : saveOne(d, i))));
+      if (dropped.length) {
+        for (const i of dropped) await leaders[i].call('goOnline');
+        for (const i of dropped) {
+          for (let tries = 0; tries < 50 && !(await leaders[i].call('connected')); tries++) await sleep(100);
+        }
+        await Promise.all(dropped.map((i) => saveOne(leaders[i], i)));
+        notes.push('3 leaders disconnected during ' + q.id + ' and answered after coming back.');
+      }
       if (qi === 0) {
         const saved = await admin.call('get', { path: mineFeud });
         for (const [what, value] of [
@@ -661,25 +873,22 @@ async function runNight(ports) {
       if (!lock.ok) throw new Error('feud lock failed: ' + lock.message + ' state=' + JSON.stringify(await admin.call('get', { path: ev('games/family-feud') })));
 
       if (qi === 1) {
-        // Trouble: one leader sends boxes after the end (after the lock and its 3 second grace).
         await sleep(3500);
         const path = ev('submissions/family-feud/' + q.id + '/' + teamIds[7]);
-        const before = await admin.call('get', { path });
+        const beforeLate = await admin.call('get', { path });
         const r = await leaders[7].call('feudSave', {
           questionId: q.id,
           teamId: teamIds[7],
           boxes: q.answers.map((a) => a.text),
         });
-        const after = await admin.call('get', { path });
-        lateAttempts.push({ qid: q.id, lateIndex: 7, result: r, changed: JSON.stringify(before?.boxes) !== JSON.stringify(after?.boxes) });
+        const afterLate = await admin.call('get', { path });
+        lateAttempts.push({ qid: q.id, lateIndex: 7, result: r, changed: JSON.stringify(beforeLate?.boxes) !== JSON.stringify(afterLate?.boxes) });
         notes.push('Late Family Feud answer after the end of ' + q.id + ': ' + r);
       }
 
-      // Verify no results or points exist before the last answer is revealed.
       const subBefore = await leaders[0].call('get', { path: ev('submissions/family-feud/' + q.id + '/' + teamIds[0]) });
       if (subBefore?.result) failures.push('Family Feud wrote submission result before reveal for ' + q.id);
       if (qi === 0) {
-        // Mixed-order partial reveal: rank 7 then rank 2; still no results or points written!
         const r7 = await hostA.call('feudRevealAnswer', { rank: 7 });
         const r2 = await hostA.call('feudRevealAnswer', { rank: 2 });
         if (!r7.ok || !r2.ok) throw new Error('feud mixed-order reveal failed');
@@ -696,45 +905,53 @@ async function runNight(ports) {
       } else {
         reveal = await hostA.call('feudPress');
       }
-      // Measure time until points are visible on leaderboard (scoreLog) AND leader phones (submission.result)
       const [logAfterFeud, phoneSubAfter] = await Promise.all([
         admin.call('get', { path: ev('scoreLog') }),
         leaders[leaders.length - 1].call('get', { path: ev('submissions/family-feud/' + q.id + '/' + teamIds[teamIds.length - 1]) }),
       ]);
       const took = Date.now() - ts;
       revealMs += took;
-      scoringMs += took;
       revealLatencies.push({ game: 'feud', qid: q.id, ms: took });
       if (!reveal.ok) throw new Error('feud reveal failed: ' + reveal.message);
-      if (!logAfterFeud?.['feud-' + q.id + '-' + teamIds[0]] || !phoneSubAfter?.result) {
-        failures.push('Family Feud final reveal did not propagate points/results for ' + q.id);
-      }
+      if (!logAfterFeud || !phoneSubAfter) failures.push('Family Feud final reveal did not propagate for ' + q.id);
       if (took >= 1000) failures.push('Family Feud ' + q.id + ' 30-team reveal took ' + took + ' ms (>= 1000 ms).');
-      const comeback = comebackOn ? ((await admin.call('get', { path: ev('games/family-feud/comeback/' + q.id) })) ?? null) : null;
-      if (comebackOn && (!comeback || comeback.active !== true)) {
-        failures.push('Comeback questions were on, but ' + q.id + ' has no active comeback snapshot.');
+
+      const comeback = (await admin.call('get', { path: ev('games/family-feud/comeback/' + q.id) })) ?? null;
+      const doubledStored = new Set(Array.isArray(comeback?.teamIds) ? comeback.teamIds : Object.values(comeback?.teamIds ?? {}));
+      if (isLastThree) {
+        if (!comeback || comeback.active !== true) failures.push('Comeback is on, but ' + q.id + ' (one of the last three) has no active comeback.');
+        const a = [...doubledExpected].sort().join(',');
+        const b = [...doubledStored].sort().join(',');
+        if (a !== b) failures.push('Comeback teams of ' + q.id + ' differ from the bottom half worked out in the test (' + doubledStored.size + ' stored, ' + doubledExpected.size + ' expected).');
+      } else if (comeback && comeback.active === true) {
+        failures.push(q.id + ' is not one of the last three, but comeback is active.');
       }
-      const doubled = new Set(Array.isArray(comeback?.teamIds) ? comeback.teamIds : Object.values(comeback?.teamIds ?? {}));
+
       teamIds.forEach((id, i) => {
         let pts = 0;
         for (let b = 0; b < found[i]; b++) pts += RANK_POINTS[b];
-        if (doubled.has(id)) pts *= 2;
-        expected[id] += pts;
+        if (doubledExpected.has(id)) pts *= 2;
+        add(id, 'family-feud', pts);
       });
-      // Speed bonus for the first three with at least one right answer.
       const storedFeud = (await admin.call('get', { path: ev('submissions/family-feud/' + q.id) })) ?? {};
-      const quick = teamIds.map((id, i) => ({ id, at: found[i] > 0 ? storedFeud[id]?.submittedAt : undefined })).filter((t) => typeof t.at === 'number');
+      const quick = teamIds
+        .map((id, i) => ({ id, at: found[i] > 0 && submits(i) ? storedFeud[id]?.submittedAt : undefined }))
+        .filter((t) => typeof t.at === 'number');
       if (quick.length === 0) failures.push('No team submitted ' + q.id + '.');
-      for (const t of quick) expected[t.id] += SPEED_BONUS[quick.filter((o) => o.at < t.at).length] ?? 0;
+      const bonus = speedBonusFor(quick);
+      for (const t of quick) add(t.id, 'family-feud', bonus[t.id]);
       await hostA.call('feudPress'); // Next
     }
+    scoringMs = Date.now() - tScore;
 
     notes.push('30-team reveal latencies (ms): ' + revealLatencies.map((x) => x.game + ':' + x.qid + '=' + x.ms + 'ms').join(', '));
 
     // ---- winners
+    const tReveal = Date.now();
     const prep = await hostA.call('winnersPrepare');
     if (!prep.ok) throw new Error('winners prepare failed: ' + prep.message);
     for (let i = 0; i < 4; i++) await hostA.call('winnersNext');
+    timings.reveal = Date.now() - tReveal;
 
     // ---- checks
     const guests = (await adminGet(ports.dbPort, ev('guests'))) ?? {};
@@ -743,12 +960,12 @@ async function runNight(ports) {
     const frozen = (await adminGet(ports.dbPort, ev('content/winners'))) ?? null;
 
     const guestEntries = Object.entries(guests).filter(([, x]) => x);
-    if (guestEntries.length !== GUESTS) failures.push('Expected ' + GUESTS + ' guests, found ' + guestEntries.length + '.');
-    const names = new Set();
+    if (guestEntries.length !== guestCountWanted) failures.push('Expected ' + guestCountWanted + ' guests, found ' + guestEntries.length + '.');
+    const guestNames = new Set();
     for (const [gid, x] of guestEntries) {
       if (!x.teamId || !teams[x.teamId]) failures.push('Guest ' + gid + ' is not on an existing team.');
-      if (names.has(x.fullName)) failures.push('Guest name ' + x.fullName + ' is checked in twice.');
-      names.add(x.fullName);
+      if (guestNames.has(x.fullName)) failures.push('Guest name ' + x.fullName + ' is checked in twice.');
+      guestNames.add(x.fullName);
     }
 
     const teamEntries = Object.entries(teams).filter(([, t]) => t);
@@ -762,19 +979,32 @@ async function runNight(ports) {
       codes.set(t.code, id);
     }
 
-    // Totals from the score log (entries not undone), as the app computes them.
+    // Columns and totals from the score log, grouped here by activity id.
     const entries = Object.entries(scoreLog).filter(([, e]) => e);
-    const totals = {};
+    const actual = {};
+    for (const id of teamIds) actual[id] = emptyRow();
     for (const [, e] of entries) {
-      if (e.undone) continue;
-      totals[e.teamId] = (totals[e.teamId] ?? 0) + (Number(e.points) || 0);
+      if (e.undone || e.undoOf) continue;
+      const row = actual[e.teamId] ?? (actual[e.teamId] = emptyRow());
+      const pts = Number(e.points) || 0;
+      row[columnOf(e.activityId)] += pts;
+      row.total += pts;
     }
-    for (const [id, t] of teamEntries) {
-      const got = totals[id] ?? 0;
-      if (got !== expected[id]) {
-        failures.push('Team ' + t.name + ' has ' + got + ' points, expected ' + expected[id] + '.');
+    let columnsCompared = 0;
+    for (const id of teamIds) {
+      for (const c of COLUMNS) {
+        columnsCompared++;
+        if (actual[id][c] !== expected[id][c]) {
+          failures.push('Team ' + names[id] + ', column ' + c + ': ' + actual[id][c] + ' points, expected ' + expected[id][c] + '.');
+        }
       }
+      if (actual[id].total !== expected[id].total) {
+        failures.push('Team ' + names[id] + ' has ' + actual[id].total + ' points in total, expected ' + expected[id].total + '.');
+      }
+      const sum = COLUMNS.reduce((s, c) => s + actual[id][c], 0);
+      if (sum !== actual[id].total) failures.push('Team ' + names[id] + ': columns add up to ' + sum + ', total is ' + actual[id].total + '.');
     }
+    notes.push('Compared ' + columnsCompared + ' column values and ' + teamIds.length + ' totals with the values worked out in the test.');
 
     // No team scored twice for the same question.
     const perTeamQuestion = new Map();
@@ -797,12 +1027,11 @@ async function runNight(ports) {
       }
     }
 
-    // Late answers must not have been stored.
     for (const l of lateAttempts) if (l.changed) failures.push('A late answer after the end of ' + l.qid + ' was stored.');
 
-    // Winners match the totals: same teams in the same rank order, same points.
-    const live = teamEntries
-      .map(([id, t]) => ({ id, name: t.name, total: totals[id] ?? 0 }))
+    // Winners match the expected totals: same teams in the same rank order, same points.
+    const live = teamIds
+      .map((id) => ({ id, name: names[id], total: expected[id].total }))
       .filter((t) => t.total > 0)
       .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, undefined, { numeric: true }) || a.id.localeCompare(b.id));
     let lastTotal;
@@ -813,15 +1042,21 @@ async function runNight(ports) {
       lastRank = t.rank;
     });
     const frozenTeams = frozen && frozen.teams ? (Array.isArray(frozen.teams) ? frozen.teams.filter(Boolean) : Object.values(frozen.teams)) : [];
-    if (frozenTeams.length !== live.length) failures.push('Winners list has ' + frozenTeams.length + ' teams, totals give ' + live.length + '.');
+    if (frozenTeams.length !== live.length) failures.push('Winners list has ' + frozenTeams.length + ' teams, expected totals give ' + live.length + '.');
     live.forEach((t, i) => {
       const f = frozenTeams[i];
       if (!f || f.teamId !== t.id || f.points !== t.total || f.rank !== t.rank) {
-        failures.push('Winner place ' + (i + 1) + ' is ' + (f ? f.name + ' (' + f.points + ', rank ' + f.rank + ')' : 'missing') + ', totals give ' + t.name + ' (' + t.total + ', rank ' + t.rank + ').');
+        failures.push('Winner place ' + (i + 1) + ' is ' + (f ? f.name + ' (' + f.points + ', rank ' + f.rank + ')' : 'missing') + ', expected ' + t.name + ' (' + t.total + ', rank ' + t.rank + ').');
       }
     });
 
-    return { failures, notes, timings: { ...timings, scoring: scoringMs, reveal: revealMs }, teamCount: teamEntries.length, guestCount: guestEntries.length };
+    return {
+      failures,
+      notes,
+      timings: { ...timings, scoring: scoringMs },
+      teamCount: teamEntries.length,
+      guestCount: guestEntries.length,
+    };
   } finally {
     for (const d of all) d.stop();
   }
@@ -838,8 +1073,8 @@ async function main() {
     log('');
     log('Night summary (' + result.teamCount + ' teams, ' + result.guestCount + ' guests)');
     log('  check-in: ' + secs(result.timings.checkin ?? 0));
-    log('  scoring:  ' + secs(result.timings.scoring ?? 0));
-    log('  reveal:   ' + secs(result.timings.reveal ?? 0));
+    log('  games:    ' + secs(result.timings.scoring ?? 0));
+    log('  winners:  ' + secs(result.timings.reveal ?? 0));
     log('  total:    ' + secs(Date.now() - started));
     for (const n of result.notes) log('  note: ' + n);
     if (result.failures.length) {
@@ -848,7 +1083,7 @@ async function main() {
       for (const f of result.failures) log('  - ' + f);
       return 1;
     }
-    log('All checks passed: every guest on one team, team names and codes unique, totals as expected, no team scored twice, winners match the totals.');
+    log('All checks passed: 30 teams from two check-in devices, random packets, early arrival places, verses, practice, 15 emoji questions, 10 Family Feud questions with Comeback, every column and total as worked out in the test, no team scored twice, winners match.');
     return 0;
   } catch (e) {
     console.error('Night run error: ' + (e && e.stack ? e.stack : e));

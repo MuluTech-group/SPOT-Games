@@ -273,7 +273,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Expected: 30 teams are created with made-up "Test Team" members and a leader each. A double tap does not add twice.
     - Result: PASS / FAIL
 58. Switch Play along on and run an emoji question and a Family Feud question.
-    - Expected: The pretend teams answer after a random delay. The host only presses buttons. The page shows "X of N teams answered".
+    - Expected: The pretend teams answer after a random delay. The host only presses buttons. The page shows "X of N teams submitted" (only teams that pressed Submit count). Pretend teams get a team number and a packet number, fill up with 10 members and get early arrival points for their place, and press Submit in Emoji and Family Feud.
     - Result: PASS / FAIL
 59. Check by reading the code (or the automated test, if there is one) that `/host/rehearsal` shows "Not available" and writes nothing when the event id is production. Do not open it on production.
     - Expected: The code refuses production. Mark PASS only when you have read it.
@@ -324,7 +324,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 ## 21b. Ready for tonight (`/host/ready`)
 
 69. Open `/host/ready` (staff PIN), read the "Before guests arrive" and "During the event" checks, then press "Check again".
-    - Expected: each check shows a clear status and the page shows a summary and a "Last checked" time. Pressing "Check again" refreshes the checks. "Back to Host" returns to `/host`. Nothing on this page changes scores or event data.
+    - Expected: each check shows a clear status and the page shows a summary and a "Last checked" time. The page checks the new rules: "Unscramble the verse" is green only with 10 verses (red with fewer or more); "Packet numbers" is green when every team with a leader has a packet number and red when one is missing; "New points loaded" is green when the new points are loaded and red when a point value is old; "Timers of 30 and 60 seconds" is green when emoji is 30 and extreme emoji is 60, and red otherwise; "Comeback questions" says whether Comeback is on or off. Pressing "Check again" refreshes the checks. "Back to Host" returns to `/host`. Nothing on this page changes scores or event data.
     - Result: PASS / FAIL
 
 ## 22. Full rehearsal of the night
@@ -415,7 +415,7 @@ Use made-up questions, facts and team names only.
 
 Use made-up questions, answers and team names only.
 
-82. Open `/screen` at 1280x720 and 1920x1080 while each game is open: Emoji Bible Puzzles (6 emojis, 4 long choices, open and revealed), Family Feud (10 answers, open and revealed) and Scrambled verse.
+82. Open `/screen` at 1280x720 and 1920x1080 while each game is open: Emoji Bible Puzzles (6 emojis, 4 long choices, open and revealed), Family Feud (10 answers, open and revealed) and Unscramble the verse.
     - Expected: The game takes about 72% of the width on the left and the side leaderboard takes about 28% on the right. Nothing is cut off, covered or scrolling; the corner logo, timer and offline badge stay clear; side leaderboard text is at least 20px tall at 1280x720. The leaderboard, Welcome, Blank and winners views stay full width, and `?view=screen` pages stay full width without the side panel.
     - Result: PASS / FAIL
 83. Check the side leaderboard with 6, 15, 16 and 30 teams.
@@ -431,7 +431,7 @@ Use made-up questions, answers and team names only.
 86. Hide scores on `/host` while a game is on `/screen`.
     - Expected: The side leaderboard shows "Scores are hidden until the winners are announced" and lists teams in wristband color order with no points in either column (this game and Total), no ranks and no score-based order.
     - Result: PASS / FAIL
-88. Check the "this game" and Total columns during each game. With fake data, give teams points from different games: emoji level points and the emoji speed bonus, Family Feud points and the Family Feud speed bonus, verse points (verse packets, or the older verse approvals and wrong order penalty), early arrival and a manual adjustment. Then undo one entry of the game on screen. Open `/screen` while the emoji game, Family Feud and the scrambled verse are on screen, one after the other.
+88. Check the "this game" and Total columns during each game. With fake data, give teams points from different games: emoji level points and the emoji speed bonus, Family Feud points and the Family Feud speed bonus, verse points (10 for correct, 2 for submitted but wrong, 0 for nothing submitted), early arrival and a manual adjustment. Then undo one entry of the game on screen. Open `/screen` while the emoji game, Family Feud and Unscramble the verse are on screen, one after the other.
     - Expected: The header of the middle column reads "Emoji", "Feud" or "Verse" for the game on screen. The middle column shows only that team's points from that game, including its speed bonus, and Total shows all of the team's points. The undone entry counts in neither column. Early arrival and manual adjustments count only in Total.
     - Result: PASS / FAIL
 87. Toggle "Show leaderboard beside the game" off and back on inside the Big screen control on `/host`.
@@ -481,7 +481,7 @@ Run locally with `npm run test:e2e` (needs Java for the Firebase emulators and `
 | Check-in: a group of 5, a new team, the QR link opens the team page, a second scan | covered by e2e (`tests/e2e/checkin.spec.ts`) |
 | Emoji: start, countdown, shown, answers, lock, reveal, points, next question | covered by e2e (`tests/e2e/emoji.spec.ts`) |
 | Family Feud: same steps, answers revealed in a mixed order | covered by e2e (`tests/e2e/family-feud.spec.ts`) |
-| Scrambled verse: open, submit with book, chapter and verse, locked and scored when Game 1 starts, points once | covered by e2e (`tests/e2e/verse.spec.ts`) |
+| Unscramble the verse: open, submit with book, chapter and verse, locked and scored when Game 1 starts, points once | covered by e2e (`tests/e2e/verse.spec.ts`) |
 | No spoilers before the reveal | by hand (planned for the second e2e pull request) |
 | Phone offline, back, reload, keeps its answer | by hand (planned for the second e2e pull request) |
 | Refused sign-in shows the error, then recovers | by hand (planned for the second e2e pull request) |

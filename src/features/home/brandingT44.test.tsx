@@ -29,7 +29,7 @@ describe('T44 home page branding and links', () => {
       'Emoji puzzles': '/host/emoji',
       'Unscramble the verse': '/host/verse',
       'Family Feud': '/host/family-feud',
-      'Early bird': '/earlybird',
+      'Early arrival': '/earlybird',
       'Ready for tonight': '/host/ready',
       'Rehearsal mode': '/host/rehearsal',
       Help: '/help',
