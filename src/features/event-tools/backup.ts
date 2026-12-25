@@ -1,4 +1,5 @@
 import type { Db } from '../../lib/db/types';
+import { checkStoredEmoji, checkStoredFeud, checkStoredVerses } from '../questions/questionLimits';
 import { countsOf, eventRoot, startFresh, type ArchiveCounts } from './eventToolsData';
 
 /** Marker that identifies a SPOT Games backup file. */
@@ -135,6 +136,23 @@ export function parseBackup(text: string): ParsedBackup {
   }
   if (!isObject(raw.data) || typeof raw.createdAt !== 'number' || looksDamaged(raw.data)) {
     return { ok: false, error: DAMAGED };
+  }
+  // Questions in the backup follow the same rules as the question editor (T51, #120).
+  const content = raw.data.content;
+  const questionErrors = isObject(content)
+    ? [
+        ...checkStoredEmoji(content.emoji),
+        ...checkStoredFeud(content.feud),
+        ...checkStoredVerses(content.verse),
+      ]
+    : [];
+  if (questionErrors.length > 0) {
+    return {
+      ok: false,
+      error:
+        'This backup has questions the question editor would not accept, so it was refused. Nothing was changed. ' +
+        questionErrors.join(' '),
+    };
   }
   const data: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(raw.data)) {
