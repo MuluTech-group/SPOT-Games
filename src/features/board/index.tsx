@@ -15,6 +15,9 @@ import {
 } from './boardData';
 import { useDbValue, useFlipReorder, usePrefersReducedMotion } from './useBoard';
 import { ProjectorBrand } from '../../components/brand/ProjectorBrand';
+import TeamLabel from '../../components/TeamLabel';
+import { useNicknames } from '../../components/useNicknames';
+import { formatTeamLabel } from '../../lib/domain/nickname';
 import './board.css';
 
 export const BOARD_TITLE = 'Leaderboard';
@@ -38,6 +41,7 @@ export default function BoardPage({ db = appDb, eventId = EVENT_ID }: BoardPageP
   const scoreLog = useDbValue<Record<string, ScoreEntry>>(db, base + '/scoreLog');
   const settings = useDbValue<Settings>(db, base + '/settings');
   const reducedMotion = usePrefersReducedMotion();
+  const nicknames = useNicknames(db, eventId);
   const listRef = useRef<HTMLOListElement | null>(null);
 
   const rows = useMemo(
@@ -126,10 +130,10 @@ export default function BoardPage({ db = appDb, eventId = EVENT_ID }: BoardPageP
                           role="cell"
                           data-testid="board-team-cell"
                           data-color={row.colorId}
-                          title={row.name}
+                          title={formatTeamLabel({ name: row.name }, nicknames.of(row.teamId), { on: nicknames.on })}
                           style={{ backgroundColor: teamBg, color: teamFg }}
                         >
-                          <span className="board-team-name">{row.name}</span>
+                          <span className="board-team-name"><TeamLabel team={{ name: row.name }} nickname={nicknames.of(row.teamId)} on={nicknames.on} /></span>
                         </span>
                         <span className="board-cell board-num" role="cell" data-testid="board-col-early-arrival">
                           {row.earlyArrival}

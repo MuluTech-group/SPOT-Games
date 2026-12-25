@@ -5,6 +5,9 @@ import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
 import type { Guest, Team } from '../../lib/domain/types';
 import { useDbValue, useScoringSettings } from '../scoring/scoringData';
+import TeamLabel from '../../components/TeamLabel';
+import { useNicknames } from '../../components/useNicknames';
+import { formatTeamLabel } from '../../lib/domain/nickname';
 import {
   addGatheringPoints,
   applyEarlyBird,
@@ -41,6 +44,7 @@ export default function Page({ db = appDb, eventId = EVENT_ID }: PageProps) {
 const RECENT_LIMIT = 20;
 
 function EarlyBirdContent({ db, eventId }: { db: Db; eventId: string }) {
+  const nicknames = useNicknames(db, eventId);
   const id = useId();
   const { scoring } = useScoringSettings(db, eventId);
   const teams = useDbValue<MapOf<Team>>(db, eventPath('teams', eventId)).value ?? {};
@@ -126,7 +130,8 @@ function EarlyBirdContent({ db, eventId }: { db: Db; eventId: string }) {
   }
 
   const teamList = Object.entries(teams).sort(([, a], [, b]) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  const teamName = (tid: string) => teams[tid]?.name ?? tid;
+  const teamName = (tid: string) =>
+    teams[tid] ? formatTeamLabel(teams[tid], nicknames.of(tid), { on: nicknames.on, staff: true }) : tid;
   const activityName = (aid: string) => scoring.categories.flatMap((c) => c.activities).find((a) => a.id === aid)?.name ?? aid;
 
   // Synchronous submit lock: busy is state, so it cannot stop a second tap that
@@ -229,7 +234,7 @@ function EarlyBirdContent({ db, eventId }: { db: Db; eventId: string }) {
               <tbody>
                 {preview.map((row) => (
                   <tr key={row.teamId}>
-                    <td>{row.teamName}</td>
+                    <td><TeamLabel team={{ name: row.teamName }} nickname={nicknames.of(row.teamId)} on={nicknames.on} staff /></td>
                     <td>{row.count}</td>
                     <td>{row.points}</td>
                   </tr>
@@ -256,7 +261,7 @@ function EarlyBirdContent({ db, eventId }: { db: Db; eventId: string }) {
           <option value="">Pick a team</option>
           {teamList.map(([tid, t]) => (
             <option key={tid} value={tid}>
-              {t.name}
+              {formatTeamLabel(t, nicknames.of(tid), { on: nicknames.on, staff: true })}
             </option>
           ))}
         </select>

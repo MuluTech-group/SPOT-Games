@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import TeamLabel from '../../components/TeamLabel';
+import { useNicknames } from '../../components/useNicknames';
 import { Link } from 'react-router-dom';
 import type { Db } from '../../lib/db/types';
 import { db as appDb } from '../../lib/db';
@@ -55,6 +57,7 @@ const PHASE_TEXT = {
 };
 
 function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
+  const nicknames = useNicknames(db, eventId);
   const content = useDbValue<unknown>(db, verseContentPath(eventId));
   const game = useDbValue<{ status?: unknown; overrules?: VerseOverrules }>(db, verseGamePath(eventId));
   const submissions = readSubmissions(useDbValue<unknown>(db, verseSubmissionsPath(eventId)).value);
@@ -164,7 +167,7 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
           <ul className="verse-missing">
             {missing.map((t) => (
               <li key={t.id}>
-                {t.name}
+                <TeamLabel team={t} nickname={nicknames.of(t.id)} on={nicknames.on} staff />
                 {typeof t.packetNumber === 'number' ? '' : ' (no packet number)'}
               </li>
             ))}
@@ -182,6 +185,9 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
               <AnswerRow
                 key={t.id}
                 team={t}
+                teamId={t.id}
+                db={db}
+                eventId={eventId}
                 submission={submissions[t.id]}
                 verse={verseForPacket(t.packetNumber, verses)}
                 entry={log?.[verseEntryId(t.id)] ?? null}
@@ -201,6 +207,9 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
 
 function AnswerRow({
   team,
+  teamId,
+  db,
+  eventId,
   submission,
   verse,
   entry,
@@ -210,6 +219,9 @@ function AnswerRow({
   onDecide,
 }: {
   team: Team;
+  teamId: string;
+  db: Db;
+  eventId: string;
   submission: VerseSubmission;
   verse: VerseItem | null;
   entry: ScoreEntry | null;
@@ -218,10 +230,11 @@ function AnswerRow({
   busy: boolean;
   onDecide: (correct: boolean) => void;
 }) {
+  const nicknames = useNicknames(db, eventId);
   if (!locked) {
     return (
       <li className="verse-answer" data-testid="verse-answer">
-        <strong>{team.name}</strong> <span className="muted">submitted</span>
+        <strong><TeamLabel team={team} nickname={nicknames.of(teamId)} on={nicknames.on} staff /></strong> <span className="muted">submitted</span>
       </li>
     );
   }
@@ -231,7 +244,7 @@ function AnswerRow({
   return (
     <li className="verse-answer" data-testid="verse-answer">
       <p>
-        <strong>{team.name}</strong>{' '}
+        <strong><TeamLabel team={team} nickname={nicknames.of(teamId)} on={nicknames.on} staff /></strong>{' '}
         <span className={correct ? 'verse-right' : 'verse-wrong'} data-testid="verse-decision">
           {correct ? 'Correct' : 'Wrong'}
           {entry ? `, ${entry.undone ? 0 : entry.points} points` : ''}

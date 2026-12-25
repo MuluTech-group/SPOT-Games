@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
+import TeamLabel from '../../components/TeamLabel';
+import { useNicknames } from '../../components/useNicknames';
+import { formatTeamLabel } from '../../lib/domain/nickname';
 import { NightPlanBackLink } from '../host/NightPlanBackLink';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
@@ -55,6 +58,7 @@ export default function WinnersHostPage({ db = appDb, eventId = EVENT_ID }: Page
 
 function WinnersHost({ db, eventId }: { db: Db; eventId: string }) {
   const live = useLiveResults(db, eventId);
+  const hostNicknames = useNicknames(db, eventId);
   const frozen = normalizeFrozen(useValue<Partial<FrozenResults>>(db, winnersFrozenPath(eventId)));
   const pub = normalizePublic(useValue<Partial<WinnersPublicState>>(db, winnersPublicPath(eventId)));
   const [message, setMessage] = useState<string | null>(null);
@@ -91,7 +95,7 @@ function WinnersHost({ db, eventId }: { db: Db; eventId: string }) {
         <ol className="winners-preview" data-testid="winners-preview">
           {preview.map((t) => (
             <li key={t.teamId}>
-              {placeName(t.rank)}: {t.name} · {t.points} pt
+              {placeName(t.rank)}: <TeamLabel team={t} nickname={hostNicknames.of(t.teamId)} on={hostNicknames.on} staff /> · {t.points} pt
             </li>
           ))}
         </ol>
@@ -153,7 +157,7 @@ function Confetti() {
   );
 }
 
-function PlaceBlock({ place, teams, big }: { place: number; teams: WinnerTeam[]; big?: boolean }) {
+function PlaceBlock({ place, teams, big, nicknames }: { place: number; teams: WinnerTeam[]; big?: boolean; nicknames: ReturnType<typeof useNicknames> }) {
   return (
     <div
       className={'winners-place winners-place-' + place + (big ? ' winners-place-big' : '')}
@@ -164,9 +168,9 @@ function PlaceBlock({ place, teams, big }: { place: number; teams: WinnerTeam[];
       <div className="winners-place-teams">
         {teams.map((t) => (
           <div key={t.teamId} className="winners-team" style={{ borderColor: t.colorHex || undefined }}>
-            <p className="winners-team-name" title={t.name}>
+            <p className="winners-team-name" title={formatTeamLabel(t, nicknames.of(t.teamId), { on: nicknames.on })}>
               <span className="winners-swatch" style={{ backgroundColor: t.colorHex || undefined }} aria-hidden="true" />
-              <span className="winners-team-text">{t.name}</span>
+              <span className="winners-team-text"><TeamLabel team={t} nickname={nicknames.of(t.teamId)} on={nicknames.on} /></span>
             </p>
             <p className="winners-team-points">{t.points} points</p>
             {t.members.length ? (
@@ -183,6 +187,7 @@ function PlaceBlock({ place, teams, big }: { place: number; teams: WinnerTeam[];
 
 /** Public winners screen (/winners). Shows only what the host has revealed. */
 export function WinnersScreen({ db = appDb, eventId = EVENT_ID }: PageProps) {
+  const nicknames = useNicknames(db, eventId);
   const pub = normalizePublic(useValue<Partial<WinnersPublicState>>(db, winnersPublicPath(eventId)));
   const firstShown = pub.places.some((p) => p.place === 1);
   // Latest revealed place is shown big; earlier places stay on screen, smaller.
@@ -210,8 +215,8 @@ export function WinnersScreen({ db = appDb, eventId = EVENT_ID }: PageProps) {
               <li key={t.teamId}>
                 <strong>{t.rank}</strong>
                 <span className="winners-swatch" style={{ backgroundColor: t.colorHex || undefined }} aria-hidden="true" />
-                <span className="winners-top10-name" title={t.name}>
-                  {t.name}
+                <span className="winners-top10-name" title={formatTeamLabel(t, nicknames.of(t.teamId), { on: nicknames.on })}>
+                  <TeamLabel team={t} nickname={nicknames.of(t.teamId)} on={nicknames.on} />
                 </span>
                 <span className="winners-top10-points">{t.points}</span>
               </li>
@@ -222,7 +227,7 @@ export function WinnersScreen({ db = appDb, eventId = EVENT_ID }: PageProps) {
       {!top10 && ordered.length > 0 ? (
         <div className={'winners-podium winners-podium-' + ordered.length} data-count={ordered.length}>
           {ordered.map((p, i) => (
-            <PlaceBlock key={p.place} place={p.place} teams={p.teams} big={i === 0} />
+            <PlaceBlock key={p.place} place={p.place} teams={p.teams} big={i === 0} nicknames={nicknames} />
           ))}
         </div>
       ) : null}

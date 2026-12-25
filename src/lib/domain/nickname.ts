@@ -44,7 +44,8 @@ export function nicknameLength(text: string): number {
 
 // Letters and marks of any language, numbers, spaces, simple punctuation and emoji parts.
 const ALLOWED_CHARS =
-  /^(?:[\p{L}\p{M}\p{N}\p{Zs}.,!?'"\u2018\u2019\u201C\u201D\-:;&()_+\u2010-\u2015\u00B7\p{Extended_Pictographic}\u200D\uFE0E\uFE0F\u20E3\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}])+$/u;
+  // eslint-disable-next-line no-misleading-character-class
+  /^(?:[\p{L}\p{M}\p{N}\p{Zs}.,!?'"\u2018\u2019\u201C\u201D\-:;&()_+\u2010-\u2015\u00B7\p{Extended_Pictographic}\u200D\u20E3\u{E0020}-\u{E007F}])+$/u;
 
 /** True when every character is allowed and the text is on one line. */
 export function nicknameCharsOk(text: string): boolean {
@@ -244,11 +245,31 @@ export async function saveNickname(
   }
 
   try {
-    await db.update(base, {
-      ['nicknames/' + teamId]: { text, at: db.now() },
-      ['nicknameIndex/' + key]: teamId,
+    // Claim the index key first, in a transaction, so two teams saving the same
+    // name at the same moment cannot both keep it even where rules are not enforced
+    // (demo mode). On Firebase the multi-path update below is also refused by the
+    // rules when the key is already claimed.
+    const claim = await db.runTransaction<string>(base + '/nicknameIndex/' + key, (holder) => {
+      // Firebase may call this first with nothing loaded. Returning null makes it load and call again.
+      if (typeof holder === 'string' && holder !== teamId) return undefined;
+      return teamId;
     });
+    if (!claim.committed) throw new NicknameError(NICKNAME_TAKEN_MESSAGE);
+    try {
+      await db.update(base, {
+        ['nicknames/' + teamId]: { text, at: db.now() },
+        ['nicknameIndex/' + key]: teamId,
+      });
+    } catch (inner) {
+      // Firebase refuses to rewrite an index key that is already there, even with
+      // the same team. The claim above already stored it, so write the nickname alone.
+      if (!isPermissionDenied(inner)) throw inner;
+      const holder = await db.get<string>(base + '/nicknameIndex/' + key);
+      if (holder !== teamId) throw inner;
+      await db.set(base + '/nicknames/' + teamId, { text, at: db.now() });
+    }
   } catch (e) {
+    if (e instanceof NicknameError) throw e;
     if (isPermissionDenied(e)) {
       // Another team may have claimed the name a moment ago, or the host blocked this team.
       const [nowBlocked, nowExisting, nowHolder] = await Promise.all([

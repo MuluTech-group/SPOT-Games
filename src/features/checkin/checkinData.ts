@@ -70,8 +70,17 @@ export function teamLink(code: string, origin = typeof window === 'undefined' ? 
 }
 
 /** Guests whose name contains the query (case-insensitive). */
-export function searchGuests(guests: readonly GuestWithId[], query: string): GuestWithId[] {
+export function searchGuests(
+  guests: readonly GuestWithId[],
+  query: string,
+  /** Nickname of a team, so staff can find a team's guests by the team nickname too. */
+  nicknameOfTeam?: (teamId: string) => string | null,
+): GuestWithId[] {
   const q = normalizeName(query);
   if (!q) return [...guests];
-  return guests.filter((g) => normalizeName(g.fullName ?? '').includes(q));
+  return guests.filter(
+    (g) =>
+      normalizeName(g.fullName ?? '').includes(q) ||
+      Boolean(g.teamId && normalizeName(nicknameOfTeam?.(g.teamId) ?? '').includes(q)),
+  );
 }

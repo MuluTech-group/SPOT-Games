@@ -24,6 +24,8 @@ import {
   pageSlice,
   readableTextOn,
 } from './sideBoardData';
+import TeamLabel from '../../components/TeamLabel';
+import { useNicknames } from '../../components/useNicknames';
 import './side-board.css';
 
 function isHiddenFlag(value: unknown): boolean {
@@ -71,6 +73,7 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
   const scoreLog = useDbValue<Record<string, ScoreEntry>>(db, eventPath('scoreLog', eventId));
   const settings = useDbValue<Settings>(db, eventPath('settings', eventId));
   const reducedMotion = usePrefersReducedMotion();
+  const nicknames = useNicknames(db, eventId);
   const listRef = useRef<HTMLOListElement | null>(null);
 
   const hidden = isHiddenFlag(display.value?.boardHidden);
@@ -242,7 +245,7 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
                   data-color={row.colorId}
                   style={bg ? { backgroundColor: bg, color: readableTextOn(bg) } : undefined}
                 >
-                  <span className="board-team side-board-team">{row.name}</span>
+                  <span className="board-team side-board-team"><TeamLabel team={{ name: row.name }} nickname={nicknames.of(row.teamId)} on={nicknames.on} /></span>
                   {ranked && delta ? (
                     <span className="board-delta" data-testid="side-board-delta">
                       {formatDelta(delta)}

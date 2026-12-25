@@ -230,17 +230,20 @@ export function searchTeams(
   teams: TeamMap,
   colors: readonly { id: string; name: string }[],
   query: string,
+  /** Nickname of a team, so staff can find a team by its nickname too. */
+  nicknameOfTeam?: (teamId: string) => string | null,
 ): { id: string; team: Team }[] {
   const q = query.trim().toLowerCase();
   const colorName = (id: string) => colors.find((c) => c.id === id)?.name ?? id;
   return Object.entries(teams)
     .map(([id, team]) => ({ id, team }))
-    .filter(({ team }) => {
+    .filter(({ id, team }) => {
       if (!q) return true;
       return (
         team.name.toLowerCase().includes(q) ||
         team.color.toLowerCase().includes(q) ||
-        colorName(team.color).toLowerCase().includes(q)
+        colorName(team.color).toLowerCase().includes(q) ||
+        (nicknameOfTeam?.(id) ?? '').toLowerCase().includes(q)
       );
     })
     .sort((a, b) => compareTeams(a.team, b.team));

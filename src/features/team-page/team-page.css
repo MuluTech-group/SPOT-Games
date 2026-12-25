@@ -403,3 +403,28 @@
 .team-page--game-first .game-area {
   padding: 0.5rem 0.75rem;
 }
+
+.team-nickname-card .team-nickname-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.team-nickname-card input[type='text'] {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 1rem;
+  padding: 0.5rem 0.6rem;
+}
+.team-nickname-card .team-nickname-confirm {
+  margin-top: 0.6rem;
+  padding: 0.6rem;
+  border: 1px solid #c9a227;
+  border-radius: 8px;
+}
+.team-nickname-error {
+  color: #9f1239;
+  font-weight: 600;
+}
+.team-nickname-saved strong {
+  overflow-wrap: anywhere;
+}

@@ -170,6 +170,7 @@ body:has(.winners-screen) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 0.86em;
 }
 .winners-team-points {
   font-size: clamp(0.85rem, 3.2vh, 2.6rem);

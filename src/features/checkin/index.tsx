@@ -39,6 +39,9 @@ import {
   teamSizeOf,
 } from './checkinData';
 import { PacketEditor } from './PacketEditor';
+import TeamLabel from '../../components/TeamLabel';
+import { useNicknames } from '../../components/useNicknames';
+import { formatTeamLabel } from '../../lib/domain/nickname';
 import './checkin.css';
 
 export interface CheckinPageProps {
@@ -73,6 +76,7 @@ interface QrTarget {
 }
 
 function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
+  const placeNicknames = useNicknames(db, eventId);
   const uid = useId();
   const settingsRes = useValue<Partial<Settings>>(db, eventPath('settings', eventId));
   const teamsRaw = useValue<Record<string, Team>>(db, eventPath('teams', eventId));
@@ -380,7 +384,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
                     />
                     <span className="checkin-swatch" style={{ backgroundColor: color?.hex ?? '#ccc' }} aria-hidden="true" />
                     <span>
-                      {t.name} {count}/{teamSize}
+                      <TeamLabel team={t} nickname={placeNicknames.of(t.id)} on={placeNicknames.on} staff /> {count}/{teamSize}
                       {full ? ' (full)' : ''}
                       {suggested === t.id ? ' - suggested' : ''}
                     </span>
@@ -485,13 +489,14 @@ function TeamQrPanel({
   onPrint: () => void;
   onClose: () => void;
 }) {
+  const qrNicknames = useNicknames(db, eventId);
   const link = teamLink(team.code);
   const color = colorOf(colors, team.color);
   const hasLeader = Boolean(effectiveLeaderId(team, leadership, guestsRaw));
   return (
     <section className="checkin-card checkin-qr" aria-label={'Team QR for ' + team.name} data-testid="qr-panel">
       <h2>
-        {team.name} {count}/{teamSize}
+        <TeamLabel team={team} nickname={qrNicknames.of(team.id)} on={qrNicknames.on} staff /> {count}/{teamSize}
       </h2>
       {color ? (
         <p className="checkin-qr-color">
@@ -502,7 +507,7 @@ function TeamQrPanel({
       {hasLeader ? (
         <div className="print-card" data-testid="print-card">
           <p className="print-card-title">SPOT Games</p>
-          <p className="print-card-team">{team.name}</p>
+          <p className="print-card-team"><TeamLabel team={team} nickname={qrNicknames.of(team.id)} on={qrNicknames.on} staff /></p>
           {color ? (
             <p className="print-card-color">
               <span className="checkin-swatch" style={{ backgroundColor: color.hex }} aria-hidden="true" /> Color: {color.name}
@@ -565,6 +570,7 @@ function TeamsOverview({
   colors: TeamColor[];
   onShowQr: (teamId: string) => void;
 }) {
+  const overviewNicknames = useNicknames(db, eventId);
   const [confirmRetire, setConfirmRetire] = useState<string | null>(null);
   const [retireMessage, setRetireMessage] = useState<string | null>(null);
 
@@ -597,7 +603,7 @@ function TeamsOverview({
               <li key={t.id} data-testid={'team-' + t.name}>
                 <div className="checkin-team-head">
                   <span className="checkin-swatch" style={{ backgroundColor: color?.hex ?? '#ccc' }} aria-hidden="true" />
-                  <strong>{t.name}</strong> {count}/{teamSize}
+                  <strong><TeamLabel team={t} nickname={overviewNicknames.of(t.id)} on={overviewNicknames.on} staff /></strong> {count}/{teamSize}
                   {count >= teamSize ? ' (full)' : ''}
                 </div>
                 <div className="muted">Leader: {leader ? leader.fullName : 'none'}</div>
@@ -709,7 +715,8 @@ function GuestList({
       ? lastRemoved
       : null;
   const [message, setMessage] = useState<string | null>(null);
-  const matches = searchGuests(guests, query);
+  const guestNicknames = useNicknames(db, eventId);
+  const matches = searchGuests(guests, query, (id) => (guestNicknames.on ? guestNicknames.of(id) : null));
   const limited = !query.trim() && !showAll && matches.length > GUEST_LIST_LIMIT;
   const shown = limited ? matches.slice(0, GUEST_LIST_LIMIT) : matches;
 
@@ -847,7 +854,7 @@ function GuestList({
                     </form>
                   ) : (
                     <>
-                      <strong>{g.fullName}</strong> <span className="muted">{team ? team.name : 'no team'}</span>
+                      <strong>{g.fullName}</strong> <span className="muted">{team ? <TeamLabel team={team} nickname={guestNicknames.of(team.id)} on={guestNicknames.on} staff /> : 'no team'}</span>
                       {isLeader ? <span className="checkin-leader-tag">Leader</span> : null}
                     </>
                   )}
@@ -869,7 +876,7 @@ function GuestList({
                       .filter((t) => t.id !== g.teamId)
                       .map((t) => (
                         <option key={t.id} value={t.id}>
-                          {t.name} ({counts[t.id] ?? 0}/{teamSize})
+                          {formatTeamLabel(t, guestNicknames.of(t.id), { on: guestNicknames.on, staff: true })} ({counts[t.id] ?? 0}/{teamSize})
                         </option>
                       ))}
                   </select>
