@@ -153,7 +153,15 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
           {offlineBadge}
         </div>
         <h1 className="team-name">{team.name}</h1>
-        {color ? <p className="team-color-name">{color.name}</p> : null}
+        <p className="team-color-name">
+          {[
+            typeof team.teamNumber === 'number' ? 'Team number ' + team.teamNumber : null,
+            typeof team.packetNumber === 'number' ? 'Packet ' + team.packetNumber : null,
+            color?.name,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
         {canPlay && !tipDismissed ? (
           <aside className="team-tip" role="note" data-testid="leader-tip">
             <p>{LEADER_TIP_MESSAGE}</p>

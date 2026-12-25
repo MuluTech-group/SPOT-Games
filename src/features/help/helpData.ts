@@ -21,7 +21,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Choose or change the leader:',
-        text: 'Find the guest in the guest list and tap "Make leader".',
+        text: 'Find the guest in the guest list and tap "Make leader". The leader draws one sealed verse packet without looking: type its number. To add or correct it later, use "Add packet" or "Change" in the teams list.',
       },
       {
         lead: 'Show the QR:',

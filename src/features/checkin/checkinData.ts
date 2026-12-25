@@ -1,17 +1,17 @@
 import type { Guest, Settings, Team, TeamColor } from '../../lib/domain/types';
-import type { GuestWithId, OpenTeam, TeamWithId } from '../../lib/domain/teams';
+import { compareTeams, type GuestWithId, type OpenTeam, type TeamWithId } from '../../lib/domain/teams';
 
 export const MAX_GROUP_SIZE = 12;
 
 export type TeamMap = Record<string, Team> | null | undefined;
 export type GuestMap = Record<string, Guest> | null | undefined;
 
-/** Teams as a list, in creation (arrival) order. */
+/** Teams as a list, in team number (creation) order. */
 export function teamList(teams: TeamMap): TeamWithId[] {
   return Object.entries(teams ?? {})
     .filter(([, t]) => t != null)
     .map(([id, t]) => ({ ...t, id }))
-    .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0) || a.name.localeCompare(b.name));
+    .sort(compareTeams);
 }
 
 /** Guests as a list, in check-in order. */
