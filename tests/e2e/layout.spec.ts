@@ -216,6 +216,25 @@ async function projectorProblems(page: Page, width: number, height: number) {
         // cut off sideways is a problem.
         const nicknameShortenedOk = (node: HTMLElement) => {
           const text = (node.textContent ?? '').trim().replace(/\s+/g, ' ');
+          // #148, #154: in the side leaderboard the nickname is in its own span
+          // (.side-board-team-nick), after the "Team N" span. A shortened nickname is fine
+          // there when that "Team N" span is shown in full. Only this span gets this rule.
+          if (node.classList.contains('side-board-team-nick') && node.closest('.side-board')) {
+            const labelBox = node.parentElement;
+            const base = labelBox?.querySelector<HTMLElement>(':scope > .side-board-team-base');
+            if (!labelBox || !base || !/^Team \d+$/.test((base.textContent ?? '').trim())) return false;
+            if (base.scrollWidth > base.clientWidth + 1) return false;
+            const range = document.createRange();
+            range.selectNodeContents(base);
+            const baseText = range.getBoundingClientRect();
+            const baseBox = base.getBoundingClientRect();
+            const labelRect = labelBox.getBoundingClientRect();
+            return (
+              baseText.width <= baseBox.width + 1 &&
+              baseText.right <= labelRect.right + 1 &&
+              baseBox.left >= labelRect.left - 1
+            );
+          }
           const m = /^(Team \d+)(?:\s+(Red|Yellow|Blue|Black|Green|White))?(?=\s|$)/.exec(text);
           if (!m || !node.closest('.side-board, .board-page')) return false;
           // The box that clips the label with "...".
