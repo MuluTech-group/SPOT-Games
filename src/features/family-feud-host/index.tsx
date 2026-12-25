@@ -1,3 +1,4 @@
+import { GamePointsBoxes } from '../../components/GamePointsBoxes';
 import { HostComebackNotice, ScreenComebackNotice } from './ComebackNotice';
 import { useNicknames } from '../../components/useNicknames';
 import { formatTeamLabel } from '../../lib/domain/nickname';
@@ -536,6 +537,7 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
 
   return (
     <section className="feud-screen" data-testid="feud-screen" data-phase={phase}>
+      <GamePointsBoxes db={db} eventId={eventId} gameId="family-feud" place="screen" />
       <h1>Family Feud</h1>
       {practice && phase !== 'closed' ? (
         <p className="feud-practice-label" data-testid="feud-screen-practice"><strong>{PRACTICE_LABEL}</strong></p>

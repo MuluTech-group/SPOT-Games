@@ -1,0 +1,158 @@
+/* T61: "Points in this game" and "Still to win". */
+.game-points {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 0 0 auto;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.game-points-boxes {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  gap: 0.6em;
+  max-width: 100%;
+}
+.game-points-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border: 2px solid var(--color-emerald-dark, #1f6f4a);
+  border-radius: 0.5em;
+  background: #fff;
+  padding: 0.15em 0.7em;
+  min-width: 0;
+}
+.game-points-label {
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.game-points-value {
+  line-height: 1.05;
+  font-weight: 800;
+}
+.game-points-note {
+  margin: 0.1em 0 0;
+  line-height: 1.15;
+  opacity: 0.8;
+}
+
+/* Big screen: compact, so the timer and the longest question still fit. */
+.game-points-screen {
+  font-size: clamp(0.7rem, min(1.6cqi, 2.2vh), 1.5rem);
+  margin: 0.6vh 0 0.3vh;
+}
+.game-points-screen .game-points-value {
+  font-size: 1.7em;
+}
+.game-points-screen .game-points-note {
+  font-size: 0.8em;
+}
+
+/* Team phone. */
+.game-points-phone {
+  font-size: 0.85rem;
+  margin: 0 0 0.5rem;
+}
+.game-points-phone .game-points-value {
+  font-size: 1.6em;
+}
+.game-points-phone .game-points-note {
+  font-size: 0.8em;
+}
+
+/* Between games, on the leaderboard view of the big screen. */
+.screen-next-game {
+  flex: 0 0 auto;
+  margin: 0 0 0.8vh;
+  padding-top: 0.2vh;
+  text-align: center;
+  font-weight: 700;
+  font-size: clamp(1.1rem, 3.2vw, 2.6rem);
+  color: var(--color-emerald-dark, #1f6f4a);
+  pointer-events: none;
+}
+
+/* Narrow screens (phones, 360px): smaller boxes, and the long Family Feud question may go under 40px so the timer fits. */
+@media (max-width: 600px) {
+  .game-points-screen {
+    font-size: 0.62rem;
+  }
+  .game-points-screen .game-points-box {
+    padding: 0.1em 0.45em;
+  }
+  .feud-screen .feud-screen-question,
+  .feud-screen[data-phase='shown'] .feud-screen-question {
+    font-size: max(20px, min(6.5cqi, 4vh)) !important;
+  }
+  .emoji-screen,
+  .feud-screen,
+  .screen-verse {
+    justify-content: flex-start !important;
+  }
+  .feud-screen .big-timer-number,
+  .feud-screen .big-timer {
+    font-size: min(14vw, 9vh);
+  }
+}
+
+.screen-leaderboard-wrap {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  padding-top: max(1.5vh, calc(clamp(10px, 2.2vh, 24px) + 0.6vh));
+  background: var(--color-ivory);
+}
+.screen-leaderboard-wrap > .board-page {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+
+/* Keep the boxes below the top branding band. */
+.emoji-screen:has(> .game-points),
+.feud-screen:has(> .game-points),
+.screen-verse:has(> .game-points) {
+  padding-top: calc(clamp(10px, 2.2vh, 24px) + 1vh) !important;
+}
+/* Step 5 adds the answer line: make the boxes and the gaps a little smaller so it stays above the bottom band. */
+.emoji-screen[data-phase='revealed'] > .game-points {
+  margin-top: 0;
+}
+.emoji-screen[data-phase='revealed'] > .game-points .game-points-value {
+  font-size: 1.35em;
+}
+.emoji-screen[data-phase='revealed']:has(> .game-points) .emoji-screen-emojis {
+  margin-top: 0.2vh;
+  margin-bottom: 0.2vh;
+}
+.emoji-screen[data-phase='revealed']:has(> .game-points) h1 {
+  margin-top: 0;
+  margin-bottom: 0.2vh;
+}
+/* Revealed emoji with long choices at 1280x720: the boxes must stay below the top band and the answer above the bottom band. */
+.emoji-screen[data-phase='revealed']:has(> .game-points) .emoji-screen-emojis {
+  font-size: min(7vh, calc(90vw / (var(--emoji-count) * 1.35))) !important;
+  font-size: min(7vh, calc(90cqi / (var(--emoji-count) * 1.35))) !important;
+}
+.emoji-screen[data-phase='revealed']:has(> .game-points) .emoji-screen-options {
+  margin-top: 0.3vh;
+}
+.emoji-screen[data-phase='revealed']:has(> .game-points) .emoji-screen-answer {
+  margin-top: 0.3vh;
+}
+
+.emoji-screen[data-phase='revealed']:has(> .game-points) .emoji-screen-options li {
+  padding-top: 0.2vh !important;
+  padding-bottom: 0.2vh !important;
+}
+.emoji-screen[data-phase='revealed']:has(> .game-points) .emoji-screen-answer {
+  font-size: min(2.6vw, 3.6vh) !important;
+  font-size: min(3.4cqi, 3.6vh) !important;
+}

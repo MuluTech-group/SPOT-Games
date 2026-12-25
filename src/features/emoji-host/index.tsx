@@ -1,3 +1,4 @@
+import { GamePointsBoxes } from '../../components/GamePointsBoxes';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ProjectorBrand } from '../../components/brand/ProjectorBrand';
 import { useSearchParams } from 'react-router-dom';
@@ -442,6 +443,7 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
 
   return (
     <section className="emoji-screen" data-testid="emoji-screen" data-phase={phase}>
+      <GamePointsBoxes db={db} eventId={eventId} gameId="emoji" place="screen" />
       <h1>Emoji Bible Puzzles</h1>
       {practice && phase !== 'closed' ? (
         <p className="emoji-practice-label" data-testid="emoji-screen-practice"><strong>{PRACTICE_LABEL}</strong></p>

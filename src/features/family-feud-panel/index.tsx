@@ -1,3 +1,4 @@
+import { GamePointsBoxes } from '../../components/GamePointsBoxes';
 import { useEffect, useRef, useState } from 'react';
 import { SuggestInput } from '../../components/SuggestInput';
 import type { GamePanelProps } from '../team-page/GameArea';
@@ -272,6 +273,7 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
 
   return (
     <div className="game-panel feud-panel" data-testid="feud-panel" data-phase={phase}>
+      <GamePointsBoxes db={db} eventId={eventId} gameId="family-feud" place="phone" />
       <h3>Family Feud</h3>
       {!practice && questionId && (phase === 'open' || phase === 'locked' || phase === 'revealed') ? (
         <PhoneComebackNotice db={db} eventId={eventId} questionId={questionId} teamId={team.id} />

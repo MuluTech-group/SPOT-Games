@@ -1,3 +1,4 @@
+import { GamePointsBoxes } from '../../components/GamePointsBoxes';
 import type { Db } from '../../lib/db/types';
 import { db as appDb } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
@@ -81,6 +82,7 @@ export default function EmojiPanel({ team, eventId, db = appDb }: EmojiPanelProp
 
   return (
     <div className="game-panel emoji-panel" data-testid="emoji-panel" data-phase={phase}>
+      <GamePointsBoxes db={db} eventId={eventId} gameId="emoji" place="phone" />
       <h3>Emoji Bible Puzzles</h3>
       {practice && phase !== 'closed' ? (
         <p className="emoji-practice-label" data-testid="emoji-panel-practice"><strong>{PRACTICE_LABEL}</strong></p>

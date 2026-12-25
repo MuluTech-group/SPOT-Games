@@ -5,6 +5,7 @@ import { readSpeedBonus } from '../../lib/domain/bonusPoints';
 import { speedBonuses } from '../../lib/domain/speedBonus';
 import { closeEarlyArrival } from '../../lib/domain/teams';
 import { lockVerse } from '../verse-panel/verseData';
+import { syncGamePoints } from '../../lib/domain/gamePoints';
 import type { ScoreEntry, ScoringSettings, TimerSettings } from '../../lib/domain/types';
 import {
   COUNTDOWN_MS,
@@ -178,8 +179,9 @@ export async function startGame(
     };
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not start the game.' };
-  // Only the device whose start was accepted gets here. The game goes on if early
-  // arrival can't be closed; the host page then finishes it (useEarlyArrivalClose).
+  // Only the device whose start was accepted gets here.
+  await syncGamePoints(db, eventId, 'emoji');
+  // The game goes on if early arrival can't be closed; the host page then finishes it (useEarlyArrivalClose).
   let earlyArrivalFailed = false;
   try {
     await closeEarlyArrival(db, eventId, now);
@@ -238,6 +240,7 @@ export async function startAnswers(
     };
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not start answers.' };
+  if (!practice) await syncGamePoints(db, eventId, 'emoji');
   return {
     ok: true,
     message: (practice ? 'Practice answers' : 'Answers') + ' open for ' + seconds + ' seconds.',
@@ -270,6 +273,7 @@ export async function endTimeEarly(
     };
   });
   if (!tx.committed) return stale && expected ? STALE_STEP : { ok: false, message: 'Answers are not open.' };
+  if (!isPractice(await db.get<unknown>(emojiGamePath(eventId)))) await syncGamePoints(db, eventId, 'emoji');
   return { ok: true, message: 'Time ended early. Answers locked.' };
 }
 
@@ -397,6 +401,8 @@ export async function revealQuestion(
   });
   await db.set(emojiRevealedPath(eventId, questionId), true);
   const scored = tx.committed ? correctTeamIds : [];
+  // The points of this question are given now: "Still to win" drops.
+  await syncGamePoints(db, eventId, 'emoji');
   return {
     ok: true,
     message: alreadyScored
@@ -450,6 +456,7 @@ export async function nextQuestion(
     };
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not move to the next question.' };
+  await syncGamePoints(db, eventId, 'emoji');
   return { ok: true, message: 'Next question shown on the big screen. Press Start answers.' };
 }
 
@@ -482,6 +489,7 @@ export async function endGame(
     };
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not end the game.' };
+  if (!isPractice(await db.get<unknown>(emojiGamePath(eventId)))) await syncGamePoints(db, eventId, 'emoji', { ended: true });
   return { ok: true, message: 'Game ended. Big screen returned to the leaderboard.' };
 }
 
@@ -798,5 +806,6 @@ export async function openQuestion(
     lockedAt: null,
     question: publicQuestion(question),
   });
+  await syncGamePoints(db, eventId, 'emoji');
   return { ok: true, message: 'Question opened for ' + seconds + ' seconds.' };
 }

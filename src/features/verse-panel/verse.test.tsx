@@ -322,7 +322,9 @@ describe('leader page', () => {
     render(<GameArea team={team1} eventId={EVENT} db={db} panels={[entry]} />);
     await waitFor(() => expect(screen.getByTestId('verse-status')).toHaveTextContent('Saved.'));
     expect(screen.queryByTestId('verse-result')).toBeNull();
-    expect(document.body.textContent).not.toMatch(/correct|wrong|points/i);
+    // The T61 boxes say "Points in this game" / "plus speed bonuses"; the rest of the page says nothing about points.
+    const boxes = screen.getByTestId('game-points').textContent ?? '';
+    expect((document.body.textContent ?? '').replace(boxes, '')).not.toMatch(/correct|wrong|points/i);
 
     await act(async () => void (await lockVerse(db, EVENT)));
     expect(await screen.findByText('Correct! +10 points')).toBeInTheDocument();
