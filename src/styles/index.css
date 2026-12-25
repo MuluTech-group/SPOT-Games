@@ -37,8 +37,9 @@ a {
 }
 
 .demo-banner {
-  background: var(--color-gold);
-  color: #2b2206;
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+  border-bottom: 1px solid var(--line);
   text-align: center;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -51,58 +52,62 @@ a {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.75rem 1rem;
-  background: var(--color-emerald);
-  color: #fff;
-  border-bottom: 3px solid var(--color-gold);
+  padding: 0 1.25rem;
+  background: var(--surface);
+  color: var(--text);
+  border-bottom: 1px solid var(--line);
 }
 
 .app-title {
-  color: #fff;
-  font-weight: 700;
+  color: var(--text);
+  font-weight: 800;
   font-size: 1.15rem;
   text-decoration: none;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--line);
 }
 
 .app-header-right {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-}
-
-.app-help-link {
-  color: #fff;
-  font-size: 0.85rem;
-  font-weight: 600;
-  text-decoration: underline;
-  padding: 0.2rem 0.4rem;
-  white-space: nowrap;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  min-width: 0;
+  /* Reserve room at the right edge for one 44px button (dark mode toggle in #189). */
+  padding-right: calc(44px + 0.5rem);
 }
 
 .connection-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.8rem;
-  padding: 0.2rem 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  min-height: 32px;
+  padding: 0 0.7rem;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.15);
+  background: var(--green-bg);
+  color: var(--green-fg);
   white-space: nowrap;
+  flex: 0 0 auto;
 }
 
 .connection-dot {
-  width: 0.6rem;
-  height: 0.6rem;
+  width: 0.55rem;
+  height: 0.55rem;
   border-radius: 50%;
-  background: #7ee2b8;
+  background: var(--green-fg);
+  flex: 0 0 auto;
 }
 
 .connection-badge.is-offline {
-  background: var(--color-crimson);
+  background: var(--red-bg);
+  color: var(--red-fg);
 }
 
 .connection-badge.is-offline .connection-dot {
-  background: var(--color-gold);
+  background: var(--red-fg);
 }
 
 .app-main {
@@ -158,33 +163,17 @@ canvas {
   max-width: 100%;
 }
 
-/* Thin gold and crimson cross-pattern border under the header (own inline SVG). */
-.app-border {
-  height: 10px;
-  background-color: var(--color-ivory);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='10' viewBox='0 0 20 10'%3E%3Cpath d='M10 1v8M6 5h8' stroke='%239f1239' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M0 1v8M-4 5h8M20 1v8M16 5h8' stroke='%23c9a227' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
-  background-repeat: repeat-x;
-  background-position: center;
-  background-size: 20px 10px;
-  border-top: 1px solid var(--color-gold);
-  border-bottom: 1px solid var(--color-gold);
-}
-
 .app-title {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  letter-spacing: 0.01em;
+  min-height: 32px;
+  letter-spacing: -0.01em;
 }
 
-/* Visible focus rings everywhere (gold on the emerald header). */
+/* Visible focus rings everywhere. */
 :focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
-}
-
-.app-header :focus-visible {
-  outline-color: var(--color-gold);
 }
 
 /* Buttons */
@@ -425,16 +414,15 @@ th {
 }
 
 /* ------------------------------------------------------------------
-   T52: one fixed menu bar at the top of every page.
+   T52 & T66: one fixed menu bar at the top of every page.
    --app-bar-height is the bar itself; --app-top-offset is the whole fixed top
-   (demo banner in demo mode, the bar and the pattern band). App.tsx updates
-   --app-top-offset to the measured height of the fixed top.
+   (demo banner in demo mode and the bar). App.tsx updates --app-top-offset
+   to the measured height of the fixed top.
    ------------------------------------------------------------------ */
 :root {
-  --app-bar-height: 56px;
-  --app-bar-height-projector: 48px;
-  --app-band-height: 12px;
-  --app-top-offset: calc(var(--app-bar-height) + var(--app-band-height) + env(safe-area-inset-top, 0px));
+  --app-bar-height: 60px;
+  --app-bar-height-projector: 52px;
+  --app-top-offset: calc(var(--app-bar-height) + env(safe-area-inset-top, 0px));
 }
 
 html {
@@ -454,7 +442,7 @@ html {
 }
 
 .app-topbar {
-  background: var(--color-emerald);
+  background: var(--surface);
   padding-top: env(safe-area-inset-top, 0px);
 }
 
@@ -462,7 +450,7 @@ html {
   height: var(--app-bar-height);
   padding-top: 0;
   padding-bottom: 0;
-  border-bottom: 0;
+  border-bottom: 1px solid var(--line);
   flex-wrap: nowrap;
 }
 
@@ -473,11 +461,16 @@ html {
 .app-header-brand.app-brand-link {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.75rem;
   min-width: 0;
   min-height: 44px;
-  color: #fff;
+  color: var(--text);
   text-decoration: none;
+  flex: 0 0 auto;
+}
+
+.app-nav {
+  margin: 0 auto;
 }
 
 .app-nav-list {
@@ -492,58 +485,79 @@ html {
 .app-nav-link {
   display: inline-flex;
   align-items: center;
+  gap: 0.45rem;
   min-height: 44px;
-  padding: 0.2rem 0.6rem;
-  color: #fff;
+  padding: 0 0.85rem;
+  color: var(--text);
   font-weight: 600;
+  font-size: 0.95rem;
   text-decoration: none;
-  border-radius: 6px;
+  border-radius: 999px;
   white-space: nowrap;
 }
 
+.app-nav-link .icon {
+  flex: 0 0 auto;
+}
+
 .app-nav-link[aria-current='page'] {
-  background: rgba(255, 255, 255, 0.18);
-  text-decoration: underline;
-  text-decoration-color: var(--color-gold);
-  text-decoration-thickness: 3px;
-  text-underline-offset: 6px;
+  background: var(--surface-soft);
+  color: var(--text);
+  text-decoration: none;
 }
 
 .app-menu-button {
   display: none;
-  min-height: 40px;
-  padding: 0.2rem 0.8rem;
-  background: rgba(255, 255, 255, 0.15);
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.6);
-  font-weight: 600;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  color: var(--text);
+  justify-content: center;
+  flex: 0 0 auto;
 }
 
 @media (hover: hover) {
   .app-nav-link:hover {
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--surface-soft);
   }
 }
 
-/* Below 800px the staff links go into the "Menu" button. The bar stays one row. */
+/* Below 800px the staff links go into the "Menu" icon button. The bar stays one row. */
 @media (max-width: 799px) {
+  .app-header-right {
+    gap: 0.35rem;
+    padding-right: calc(44px + 0.35rem);
+  }
+
   .app-menu-button {
     display: inline-flex;
     align-items: center;
+    order: 2;
+  }
+
+  .app-header .connection-badge {
+    order: 1;
+    padding: 0 0.55rem;
+    font-size: 0.8rem;
   }
 
   .app-nav {
     display: none;
     position: absolute;
-    top: 100%;
+    top: calc(100% + 4px);
     right: 0.5rem;
-    min-width: 12rem;
+    min-width: 13rem;
     max-width: calc(100vw - 1rem);
-    background: var(--color-emerald-dark);
-    border: 2px solid var(--color-gold);
-    border-radius: 0 0 10px 10px;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
     padding: 0.4rem;
+    margin: 0;
   }
 
   .app-nav.is-open {
@@ -553,13 +567,63 @@ html {
   .app-nav-list {
     flex-direction: column;
     align-items: stretch;
-    gap: 0.1rem;
+    gap: 0.15rem;
   }
 
   .app-nav-link {
     display: flex;
-    min-height: 48px;
-    padding: 0.4rem 0.8rem;
+    min-height: 44px;
+    padding: 0.4rem 0.85rem;
+    border-radius: var(--radius-control);
+  }
+}
+
+/* Compact phone range (<= 480px): logo, divider, "SPOT Games", badge, Menu icon button,
+   and the 44px reserved slot fit on one row at 360px without overlapping (including "Offline"). */
+@media (max-width: 480px) {
+  .app-header {
+    padding: 0 0.5rem;
+    gap: 0.25rem;
+  }
+
+  .app-header-brand.app-brand-link {
+    gap: 0.35rem;
+  }
+
+  .app-header .brand-logo-header {
+    height: 1.5rem;
+    max-width: 2.75rem;
+  }
+
+  .app-header .app-title {
+    font-size: 0.9rem;
+    padding-left: 0.35rem;
+    white-space: nowrap;
+  }
+
+  .app-header-right {
+    gap: 0.3rem;
+    padding-right: calc(44px + 0.3rem);
+  }
+
+  .app-header .connection-badge {
+    padding: 0 0.5rem;
+    font-size: 0.78rem;
+    gap: 0.3rem;
+    min-height: 30px;
+  }
+}
+
+/* Compact desktop range (800px..1080px): keep links, badge and reserved slot on one row. */
+@media (min-width: 800px) and (max-width: 1080px) {
+  .app-header {
+    padding: 0 0.75rem;
+    gap: 0.4rem;
+  }
+  .app-nav-link {
+    padding: 0 0.55rem;
+    gap: 0.3rem;
+    font-size: 0.88rem;
   }
 }
 
@@ -569,16 +633,6 @@ html {
 .emoji-screen,
 .feud-screen {
   top: var(--app-top-offset);
-}
-
-/* The projector branding fills the area below the fixed top; its own top band is not repeated. */
-.brand-chrome {
-  top: var(--app-top-offset);
-}
-
-.brand-chrome-top,
-.brand-corner-logo {
-  display: none;
 }
 
 @media print {
