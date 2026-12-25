@@ -18,6 +18,13 @@ export interface EmojiAnswerOptions {
   /** True while answers are taken. */
   open: boolean;
   online: boolean;
+  /**
+   * #150, practice only: the database holds an answer from an earlier practice round (a queued old
+   * write landed late on the shared practice path). The answer this phone saved for this round is sent again.
+   */
+  overwrittenByOldRound?: boolean;
+  /** #150, practice only: the id of the practice round on the phone. */
+  practiceRound?: number;
 }
 
 export interface EmojiAnswerState {
@@ -61,11 +68,14 @@ export function useEmojiAnswer({
   stored,
   open,
   online,
+  overwrittenByOldRound = false,
+  practiceRound,
 }: EmojiAnswerOptions): EmojiAnswerState {
   const key = 'spot-games:emoji-answer:' + eventId + ':' + teamId + ':' + roundKey;
   const [local, setLocal] = useState(() => ({ key, tap: readTap(key) }));
   const [attempt, setAttempt] = useState(0);
   const sending = useRef(false);
+  const savedKey = key + ':saved';
 
   if (local.key !== key) setLocal({ key, tap: readTap(key) });
 
@@ -77,10 +87,12 @@ export function useEmojiAnswer({
     if (!tap || !questionId || !open || !online || sending.current) return;
     sending.current = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
-    sendAnswer(db, eventId, questionId, teamId, tap)
+    sendAnswer(db, eventId, questionId, teamId, tap, undefined, practiceRound)
       .then((result) => {
         if (result === 'late' || result === 'not-open') return;
         if (readTap(key)?.at === tap.at) writeTap(key, null);
+        // Kept on the phone so it can be sent again if an old practice write overwrites it.
+        if (result === 'saved') writeTap(key + ':saved', tap);
         // A newer tap stays, and is sent next.
         setLocal((now) => (now.key === key && now.tap === tap ? { key, tap: null } : now));
       })
@@ -91,10 +103,24 @@ export function useEmojiAnswer({
         sending.current = false;
         if (!retry) setAttempt((n) => n + 1);
       });
-  }, [attempt, db, eventId, key, online, open, questionId, tap, teamId]);
+  }, [attempt, db, eventId, key, online, open, questionId, tap, teamId, practiceRound]);
 
-  const choice = tap?.choice ?? stored?.choice ?? null;
-  const submitted = final || tap?.submit === true;
+  // #150: an old practice write replaced this round's answer. Send this phone's saved answer again.
+  useEffect(() => {
+    if (!overwrittenByOldRound || tap || !questionId || !open || !online || sending.current) return;
+    const saved = readTap(savedKey);
+    if (!saved) return;
+    sending.current = true;
+    sendAnswer(db, eventId, questionId, teamId, saved, undefined, practiceRound)
+      .catch(() => undefined)
+      .finally(() => {
+        sending.current = false;
+      });
+  }, [overwrittenByOldRound, tap, questionId, open, online, db, eventId, teamId, savedKey, stored, practiceRound]);
+
+  const kept = overwrittenByOldRound && !tap ? readTap(savedKey) : null;
+  const choice = tap?.choice ?? kept?.choice ?? stored?.choice ?? null;
+  const submitted = final || tap?.submit === true || kept?.submit === true;
 
   function save(next: AnswerTap) {
     writeTap(key, next);

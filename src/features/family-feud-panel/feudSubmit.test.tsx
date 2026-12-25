@@ -23,8 +23,17 @@ let clock: number;
 const team = (i = 0) => ({ id: teamIds[i], color: 'red', number: 1, name: 'Team ' + (i + 1), code: 'AAAAAA', leaderGuestId: null, createdAt: 0 });
 const stored = (i = 0) => db.get<FeudSubmission>(feudSubmissionPath(EVENT, Q, teamIds[i]));
 const showPhone = (i = 0) => render(<FamilyFeudPanel team={team(i)} eventId={EVENT} db={db} />);
-const send = (i: number, boxes: string[], submittedAt?: number, questionId = Q) =>
-  db.set(feudSubmissionPath(EVENT, questionId, teamIds[i]), { boxes, updatedAt: clock, ...(submittedAt ? { submittedAt } : {}) });
+const send = async (i: number, boxes: string[], submittedAt?: number, questionId = Q) => {
+  // Practice answers are saved like the phone does (#150): with the id of the current practice round.
+  const practiceRound =
+    questionId === 'practice' ? (await db.get<Record<string, unknown>>(base + '/games/family-feud'))?.practiceRound : undefined;
+  await db.set(feudSubmissionPath(EVENT, questionId, teamIds[i]), {
+    boxes,
+    updatedAt: clock,
+    ...(submittedAt ? { submittedAt } : {}),
+    ...(typeof practiceRound === 'number' ? { practiceRound } : {}),
+  });
+};
 
 /** What counts for each team number: [answers, bonus]. */
 async function scores(): Promise<Record<number, [number, number]>> {
