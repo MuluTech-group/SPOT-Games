@@ -28,7 +28,7 @@ There is a single active event id in `VITE_EVENT_ID` (default `nye-2026`). All d
 
 ### `/events/{eventId}/settings`
 
-`{ name, staffPinHash, teamColors: [{id, name, hex}], teamSize, scoring: {...}, timers: {...} }`
+`{ name, staffPinHash, teamColors: [{id, name, hex}], teamSize, packetCount, scoring: {...}, timers: {...} }`
 
 - `scoring` (`ScoringSettings`): `{ categories: [{ id, name, activities: [{ id, name, points }] }] }`
 - `timers` (`TimerSettings`): `{ timers: [{ id, name, seconds }] }`. Extreme emoji questions use the timer `emoji-extreme`, all other levels use `emoji`
@@ -72,7 +72,7 @@ The TypeScript types are in `src/lib/domain/types.ts`.
 
 ## Team naming
 
-The first team of a color is the color name (Blue), the next is Blue-2, then Blue-3.
+A new team gets the next `teamNumber` across all colors (1, 2, 3 ...) and is named "Team 7 Blue". Numbers of retired teams are not used again. Teams from before Dec 25, 2026 have no `teamNumber` and keep names such as Blue-2. `packetNumber` is the sealed verse packet the leader drew; two teams never have the same one.
 
 ## Pages and access
 

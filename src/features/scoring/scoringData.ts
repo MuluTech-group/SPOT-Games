@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { compareTeams } from '../../lib/domain/teams';
 import type { Db } from '../../lib/db/types';
 import { EVENT_ID, eventPath } from '../../lib/db/event';
 import { defaultSettings } from '../../lib/domain/seed';
@@ -242,7 +243,7 @@ export function searchTeams(
         colorName(team.color).toLowerCase().includes(q)
       );
     })
-    .sort((a, b) => a.team.color.localeCompare(b.team.color) || a.team.number - b.team.number);
+    .sort((a, b) => compareTeams(a.team, b.team));
 }
 
 /** All score log entries, newest first. */

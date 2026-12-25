@@ -97,11 +97,11 @@ describe('start fresh', () => {
     expect(await db.get('events/' + EVENT + '-archive-6000')).toBeNull();
   });
 
-  it('after a reset, the first new team of a color gets its plain name again', async () => {
+  it('after a reset, team numbers start again at 1', async () => {
     const blue = DEFAULT_TEAM_COLORS.find((c) => c.id === 'blue')!;
     await startFresh(db, EVENT, 7000);
     const created = await createTeam(db, blue, EVENT);
-    expect(created.team.name).toBe('Blue');
+    expect(created.team.name).toBe('Team 1 Blue');
   });
 
   it('leader links of old teams show Team not found after a reset', async () => {

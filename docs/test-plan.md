@@ -39,7 +39,10 @@ Numbered checklist the tester runs on the **target environment** before approvin
 Set team size to 10 on `/settings` for this section unless an item says otherwise.
 
 6. On `/checkin`, create a team in the color Blue, then create another team in Blue.
-   - Expected: the first team is named "Blue" and the second is named "Blue-2".
+   - Expected: both names have the next free team number, for example "Team 1 Blue" and "Team 2 Blue". A team in another color gets the number after that.
+   - Result: PASS / FAIL
+6a. Check in a guest as "Team leader" and enter a packet number. Then choose a leader for a second team and enter the same packet number.
+   - Expected: the first team shows "Packet N" on `/checkin` and on the leader's phone. The second is refused with "Packet N is already with Team ...". Skipping it shows "No packet", and it can be added later in the teams list.
    - Result: PASS / FAIL
 7. Check in 6 single guests one at a time, so one open team has 6 members. Then check in a group of 5 arriving together.
    - Expected: the group of 5 goes to a new team. Both teams stay open, with 6 and 5 members.

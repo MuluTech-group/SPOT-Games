@@ -22,8 +22,8 @@ describe('seedDemoEvent', () => {
     expect(settings?.teamSize).toBe(10);
 
     const names = Object.values(teams!).map((t) => t.name);
-    expect(names).toContain('Blue');
-    expect(names).toContain('Blue-2');
+    expect(names).toContain('Team 3 Blue');
+    expect(names).toContain('Team 9 Blue');
     expect(new Set(names).size).toBe(30);
 
     const codes = Object.values(teams!).map((t) => t.code);
@@ -51,7 +51,7 @@ describe('seedDemoEvent', () => {
 
 describe('teams.ts signatures', () => {
   it('exports all listed functions', () => {
-    for (const name of ['nextTeamName', 'createTeam', 'placeGuests', 'addGuest', 'moveGuest', 'setLeader', 'swapLeader'] as const) {
+    for (const name of ['nextTeamNumber', 'createTeam', 'placeGuests', 'addGuest', 'moveGuest', 'setLeader', 'swapLeader'] as const) {
       expect(typeof teamsApi[name]).toBe('function');
     }
   });

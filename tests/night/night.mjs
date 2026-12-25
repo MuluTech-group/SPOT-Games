@@ -714,7 +714,7 @@ async function runNight(ports) {
     const live = teamEntries
       .map(([id, t]) => ({ id, name: t.name, total: totals[id] ?? 0 }))
       .filter((t) => t.total > 0)
-      .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+      .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, undefined, { numeric: true }) || a.id.localeCompare(b.id));
     let lastTotal;
     let lastRank = 0;
     live.forEach((t, i) => {
