@@ -370,3 +370,36 @@
 .team-page--game-first .pass-leadership-trigger-wrap {
   order: 4;
 }
+
+/* While a game is open, everything above the answers is small, so that the
+   choices and the Submit button fit on a phone without scrolling. */
+.team-page--game-first {
+  gap: 0.6rem;
+}
+
+.team-page--game-first .team-banner {
+  padding: 0.5rem 0.9rem;
+}
+
+.team-page--game-first .team-banner-label,
+.team-page--game-first .game-area > h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.team-page--game-first .team-name {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.team-page--game-first .team-color-name {
+  font-size: 0.75rem;
+}
+
+.team-page--game-first .game-area {
+  padding: 0.5rem 0.75rem;
+}

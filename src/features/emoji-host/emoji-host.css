@@ -8,8 +8,9 @@
 }
 .emoji-emojis,
 .emoji-panel-emojis {
+  margin: 0.25rem 0;
   font-size: 2.5rem;
-  line-height: 1.3;
+  line-height: 1.2;
   text-align: center;
   overflow-wrap: anywhere;
 }
@@ -75,7 +76,7 @@
 /* Leader panel */
 .emoji-panel-choices {
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 .emoji-choice {
   min-height: 52px;
@@ -88,6 +89,7 @@
   outline: 3px solid #c9a227;
 }
 .emoji-panel-timer {
+  margin: 0.25rem 0 0.4rem;
   text-align: center;
   font-size: 1.4rem;
   font-weight: 700;
@@ -195,6 +197,7 @@ body:has(.emoji-screen) {
 
 .emoji-practice-label {
   display: inline-block;
+  margin: 0.25rem 0;
   padding: 0.25rem 0.6rem;
   border: 2px dashed currentColor;
   border-radius: 0.4rem;

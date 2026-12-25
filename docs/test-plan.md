@@ -157,6 +157,10 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Expected: 30 seconds, then 60 seconds, the same on the phone, the host page and the big screen.
     - Result: PASS / FAIL
 
+33c. On a leader's phone, open "How to Play" above each game, then close it. Do it once with a half typed Family Feud answer.
+    - Expected: Closed at first. A tap opens three short steps and turns the arrow, another tap closes it. The typed answer stays. It never opens or closes by itself.
+    - Result: PASS / FAIL
+
 ## 11. Scrambled verse (`/host/verse`, leader page)
 
 34. Open `/host/verse`, mark a verse Ready on the question board (or import it on `/host/verse`) and tap "Start game". Watch the 5-second countdown on /screen and the leader phone, then type the verse in order and press Submit once phones open.
