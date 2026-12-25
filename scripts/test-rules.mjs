@@ -321,6 +321,8 @@ async function run() {
   await expectWrite('staff can save the early arrival close record', staff, e + '/earlyArrival', earlyClose, true);
   await expectWrite('anon cannot mark the early arrival close done', anon, e + '/earlyArrival', { done: true }, false, 'update');
   await expectWrite('staff can mark the early arrival close done', staff, e + '/earlyArrival', { done: true }, true, 'update');
+  await expectWrite('anon cannot write the saved Game 1 start time', anon, e + '/games/emoji/gameOneStartedAt', now, false);
+  await expectWrite('staff can write the saved Game 1 start time', staff, e + '/games/emoji/gameOneStartedAt', now, true);
   await expectWrite('staff can write teams', staff, e + '/teams/t3', { name: 'Green' }, true);
   await expectWrite('staff can write settings', staff, e + '/settings/name', 'Demo event 2', true);
   await expectWrite('staff can write game state', staff, e + '/games/verse/status', 'open', true);

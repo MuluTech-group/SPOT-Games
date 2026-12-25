@@ -348,6 +348,9 @@ describe('early arrival close survives a failed write (T56 review)', () => {
     let fail = true;
     const flaky = failingDb((kind, p) => fail && kind === 'transaction' && p === earlyArrivalPath(EVENT_ID));
 
+    // Guests checked in before Game 1 started (addGuest stamps the real clock).
+    const guestsBefore = (await db.get<Record<string, { checkedInAt: number }>>(base + '/guests')) ?? {};
+    for (const id of Object.keys(guestsBefore)) await db.update(base + '/guests/' + id, { checkedInAt: 1000 });
     const s = await startGame(flaky, EVENT_ID, 2000);
     expect(s.ok).toBe(true);
     expect(s.message).toContain('Early arrival points could not be saved yet');
@@ -456,5 +459,60 @@ describe('early arrival close survives a failed write (T56 review)', () => {
     expect(parseEarlyArrivalPlace(log[earlyArrivalEntryId(missed)]?.reason)).toBe(2);
     expect(log[earlyArrivalEntryId(missed)]?.points).toBe(5);
     expect(log[earlyArrivalEntryId(partialTeam)]?.points).toBe(1);
+  });
+
+  it('closedAt write keeps failing: a retry after Game 1 started leaves out teams that arrived after the start', async () => {
+    await db.update(base + '/settings', { teamSize: 3 });
+    await saveEmojiContent(db, EVENT_ID, SAMPLE_EMOJI);
+    const t0 = Date.now() - 60_000;
+    const team = async (color: TeamColor) => (await createTeam(db, color, EVENT_ID)).teamId;
+    const putGuests = async (teamId: string, count: number, at: number, prefix: string) => {
+      for (let i = 1; i <= count; i++) {
+        await db.set(base + '/guests/' + prefix + '-' + i, { fullName: prefix + ' Guest ' + i, teamId, isLeader: false, checkedInAt: at });
+      }
+    };
+    const t1 = await team(RED);
+    const t2 = await team(BLUE);
+    const t3 = await team(GREEN);
+    await fillTeam(db, t1, 3, 'Placed'); // place 1 through check-in
+    await putGuests(t2, 3, t0, 'Direct'); // full, written straight into the database
+    await putGuests(t3, 1, t0, 'Partial');
+    const t5 = await team(RED);
+    const t6 = await team(BLUE);
+
+    let fail = true;
+    const flaky = failingDb((kind, p) => fail && kind === 'transaction' && p === earlyArrivalPath(EVENT_ID));
+    const startAt = Date.now();
+    const s = await startGame(flaky, EVENT_ID, startAt);
+    expect(s.ok).toBe(true);
+    expect(await db.get(base + '/games/emoji/gameOneStartedAt')).toBe(startAt);
+    expect(await db.get(earlyArrivalClosedPath(EVENT_ID))).toBeNull();
+
+    // After Game 1 started, while the close still fails: a first guest, and a team that fills up.
+    await putGuests(t5, 1, startAt + 1000, 'Late');
+    await putGuests(t6, 3, startAt + 1000, 'LateFull');
+    // Neither gets points while the close is still open.
+    expect(await awardEarlyArrivalIfFull(db, t6, EVENT_ID)).toBeNull();
+    expect(await awardEarlyArrivalForFullTeams(db, EVENT_ID)).toEqual([]);
+
+    fail = false;
+    await closeEarlyArrival(flaky, EVENT_ID, startAt + 8000);
+    const log = await getLog();
+    expect(parseEarlyArrivalPlace(log[earlyArrivalEntryId(t1)]?.reason)).toBe(1);
+    expect(parseEarlyArrivalPlace(log[earlyArrivalEntryId(t2)]?.reason)).toBe(2);
+    expect(log[earlyArrivalEntryId(t2)]?.points).toBe(5);
+    expect(log[earlyArrivalEntryId(t3)]?.points).toBe(1);
+    expect(log[earlyArrivalEntryId(t5)]).toBeUndefined();
+    expect(log[earlyArrivalEntryId(t6)]).toBeUndefined();
+    expect(earlyArrivalCloseDone(await db.get(earlyArrivalPath(EVENT_ID)))).toBe(true);
+  });
+
+  it('starting a later question does not change the saved Game 1 start time', async () => {
+    await saveEmojiContent(db, EVENT_ID, SAMPLE_EMOJI);
+    await startGame(db, EVENT_ID, 2000);
+    expect(await db.get(base + '/games/emoji/gameOneStartedAt')).toBe(2000);
+    await db.update(base + '/games/emoji', { status: 'closed', currentQuestionId: 'q2', opensAt: null });
+    await startGame(db, EVENT_ID, 9000);
+    expect(await db.get(base + '/games/emoji/gameOneStartedAt')).toBe(2000);
   });
 });

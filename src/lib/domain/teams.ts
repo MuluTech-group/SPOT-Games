@@ -562,6 +562,24 @@ export function earlyArrivalClosedPath(eventId: string = EVENT_ID): string {
   return eventBase(eventId) + '/earlyArrival/closedAt';
 }
 
+/** Database path of the time Game 1 first started for real, saved by the emoji start itself. */
+export function gameOneStartedPath(eventId: string = EVENT_ID): string {
+  return eventBase(eventId) + '/games/emoji/gameOneStartedAt';
+}
+
+/**
+ * True once early arrival is closed: `closedAt` is saved, or Game 1 started for real
+ * but saving `closedAt` failed. In the second case no more early arrival points are
+ * given either, and the host page finishes the close later.
+ */
+export async function earlyArrivalIsClosed(db: Db, eventId: string = EVENT_ID): Promise<boolean> {
+  const [closedAt, startedAt] = await Promise.all([
+    db.get<number>(earlyArrivalClosedPath(eventId)),
+    db.get<number>(gameOneStartedPath(eventId)),
+  ]);
+  return closedAt != null || startedAt != null;
+}
+
 /** Reads settings.teamSize, falling back to {@link DEFAULT_TEAM_SIZE}. */
 export function readTeamSize(raw: unknown): number {
   return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : DEFAULT_TEAM_SIZE;
@@ -640,7 +658,7 @@ export async function awardEarlyArrivalIfFull(
 ): Promise<EarlyArrivalAward | null> {
   if (!teamId) return null;
   const base = eventBase(eventId);
-  if ((await db.get<number>(earlyArrivalClosedPath(eventId))) != null) return null;
+  if (await earlyArrivalIsClosed(db, eventId)) return null;
 
   const [guests, rawTeamSize, rawEarly] = await Promise.all([
     readGuests(db, eventId),
@@ -653,7 +671,7 @@ export async function awardEarlyArrivalIfFull(
     if (g != null && g.teamId === teamId) memberCount++;
   }
   if (memberCount < teamSize) return null;
-  if ((await db.get<number>(earlyArrivalClosedPath(eventId))) != null) return null;
+  if (await earlyArrivalIsClosed(db, eventId)) return null;
 
   const earlySettings = readEarlyArrival(rawEarly);
   const entryId = earlyArrivalEntryId(teamId);
@@ -708,7 +726,7 @@ export async function awardEarlyArrivalForFullTeams(
   now: number = db.now(),
 ): Promise<EarlyArrivalAward[]> {
   const base = eventBase(eventId);
-  if ((await db.get<number>(earlyArrivalClosedPath(eventId))) != null) return [];
+  if (await earlyArrivalIsClosed(db, eventId)) return [];
   const [teams, guests, scoreLog, rawTeamSize] = await Promise.all([
     (db.get<TeamMap>(base + '/teams').then((v) => v ?? {})),
     readGuests(db, eventId),
@@ -769,9 +787,15 @@ export async function closeEarlyArrival(
       db.get<unknown>(base + '/settings/teamSize'),
     ]);
     const teamSize = readTeamSize(rawTeamSize);
+    // When this close happens after Game 1 started (the first close failed and this is
+    // a retry), guests checked in after the start do not count.
+    const startedAt = await db.get<number>(gameOneStartedPath(eventId));
+    const late = typeof startedAt === 'number' && now > startedAt;
     const counts: Record<string, number> = {};
     for (const g of Object.values(guests)) {
-      if (g != null && g.teamId && teams[g.teamId] != null) counts[g.teamId] = (counts[g.teamId] ?? 0) + 1;
+      if (g == null || !g.teamId || teams[g.teamId] == null) continue;
+      if (late && typeof g.checkedInAt === 'number' && g.checkedInAt > (startedAt as number)) continue;
+      counts[g.teamId] = (counts[g.teamId] ?? 0) + 1;
     }
     const withGuests: Record<string, true> = {};
     const full: Record<string, true> = {};
@@ -792,6 +816,7 @@ export async function closeEarlyArrival(
   }
 
   const closedAt = record.closedAt as number;
+  const startedAt = await db.get<number>(gameOneStartedPath(eventId));
   const [teams, guests, rawEarly] = await Promise.all([
     db.get<TeamMap>(base + '/teams').then((v) => v ?? {}),
     readGuests(db, eventId),
@@ -806,8 +831,9 @@ export async function closeEarlyArrival(
     // Closed by an older version that saved only closedAt: use the guests checked in by then.
     withGuests = new Set();
     full = new Set();
+    const cutoff = typeof startedAt === 'number' ? Math.min(startedAt, closedAt) : closedAt;
     for (const g of Object.values(guests)) {
-      if (g != null && g.teamId && teams[g.teamId] != null && typeof g.checkedInAt === 'number' && g.checkedInAt <= closedAt) {
+      if (g != null && g.teamId && teams[g.teamId] != null && !(typeof g.checkedInAt === 'number' && g.checkedInAt > cutoff)) {
         withGuests.add(g.teamId);
       }
     }

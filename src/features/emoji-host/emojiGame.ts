@@ -172,6 +172,9 @@ export async function startGame(
       question: null,
       practice: null,
       practiceReturnId: null,
+      // When Game 1 first started for real. Saved with the start itself, so early
+      // arrival can still tell which guests were there when it started if closing it fails.
+      gameOneStartedAt: typeof c.gameOneStartedAt === 'number' ? c.gameOneStartedAt : now,
     };
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not start the game.' };
