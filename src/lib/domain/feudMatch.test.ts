@@ -107,21 +107,21 @@ describe('scoreTeam', () => {
   it('scores by real rank, whatever box was used', () => {
     const a = scoreTeam(['apple', 'banana'], fruit);
     const b = scoreTeam(['banana', 'apple'], fruit);
-    expect(a.total).toBe(19);
-    expect(b.total).toBe(19);
-    expect(a.rows[0]).toMatchObject({ result: 'Apple', rank: 1, points: 10 });
-    expect(b.rows[1]).toMatchObject({ result: 'Apple', rank: 1, points: 10 });
+    expect(a.total).toBe(36);
+    expect(b.total).toBe(36);
+    expect(a.rows[0]).toMatchObject({ result: 'Apple', rank: 1, points: 20 });
+    expect(b.rows[1]).toMatchObject({ result: 'Apple', rank: 1, points: 20 });
   });
   it('marks repeats as duplicate and scores them 0', () => {
     const s = scoreTeam(['apple', 'red apple', 'APPLE'], fruit);
-    expect(s.total).toBe(10);
+    expect(s.total).toBe(20);
     expect(s.rows.map((r) => r.result)).toEqual(['Apple', 'duplicate', 'duplicate']);
     expect(s.rows[1].points).toBe(0);
   });
   it('handles blank and symbol-only boxes', () => {
     const s = scoreTeam(['', '   ', '!!!', '???', 'banana'], fruit);
     expect(s.rows.slice(0, 4).every((r) => r.result === 'no match' && r.points === 0)).toBe(true);
-    expect(s.total).toBe(9);
+    expect(s.total).toBe(16);
   });
   it('accepts a custom points scale', () => {
     expect(scoreTeam(['apple'], fruit, [100, 50]).total).toBe(100);

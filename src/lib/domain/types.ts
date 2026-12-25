@@ -1,3 +1,5 @@
+import type { EarlyArrivalPoints } from './bonusPoints';
+
 /**
  * Shared data model for SPOT Games. See docs/ARCHITECTURE.md.
  * Stored under /events/{eventId}/ in Firebase Realtime Database.
@@ -52,8 +54,12 @@ export interface Settings {
   teamSize: number;
   scoring: ScoringSettings;
   timers: TimerSettings;
-  /** Family Feud points by rank (index 0 is rank 1). Default 10, 9, ... 1. */
+  /** Family Feud points by rank (index 0 is rank 1). Default 20, 16, ... 1. */
   feudRankPoints?: number[];
+  /** Extra points for the first, second and third correct team. Default 3, 2, 1. */
+  speedBonus?: number[];
+  /** Points by the place in which a team filled up. */
+  earlyArrival?: EarlyArrivalPoints;
 }
 
 /** /events/{eventId}/teams/{teamId} */

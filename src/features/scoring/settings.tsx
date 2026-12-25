@@ -20,6 +20,9 @@ import {
   type EditResult,
 } from './scoringData';
 import { DEFAULT_FEUD_RANK_POINTS, feudRankPointsPath, readRankPoints } from '../family-feud-host/feudData';
+import { eventPath } from '../../lib/db/event';
+import { readEarlyArrival, readSpeedBonus } from '../../lib/domain/bonusPoints';
+import { defaultChanges, loadDefaultPoints, type PointSettings } from './defaultValues';
 import './scoring.css';
 
 interface PageProps {
@@ -52,6 +55,8 @@ function ScoreSettings({ db, eventId }: { db: Db; eventId: string }) {
       <ScoringSection db={db} eventId={eventId} scoring={scoring} />
       <TimersSection db={db} eventId={eventId} />
       <FeudPointsSection db={db} eventId={eventId} />
+      <BonusPointsSection db={db} eventId={eventId} />
+      <DefaultPointsSection db={db} eventId={eventId} />
     </section>
   );
 }
@@ -295,6 +300,151 @@ function FeudPointsSection({ db, eventId }: { db: Db; eventId: string }) {
           Save Family Feud points
         </button>
       </form>
+    </section>
+  );
+}
+
+const BONUS_FIELDS: { label: string; whole?: boolean }[] = [
+  { label: 'Speed bonus for the fastest correct team' },
+  { label: 'Speed bonus for the second team' },
+  { label: 'Speed bonus for the third team' },
+  { label: 'Early arrival: teams in the first group', whole: true },
+  { label: 'Early arrival: points for the first group' },
+  { label: 'Early arrival: teams in the next group', whole: true },
+  { label: 'Early arrival: points for the next group' },
+  { label: 'Early arrival: points for the other teams' },
+];
+
+function BonusPointsSection({ db, eventId }: { db: Db; eventId: string }) {
+  const id = useId();
+  const [speed, setSpeed] = useState<unknown>(null);
+  const [early, setEarly] = useState<unknown>(null);
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => db.subscribe<unknown>(eventPath('settings/speedBonus', eventId), (v) => setSpeed(v)), [db, eventId]);
+  useEffect(() => db.subscribe<unknown>(eventPath('settings/earlyArrival', eventId), (v) => setEarly(v)), [db, eventId]);
+  const e = readEarlyArrival(early);
+  const stored = [...readSpeedBonus(speed), e.firstTeams, e.firstPoints, e.nextTeams, e.nextPoints, e.restPoints];
+  const values = draft ?? stored.map(String);
+
+  async function onSave(event: FormEvent) {
+    event.preventDefault();
+    const n = values.map((v) => (v.trim() === '' ? NaN : Number(v.trim())));
+    if (n.some((x, i) => !Number.isFinite(x) || x < 0 || (BONUS_FIELDS[i].whole && !Number.isInteger(x)))) {
+      setError('Enter every value as a number, 0 or more. Numbers of teams must be whole.');
+      return;
+    }
+    try {
+      await db.update(eventPath('settings', eventId), {
+        speedBonus: n.slice(0, 3),
+        earlyArrival: { firstTeams: n[3], firstPoints: n[4], nextTeams: n[5], nextPoints: n[6], restPoints: n[7] },
+      });
+      setDraft(null);
+      setError(null);
+      setSaved(true);
+    } catch (err) {
+      setError(errText(err));
+    }
+  }
+
+  return (
+    <section className="scoring-section" aria-labelledby={id + '-title'}>
+      <h2 id={id + '-title'}>Speed bonus and early arrival</h2>
+      <p className="muted">
+        The speed bonus is for Emoji and Family Feud. Early arrival points follow the order in which teams fill up.
+      </p>
+      {error ? (
+        <p role="alert" className="scoring-error">
+          {error}
+        </p>
+      ) : null}
+      {saved && !draft ? <p role="status">Saved.</p> : null}
+      <form className="scoring-inline-form" onSubmit={onSave}>
+        {BONUS_FIELDS.map((field, i) => (
+          <label key={field.label}>
+            {field.label}
+            <input
+              className="scoring-points-input"
+              inputMode="decimal"
+              value={values[i]}
+              onChange={(ev) => {
+                setDraft(values.map((x, j) => (j === i ? ev.target.value : x)));
+                setSaved(false);
+              }}
+            />
+          </label>
+        ))}
+        <button type="submit" className="btn" disabled={draft === null}>
+          Save bonus points
+        </button>
+      </form>
+    </section>
+  );
+}
+
+function DefaultPointsSection({ db, eventId }: { db: Db; eventId: string }) {
+  const id = useId();
+  const [changes, setChanges] = useState<string[] | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function onCheck() {
+    setMessage(null);
+    setError(null);
+    try {
+      const lines = defaultChanges(await db.get<PointSettings>(eventPath('settings', eventId)));
+      if (lines.length === 0) setMessage('This event already has the default points and timers.');
+      setChanges(lines.length === 0 ? null : lines);
+    } catch (e) {
+      setError(errText(e));
+    }
+  }
+
+  async function onLoad() {
+    try {
+      await loadDefaultPoints(db, eventId);
+      setChanges(null);
+      setError(null);
+      setMessage('Default points and timers loaded.');
+    } catch (e) {
+      setError(errText(e));
+    }
+  }
+
+  return (
+    <section className="scoring-section" aria-labelledby={id + '-title'}>
+      <h2 id={id + '-title'}>Default points and timers</h2>
+      <p className="muted">
+        An event keeps its saved values when the app gets new defaults. This replaces points and timers only. The PIN,
+        colors, event name, team size and points already given stay as they are.
+      </p>
+      {error ? (
+        <p role="alert" className="scoring-error">
+          {error}
+        </p>
+      ) : null}
+      {message ? <p role="status">{message}</p> : null}
+      {changes === null ? (
+        <button type="button" className="btn" onClick={onCheck}>
+          Load the new default points and timers
+        </button>
+      ) : (
+        <div role="group" aria-label="Confirm loading the defaults">
+          <p>This will change:</p>
+          <ul>
+            {changes.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+          <button type="button" className="btn btn-primary" onClick={onLoad}>
+            Yes, load them
+          </button>{' '}
+          <button type="button" className="btn" onClick={() => setChanges(null)}>
+            Cancel
+          </button>
+        </div>
+      )}
     </section>
   );
 }

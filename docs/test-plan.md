@@ -147,6 +147,13 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Expected: Phones cannot see the question or choices before "Start answers", answers sent before "End time early" still score once, and nobody loses points.
     - Result: PASS / FAIL
 
+33a. On `/score/settings` of an event that was set up before Dec 24, tap "Load the new default points and timers", read the list, and confirm.
+    - Expected: Emoji gives 2, 3, 5, 7, 3 and 3 points (easy, medium, hard, extreme, riddle, orthodox). Family Feud gives 20, 16, 14, 12, 10, 8, 6, 4, 2 and 1 by rank. The emoji timer is 30 seconds, and 60 for extreme. The PIN, colors, team size and points already given do not change.
+    - Result: PASS / FAIL
+33b. Start answers for an easy and for an extreme question.
+    - Expected: 30 seconds, then 60 seconds, the same on the phone, the host page and the big screen.
+    - Result: PASS / FAIL
+
 ## 11. Scrambled verse (`/host/verse`, leader page)
 
 34. Open `/host/verse`, mark a verse Ready on the question board (or import it on `/host/verse`) and tap "Start game". Watch the 5-second countdown on /screen and the leader phone, then type the verse in order and press Submit once phones open.

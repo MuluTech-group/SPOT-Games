@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { createMemoryDb } from '../../lib/db/memoryDb';
 import type { Db } from '../../lib/db/types';
 import { seedDemoEvent } from '../../lib/domain/seed';
+import { setSimplePoints } from '../../test/simplePoints';
 import { hashPin, markUnlocked } from '../auth/pin';
 import type { ScoreEntry } from '../../lib/domain/types';
 import { FAKE_EMOJI_QUESTIONS, phaseOf } from './emojiData';
@@ -22,6 +23,7 @@ let teamIds: string[];
 async function setup() {
   db = createMemoryDb();
   await seedDemoEvent(db, { teams: 3, eventId: EVENT });
+  await setSimplePoints(db, EVENT);
   teamIds = Object.keys((await db.get<Record<string, unknown>>(base + '/teams')) ?? {}).sort();
   await db.set(base + '/content/emoji', FAKE_EMOJI_QUESTIONS);
   await db.set(base + '/scoreLog', null);

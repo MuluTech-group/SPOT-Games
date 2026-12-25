@@ -31,7 +31,10 @@ There is a single active event id in `VITE_EVENT_ID` (default `nye-2026`). All d
 `{ name, staffPinHash, teamColors: [{id, name, hex}], teamSize, scoring: {...}, timers: {...} }`
 
 - `scoring` (`ScoringSettings`): `{ categories: [{ id, name, activities: [{ id, name, points }] }] }`
-- `timers` (`TimerSettings`): `{ timers: [{ id, name, seconds }] }`
+- `timers` (`TimerSettings`): `{ timers: [{ id, name, seconds }] }`. Extreme emoji questions use the timer `emoji-extreme`, all other levels use `emoji`
+- `feudRankPoints`: Family Feud points by rank
+- `speedBonus`: extra points for the first, second and third correct team
+- `earlyArrival` (`EarlyArrivalPoints`): points by the place in which a team filled up
 
 ### `/events/{eventId}/teams/{teamId}`
 
