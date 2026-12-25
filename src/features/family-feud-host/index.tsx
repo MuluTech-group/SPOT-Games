@@ -9,6 +9,8 @@ import { eventPath } from '../../lib/db/event';
 import { useNow } from '../../lib/db/useNow';
 import { BigTimer } from '../../components/BigTimer';
 import { answerPoints } from '../../lib/domain/feudMatch';
+import { compareTeamNames } from '../../lib/domain/teams';
+import { readSpeedBonus } from '../../lib/domain/bonusPoints';
 import type { Team } from '../../lib/domain/types';
 import {
   HOST_PROJECTOR_WARNING,
@@ -25,7 +27,7 @@ import {
   feudSubmissionsPath,
   formatTeamCount,
   isPractice,
-  isTeamAnswered,
+  isSubmitted,
   normalizeGameState,
   playOrder,
   readBoard,
@@ -118,6 +120,8 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const teams = useMemo(() => teamsRaw ?? {}, [teamsRaw]);
   const rankRaw = useValue<unknown>(db, feudRankPointsPath(eventId));
   const rankPoints = useMemo(() => readRankPoints(rankRaw), [rankRaw]);
+  const speedRaw = useValue<unknown>(db, eventPath('settings/speedBonus', eventId));
+  const speedBonus = useMemo(() => readSpeedBonus(speedRaw), [speedRaw]);
   const subsRaw = useValue<Record<string, FeudSubmission>>(
     db,
     practice
@@ -187,8 +191,8 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const teamIds = useMemo(() => Object.keys(teams).sort(), [teams]);
   const totalTeams = teamIds.length;
   const boxCount = current ? boxCountOf(current) : state.boxCount;
-  const answeredTeamCount = teamIds.filter((id) => isTeamAnswered(subs[id], boxCount)).length;
-  const allTeamsAnswered = phase === 'open' && totalTeams > 0 && answeredTeamCount >= totalTeams;
+  const submittedCount = teamIds.filter((id) => isSubmitted(subs[id])).length;
+  const allTeamsSubmitted = phase === 'open' && totalTeams > 0 && submittedCount >= totalTeams;
 
   // Compute results in memory on the host page once time is up (without writing to DB until the last reveal).
   const board = useMemo(() => readBoard(rawGame?.board), [rawGame?.board]);
@@ -207,8 +211,8 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
 
   const liveScored = useMemo(() => {
     if (!current || (phase !== 'locked' && phase !== 'revealed' && !closedEarly)) return [];
-    return scoreAllTeams(current, teamIds, subs, rankPoints);
-  }, [current, phase, closedEarly, teamIds, subs, rankPoints]);
+    return scoreAllTeams(current, teamIds, subs, rankPoints, speedBonus);
+  }, [current, phase, closedEarly, teamIds, subs, rankPoints, speedBonus]);
 
   const counts = useMemo(
     () => (current ? teamCountsByRank(liveScored, current.answers.length) : []),
@@ -276,7 +280,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
               {current.multiplier !== 1 ? ' (x' + current.multiplier + ')' : ''}
             </p>
             <p className="muted">
-              {boxCount} boxes · {answeredTeamCount} of {totalTeams} teams filled all boxes
+              {boxCount} boxes · {submittedCount} of {totalTeams} teams submitted
             </p>
           </>
         ) : (
@@ -292,14 +296,14 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
         <div className="feud-buttons">
           <button
             type="button"
-            className={'feud-main-button' + (allTeamsAnswered ? ' feud-all-answered' : '')}
+            className={'feud-main-button' + (allTeamsSubmitted ? ' feud-all-answered' : '')}
             data-testid="feud-main-button"
-            data-all-answered={allTeamsAnswered ? 'true' : 'false'}
+            data-all-answered={allTeamsSubmitted ? 'true' : 'false'}
             onClick={runMain}
             disabled={mainDisabled}
           >
             {mainLabel}
-            {allTeamsAnswered ? ' — All teams answered' : ''}
+            {allTeamsSubmitted ? ' — All teams submitted' : ''}
           </button>
           {!activeStep && !closedEarly ? (
             <button
@@ -407,6 +411,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
             {liveScored.map((s) => (
               <li key={s.teamId}>
                 <strong>{teams[s.teamId]?.name ?? s.teamId}</strong>: {s.total} pt
+                {s.bonus > 0 ? ' +' + s.bonus + ' speed bonus' : ''}
               </li>
             ))}
           </ul>
@@ -486,9 +491,8 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
   const phase = effectivePhase(state, now);
 
   const count = current ? current.answers.length : state.boxCount;
-  const boxCount = current ? boxCountOf(current) : state.boxCount;
   const teamIds = Object.keys(teams);
-  const answeredCount = teamIds.filter((id) => isTeamAnswered(subs[id], boxCount)).length;
+  const submittedCount = teamIds.filter((id) => isSubmitted(subs[id])).length;
 
   const board = readBoard(rawGame?.board);
   const shownByRank = new Map<number, FeudBoardEntry>();
@@ -510,6 +514,13 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
     return points === null ? [] : [{ teamId, name: t?.name ?? teamId, points }];
   });
   const best = revealed && !practice && !hideScores ? bestThisRound(roundTeams) : [];
+  const fastest =
+    revealed && !hideScores
+      ? teamIds
+          .map((id) => ({ id, name: teams[id]?.name ?? id, bonus: subs[id]?.result?.bonus ?? 0 }))
+          .filter((t) => t.bonus > 0)
+          .sort((a, b) => b.bonus - a.bonus || compareTeamNames(a.name, b.name))
+      : [];
   const resultsStage = revealed && !practice && rawGame?.resultsShown === true && Boolean(fact || source || best.length > 0);
   const questionText = current?.text || state.questionText;
 
@@ -540,9 +551,14 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
               opensAt={state.opensAt}
               endsAt={state.endsAt}
               running={phase === 'open'}
-              answered={answeredCount}
+              answered={submittedCount}
               totalTeams={teamIds.length}
             />
+          ) : null}
+          {fastest.length > 0 ? (
+            <p className="feud-screen-fastest" data-testid="feud-screen-fastest">
+              Fastest: {fastest.map((t) => t.name + (practice ? '' : ' +' + t.bonus)).join(', ')}
+            </p>
           ) : null}
           {resultsStage ? (
             <div className="feud-results-stage" data-testid="feud-results-stage">

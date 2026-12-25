@@ -243,6 +243,10 @@ describe('Pass leadership (T46)', () => {
     renderTeamPage(db);
     await waitFor(() => expect(screen.getByTestId('leadership-passed-notice')).toBeInTheDocument());
 
+    // The packet belongs to the team: a pass, and every change of leader below, keeps it.
+    await db.update('events/' + EVENT_ID + '/teams/t1', { teamNumber: 4, packetNumber: 9 });
+    expect(await screen.findByText(/Team number 4 · Packet 9/)).toBeInTheDocument();
+
     // Check-in clicks Make leader (swapLeader / setLeader) -> clears leadership/t1 -> Phone A is active again!
     await swapLeader(db, 't1', 'g2');
     expect(await db.get('events/' + EVENT_ID + '/leadership/t1')).toBeNull();
@@ -253,6 +257,8 @@ describe('Pass leadership (T46)', () => {
     await db.set('events/' + EVENT_ID + '/leadership/t1/transfer', { toGuestId: 'g1', at: db.now() });
     await setLeader(db, 't1', 'g2');
     expect(await db.get('events/' + EVENT_ID + '/leadership/t1')).toBeNull();
+
+    expect(await db.get('events/' + EVENT_ID + '/teams/t1')).toMatchObject({ teamNumber: 4, packetNumber: 9 });
 
     // Moving the chosen guest cancels the pending pass
     await db.set('events/' + EVENT_ID + '/leadership/t1/transfer', { toGuestId: 'g1', at: db.now() });

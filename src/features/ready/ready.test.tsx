@@ -90,12 +90,10 @@ function goodSnapshot(): ReadySnapshot {
           offBoard: ['Gamma Word'],
         },
       },
-      verse: {
-        reference: 'Sample 3:16',
-        text: 'Fake Verse Text for testing only',
-      },
+      verse: [{ number: 1, book: 'Ruth', chapter: 1, verse: 1, text: 'Fake verse text for testing only' }],
     },
     wordLists: {
+      verse: { label: 'Bible words', words: ['lorem'] },
       'sample-list': {
         label: 'Sample Words',
         words: ['Alpha Answer', 'Beta Answer', 'Gamma Word'],
@@ -166,7 +164,7 @@ describe('readyChecks (unit)', () => {
       },
       submissions: {
         emoji: { eq1: { t1: { choice: 'A', at: 1 } } },
-        verse: { t1: { sub1: { teamId: 't1', reference: 'Sample 1:1', text: 'fake', at: 1, status: 'pending', awardedPoints: 0 } } },
+        verse: { t1: { book: 'Ruth', chapter: 1, verse: 1, text: 'fake', at: 1 } },
       },
     });
     expect(dirty.level).toBe('yellow');
@@ -348,7 +346,7 @@ describe('readyChecks (unit)', () => {
     expect(summarizeChecks(checks)).toEqual({ green: 8, yellow: 0, red: 0 });
   });
 
-  it('4c. verse: green when saved; red when missing or incomplete', () => {
+  it('4c. verse: green when saved; yellow without suggestions, red when missing', () => {
     const good = checkVerse(goodSnapshot());
     expect(good.level).toBe('green');
 
@@ -359,12 +357,9 @@ describe('readyChecks (unit)', () => {
     expect(missing.level).toBe('red');
     expect(missing.fixTo).toBe('/host/questions');
 
-    const incomplete = checkVerse({
-      ...goodSnapshot(),
-      content: { ...goodSnapshot().content, verse: { reference: 'Sample 1:1', text: '   ' } },
-    });
-    expect(incomplete.level).toBe('red');
-    expect(incomplete.message).toContain('incomplete');
+    const noWords = checkVerse({ ...goodSnapshot(), wordLists: null });
+    expect(noWords.level).toBe('yellow');
+    expect(noWords.message).toContain('no word list');
   });
 
   it('5a. games closed: green when all closed; red when any game is open or locked', () => {
@@ -381,7 +376,7 @@ describe('readyChecks (unit)', () => {
     expect(bad.level).toBe('red');
     expect(bad.fixTo).toBe('/host');
     expect(bad.message).toContain('Emoji Bible Puzzles');
-    expect(bad.message).toContain('Scrambled verse');
+    expect(bad.message).toContain('Unscramble the verse');
   });
 
   it('5b. board state: green when matching expected state; yellow when different', () => {
@@ -569,7 +564,7 @@ describe('ReadyPage (/host/ready)', () => {
       'SECRET_FEUD_ALIAS_1',
       'SECRET_FEUD_OFFBOARD_1',
       'SECRET_WORDLIST_ONLY_WORD',
-      'SECRET_VERSE_REF_77',
+      'Obadiah',
       'SECRET_VERSE_BODY_TEXT',
     ];
 
@@ -619,12 +614,10 @@ describe('ReadyPage (/host/ready)', () => {
           offBoard: ['SECRET_FEUD_OFFBOARD_1'],
         },
       },
-      verse: {
-        reference: 'SECRET_VERSE_REF_77',
-        text: 'SECRET_VERSE_BODY_TEXT',
-      },
+      verse: [{ number: 1, book: 'Obadiah', chapter: 1, verse: 1, text: 'SECRET_VERSE_BODY_TEXT more' }],
     });
     await db.set(base + '/wordLists', {
+      verse: { label: 'Bible words', words: ['lorem'] },
       'secret-list': {
         label: 'Secret List',
         words: ['SECRET_FEUD_BOARD_ANSWER_1', 'SECRET_WORDLIST_ONLY_WORD'],

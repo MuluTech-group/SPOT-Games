@@ -10,7 +10,7 @@ import { FAKE_EMOJI_QUESTIONS, type EmojiAnswer, type EmojiGameState } from './e
 import { openQuestion, submitAnswer } from './emojiGame';
 import EmojiHostPage from './index';
 import EmojiPanel from '../emoji-panel';
-import { flattenSubmissions, submitVerse } from '../verse-panel/verseData';
+import { readSubmissions, submitVerse } from '../verse-panel/verseData';
 
 // T20: shared server clock. Fake data only.
 const EVENT = 'clock-test';
@@ -87,13 +87,17 @@ describe('T20 shared clock', () => {
       await act(async () => {
         await user.click(within(group).getAllByRole('button')[0]);
       });
-      expect(await screen.findByText('Answer locked in')).toBeInTheDocument();
+      await act(async () => {
+        await user.click(screen.getByRole('button', { name: 'Submit answer A' }));
+      });
+      expect(await screen.findByText('Your answer is in.')).toBeInTheDocument();
       view.unmount();
     }
     const answers = (await db.get<Record<string, EmojiAnswer>>(base + '/submissions/emoji/fake-1')) ?? {};
     expect(Object.keys(answers).sort()).toEqual([teamIds[0], teamIds[1]].sort());
     for (const a of Object.values(answers)) {
       expect(a.at).toBe(SERVER + 10_000);
+      expect(a.submittedAt).toBe(SERVER + 10_000);
       expect(a.at).toBeLessThanOrEqual(s.endsAt as number);
     }
   });
@@ -121,9 +125,9 @@ describe('T20 shared clock', () => {
   it('verse submission time uses the shared clock', async () => {
     await db.set(base + '/games/verse/status', 'open');
     setPhoneClock(SERVER, TWO_MIN); // fast phone
-    const r = await submitVerse(db, { teamId: teamIds[0], reference: 'Fake 1:1', text: 'fake verse text', eventId: EVENT });
+    const r = await submitVerse(db, teamIds[0], { book: 'Ruth', chapter: 1, verse: 1, text: 'fake verse text' }, EVENT);
     expect(r.ok).toBe(true);
-    const subs = flattenSubmissions(await db.get<unknown>(base + '/submissions/verse'));
+    const subs = readSubmissions(await db.get<unknown>(base + '/submissions/verse'));
     expect(Object.values(subs).map((s) => s.at)).toEqual([SERVER]);
   });
 });

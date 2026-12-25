@@ -66,15 +66,31 @@ function escapeRegExp(value: string): string {
 }
 
 /**
- * Returns the next team name for a color: the first team of a color is the
- * color name ("Blue"), the next is "Blue-2", then "Blue-3". Numbers never
- * repeat, even if a team is later emptied.
- * @param color the color name, e.g. "Blue"
- * @param existingTeams all existing teams of the event
+ * The next permanent team number across all colors. Pass retired teams too, so
+ * a number is never used again. Teams from before team numbers existed count
+ * as one number each.
  */
-export function nextTeamName(color: string, existingTeams: readonly Team[]): string {
-  const number = nextTeamNumber(color, existingTeams, null);
-  return number <= 1 ? color : `${color}-${number}`;
+export function nextTeamNumber(everUsed: readonly Team[]): number {
+  return everUsed.reduce((max, t) => Math.max(max, Number(t.teamNumber) || 0), everUsed.length) + 1;
+}
+
+/** The display name of a new team: "Team 7 Blue". */
+export function teamNameFor(teamNumber: number, colorName: string): string {
+  return `Team ${teamNumber} ${colorName}`;
+}
+
+/** Sorts team names so that "Team 2 Red" comes before "Team 10 Blue". */
+export function compareTeamNames(a: string, b: string): number {
+  return a.localeCompare(b, undefined, { numeric: true });
+}
+
+/** Sorts teams by their permanent number. Teams without a number come first, by creation time. */
+export function compareTeams(a: Team, b: Team): number {
+  return (
+    (a.teamNumber ?? 0) - (b.teamNumber ?? 0) ||
+    (a.createdAt ?? 0) - (b.createdAt ?? 0) ||
+    compareTeamNames(a.name ?? '', b.name ?? '')
+  );
 }
 
 /**
@@ -82,7 +98,7 @@ export function nextTeamName(color: string, existingTeams: readonly Team[]): str
  * A team counts for the color when its stored color is the color id (or name),
  * or when its name is "<color>" / "<color>-<n>" (covers seeded or renamed data).
  */
-function nextTeamNumber(colorName: string, existingTeams: readonly Team[], colorId: string | null): number {
+function nextColorNumber(colorName: string, existingTeams: readonly Team[], colorId: string | null): number {
   const suffix = new RegExp(`^${escapeRegExp(colorName)}-(\\d+)$`);
   let max = 0;
   for (const team of existingTeams) {
@@ -100,8 +116,7 @@ function nextTeamNumber(colorName: string, existingTeams: readonly Team[], color
 
 /**
  * Creates a new team of the given color through a transaction so two check-in
- * devices creating the same color at the same moment get distinct numbers and
- * names. Generates a unique 6-character `code` from
+ * devices creating a team at the same moment get distinct numbers and names. Generates a unique 6-character `code` from
  * ABCDEFGHJKLMNPQRSTUVWXYZ23456789.
  * @param db the database
  * @param color the team color
@@ -117,7 +132,8 @@ export async function createTeam(db: Db, color: TeamColor, eventId: string): Pro
   const result = await db.runTransaction<TeamMap>(`events/${eventId}/teams`, (current) => {
     const teams: TeamMap = { ...(current ?? {}) };
     const everUsed: Team[] = [...Object.values(teams), ...removed];
-    const number = nextTeamNumber(color.name, everUsed, color.id);
+    const number = nextColorNumber(color.name, everUsed, color.id);
+    const teamNumber = nextTeamNumber(everUsed);
     const usedCodes = new Set(everUsed.map((t) => t.code));
     let code = generateTeamCode();
     for (let tries = 0; usedCodes.has(code) && tries < 1000; tries++) code = generateTeamCode();
@@ -125,7 +141,8 @@ export async function createTeam(db: Db, color: TeamColor, eventId: string): Pro
     const team: Team = {
       color: color.id,
       number,
-      name: number <= 1 ? color.name : `${color.name}-${number}`,
+      teamNumber,
+      name: teamNameFor(teamNumber, color.name),
       code,
       leaderGuestId: null,
       createdAt: Date.now(),
@@ -445,4 +462,60 @@ export async function retireTeam(
     });
     throw new Error('This team still has members.');
   }
+}
+
+// ---- Sealed verse packets (T55, #129) ----
+
+/** How many sealed packets there are when the setting was never saved. */
+export const DEFAULT_PACKET_COUNT = 30;
+
+export const PACKET_LOCKED_MESSAGE = "Game 1 has started, so packets can't change any more.";
+
+/** Reads the number of packets from settings. */
+export function readPacketCount(raw: unknown): number {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 ? raw : DEFAULT_PACKET_COUNT;
+}
+
+/** Why this packet number can't be given to the team, or null when it can. */
+export function packetProblem(
+  packet: number,
+  teamId: string | null,
+  teams: Record<string, Team> | null | undefined,
+  packetCount: number,
+): string | null {
+  if (!Number.isInteger(packet) || packet < 1 || packet > packetCount) {
+    return `Enter a packet number from 1 to ${packetCount}.`;
+  }
+  const holder = Object.entries(teams ?? {}).find(([id, t]) => t != null && id !== teamId && t.packetNumber === packet);
+  return holder ? `Packet ${packet} is already with ${holder[1].name}.` : null;
+}
+
+/**
+ * Saves the number of the packet the team's leader drew, or null to clear it.
+ * Runs in a transaction on all teams, so two devices can never give the same
+ * packet to two teams. The packet decides the team's verse, so it can't change once
+ * the verse is locked and scored. Throws an error that staff can read when it is refused.
+ */
+export async function setPacketNumber(
+  db: Db,
+  teamId: string,
+  packet: number | null,
+  eventId: string = EVENT_ID,
+): Promise<void> {
+  const base = eventBase(eventId);
+  if ((await db.get(base + '/games/verse/status')) === 'locked') throw new Error(PACKET_LOCKED_MESSAGE);
+  const packetCount = readPacketCount(await db.get(base + '/settings/packetCount'));
+  let problem: string | null = null;
+  const result = await db.runTransaction<TeamMap>(base + '/teams', (teams) => {
+    problem = null;
+    // Firebase may call this first with nothing loaded. Returning null (not
+    // undefined) makes it load the teams and call again.
+    if (teams == null) return teams as unknown as TeamMap;
+    if (teams[teamId] == null) problem = TEAM_GONE_MESSAGE;
+    else if (packet !== null) problem = packetProblem(packet, teamId, teams, packetCount);
+    if (problem) return undefined;
+    return { ...teams, [teamId]: { ...teams[teamId], packetNumber: packet } };
+  });
+  if (problem) throw new Error(problem);
+  if (!result.committed || result.value?.[teamId] == null) throw new Error(TEAM_GONE_MESSAGE);
 }

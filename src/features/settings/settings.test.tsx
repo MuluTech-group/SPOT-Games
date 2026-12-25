@@ -122,6 +122,21 @@ describe('settings page: team size and PIN', () => {
     await waitFor(async () => expect((await storedSettings()).teamSize).toBe(8));
   });
 
+  it('saves the number of packets and refuses less than 1', async () => {
+    const user = userEvent.setup();
+    await openSettings();
+    const input = screen.getByLabelText('Number of packets', { selector: 'input' });
+    expect(input).toHaveValue(30);
+    await user.clear(input);
+    await user.type(input, '0');
+    await user.click(screen.getByRole('button', { name: 'Save number of packets' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('must be a whole number of at least 1');
+    await user.clear(input);
+    await user.type(input, '40');
+    await user.click(screen.getByRole('button', { name: 'Save number of packets' }));
+    await waitFor(async () => expect((await storedSettings()).packetCount).toBe(40));
+  });
+
   it('changes the PIN and stores only the new hash', async () => {
     const user = userEvent.setup();
     await openSettings();

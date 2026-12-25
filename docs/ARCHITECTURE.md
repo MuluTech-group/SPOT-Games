@@ -28,7 +28,7 @@ There is a single active event id in `VITE_EVENT_ID` (default `nye-2026`). All d
 
 ### `/events/{eventId}/settings`
 
-`{ name, staffPinHash, teamColors: [{id, name, hex}], teamSize, scoring: {...}, timers: {...} }`
+`{ name, staffPinHash, teamColors: [{id, name, hex}], teamSize, packetCount, scoring: {...}, timers: {...} }`
 
 - `scoring` (`ScoringSettings`): `{ categories: [{ id, name, activities: [{ id, name, points }] }] }`
 - `timers` (`TimerSettings`): `{ timers: [{ id, name, seconds }] }`. Extreme emoji questions use the timer `emoji-extreme`, all other levels use `emoji`
@@ -47,9 +47,9 @@ There is a single active event id in `VITE_EVENT_ID` (default `nye-2026`). All d
 ### Content and games
 
 - `content/emoji`, `content/verse`, `content/feud`: the questions staff keep on the question board.
-- `wordLists/{id}`: `{ label, words }` suggestion word lists for Family Feud.
+- `wordLists/{id}`: `{ label, words }` suggestion word lists for Family Feud and the verse (`verse`).
 - `games/{gameId}/status` (and `endsAt`, `lockedAt`, `questionId` for Family Feud): the state of each game. Leaders may read `status` only.
-- `submissions/emoji/{questionId}/{teamId}`, `submissions/family-feud/{questionId}/{teamId}`, `submissions/verse/{teamId}/{submissionId}`: what leader phones send.
+- `submissions/emoji/{questionId}/{teamId}`, `submissions/family-feud/{questionId}/{teamId}`, `submissions/verse/{teamId}`: what leader phones send.
 - `settings/feudRankPoints`: points by rank for Family Feud. An answer's own `points` is stored only when it differs from this setting.
 - `display`: what the big screen and the board show.
 - `presence/{teamId}`: a number written by an open leader page.
@@ -72,7 +72,7 @@ The TypeScript types are in `src/lib/domain/types.ts`.
 
 ## Team naming
 
-The first team of a color is the color name (Blue), the next is Blue-2, then Blue-3.
+A new team gets the next `teamNumber` across all colors (1, 2, 3 ...) and is named "Team 7 Blue". Numbers of retired teams are not used again. Teams from before Dec 25, 2026 have no `teamNumber` and keep names such as Blue-2. `packetNumber` is the sealed verse packet the leader drew; two teams never have the same one.
 
 ## Pages and access
 
@@ -86,7 +86,7 @@ The first team of a color is the color name (Blue), the next is Blue-2, then Blu
 | `/host` | Host | Staff PIN |
 | `/host/ready` | Ready for tonight check page | Staff PIN |
 | `/host/rehearsal` | Rehearsal mode (dev and test only) | Staff PIN |
-| `/host/verse` | Scrambled verse host | Staff PIN |
+| `/host/verse` | Unscramble the verse host | Staff PIN |
 | `/host/emoji` | Emoji game host | Staff PIN |
 | `/host/questions` | Question board (emoji, verse, Family Feud, word lists) | Staff PIN |
 | `/host/winners` | Winners host | Staff PIN |

@@ -1,4 +1,5 @@
 import type { Db } from '../db/types';
+import { teamNameFor } from './teams';
 import { EVENT_ID } from '../db/event';
 import type { Guest, ScoreEntry, Settings, Team, TeamColor } from './types';
 
@@ -70,7 +71,6 @@ export function defaultSettings(): Settings {
       timers: [
         { id: 'emoji', name: 'Emoji puzzle', seconds: 30 },
         { id: 'emoji-extreme', name: 'Emoji puzzle extreme', seconds: 60 },
-        { id: 'verse', name: 'Scrambled verse', seconds: 600 },
         { id: 'family-feud', name: 'Family Feud', seconds: 90 },
       ],
     },
@@ -101,7 +101,7 @@ function demoCode(index: number, rand: () => number): string {
 
 /**
  * Fills a database with a demo event: settings, `teams` teams spread over the
- * default colors (named Blue, Blue-2, ...), guests (the first guest of each
+ * default colors (named Team 1 Red, Team 2 Yellow, ...), guests (the first guest of each
  * team is its leader) and score log entries, some of them undone.
  * Used by tests and by DEMO MODE. Writes only; never deletes.
  */
@@ -149,7 +149,9 @@ export async function seedDemoEvent(db: Db, options: SeedOptions = {}): Promise<
     teams[teamId] = {
       color: color.id,
       number,
-      name: number === 1 ? color.name : `${color.name}-${number}`,
+      teamNumber: i + 1,
+      packetNumber: i < 20 ? i + 1 : null,
+      name: teamNameFor(i + 1, color.name),
       code: demoCode(i, rand),
       leaderGuestId,
       createdAt: BASE_TIME + i * 120_000,

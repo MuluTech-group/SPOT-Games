@@ -89,7 +89,7 @@ describe('CSV builders', () => {
     const log = await db.get<Record<string, ScoreEntry>>(base + '/scoreLog');
     const rows = buildTeamRows(teams, guests, log, []);
     const csv = buildTeamsCsv(rows);
-    expect(csv.startsWith('\uFEFFteam,member names,leader\r\n')).toBe(true);
+    expect(csv.startsWith('\uFEFFteam,member names,leader,team number,packet\r\n')).toBe(true);
     const lines = csv.trim().split('\r\n');
     expect(lines).toHaveLength(1 + Object.keys(teams ?? {}).length);
     for (const row of rows) {
@@ -97,7 +97,7 @@ describe('CSV builders', () => {
       expect(line).toBeDefined();
       for (const m of row.members) expect(line).toContain(m);
       expect(row.leaderName).not.toBe('');
-      expect(line?.endsWith(',' + row.leaderName)).toBe(true);
+      expect(line?.endsWith(',' + row.leaderName + ',' + row.teamNumber + ',' + (row.packetNumber ?? ''))).toBe(true);
     }
   });
 
@@ -124,9 +124,14 @@ describe('CSV builders', () => {
 
 describe('host data helpers', () => {
   it('normalizes display settings and parses top N', () => {
-    expect(normalizeDisplay(null)).toEqual({ boardHidden: false, boardTopN: 10, screen: 'automatic' });
-    expect(normalizeDisplay({ boardHidden: true, boardTopN: 5 })).toEqual({ boardHidden: true, boardTopN: 5, screen: 'automatic' });
-    expect(normalizeDisplay({ boardTopN: 0 })).toEqual({ boardHidden: false, boardTopN: 10, screen: 'automatic' });
+    expect(normalizeDisplay(null)).toEqual({ boardHidden: false, boardTopN: 10, screen: 'automatic', sideBoard: true });
+    expect(normalizeDisplay({ boardHidden: true, boardTopN: 5, sideBoard: false })).toEqual({
+      boardHidden: true,
+      boardTopN: 5,
+      screen: 'automatic',
+      sideBoard: false,
+    });
+    expect(normalizeDisplay({ boardTopN: 0 })).toEqual({ boardHidden: false, boardTopN: 10, screen: 'automatic', sideBoard: true });
     expect(parseTopN('7')).toBe(7);
     expect(parseTopN('0')).toBeNull();
     expect(parseTopN('abc')).toBeNull();
@@ -261,22 +266,22 @@ describe('HostPage', () => {
   it('opening and closing a game updates its status in the database, and missing games show "Not available"', async () => {
     const user = userEvent.setup();
     const db = await unlockedDb();
-    renderHost(db, { folders: new Set(['emoji-host', 'verse-host']) });
+    renderHost(db, { folders: new Set(['family-feud-host', 'verse-host']) });
     await screen.findByTestId('host-page');
 
-    const verse = screen.getByTestId('host-game-verse');
-    await user.click(within(verse).getByRole('button', { name: 'Open game' }));
-    await waitFor(async () => expect(await db.get(base + '/games/verse/status')).toBe('open'));
-    await waitFor(() => expect(screen.getByTestId('host-game-status-verse')).toHaveTextContent('Open'));
-    await user.click(within(verse).getByRole('button', { name: 'Close game' }));
-    await waitFor(async () => expect(await db.get(base + '/games/verse/status')).toBe('closed'));
-    await waitFor(() => expect(screen.getByTestId('host-game-status-verse')).toHaveTextContent('Closed'));
+    const feud = screen.getByTestId('host-game-family-feud');
+    await user.click(within(feud).getByRole('button', { name: 'Open game' }));
+    await waitFor(async () => expect(await db.get(base + '/games/family-feud/status')).toBe('open'));
+    await waitFor(() => expect(screen.getByTestId('host-game-status-family-feud')).toHaveTextContent('Open'));
+    expect(within(feud).getByTestId('host-game-reveal-first-family-feud')).toBeInTheDocument();
 
+    // The verse opens and locks on its own page, never from here.
+    const verse = screen.getByTestId('host-game-verse');
+    expect(within(verse).queryByRole('button')).toBeNull();
     expect(within(verse).getByRole('link', { name: 'Open host page' })).toHaveAttribute('href', '/host/verse');
 
-    const feud = screen.getByTestId('host-game-family-feud');
-    expect(screen.getByTestId('host-game-status-family-feud')).toHaveTextContent('Not available');
-    expect(within(feud).queryByRole('button')).toBeNull();
+    expect(screen.getByTestId('host-game-status-emoji')).toHaveTextContent('Not available');
+    expect(within(screen.getByTestId('host-game-emoji')).queryByRole('button')).toBeNull();
   });
 
   it('shows the last 20 score entries and undoes one with the existing undo function', async () => {
@@ -338,5 +343,29 @@ describe('HostPage', () => {
     });
     await waitFor(() => expect(screen.getAllByTestId('host-feed-row')[0].dataset.entry).toBe('zz-new'));
     expect(screen.getAllByTestId('host-feed-row').length).toBe(Math.min(20, before + 1));
+  });
+});
+
+describe('Host side leaderboard switch (T49)', () => {
+  it('defaults to on and updates display/sideBoard immediately when toggled', async () => {
+    const db = await unlockedDb();
+    const user = userEvent.setup();
+    renderHost(db);
+
+    const toggle = (await screen.findByTestId('host-side-board-toggle')) as HTMLInputElement;
+    expect(toggle).toBeChecked();
+    expect(screen.getByLabelText('Show leaderboard beside the game')).toBe(toggle);
+
+    await user.click(toggle);
+    await waitFor(async () => {
+      expect(await db.get(base + '/display/sideBoard')).toBe(false);
+    });
+    expect(toggle).not.toBeChecked();
+
+    await user.click(toggle);
+    await waitFor(async () => {
+      expect(await db.get(base + '/display/sideBoard')).toBe(true);
+    });
+    expect(toggle).toBeChecked();
   });
 });

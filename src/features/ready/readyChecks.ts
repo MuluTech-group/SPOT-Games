@@ -19,7 +19,7 @@ import {
   type TeamMap,
 } from '../host/hostData';
 import { readEmojiList } from '../questions/questionsData';
-import { flattenSubmissions } from '../verse-panel/verseData';
+import { VERSE_GAME_NAME, VERSE_WORD_LIST_ID, readSubmissions, readVerses } from '../verse-panel/verseData';
 
 /** 'neutral' means the check does not apply yet (for example, the event has not started). */
 export type CheckLevel = 'green' | 'yellow' | 'red' | 'neutral';
@@ -78,7 +78,7 @@ export function countSubmissions(raw: unknown): number {
   for (const [gameId, gameNode] of Object.entries(root)) {
     if (!gameNode || typeof gameNode !== 'object') continue;
     if (gameId === 'verse') {
-      total += Object.keys(flattenSubmissions(gameNode)).length;
+      total += Object.keys(readSubmissions(gameNode)).length;
     } else {
       for (const questionNode of Object.values(gameNode as Record<string, unknown>)) {
         if (!questionNode || typeof questionNode !== 'object') continue;
@@ -397,34 +397,20 @@ export function checkFamilyFeud(snapshot: ReadySnapshot): ReadyCheck {
   };
 }
 
-/** 4c. Verse: the scrambled verse is saved. */
+/** 4c. Verse: the verses are saved, and there are words to suggest. */
 export function checkVerse(snapshot: ReadySnapshot): ReadyCheck {
-  const raw = snapshot.content?.verse;
-  const v = raw && typeof raw === 'object' ? (raw as { reference?: unknown; text?: unknown }) : null;
-  const hasRef = typeof v?.reference === 'string' && v.reference.trim() !== '';
-  const hasText = typeof v?.text === 'string' && v.text.trim() !== '';
-
-  if (hasRef && hasText) {
-    return {
-      id: 'verse',
-      section: 'setup',
-      label: 'Scrambled verse',
-      level: 'green',
-      message: 'The scrambled verse is saved.',
-      fixTo: '/host/questions',
-      fixLabel: 'Question board',
-    };
-  }
-
+  const count = readVerses(snapshot.content?.verse).length;
+  const hasWords = snapshot.wordLists?.[VERSE_WORD_LIST_ID] != null;
   return {
     id: 'verse',
     section: 'setup',
-    label: 'Scrambled verse',
-    level: 'red',
+    label: VERSE_GAME_NAME,
+    level: count === 0 ? 'red' : hasWords ? 'green' : 'yellow',
     message:
-      hasRef || hasText
-        ? 'The scrambled verse is incomplete and needs both reference and text.'
-        : 'No scrambled verse is saved yet.',
+      count === 0
+        ? 'No verses are saved yet.'
+        : `${count} ${plural(count, 'verse')} saved` +
+          (hasWords ? ', with a word list for suggestions.' : ', but there is no word list, so phones suggest nothing.'),
     fixTo: '/host/questions',
     fixLabel: 'Question board',
   };

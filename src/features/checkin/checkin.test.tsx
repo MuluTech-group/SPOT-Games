@@ -8,6 +8,7 @@ import { AppRoutes } from '../../routes';
 import { db } from '../../lib/db';
 import { EVENT_ID } from '../../lib/db/event';
 import { defaultSettings } from '../../lib/domain/seed';
+import { createTeam, setPacketNumber } from '../../lib/domain/teams';
 import type { Guest, Team } from '../../lib/domain/types';
 import { hashPin, markUnlocked } from '../auth/pin';
 
@@ -112,7 +113,7 @@ describe('check-in page', () => {
     await waitFor(() => expect(screen.getByTestId('count-open')).toHaveTextContent('2'));
   });
 
-  it('creating Blue twice gives Blue then Blue-2', async () => {
+  it('creating Blue twice gives Team 1 Blue then Team 2 Blue', async () => {
     const user = userEvent.setup();
     open();
     await ready();
@@ -122,7 +123,7 @@ describe('check-in page', () => {
     await user.click(screen.getByRole('button', { name: 'Create new team in this color' }));
     await waitFor(async () => expect(Object.keys(await teams()).length).toBe(2));
     const names = Object.values(await teams()).map((t) => t.name).sort();
-    expect(names).toEqual(['Blue', 'Blue-2']);
+    expect(names).toEqual(['Team 1 Blue', 'Team 2 Blue']);
   });
 
   it('moving a guest and swapping the leader update the team list immediately on a second device', async () => {
@@ -146,7 +147,7 @@ describe('check-in page', () => {
     const bobId = Object.entries(gs).find(([, g]) => g.fullName === 'Bob Member')![0];
     const aliceId = Object.entries(gs).find(([, g]) => g.fullName === 'Alice Leader')![0];
     const aliceTeam = gs[aliceId].teamId;
-    const blueId = Object.entries(await teams()).find(([, t]) => t.name === 'Blue')![0];
+    const blueId = Object.entries(await teams()).find(([, t]) => t.name === 'Team 2 Blue')![0];
 
     const rowA = (id: string) => within(a.container).getByTestId('guest-' + id);
     await user.click(within(rowA(aliceId)).getByRole('button', { name: 'Make leader' }));
@@ -162,7 +163,7 @@ describe('check-in page', () => {
     await waitFor(async () => expect((await guests())[bobId].teamId).toBe(blueId));
     await waitFor(() => {
       const second = lists()[1];
-      expect(within(second).getByTestId('team-Blue')).toHaveTextContent('Bob Member');
+      expect(within(second).getByTestId('team-Team 2 Blue')).toHaveTextContent('Bob Member');
     });
   });
 
@@ -218,5 +219,61 @@ describe('check-in page', () => {
     for (const b of screen.getAllByRole('button')) {
       expect(b.textContent ?? '').not.toMatch(/score|point|undo/i);
     }
+  });
+});
+
+describe('packet number at check-in', () => {
+  it('is asked when the leader is chosen, saved with the team, and shown', async () => {
+    const user = userEvent.setup();
+    open();
+    await ready();
+    expect(screen.queryByLabelText(/Packet number the leader drew/)).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Full name'), 'Test Leader');
+    await user.click(screen.getByRole('checkbox', { name: 'Team leader' }));
+    await user.type(screen.getByLabelText(/Packet number the leader drew/), '7');
+    await user.click(screen.getByRole('button', { name: 'Check in' }));
+    await waitFor(async () => expect(Object.values(await teams())[0]?.packetNumber).toBe(7));
+    expect(await within(screen.getByTestId('team-list')).findByText('Packet 7')).toBeInTheDocument();
+  });
+
+  it('refuses a packet another team has, before anyone is checked in', async () => {
+    const user = userEvent.setup();
+    const { teamId } = await createTeam(db, { id: 'blue', name: 'Blue', hex: '#1d4ed8' }, EVENT_ID);
+    await setPacketNumber(db, teamId, 7);
+    open();
+    await ready();
+    await user.click(await screen.findByRole('radio', { name: /^New team/ }));
+    await user.type(screen.getByLabelText('Full name'), 'Test Leader');
+    await user.click(screen.getByRole('checkbox', { name: 'Team leader' }));
+    await user.type(screen.getByLabelText(/Packet number the leader drew/), '7');
+    await user.click(screen.getByRole('button', { name: 'Check in' }));
+    expect(await screen.findByText('Packet 7 is already with Team 1 Blue.')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Packet number the leader drew/)).toHaveFocus();
+    expect(Object.keys(await guests())).toHaveLength(0);
+    expect(Object.keys(await teams())).toHaveLength(1);
+  });
+
+  it('can be skipped, then added and corrected in the teams list', async () => {
+    const user = userEvent.setup();
+    open();
+    await ready();
+    await addOne(user, 'Test Leader');
+    const list = screen.getByTestId('team-list');
+    expect(await within(list).findByText('No packet')).toBeInTheDocument();
+
+    // Making someone the leader asks for the packet right there.
+    await user.click(screen.getByRole('button', { name: 'Make leader' }));
+    const form = await within(screen.getByTestId('guest-list')).findByRole('form', { name: /^Packet for Team 1/ });
+    await user.click(within(form).getByRole('button', { name: 'Skip' }));
+    expect(within(screen.getByTestId('guest-list')).queryByRole('form')).not.toBeInTheDocument();
+
+    await user.click(within(list).getByRole('button', { name: /^Add packet for Team 1/ }));
+    await user.type(within(list).getByLabelText(/^Packet number for Team 1/), '99');
+    await user.click(within(list).getByRole('button', { name: 'Save packet' }));
+    expect(await within(list).findByRole('alert')).toHaveTextContent('Enter a packet number from 1 to 30.');
+    await user.clear(within(list).getByLabelText(/^Packet number for Team 1/));
+    await user.type(within(list).getByLabelText(/^Packet number for Team 1/), '12');
+    await user.click(within(list).getByRole('button', { name: 'Save packet' }));
+    expect(await within(list).findByText('Packet 12')).toBeInTheDocument();
   });
 });

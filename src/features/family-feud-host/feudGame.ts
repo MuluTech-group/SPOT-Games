@@ -1,10 +1,13 @@
 import type { Db } from '../../lib/db/types';
 import { eventPath } from '../../lib/db/event';
+import { readSpeedBonus } from '../../lib/domain/bonusPoints';
+import { speedBonuses } from '../../lib/domain/speedBonus';
 import { answerPoints, scoreTeam, tokens, type FeudQuestion } from '../../lib/domain/feudMatch';
 import type { ScoreEntry, Team, TimerSettings } from '../../lib/domain/types';
 import {
   COUNTDOWN_MS,
   COUNTDOWN_STATUS,
+  FEUD_SPEED_ACTIVITY_ID,
   GRACE_MS,
   LOCKED_STATUS,
   PRACTICE_BOX_COUNT,
@@ -30,6 +33,7 @@ import {
   readRankPoints,
   readStoredQuestions,
   scoreEntryId,
+  speedEntryId,
   storedStatus,
   type FeudBoardEntry,
   type FeudContentQuestion,
@@ -289,7 +293,10 @@ export const lockQuestion = endTimeEarly;
 export interface Scored {
   teamId: string;
   rows: FeudResultRow[];
+  /** Points for the answers, without the speed bonus. */
   total: number;
+  /** Speed bonus on top of the total, 0 for most teams. */
+  bonus: number;
 }
 
 function toMatchQuestion(q: FeudContentQuestion): FeudQuestion {
@@ -305,10 +312,11 @@ export function scoreAllTeams(
   teamIds: readonly string[],
   subs: Record<string, FeudSubmission>,
   rankPoints: readonly number[],
+  speedBonus: readonly number[],
 ): Scored[] {
   const boxCount = boxCountOf(q);
   const match = toMatchQuestion(q);
-  return teamIds.map((teamId) => {
+  const scored = teamIds.map((teamId) => {
     const boxes = readBoxes(subs[teamId], boxCount);
     const s = scoreTeam(boxes, match, rankPoints);
     return {
@@ -317,6 +325,14 @@ export function scoreAllTeams(
       total: s.total * q.multiplier,
     };
   });
+  // One right answer is enough for the bonus, but a team with none never takes a place.
+  const bonuses = speedBonuses(
+    scored
+      .filter((s) => s.rows.some((r) => typeof r.rank === 'number'))
+      .map((s) => ({ teamId: s.teamId, submittedAt: subs[s.teamId]?.submittedAt ?? null })),
+    speedBonus,
+  );
+  return scored.map((s) => ({ ...s, bonus: bonuses.find((b) => b.teamId === s.teamId)?.points ?? 0 }));
 }
 
 /** Counts how many teams matched each rank (index 0 is rank 1). */
@@ -369,14 +385,9 @@ function isActive(e: ScoreEntry | undefined): boolean {
   return Boolean(e && !e.undone && !e.undoOf);
 }
 
-/** Entries (any id) that belong to this team and question and still count. */
-function activeEntriesFor(log: ScoreLog, questionId: string, teamId: string): string[] {
-  const fixed = scoreEntryId(questionId, teamId);
-  return Object.keys(log).filter((id) => {
-    const e = log[id];
-    if (!isActive(e) || e.teamId !== teamId) return false;
-    return id === fixed || id.startsWith(fixed + '-r');
-  });
+/** Entries that still count under this fixed id or one of its rescored ids (`-r1`, `-r2`, ...). */
+function activeEntriesFor(log: ScoreLog, fixed: string): string[] {
+  return Object.keys(log).filter((id) => isActive(log[id]) && (id === fixed || id.startsWith(fixed + '-r')));
 }
 
 function makeEntry(teamId: string, points: number, q: FeudContentQuestion, now: number): ScoreEntry {
@@ -393,12 +404,40 @@ function makeEntry(teamId: string, points: number, q: FeudContentQuestion, now: 
   };
 }
 
+function makeSpeedEntry(teamId: string, points: number, q: FeudContentQuestion, now: number): ScoreEntry {
+  return {
+    ...makeEntry(teamId, points, q, now),
+    activityId: FEUD_SPEED_ACTIVITY_ID,
+    reason: 'Family Feud speed bonus [feud:' + q.id + ']',
+  };
+}
+
 /**
- * Writes the scores of one scoring run in a single score log transaction.
+ * Replaces what counts under a fixed id: undoes the current entry (marked undone plus
+ * an undo audit entry) and writes `entry` under a new id, or nothing when it is null.
+ * Returns false when the right points were already there.
+ */
+function replaceEntry(log: ScoreLog, fixed: string, entry: ScoreEntry | null, now: number): boolean {
+  const active = activeEntriesFor(log, fixed);
+  if (entry ? active.length === 1 && log[active[0]].points === entry.points : active.length === 0) return false;
+  for (const id of active) {
+    const original = log[id];
+    log[id] = { ...original, undone: true };
+    log[newKey()] = { ...original, at: now, reason: 'Undo: ' + original.reason, undone: true, undoOf: id };
+  }
+  if (entry) {
+    let round = 1;
+    while (log[fixed + '-r' + round]) round += 1;
+    log[fixed + '-r' + round] = { ...entry, reason: entry.reason + ' (rescored)' };
+  }
+  return true;
+}
+
+/**
+ * Writes the scores and speed bonuses of one scoring run in a single score log transaction.
  * mode 'score': skips any team that already has an entry for this question (even an
  * undone one), so a second tap, a refresh or a second host device never doubles points.
- * mode 'rescore': undoes the team's current entry (marked undone plus an undo audit
- * entry) and writes the new points under a new id.
+ * mode 'rescore': replaces the team's entries where the points or the bonus changed.
  */
 async function writeScores(
   db: Db,
@@ -418,23 +457,14 @@ async function writeScores(
         const exists = Object.keys(log).some((id) => id === fixed || id.startsWith(fixed + '-r'));
         if (exists) continue;
         log[fixed] = makeEntry(s.teamId, s.total, q, now);
+        if (s.bonus > 0) log[speedEntryId(q.id, s.teamId)] = makeSpeedEntry(s.teamId, s.bonus, q, now);
         written += 1;
         continue;
       }
-      const active = activeEntriesFor(log, q.id, s.teamId);
-      if (active.length === 1 && log[active[0]].points === s.total) continue;
-      for (const id of active) {
-        const original = log[id];
-        log[id] = { ...original, undone: true };
-        log[newKey()] = { ...original, at: now, reason: 'Undo: ' + original.reason, undone: true, undoOf: id };
-      }
-      let round = 1;
-      while (log[fixed + '-r' + round]) round += 1;
-      log[fixed + '-r' + round] = {
-        ...makeEntry(s.teamId, s.total, q, now),
-        reason: makeEntry(s.teamId, s.total, q, now).reason + ' (rescored)',
-      };
-      written += 1;
+      const points = replaceEntry(log, fixed, makeEntry(s.teamId, s.total, q, now), now);
+      const speed = s.bonus > 0 ? makeSpeedEntry(s.teamId, s.bonus, q, now) : null;
+      const bonus = replaceEntry(log, speedEntryId(q.id, s.teamId), speed, now);
+      if (points || bonus) written += 1;
     }
     return written === 0 && mode === 'rescore' ? undefined : log;
   });
@@ -461,7 +491,7 @@ async function saveResults(
       if (typeof r.rank === 'number') return r;
       return { box: r.box, result: r.result, points: r.points };
     });
-    values[s.teamId + '/result'] = { rows, total: s.total, scoredAt: now };
+    values[s.teamId + '/result'] = { rows, total: s.total, bonus: s.bonus, scoredAt: now };
   }
   if (scored.length) await db.update(path, values);
 }
@@ -472,15 +502,16 @@ async function computeScoresWithData(
   q: FeudContentQuestion,
   practice = false,
 ): Promise<{ scored: Scored[]; subs: Record<string, FeudSubmission>; rankPoints: number[] }> {
-  const [teamsRaw, subsRaw, rankRaw] = await Promise.all([
+  const [teamsRaw, subsRaw, rankRaw, speedRaw] = await Promise.all([
     db.get<Record<string, Team>>(eventPath('teams', eventId)),
     db.get<Record<string, FeudSubmission>>(practice ? feudPracticeSubmissionsPath(eventId) : feudSubmissionsPath(eventId, q.id)),
     practice ? Promise.resolve(null) : db.get<unknown>(feudRankPointsPath(eventId)),
+    db.get<unknown>(eventPath('settings/speedBonus', eventId)),
   ]);
   const teams = teamsRaw ?? {};
   const subs = subsRaw ?? {};
   const rankPoints = practice ? [...readRankPoints(null)] : readRankPoints(rankRaw);
-  const scored = scoreAllTeams(q, Object.keys(teams).sort(), subs, rankPoints);
+  const scored = scoreAllTeams(q, Object.keys(teams).sort(), subs, rankPoints, readSpeedBonus(speedRaw));
   return { scored, subs, rankPoints };
 }
 

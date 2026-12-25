@@ -107,9 +107,9 @@ The rules are NOT published automatically by a deploy. The owner publishes them 
 2. Remove `VITE_STAFF_EMAIL` from the Netlify site and redeploy it. The PIN gate works as before.
 3. Optional: turn off Email/Password in Authentication > Sign-in method.
 
-Note: verse submissions now live under `submissions/verse/{teamId}` instead of
-`games/verse/submissions`. Submissions saved at the old place before this change are not shown
-after it; finish or archive an event before switching.
+Note: each team has one verse answer at `submissions/verse/{teamId}`, and `content/verse` is a
+numbered list. Verses and answers saved by an earlier version are not read: import the verses again,
+and publish the current `database.rules.json` where the rules are in use.
 
 ## Free Firebase plan (Spark) limits
 

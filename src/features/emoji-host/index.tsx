@@ -7,6 +7,10 @@ import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
 import { useNow } from '../../lib/db/useNow';
+import { readSpeedBonus } from '../../lib/domain/bonusPoints';
+import { speedBonuses } from '../../lib/domain/speedBonus';
+import { useVerseScoring } from '../verse-host/useVerseScoring';
+import { readSubmissions, teamsWithoutAnswer, versePhaseOf, verseStatusPath, verseSubmissionsPath } from '../verse-panel/verseData';
 import { BigTimer } from '../../components/BigTimer';
 import type { ScoreEntry, Team, TimerSettings } from '../../lib/domain/types';
 import {
@@ -29,6 +33,9 @@ import {
   playOrder,
   readStoredContent,
   secondsLeft,
+  isSubmitted,
+  correctTeams,
+  teamQuestionBonus,
   teamQuestionPoints,
   validateEmojiContent,
   type EmojiAnswer,
@@ -108,6 +115,11 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const cooldownUntil = useRef(0);
+  const verseOpen = versePhaseOf(useValue<unknown>(db, verseStatusPath(eventId))) === 'open';
+  const verseAnswers = useValue<unknown>(db, verseSubmissionsPath(eventId));
+  const verseMissing = verseOpen ? teamsWithoutAnswer(teams, readSubmissions(verseAnswers)) : [];
+  const [askingStart, setAskingStart] = useState(false);
+  useVerseScoring(db, eventId);
 
   const run = async (action: Promise<ActionResult>) => {
     setBusy(true);
@@ -119,8 +131,14 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
     }
   };
 
-  const runMain = async () => {
+  const runMain = async (startAnyway = false) => {
     if (busy || Date.now() < cooldownUntil.current) return;
+    // Starting Game 1 locks the verse, so the host first sees who has not submitted.
+    if (phase === 'closed' && !closedEarly && verseMissing.length > 0 && !startAnyway) {
+      setAskingStart(true);
+      return;
+    }
+    setAskingStart(false);
     setBusy(true);
     try {
       const r = await pressMainButton(db, eventId, db.now(), {
@@ -137,7 +155,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   const answeredEntries = Object.entries(answers).filter(([, a]) => a != null);
   const teamIds = Object.keys(teams);
   const totalTeams = teamIds.length;
-  const answeredTeamCount = teamIds.filter((id) => id in answers).length;
+  const answeredTeamCount = teamIds.filter((id) => isSubmitted(answers[id])).length;
   const allTeamsAnswered = phase === 'open' && totalTeams > 0 && answeredTeamCount >= totalTeams;
 
   const closedEarly =
@@ -227,11 +245,11 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
             className={'emoji-main-button' + (allTeamsAnswered ? ' emoji-all-answered' : '')}
             data-testid="emoji-main-button"
             data-all-answered={allTeamsAnswered ? 'true' : 'false'}
-            onClick={runMain}
+            onClick={() => void runMain()}
             disabled={mainDisabled}
           >
             {mainLabel}
-            {allTeamsAnswered ? ' — All teams answered' : ''}
+            {allTeamsAnswered ? ' — All teams submitted' : ''}
           </button>
           {!activeStep && !closedEarly ? (
             <button
@@ -244,11 +262,32 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
             </button>
           ) : null}
         </div>
+        {askingStart && phase === 'closed' && verseMissing.length > 0 ? (
+          <div className="emoji-start-check" role="alertdialog" aria-labelledby="emoji-start-check-title" data-testid="emoji-start-check">
+            <h3 id="emoji-start-check-title">
+              {verseMissing.length} {verseMissing.length === 1 ? 'team has' : 'teams have'} not submitted the verse
+            </h3>
+            <p>Starting Game 1 locks the verse. Teams without an answer get 0 points for it.</p>
+            <ul>
+              {verseMissing.map((t) => (
+                <li key={t.id}>{t.name}</li>
+              ))}
+            </ul>
+            <div className="emoji-buttons">
+              <button type="button" onClick={() => setAskingStart(false)}>
+                Wait
+              </button>
+              <button type="button" onClick={() => void runMain(true)}>
+                Start anyway
+              </button>
+            </div>
+          </div>
+        ) : null}
       </section>
 
       <section className="emoji-card" aria-labelledby="emoji-answers-title">
         <h2 id="emoji-answers-title">
-          Answers ({answeredTeamCount} of {totalTeams} teams)
+          Answers ({answeredTeamCount} of {totalTeams} teams submitted)
         </h2>
         {answeredEntries.length === 0 ? <p className="muted">No answers yet.</p> : null}
         <ul className="emoji-answers" data-testid="emoji-answers">
@@ -259,9 +298,12 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
             return (
               <li key={teamId}>
                 <strong>{name}</strong>: {a.choice}
-                {!inTime ? ' (late)' : ''}
+                {!inTime ? ' (late)' : isSubmitted(a) ? '' : ' (not submitted)'}
                 {phase === 'revealed' && inTime ? (correct ? ' · correct' : ' · wrong') : ''}
                 {phase === 'revealed' && inTime && current && !practice ? ' · ' + teamQuestionPoints(log, current.id, teamId) + ' pt' : ''}
+                {phase === 'revealed' && current && teamQuestionBonus(log, current.id, teamId) > 0
+                  ? ' (with +' + teamQuestionBonus(log, current.id, teamId) + ' speed bonus)'
+                  : ''}
                 {phase === 'revealed' && inTime && practice ? ' · no points' : ''}
               </li>
             );
@@ -381,6 +423,11 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
   const now = useNow(db, 250);
   const phase = effectivePhase(state, now);
   const revealed = phase === 'revealed';
+  const speedBonus = useValue<unknown>(db, eventPath('settings/speedBonus', eventId));
+  const fastest =
+    revealed && current
+      ? speedBonuses(correctTeams(answers, current.answer, state), readSpeedBonus(speedBonus)).filter((t) => t.teamId in teams)
+      : [];
   const showQuestion = Boolean(current) && (phase === 'shown' || phase === 'open' || phase === 'locked' || phase === 'revealed');
   const currentIndex = !practice && current ? list.findIndex((q) => q.id === current.id) : -1;
   const questionLabel =
@@ -413,7 +460,7 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
               opensAt={state.opensAt}
               endsAt={state.endsAt}
               running={phase === 'open'}
-              answered={Object.keys(teams).filter((id) => id in answers).length}
+              answered={Object.keys(teams).filter((id) => isSubmitted(answers[id])).length}
               totalTeams={Object.keys(teams).length}
             />
           ) : null}
@@ -428,6 +475,11 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
             <p className="emoji-screen-answer" data-testid="emoji-screen-answer">
               Answer: {current.answer}. {current.options?.[current.answer]}
               {current.reference ? ' (' + current.reference + ')' : ''}
+            </p>
+          ) : null}
+          {revealed && fastest.length > 0 ? (
+            <p className="emoji-screen-fastest" data-testid="emoji-screen-fastest">
+              Fastest: {fastest.map((t) => (teams[t.teamId]?.name ?? '') + (practice ? '' : ' +' + t.points)).join(', ')}
             </p>
           ) : null}
         </>

@@ -10,8 +10,6 @@ import EmojiHostPage from '../emoji-host';
 import EmojiPanel from '../emoji-panel';
 import FamilyFeudHostPage from '../family-feud-host';
 import FamilyFeudPanel from '../family-feud-panel';
-import VerseHostPage from '../verse-host';
-import VersePanel from '../verse-panel';
 import ScreenPage from './index';
 import * as emojiGame from '../emoji-host/emojiGame';
 import * as feudGame from '../family-feud-host/feudGame';
@@ -84,10 +82,6 @@ describe('T48 host step-by-step flow', () => {
     await db.set(eventPath('teams', EVENT), { t1: TEAM_1, t2: TEAM_2 });
     await db.set(eventPath('content/emoji', EVENT), EMOJI_QS);
     await db.set(eventPath('content/feud', EVENT), FEUD_QS);
-    await db.set(eventPath('content/verse', EVENT), {
-      reference: 'Test 1:1',
-      text: 'be kind to one another',
-    });
     // Default scoring: emoji easy = 1, feud rank points = [10, 9, 8, 7, ...]
   });
 
@@ -145,7 +139,7 @@ describe('T48 host step-by-step flow', () => {
     await emojiGame.submitAnswer(db, EVENT, 'eq1', 't1', 'A');
     await emojiGame.submitAnswer(db, EVENT, 'eq1', 't2', 'B');
     await waitFor(() => {
-      expect(within(host.container).getByText(/All teams answered/)).toBeInTheDocument();
+      expect(within(host.container).getByText(/All teams submitted/)).toBeInTheDocument();
     });
 
     await new Promise((r) => setTimeout(r, 750));
@@ -341,35 +335,6 @@ describe('T48 host step-by-step flow', () => {
     const fLog = await db.get<Record<string, ScoreEntry>>(eventPath('scoreLog', EVENT));
     expect(Object.keys(fLog ?? {}).filter((k) => k.startsWith('feud-fq1-')).sort()).toEqual(['feud-fq1-t1', 'feud-fq1-t2']);
     expect(fLog?.['feud-fq1-t1']?.points).toBe(19);
-  });
-
-  it('Scrambled Verse: 5s countdown, big screen never shows the verse, phones open at 0', async () => {
-    await db.set(eventPath('screen/mode', EVENT), 'verse');
-    const host = wrap(<VerseHostPage db={db} eventId={EVENT} />);
-    const big = wrap(<ScreenPage db={db} eventId={EVENT} />, '/screen');
-    const phone = wrap(<VersePanel db={db} eventId={EVENT} team={TEAM_1} />);
-
-    await waitFor(() => {
-      expect(within(host.container).getByText(HOST_PROJECTOR_WARNING)).toBeInTheDocument();
-    });
-
-    fireEvent.click(within(host.container).getByRole('button', { name: 'Start game' }));
-    await waitFor(() => {
-      expect(within(big.container).getByText('Scrambled verse')).toBeInTheDocument();
-      expect(within(big.container).getByText('Get ready')).toBeInTheDocument();
-      expect(within(phone.container).getByText('Scrambled verse is starting. Get ready!')).toBeInTheDocument();
-    });
-    // Big screen never shows the verse text or reference
-    expect(within(big.container).queryByText(/be kind to one another/)).toBeNull();
-    expect(within(big.container).queryByText(/Test 1:1/)).toBeNull();
-
-    // Countdown finishes -> phones open automatically without another host press
-    await db.update(eventPath('games/verse/status', EVENT), { countdownEndsAt: Date.now() - 100 });
-    await waitFor(() => {
-      expect(within(big.container).getByText("Submit on your leader's phone")).toBeInTheDocument();
-      expect(within(phone.container).getByRole('button', { name: 'Submit' })).toBeInTheDocument();
-    });
-    expect(within(big.container).queryByText(/be kind to one another/)).toBeNull();
   });
 
   it('Must keep working: Close game from /host before reveal preserves answers and Reveal still works', async () => {

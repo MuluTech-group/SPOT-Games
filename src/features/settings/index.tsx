@@ -4,6 +4,7 @@ import { db as appDb, EVENT_ID } from '../../lib/db';
 import type { Db } from '../../lib/db/types';
 import type { Settings, TeamColor } from '../../lib/domain/types';
 import { OWNER_CHANGES_PIN_MESSAGE, PinGate } from '../auth/PinGate';
+import { readPacketCount } from '../../lib/domain/teams';
 import { isStaffMode } from '../../lib/db/staffAuth';
 import { MIN_PIN_LENGTH, hashPin, isValidPin, markUnlocked, verifyPin } from '../auth/pin';
 import { normalizeSettings, settingsPath, useSettings, useTeams } from '../auth/settingsStore';
@@ -13,6 +14,7 @@ import {
   deleteColor,
   renameColor,
   reorderColor,
+  setPacketCount,
   setTeamSize,
   type ReducerResult,
 } from './reducers';
@@ -53,7 +55,23 @@ function SettingsContent({ db, eventId }: { db: Db; eventId: string }) {
         <Link to="/settings/event">Event tools: name, start fresh, archive</Link>
       </p>
       <TeamColorsSection db={db} eventId={eventId} settings={settings} teams={teams} />
-      <TeamSizeSection db={db} eventId={eventId} settings={settings} />
+      <NumberSection
+        db={db}
+        eventId={eventId}
+        title="Team size"
+        hint="Soft cap: a team at or above this size is marked full but can still take guests."
+        current={settings.teamSize}
+        reducer={setTeamSize}
+      />
+      <NumberSection
+        db={db}
+        eventId={eventId}
+        title="Number of packets"
+        hint="How many sealed verse packets there are. Each team's leader draws one at check-in."
+        current={readPacketCount(settings.packetCount)}
+        reducer={setPacketCount}
+      />
+      <VerseReferenceSection db={db} eventId={eventId} required={settings.verseReferenceRequired !== false} />
       {isStaffMode() ? (
         <section className="settings-section" aria-labelledby="staff-pin-owner-title">
           <h2 id="staff-pin-owner-title">Staff PIN</h2>
@@ -62,6 +80,30 @@ function SettingsContent({ db, eventId }: { db: Db; eventId: string }) {
       ) : (
         <ChangePinSection db={db} eventId={eventId} />
       )}
+    </section>
+  );
+}
+
+function VerseReferenceSection({ db, eventId, required }: { db: Db; eventId: string; required: boolean }) {
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(value: boolean) {
+    try {
+      setError(await applyReducer(db, eventId, (s) => ({ ok: true, settings: { ...s, verseReferenceRequired: value } })));
+    } catch (e) {
+      setError('Could not save: ' + (e instanceof Error ? e.message : String(e)));
+    }
+  }
+
+  return (
+    <section className="settings-section" aria-labelledby="verse-reference-title">
+      <h2 id="verse-reference-title">Unscramble the verse</h2>
+      <label className="settings-check">
+        <input type="checkbox" role="switch" checked={required} onChange={(e) => void save(e.target.checked)} />
+        The reference must be right too
+      </label>
+      <p className="muted">When this is off, the words alone decide. Change it before Game 1 starts.</p>
+      {error ? <p role="alert" className="pin-error">{error}</p> : null}
     </section>
   );
 }
@@ -243,19 +285,34 @@ function TeamColorsSection({
   );
 }
 
-function TeamSizeSection({ db, eventId, settings }: { db: Db; eventId: string; settings: Settings }) {
+/** A setting that is one whole number, with its own save button. */
+function NumberSection({
+  db,
+  eventId,
+  title,
+  hint,
+  current,
+  reducer,
+}: {
+  db: Db;
+  eventId: string;
+  title: string;
+  hint: string;
+  current: number;
+  reducer: (settings: Settings, value: number) => ReducerResult;
+}) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  const value = draft ?? String(settings.teamSize);
+  const value = draft ?? String(current);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setSaved(false);
     const parsed = value.trim() === '' ? NaN : Number(value);
     try {
-      const err = await applyReducer(db, eventId, (current) => setTeamSize(current, parsed));
+      const err = await applyReducer(db, eventId, (latest) => reducer(latest, parsed));
       setError(err);
       if (err === null) {
         setDraft(null);
@@ -268,10 +325,10 @@ function TeamSizeSection({ db, eventId, settings }: { db: Db; eventId: string; s
 
   return (
     <section className="settings-section" aria-labelledby={id + '-title'}>
-      <h2 id={id + '-title'}>Team size</h2>
-      <p className="muted">Soft cap: a team at or above this size is marked full but can still take guests.</p>
-      <form className="team-size-form" onSubmit={onSubmit}>
-        <label htmlFor={id + '-size'}>Team size</label>
+      <h2 id={id + '-title'}>{title}</h2>
+      <p className="muted">{hint}</p>
+      <form className="team-size-form" onSubmit={onSubmit} noValidate>
+        <label htmlFor={id + '-size'}>{title}</label>
         <input
           id={id + '-size'}
           type="number"
@@ -285,7 +342,7 @@ function TeamSizeSection({ db, eventId, settings }: { db: Db; eventId: string; s
           }}
         />
         <button type="submit" className="btn btn-primary">
-          Save team size
+          Save {title.toLowerCase()}
         </button>
       </form>
       {error ? (
@@ -293,7 +350,7 @@ function TeamSizeSection({ db, eventId, settings }: { db: Db; eventId: string; s
           {error}
         </p>
       ) : null}
-      {saved ? <p role="status">Team size saved.</p> : null}
+      {saved ? <p role="status">{title} saved.</p> : null}
     </section>
   );
 }

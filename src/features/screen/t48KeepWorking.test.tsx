@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { act, render, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { createMemoryDb, type MemoryDb } from '../../lib/db/memoryDb';
@@ -15,15 +15,12 @@ import RehearsalPage from '../rehearsal';
 import { addPretendTeams } from '../rehearsal/pretendTeams';
 import EmojiHostPage from '../emoji-host';
 import FamilyFeudHostPage from '../family-feud-host';
-import VerseHostPage from '../verse-host';
-import VersePanel from '../verse-panel';
 import EmojiPanel from '../emoji-panel';
 import FamilyFeudPanel from '../family-feud-panel';
 import ScreenPage from './index';
 import * as emojiGame from '../emoji-host/emojiGame';
 import * as feudGame from '../family-feud-host/feudGame';
 import { setGameOpen } from '../host/hostData';
-import { verseSubmissionsPath, listSubmissions } from '../verse-panel/verseData';
 import { COUNTDOWN_MS } from '../emoji-host/emojiData';
 import type { FeudSubmission } from '../family-feud-host/feudData';
 
@@ -83,7 +80,6 @@ beforeEach(async () => {
       ],
     },
   });
-  await db.set(p('content/verse'), { reference: 'Fake 1:1', text: 'fake words for a test verse' });
 });
 
 describe('T48 must keep working: Close game on /host during Family Feud', () => {
@@ -187,8 +183,8 @@ describe('T48 must keep working: ready check and night plan with the new steps',
     await db.set(p('games/emoji'), { status: { status: 'shown', state: 'open' }, currentQuestionId: 'eq1' });
     expect((await games()).message).toMatch(/still open: Emoji/);
     await db.set(p('games/emoji/status'), 'closed');
-    await db.set(p('games/verse/status'), { status: 'countdown', state: 'open', countdownEndsAt: Date.now() + 4000 });
-    expect((await games()).message).toMatch(/still open: /);
+    await db.set(p('games/verse/status'), 'open');
+    expect((await games()).message).toMatch(/still open: Unscramble/);
     await db.set(p('games/verse/status'), 'closed');
     expect((await games()).message).toBe('No game is open.');
 
@@ -241,7 +237,7 @@ describe('T48 must keep working: ?view=screen pages at each step', () => {
 
     await emojiGame.startAnswers(db, EVENT);
     await waitFor(() => expect(view.container.querySelector('[data-testid=big-timer]')).not.toBeNull());
-    expect(text(view.container)).toContain('of 2 teams answered');
+    expect(text(view.container)).toContain('of 2 teams submitted');
 
     await emojiGame.endTimeEarly(db, EVENT);
     await waitFor(() => expect(text(view.container)).toContain("Time's up"));
@@ -287,53 +283,6 @@ describe('T48 must keep working: ?view=screen pages at each step', () => {
     expect(text(view.container)).toContain('2 teams');
     expect(text(view.container)).toContain('No team');
     await waitFor(() => expect(text(big.container)).toContain('Fake honey'));
-  });
-});
-
-describe('T48 Scrambled Verse flow after the countdown', () => {
-  it('after the countdown phones can submit, the host approves, End game closes phones, and the big screen never shows the verse', async () => {
-    await db.set(p('display/screen'), { mode: 'verse' });
-    const host = wrap(<VerseHostPage db={db} eventId={EVENT} />, '/host/verse');
-    const big = wrap(<ScreenPage db={db} eventId={EVENT} />, '/screen');
-    const phone = wrap(<VersePanel db={db} eventId={EVENT} team={TEAM_1} />);
-    const text = (c: HTMLElement) => (c.textContent ?? '').replace(/\s+/g, ' ');
-
-    fireEvent.click(await within(host.container).findByRole('button', { name: 'Start game' }));
-    await waitFor(() => expect(text(big.container)).toContain('Get ready'));
-    // During the countdown the phone cannot submit.
-    expect(within(phone.container).queryByRole('button', { name: 'Submit' })).toBeNull();
-
-    await act(async () => {
-      await db.update(p('games/verse/status'), { countdownEndsAt: Date.now() - 100 });
-    });
-    await waitFor(() => expect(within(phone.container).getByRole('button', { name: 'Submit' })).toBeInTheDocument());
-    await waitFor(() => expect(within(host.container).getByTestId('verse-game-status')).toHaveTextContent('Open'));
-
-    const user = userEvent.setup();
-    const boxes = within(phone.container).queryAllByRole('textbox');
-    if (boxes.length === 1) await user.type(boxes[0], 'fake words for a test verse');
-    else for (const [i, w] of ['fake', 'words', 'for', 'a', 'test', 'verse'].entries()) if (boxes[i]) await user.type(boxes[i], w);
-    await user.click(within(phone.container).getByRole('button', { name: 'Submit' }));
-    await waitFor(async () => {
-      const subs = listSubmissions(await db.get(verseSubmissionsPath(EVENT)));
-      expect(subs).toHaveLength(1);
-    });
-    const approve = await within(host.container).findByRole('button', { name: /approve/i });
-    await user.click(approve);
-    await waitFor(async () => {
-      const entries = Object.values(await log()).filter((e) => e.teamId === 't1' && !e.undone && !e.undoOf);
-      expect(entries.length).toBe(1);
-      expect(entries[0].points).toBeGreaterThan(0);
-    });
-
-    // End game closes submissions.
-    await user.click(within(host.container).getByTestId('verse-main-button'));
-    await waitFor(() => expect(within(host.container).getByTestId('verse-game-status')).toHaveTextContent('Closed'));
-    await waitFor(() => expect(within(phone.container).queryByRole('button', { name: 'Submit' })).toBeNull());
-    expect(text(big.container)).not.toContain('fake words for a test verse');
-    expect(text(big.container)).not.toContain('Fake 1:1');
-    
-    
   });
 });
 

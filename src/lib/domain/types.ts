@@ -52,6 +52,10 @@ export interface Settings {
   teamColors: TeamColor[];
   /** Soft cap for team size. */
   teamSize: number;
+  /** How many sealed verse packets there are. Default 30. */
+  packetCount?: number;
+  /** Verse answers also need the right book, chapter and verse. Missing means true. */
+  verseReferenceRequired?: boolean;
   scoring: ScoringSettings;
   timers: TimerSettings;
   /** Family Feud points by rank (index 0 is rank 1). Default 20, 16, ... 1. */
@@ -68,7 +72,14 @@ export interface Team {
   color: string;
   /** 1 for the first team of a color, 2 for the next, and so on. */
   number: number;
-  /** Display name: "Blue", "Blue-2", "Blue-3", ... */
+  /**
+   * The team's permanent number across all colors, in creation order: 1, 2, 3 ...
+   * Missing on teams created before Dec 25, 2026.
+   */
+  teamNumber?: number;
+  /** Number on the sealed verse packet the leader drew. Missing or null: no packet yet. */
+  packetNumber?: number | null;
+  /** Display name: "Team 7 Blue". Teams without a teamNumber keep "Blue", "Blue-2", ... */
   name: string;
   /** Short unique code used in the leader link /t/{code}. */
   code: string;

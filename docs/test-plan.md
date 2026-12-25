@@ -39,7 +39,10 @@ Numbered checklist the tester runs on the **target environment** before approvin
 Set team size to 10 on `/settings` for this section unless an item says otherwise.
 
 6. On `/checkin`, create a team in the color Blue, then create another team in Blue.
-   - Expected: the first team is named "Blue" and the second is named "Blue-2".
+   - Expected: both names have the next free team number, for example "Team 1 Blue" and "Team 2 Blue". A team in another color gets the number after that.
+   - Result: PASS / FAIL
+6a. Check in a guest as "Team leader" and enter a packet number. Then choose a leader for a second team and enter the same packet number.
+   - Expected: the first team shows "Packet N" on `/checkin` and on the leader's phone. The second is refused with "Packet N is already with Team ...". Skipping it shows "No packet", and it can be added later in the teams list.
    - Result: PASS / FAIL
 7. Check in 6 single guests one at a time, so one open team has 6 members. Then check in a group of 5 arriving together.
    - Expected: the group of 5 goes to a new team. Both teams stay open, with 6 and 5 members.
@@ -154,22 +157,45 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Expected: 30 seconds, then 60 seconds, the same on the phone, the host page and the big screen.
     - Result: PASS / FAIL
 
-## 11. Scrambled verse (`/host/verse`, leader page)
+33c. On a leader's phone, open "How to Play" above each game, then close it. Do it once with a half typed Family Feud answer.
+    - Expected: Closed at first. A tap opens three short steps and turns the arrow, another tap closes it. The typed answer stays. It never opens or closes by itself.
+    - Result: PASS / FAIL
 
-34. Open `/host/verse`, mark a verse Ready on the question board (or import it on `/host/verse`) and tap "Start game". Watch the 5-second countdown on /screen and the leader phone, then type the verse in order and press Submit once phones open.
-    - Expected: Submissions are blocked during the countdown, the big screen never shows the verse, the submission shows as pending on the host page after the countdown, and the leader cannot send a second pending one.
+33d. On a leader's phone during an emoji question, tap A, then C, then B, and press "Submit answer B". Tap A again.
+    - Expected: The choice changes with every tap. After Submit the answers are locked and it says "Your answer is in."
     - Result: PASS / FAIL
-35. Approve the first correct submission, then a second one, and mark a third as wrong order.
-    - Expected: First gets the first-place points, second gets the second-place points, wrong order gets the negative points from settings. Each entry is in the score log with who and when.
+33e. Let three teams submit the right answer one after the other, one team choose it without Submit, and one team submit a wrong answer first. Then reveal.
+    - Expected: The big screen counted submitted teams only and showed no team's choice before the reveal. Then it names the three fastest correct teams with +3, +2 and +1. The team that did not submit gets the points without a bonus. The phone shows points and bonus separately.
     - Result: PASS / FAIL
-36. Refresh the leader phone in the middle of typing.
-    - Expected: The typed text is kept after the refresh (or the page says clearly that it was sent). Nothing is lost.
+33f. Turn off a leader phone's connection, choose and submit, reload the page, and turn the connection on again before time runs out.
+    - Expected: It says "Not sent yet. Keep this page open." and then "Your answer is in."
+    - Result: PASS / FAIL
+
+## 11. Unscramble the verse (`/host/verse`, leader page)
+
+34. Import at least 2 verses on the question board (tab "Unscramble the verse"). On `/host/verse` check the packet table, tap "Print this table", then tap "Open the verse".
+    - Expected: The packets go around the list in order. The print is one page with only the table. A team without a packet number sees "Ask check-in to add your packet number."
+    - Result: PASS / FAIL
+35. On a leader phone type "Ps" in Book, pick a chapter and a verse, type the words and press Submit. Change a word, reload the page, and press Submit again.
+    - Expected: Chapter and Verse offer only numbers that exist. Suggestions finish only the word being typed. The change survives the reload. The page says "Saved. You can still edit until Game 1 starts." and never says right or wrong.
+    - Result: PASS / FAIL
+36. Leave one team without an answer and one with a wrong answer. Start the emoji game.
+    - Expected: The host first sees which teams have not submitted, with "Wait" and "Start anyway". After "Start anyway" the verse disappears from the phones and the team pages show the result: 10 points for correct, 2 for submitted but wrong, 0 for nothing. The practice question does not lock the verse.
+    - Result: PASS / FAIL
+36a. On `/host/verse` mark the wrong answer as correct, then unlock the verse.
+    - Expected: The points follow the correction, once. Unlocking takes back all verse points and teams can edit again. The next start of Game 1 scores again.
     - Result: PASS / FAIL
 
 ## 12. Family Feud (`/host/family-feud`, leader page)
 
-37. Open a Family Feud question with 10 answer boxes. On a leader phone, fill all 10 boxes. There is no Submit button: the page says "Your answers save automatically."
-    - Expected: All 10 boxes are saved. The host sees "X of N teams answering".
+37. Open a Family Feud question with 10 answer boxes. On a leader phone, fill all 10 boxes, then tap "Submit answers" and "Yes, submit".
+    - Expected: The boxes save while you type. Submit asks once, then locks the boxes on every phone of that team, also after a reload. The host page and the big screen show "X of N teams submitted".
+    - Result: PASS / FAIL
+37a. Submit from four phones, one after the other. The first one has no right answer. Leave a fifth team with a right answer unsubmitted.
+    - Expected: The fifth team gets its normal points. After the full reveal, the second, third and fourth team get +3, +2 and +1 on top of their points, and the big screen names them. Nothing shows this earlier.
+    - Result: PASS / FAIL
+37b. After the reveal, count the first team's answer with "Count as...".
+    - Expected: The bonus moves to the right teams, once.
     - Result: PASS / FAIL
 38. Open a question with 8 answers (8 boxes on the board).
     - Expected: The leader phone shows only as many boxes as the question has answers (8), not 10.
@@ -308,7 +334,7 @@ Run this once, in order, on the target site with made-up names only. Mark each s
 - [ ] Step 4. Open the leader pages for several teams from the QR codes and keep them open. Result: PASS / FAIL
 - [ ] Step 5. Rehearsal mode: on the dev or test site add pretend teams and switch Play along on. Result: PASS / FAIL
 - [ ] Step 6. Emoji game: run one question of each level you have, with a reveal and an undo. Result: PASS / FAIL
-- [ ] Step 7. Scrambled verse: run a round and approve first, second and wrong order. Result: PASS / FAIL
+- [ ] Step 7. Unscramble the verse: open it before the emoji game, submit from several phones, start Game 1 and check the points. Result: PASS / FAIL
 - [ ] Step 8. Family Feud: run a round and reveal. Check the 3 second grace for last typed words. Result: PASS / FAIL
 - [ ] Step 9. Scoring: add one manual adjustment with a reason and undo one entry. Result: PASS / FAIL
 - [ ] Step 10. Offline: turn one scoring device offline for 60 seconds, add a score, reconnect. Result: PASS / FAIL
@@ -361,6 +387,33 @@ Use made-up questions, facts and team names only.
     - Expected: Everything fits cleanly with no horizontal overflow and all buttons are at least 44px tall.
     - Result: PASS / FAIL
 
+## 22c. Side leaderboard beside the game on the big screen (T49)
+
+Use made-up questions, answers and team names only.
+
+82. Open `/screen` at 1280x720 and 1920x1080 while each game is open: Emoji Bible Puzzles (6 emojis, 4 long choices, open and revealed), Family Feud (10 answers, open and revealed) and Scrambled verse.
+    - Expected: The game takes about 72% of the width on the left and the side leaderboard takes about 28% on the right. Nothing is cut off, covered or scrolling; the corner logo, timer and offline badge stay clear; side leaderboard text is at least 20px tall at 1280x720. The leaderboard, Welcome, Blank and winners views stay full width, and `?view=screen` pages stay full width without the side panel.
+    - Result: PASS / FAIL
+83. Check the side leaderboard with 6, 15, 16 and 30 teams.
+    - Expected: Teams are sorted by points with ties sharing a rank, matching `/board`. Up to 15 teams fit in one column with no page indicator. With 16 or 30 teams, pages of up to 15 rotate every 8 seconds with "1 of 2" / "2 of 2" at the bottom, without scrolling or shrinking text.
+    - Expected: The side table has three columns: team (the cell has the team's wristband color, with dark text on yellow and white and white text on red, blue, black and green), this game (header "Emoji", "Feud" or "Verse", matching the game on screen) and Total, with a thin rank in front. All text in the side table is at least 20px tall at 1280x720.
+    - Result: PASS / FAIL
+84. Watch the side leaderboard during the last 10 seconds of an open Emoji or Family Feud countdown timer when there are more than 15 teams.
+    - Expected: The page does not switch during the last 10 seconds of the timer, then resumes normal rotation once the timer ends.
+    - Result: PASS / FAIL
+85. With 30 teams on page 2, award points to a team (for example +3) while a game is on `/screen`.
+    - Expected: Within 1 second the side leaderboard jumps back to page 1, updates the team's score, highlights that team for 2 seconds and shows "+3". With "Reduce motion" enabled, rows change without sliding.
+    - Result: PASS / FAIL
+86. Hide scores on `/host` while a game is on `/screen`.
+    - Expected: The side leaderboard shows "Scores are hidden until the winners are announced" and lists teams in wristband color order with no points in either column (this game and Total), no ranks and no score-based order.
+    - Result: PASS / FAIL
+88. Check the "this game" and Total columns during each game. With fake data, give teams points from different games: emoji level points and the emoji speed bonus, Family Feud points and the Family Feud speed bonus, verse points (verse packets, or the older verse approvals and wrong order penalty), early arrival and a manual adjustment. Then undo one entry of the game on screen. Open `/screen` while the emoji game, Family Feud and the scrambled verse are on screen, one after the other.
+    - Expected: The header of the middle column reads "Emoji", "Feud" or "Verse" for the game on screen. The middle column shows only that team's points from that game, including its speed bonus, and Total shows all of the team's points. The undone entry counts in neither column. Early arrival and manual adjustments count only in Total.
+    - Result: PASS / FAIL
+87. Toggle "Show leaderboard beside the game" off and back on inside the Big screen control on `/host`.
+    - Expected: The switch is on by default and updates `/screen` at once; `/board` looks and behaves as before.
+    - Result: PASS / FAIL
+
 ## 23. Route coverage
 
 Every route in `src/routes.tsx` and the items that test it. When a route is added to `src/routes.tsx`, add it here and give it numbered items above.
@@ -372,7 +425,7 @@ Every route in `src/routes.tsx` and the items that test it. When a route is adde
 | `/score` | 2, 3, 16-19, section 22 (steps 9, 10) |
 | `/score/settings` | 2, 18, 30 |
 | `/earlybird` | 68 |
-| `/host` | 2, 3, 65 |
+| `/host` | 2, 3, 65, 86-87 |
 | `/host/ready` | 69 |
 | `/host/rehearsal` | 57-59 |
 | `/host/verse` | 34-36 |
@@ -384,13 +437,13 @@ Every route in `src/routes.tsx` and the items that test it. When a route is adde
 | `/settings` | 2, 3, 26 |
 | `/settings/event` | 60-61 |
 | `/board` | 2, 5, 20-22 |
-| `/screen` | 54-56 |
+| `/screen` | 54-56, 82-87 |
 | `/t/:code` | 2, 5, 12-15, 29-45, 65-67, 76-81 |
 | any unknown address | 2 |
 
 ## 10b. Automated full night on the Firebase emulator (T39)
 
-29a. Run `npm run test:night` (needs Java 25 or newer and `npm ci`). It starts the Firebase Realtime Database and Auth emulators with `database.rules.json` and a `demo-` project id, then plays a whole night with the app's own functions and `firebaseDb`: 300 made-up guests checked in by 3 staff clients at once, 30 teams, 30 anonymous leader clients, 5 emoji questions, 3 Family Feud questions (10, 8 and 4 answers), the scrambled verse and the winners. It also disconnects 5 leaders in the middle of a question, lets 2 host devices press the same button at the same moment, and sends one answer after the end.
+29a. Run `npm run test:night` (needs Java 25 or newer and `npm ci`). It starts the Firebase Realtime Database and Auth emulators with `database.rules.json` and a `demo-` project id, then plays a whole night with the app's own functions and `firebaseDb`: 300 made-up guests checked in by 3 staff clients at once, 30 teams, 30 anonymous leader clients, 5 emoji questions, 3 Family Feud questions (10, 8 and 4 answers), the verse (one packet per team, locked by Game 1) and the winners. It also disconnects 5 leaders in the middle of a question, lets 2 host devices press the same button at the same moment, and sends one answer after the end.
     - Expected: the run finishes in under 5 minutes and ends with "All checks passed": every guest is on one team, no two teams share a name or a code, each team's total equals the points it should have, no team is scored twice, late answers are not stored, and the winners match the totals. It prints how long check-in, scoring and reveal took. The workflow "Full night" runs the same script on every push to `dev` and on demand; it is not a required check. A bug it finds gets its own issue.
     - Result: PASS / FAIL
 

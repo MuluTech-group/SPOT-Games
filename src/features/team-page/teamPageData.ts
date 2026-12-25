@@ -100,5 +100,6 @@ export function activityLabel(
     const found = category.activities?.find((a) => a.id === entry.activityId);
     if (found) return found.name;
   }
-  return entry.reason || entry.activityId;
+  // Reasons end with a marker such as [emoji:q1], which is only for the app.
+  return entry.reason?.replace(/\s*\[[^\]]*\]/g, '') || entry.activityId;
 }

@@ -1,15 +1,20 @@
 import type { Db } from '../../lib/db/types';
 import { eventPath } from '../../lib/db/event';
 import { scoreLogPath } from '../../lib/domain/score';
+import { readSpeedBonus } from '../../lib/domain/bonusPoints';
+import { speedBonuses } from '../../lib/domain/speedBonus';
+import { lockVerse } from '../verse-panel/verseData';
 import type { ScoreEntry, ScoringSettings, TimerSettings } from '../../lib/domain/types';
 import {
   COUNTDOWN_MS,
   COUNTDOWN_STATUS,
+  EMOJI_SPEED_ACTIVITY_ID,
   LOCKED_STATUS,
   PRACTICE_EMOJI_QUESTION,
   PRACTICE_ID,
   REVEALED_STATUS,
   SHOWN_STATUS,
+  correctTeams,
   effectivePhase,
   emojiAnswerPath,
   emojiAnswersPath,
@@ -114,6 +119,7 @@ export async function firstUnplayedQuestionId(db: Db, eventId: string): Promise<
  * Step 1: Starts the emoji game with a 5-second countdown.
  * Continues with the first unplayed question (or the selected unplayed question).
  * Never writes question text or choices to the public game node yet.
+ * This is the start of Game 1, so it also locks and scores the verse.
  */
 export async function startGame(
   db: Db,
@@ -168,7 +174,10 @@ export async function startGame(
     };
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not start the game.' };
-  return { ok: true, message: 'Game starting: 5 second countdown.' };
+  // Only the device whose start was accepted gets here. The game goes on if the
+  // verse can't be scored; the host pages then finish it (useVerseScoring).
+  const verse = await lockVerse(db, eventId).catch(() => ({ message: 'The verse could not be scored yet. Open its host page.' }));
+  return { ok: true, message: ('Game starting: 5 second countdown. ' + verse.message).trim() };
 }
 
 /**
@@ -277,7 +286,8 @@ export interface RevealResult extends ActionResult {
 }
 
 /**
- * Step 4 -> Step 5: Reveals the current question and scores every team whose in-time answer is correct.
+ * Step 4 -> Step 5: Reveals the current question and scores every team whose in-time answer is correct,
+ * plus the speed bonus for the fastest correct teams.
  * Only allowed once phones are locked (after 0:00 or End time early), or if closed early from /host.
  * Scoring runs in one transaction on the score log and is skipped when any entry for
  * this question already exists, so revealing twice or from two host pages never double-scores.
@@ -319,12 +329,11 @@ export async function revealQuestion(
   }
   const answers = (await db.get<Record<string, EmojiAnswer>>(emojiAnswersPath(eventId, questionId))) ?? {};
   const scoring = levelScoring(await db.get<ScoringSettings>(eventPath('settings/scoring', eventId)), question.level);
-  const correctTeamIds = Object.keys(answers)
-    .filter((teamId) => {
-      const a = answers[teamId];
-      return a && a.choice === question.answer && isAnswerInTime(a, state);
-    })
-    .sort();
+  const correctTeamIds = correctTeams(answers, question.answer, state).map((t) => t.teamId);
+  const bonuses = speedBonuses(
+    correctTeams(answers, question.answer, state),
+    readSpeedBonus(await db.get(eventPath('settings/speedBonus', eventId))),
+  );
 
   let alreadyScored = false;
   const tx = await db.runTransaction<Record<string, ScoreEntry>>(scoreLogPath(eventId), (current) => {
@@ -349,6 +358,16 @@ export async function revealQuestion(
         undoOf: null,
       };
       next[newKey()] = entry;
+      // The bonus has its own entry, written in the same step as the points, so it is never given twice.
+      const bonus = bonuses.find((b) => b.teamId === teamId);
+      if (bonus) {
+        next[newKey()] = {
+          ...entry,
+          points: bonus.points,
+          activityId: EMOJI_SPEED_ACTIVITY_ID,
+          reason: 'Emoji speed bonus ' + questionMarker(questionId),
+        };
+      }
     }
     return next;
   });
@@ -543,12 +562,45 @@ export async function pressMainButton(
 
 export type SubmitResult = 'saved' | 'already-answered' | 'not-open' | 'late';
 
+/** One tap on the leader's phone: a choice, or Submit for that choice. */
+export interface AnswerTap {
+  choice: Choice;
+  /** When the leader tapped (shared clock). */
+  at: number;
+  /** True for the Submit button. */
+  submit: boolean;
+}
+
 /**
- * Saves a leader's answer. The FIRST tap is final: the transaction refuses to
- * overwrite an existing answer. Answers are refused unless the question is open
- * and the time is not after endsAt (checked again when the write runs, so an
- * answer queued while offline cannot land late).
+ * Saves a leader's tap. A choice can be changed until it is submitted: the
+ * transaction refuses to change an answer that has submittedAt. Taps are refused
+ * unless the question is open and the time is not after endsAt (checked when the
+ * tap is sent, so one that waited for the connection cannot land late).
  */
+export async function sendAnswer(
+  db: Db,
+  eventId: string,
+  questionId: string,
+  teamId: string,
+  tap: AnswerTap,
+  now: () => number = () => db.now(),
+): Promise<SubmitResult> {
+  const state = await readState(db, eventId);
+  if (state.status !== 'open' || state.currentQuestionId !== questionId) return 'not-open';
+  if (state.endsAt !== null && now() > state.endsAt) return 'late';
+
+  const path = emojiAnswerPath(eventId, questionId, teamId);
+  if ((await db.get<EmojiAnswer>(path))?.submittedAt != null) return 'already-answered';
+  const tx = await db.runTransaction<EmojiAnswer>(path, (current) => {
+    if (current?.submittedAt != null) return undefined;
+    const answer: EmojiAnswer = { choice: tap.choice, at: tap.at };
+    if (tap.submit) answer.submittedAt = tap.at;
+    return answer;
+  });
+  return tx.committed ? 'saved' : 'already-answered';
+}
+
+/** Chooses and submits in one step: pretend teams and tests. */
 export async function submitAnswer(
   db: Db,
   eventId: string,
@@ -557,24 +609,7 @@ export async function submitAnswer(
   choice: Choice,
   now: () => number = () => db.now(),
 ): Promise<SubmitResult> {
-  const state = await readState(db, eventId);
-  if (state.status !== 'open' || state.currentQuestionId !== questionId) return 'not-open';
-  if (state.endsAt !== null && now() > state.endsAt) return 'late';
-
-  const existing = await db.get<EmojiAnswer>(emojiAnswerPath(eventId, questionId, teamId));
-  if (existing) return 'already-answered';
-
-  let refusedExisting = false;
-  const tx = await db.runTransaction<EmojiAnswer>(emojiAnswerPath(eventId, questionId, teamId), (current) => {
-    if (current) {
-      refusedExisting = true;
-      return undefined;
-    }
-    refusedExisting = false;
-    return { choice, at: now() };
-  });
-  if (tx.committed) return 'saved';
-  return refusedExisting ? 'already-answered' : 'already-answered';
+  return sendAnswer(db, eventId, questionId, teamId, { choice, at: now(), submit: true }, now);
 }
 
 // ---------------------------------------------------------------------------
