@@ -53,3 +53,62 @@ jobs:
       - name: No Node project yet
         if: steps.detect.outputs.node == 'false'
         run: echo "No package.json yet, nothing to build."
+
+  # Plays the app in real browsers on the Firebase emulators, with fake data only (#125).
+  end-to-end:
+    name: End to end
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # firebase-tools 16 refuses to start with a Java version before 25.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - name: Install
+        run: npm ci
+      - name: Cache the browser and the emulators
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/firebase/emulators
+          key: e2e-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Play the app
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: e2e-results.json
+        run: npm run test:e2e -- --reporter=list,github,json
+      - name: List failed and flaky tests
+        if: always()
+        run: |
+          if [ ! -f e2e-results.json ]; then
+            echo "The tests did not start. See the step log." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          jq -r '
+            def specs: (.specs // [])[], ((.suites // [])[] | specs);
+            "Passed: \(.stats.expected), failed: \(.stats.unexpected), flaky: \(.stats.flaky), skipped: \(.stats.skipped)",
+            "",
+            ([.suites[] | specs] | .[]
+              | . as $spec
+              | .tests[]
+              | select(.status == "unexpected" or .status == "flaky")
+              | "- \(if .status == "flaky" then "Flaky (passed on the retry)" else "Failed" end): `\($spec.file)` \($spec.title)")
+          ' e2e-results.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload screenshots, videos and traces of failed tests
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failures
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
