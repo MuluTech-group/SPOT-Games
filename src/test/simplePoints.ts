@@ -38,6 +38,7 @@ export async function setSimplePoints(db: Db, eventId: string): Promise<void> {
         { id: 'family-feud', name: 'Family Feud', seconds: 90 },
       ],
     },
+    speedBonus: [0, 0, 0],
     feudRankPoints: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1],
   });
 }

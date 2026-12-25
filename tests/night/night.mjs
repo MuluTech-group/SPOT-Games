@@ -237,6 +237,17 @@ const COLORS = [
   { id: 'white', name: 'White', hex: '#f8fafc' },
 ];
 
+/** True when this device may write the value, by the real database rules. */
+async function allowed(device, path, value) {
+  try {
+    await device.call('set', { path, value });
+    return true;
+  } catch (e) {
+    if (/PERMISSION_DENIED/i.test(String(e && e.message))) return false;
+    throw e;
+  }
+}
+
 function fakeSettings() {
   return {
     name: 'Night test event',
@@ -271,6 +282,7 @@ function fakeSettings() {
   };
 }
 
+const SPEED_BONUS = [3, 2, 1];
 const LEVEL_POINTS = { easy: 2, medium: 3, hard: 5, extreme: 7 };
 const CHOICES = ['A', 'B', 'C', 'D'];
 // 5 fake emoji questions.
@@ -411,6 +423,8 @@ async function runNight(ports) {
     }
     await sleep(1500);
 
+    const failures = [];
+
     // ---- emoji: 5 questions (T48 step-by-step flow)
     let scoringMs = 0;
     let revealMs = 0;
@@ -441,6 +455,24 @@ async function runNight(ports) {
       // Leaders answer a moment after the question opens, not in the same millisecond (see notes in the PR).
       await sleep(500);
 
+      if (qi === 0) {
+        const mine = ev('submissions/emoji/' + qid + '/' + teamIds[0]);
+        const at = await admin.call('now');
+        const tries = [
+          [true, 'choose', { choice: 'A', at }],
+          [true, 'change the choice before Submit', { choice: 'B', at: at + 1 }],
+          [false, 'submit with a time in the future', { choice: 'B', at, submittedAt: at + 60000 }],
+          [false, 'submit with a time before the question opened', { choice: 'B', at, submittedAt: at - 600000 }],
+          [false, 'submit without a real time', { choice: 'B', at, submittedAt: 'now' }],
+          [false, 'store something else with the answer', { choice: 'B', at, points: 100 }],
+        ];
+        for (const [ok, what, value] of tries) {
+          if ((await allowed(leaders[0], mine, value)) !== ok) failures.push('A phone ' + (ok ? 'could not ' : 'could ') + what + '.');
+        }
+        const next = ev('submissions/emoji/' + EMOJI[1].id + '/' + teamIds[0]);
+        if (await allowed(leaders[0], next, { choice: 'A', at })) failures.push('A phone could answer a question that is not open.');
+      }
+
       // Answers: team i is correct when (i + qi) % 3 !== 0. Leaders answer from their own client.
       const answers = teamIds.map((_, i) => ((i + qi) % 3 !== 0 ? q.answer : CHOICES[(CHOICES.indexOf(q.answer) + 1) % 4]));
       // On question 3 one team (index 5) holds its answer back, to send it after the end.
@@ -463,6 +495,20 @@ async function runNight(ports) {
           if (r !== 'saved') notes.push('reconnected leader ' + i + ' answer result ' + r);
         }
         notes.push('5 leaders disconnected during ' + qid + ' and answered after coming back.');
+      }
+
+      // Only the first question also checks what the database refuses from a phone, tried with a plain write.
+      if (qi === 0) {
+        const mine = ev('submissions/emoji/' + qid + '/' + teamIds[0]);
+        const saved = await admin.call('get', { path: mine });
+        const other = CHOICES[(CHOICES.indexOf(answers[0]) + 1) % 4];
+        for (const [what, value] of [
+          ['change the choice after Submit', { choice: other, at: saved.at }],
+          ['change the Submit time', { ...saved, submittedAt: saved.submittedAt - 1 }],
+          ['remove the answer after Submit', null],
+        ]) {
+          if (await allowed(leaders[0], mine, value)) failures.push('A phone could ' + what + '.');
+        }
       }
 
       await hostA.call('emojiLock');
@@ -504,6 +550,10 @@ async function runNight(ports) {
       teamIds.forEach((id, i) => {
         if (answers[i] !== null && answers[i] === q.answer) expected[id] += LEVEL_POINTS[q.level];
       });
+      // Speed bonus from the stored Submit times: 3, 2, 1. Equal times share the higher bonus.
+      const stored = (await admin.call('get', { path: ev('submissions/emoji/' + qid) })) ?? {};
+      const fast = Object.entries(stored).filter(([, a]) => a.choice === q.answer && typeof a.submittedAt === 'number');
+      for (const [id, a] of fast) expected[id] += SPEED_BONUS[fast.filter(([, o]) => o.submittedAt < a.submittedAt).length] ?? 0;
       // A late answer must not be stored, so it cannot add points (checked from the stored answer).
       await hostA.call('emojiNext');
     }
@@ -668,7 +718,6 @@ async function runNight(ports) {
     for (let i = 0; i < 4; i++) await hostA.call('winnersNext');
 
     // ---- checks
-    const failures = [];
     if (verseSaved !== TEAMS) failures.push('Verse submissions missing or extra: ' + verseSaved + ' of ' + TEAMS + ' verse submissions are stored' + (verseErrors.length ? ' (submit calls not ok: ' + JSON.stringify(verseErrors) + ')' : '') + '.');
     for (const p of verseProblems) failures.push(p);
     const guests = (await adminGet(ports.dbPort, ev('guests'))) ?? {};
@@ -716,7 +765,7 @@ async function runNight(ports) {
       if (e.undone || e.undoOf) continue;
       let key = null;
       const m = /\[emoji:([^\]]+)\]|\[feud:([^\]]+)\]/.exec(e.reason ?? '');
-      if (m) key = m[1] ? 'emoji:' + m[1] : 'feud:' + m[2];
+      if (m) key = (m[1] ? 'emoji:' + m[1] : 'feud:' + m[2]) + (/-speed$/.test(e.activityId ?? '') ? ' speed bonus' : '');
       else if (typeof e.reason === 'string' && e.reason.startsWith('Scrambled verse') && !/wrong order/.test(e.reason)) key = 'verse';
       else if (e.activityId === 'early-arrival') key = 'early-arrival';
       if (!key) continue;

@@ -75,9 +75,9 @@
             "$questionId": {
               "$teamId": {
                 ".read": "auth != null && !$eventId.contains('-archive-')",
-                ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && !data.exists() && newData.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && root.child('events/' + $eventId + '/games/emoji/status').val() == 'open' && root.child('events/' + $eventId + '/games/emoji/currentQuestionId').val() == $questionId && (!root.child('events/' + $eventId + '/games/emoji/endsAt').exists() || now <= root.child('events/' + $eventId + '/games/emoji/endsAt').val()) && newData.hasChildren(['choice', 'at']) && newData.child('choice').val().matches(/^[ABCD]$/) && newData.child('at').isNumber())",
+                ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && !data.child('submittedAt').exists() && newData.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && root.child('events/' + $eventId + '/games/emoji/status').val() == 'open' && root.child('events/' + $eventId + '/games/emoji/currentQuestionId').val() == $questionId && (!root.child('events/' + $eventId + '/games/emoji/endsAt').exists() || now <= root.child('events/' + $eventId + '/games/emoji/endsAt').val()) && newData.hasChildren(['choice', 'at']) && newData.child('choice').val().matches(/^[ABCD]$/) && newData.child('at').isNumber() && (!newData.child('submittedAt').exists() || (newData.child('submittedAt').isNumber() && newData.child('submittedAt').val() <= now + 1000 && (!root.child('events/' + $eventId + '/games/emoji/opensAt').exists() || newData.child('submittedAt').val() >= root.child('events/' + $eventId + '/games/emoji/opensAt').val() - 1000))))",
                 "$other": {
-                  ".validate": "$other == 'choice' || $other == 'at'"
+                  ".validate": "$other == 'choice' || $other == 'at' || $other == 'submittedAt'"
                 }
               }
             }

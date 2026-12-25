@@ -278,7 +278,7 @@ describe('lock-in rules', () => {
     await openQuestion(db, EVENT, 'fake-1', 1000);
     expect(await submitAnswer(db, EVENT, 'fake-1', teamIds[0], 'C', () => 2000)).toBe('saved');
     expect(await submitAnswer(db, EVENT, 'fake-1', teamIds[0], 'A', () => 3000)).toBe('already-answered');
-    expect(await db.get(base + '/submissions/emoji/fake-1/' + teamIds[0])).toEqual({ choice: 'C', at: 2000 });
+    expect(await db.get(base + '/submissions/emoji/fake-1/' + teamIds[0])).toEqual({ choice: 'C', at: 2000, submittedAt: 2000 });
   });
 
   it('rejects answers after the timer ends', async () => {
@@ -315,7 +315,7 @@ describe('leader panel', () => {
     expect(gamePanels.map((p) => p.id)).toContain('emoji');
   });
 
-  it('locks in the first tap and shows the result after reveal', async () => {
+  it('locks after Submit and shows the result after reveal', async () => {
     const user = userEvent.setup();
     await openQuestion(db, EVENT, 'fake-1');
     render(<EmojiPanel team={team()} eventId={EVENT} db={db} />);
@@ -323,7 +323,8 @@ describe('leader panel', () => {
     const buttons = within(group).getAllByRole('button');
     expect(buttons).toHaveLength(4);
     await user.click(buttons[0]); // A, correct
-    expect(await screen.findByText('Answer locked in')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Submit answer A' }));
+    expect(await screen.findByText('Your answer is in.')).toBeInTheDocument();
     expect(within(group).getAllByRole('button').every((b) => (b as HTMLButtonElement).disabled)).toBe(true);
     await user.click(buttons[1]);
     expect(await db.get<{ choice: string }>(base + '/submissions/emoji/fake-1/' + teamIds[0])).toMatchObject({ choice: 'A' });
@@ -333,7 +334,7 @@ describe('leader panel', () => {
       await revealQuestion(db, EVENT);
     });
     const result = await screen.findByTestId('emoji-panel-result');
-    expect(await within(result).findByText(/Correct! You earned 1 point/)).toBeInTheDocument();
+    expect(await within(result).findByText('Correct! +1 point')).toBeInTheDocument();
   });
 
   it('stays visible on the team page while locked and after reveal, and hides when closed', async () => {
