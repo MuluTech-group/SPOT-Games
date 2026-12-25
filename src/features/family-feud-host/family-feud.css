@@ -434,3 +434,31 @@ body:has(.feud-screen) {
 .feud-screen:has(.feud-screen-board) {
   padding-bottom: calc((clamp(10px, 2.2vh, 24px) + 0.8vh) + (clamp(18px, 4.2vh, 46px) + 0.8vh) * clamp(0px, (1px - var(--app-top-offset, 0px)) * 1000, 1px) / 1px) !important;
 }
+
+/* /host/family-feud?view=screen keeps the demo banner above the menu bar, so the board is shorter
+   than on /screen. Long answers that wrap onto two lines were cut at the top of their boxes.
+   Give the board a little more height (less room above the question, tighter line spacing and
+   smaller gaps between rows) and start the answer text at the top of its box. */
+.feud-screen:has(.feud-screen-board) {
+  padding-top: calc(clamp(10px, 2.2vh, 24px) + 0.3vh) !important;
+}
+.feud-screen:has(.feud-screen-board) .feud-screen-question {
+  line-height: 1.02;
+}
+.feud-screen:has(.feud-screen-board) .feud-screen-board {
+  gap: 0.4vh 2cqi;
+}
+.feud-screen-board li .feud-slot-text,
+.feud-screen-board li[data-shown='true'] .feud-slot-text {
+  line-height: 1;
+}
+.feud-screen-board li[data-shown='true'] {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.feud-screen-board li[data-shown='true'] .feud-slot-text {
+  align-self: start;
+}
+.feud-screen-board li[data-shown='true'] .feud-slot-meta {
+  line-height: 1;
+}
