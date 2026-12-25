@@ -249,10 +249,10 @@ function fakeSettings() {
           id: 'games',
           name: 'Games',
           activities: [
-            { id: 'emoji-easy', name: 'Emoji puzzle easy', points: 1 },
-            { id: 'emoji-medium', name: 'Emoji puzzle medium', points: 2 },
-            { id: 'emoji-hard', name: 'Emoji puzzle hard', points: 3 },
-            { id: 'emoji-extreme', name: 'Emoji puzzle extreme', points: 5 },
+            { id: 'emoji-easy', name: 'Emoji puzzle easy', points: 2 },
+            { id: 'emoji-medium', name: 'Emoji puzzle medium', points: 3 },
+            { id: 'emoji-hard', name: 'Emoji puzzle hard', points: 5 },
+            { id: 'emoji-extreme', name: 'Emoji puzzle extreme', points: 7 },
             { id: 'verse-first', name: 'Scrambled verse first', points: 10 },
             { id: 'verse-second', name: 'Scrambled verse second', points: 5 },
             { id: 'verse-wrong-order', name: 'Scrambled verse wrong order', points: -2 },
@@ -262,7 +262,8 @@ function fakeSettings() {
     },
     timers: {
       timers: [
-        { id: 'emoji', name: 'Emoji puzzle', seconds: 20 },
+        { id: 'emoji', name: 'Emoji puzzle', seconds: 30 },
+        { id: 'emoji-extreme', name: 'Emoji puzzle extreme', seconds: 60 },
         { id: 'verse', name: 'Scrambled verse', seconds: 600 },
         { id: 'family-feud', name: 'Family Feud', seconds: 90 },
       ],
@@ -270,7 +271,7 @@ function fakeSettings() {
   };
 }
 
-const LEVEL_POINTS = { easy: 1, medium: 2, hard: 3, extreme: 5 };
+const LEVEL_POINTS = { easy: 2, medium: 3, hard: 5, extreme: 7 };
 const CHOICES = ['A', 'B', 'C', 'D'];
 // 5 fake emoji questions.
 const EMOJI = ['easy', 'medium', 'hard', 'extreme', 'medium'].map((level, i) => ({
@@ -283,7 +284,7 @@ const EMOJI = ['easy', 'medium', 'hard', 'extreme', 'medium'].map((level, i) => 
   selected: true,
 }));
 
-const RANK_POINTS = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+const RANK_POINTS = [20, 16, 14, 12, 10, 8, 6, 4, 2, 1];
 // 3 fake Family Feud questions with 10, 8 and 4 answers.
 const FEUD = [10, 8, 4].map((n, qi) => ({
   id: 'night-feud-' + (qi + 1),

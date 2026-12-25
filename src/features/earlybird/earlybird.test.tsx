@@ -7,6 +7,7 @@ import { AppRoutes } from '../../routes';
 import { db } from '../../lib/db';
 import { EVENT_ID } from '../../lib/db/event';
 import { defaultSettings, seedDemoEvent } from '../../lib/domain/seed';
+import { setSimplePoints } from '../../test/simplePoints';
 import { addScore, computeTotals } from '../../lib/domain/score';
 import type { Guest, ScoreEntry, Team } from '../../lib/domain/types';
 import { hashPin, markUnlocked } from '../auth/pin';
@@ -62,6 +63,7 @@ beforeEach(async () => {
   sessionStorage.clear();
   await db.set('events', null);
   await seedDemoEvent(db, { teams: 4 });
+  await setSimplePoints(db, EVENT_ID);
   await db.set(base + '/scoreLog', null);
   await unlock();
 });
@@ -113,6 +115,7 @@ describe('early-bird calculation', () => {
   it.each([2, 3])('leaves exactly one active early-bird entry per team after %i overlapping runs', async (runs) => {
     await db.set('events', null);
     await seedDemoEvent(db, { teams: 30 });
+    await setSimplePoints(db, EVENT_ID);
     await db.set(base + '/scoreLog', null);
     const teamIds = Object.keys(await teams());
     expect(teamIds).toHaveLength(30);
@@ -166,7 +169,18 @@ describe('early-bird calculation', () => {
 });
 
 describe('gathering activities', () => {
-  const cats = defaultSettings().scoring.categories;
+  const cats = [
+    ...defaultSettings().scoring.categories.filter((c) => c.id !== 'gathering'),
+    {
+      id: 'gathering',
+      name: 'Gathering',
+      activities: ['early-arrival', 'gratitude-wall', 'letter-to-myself', 'icebreaker', 'photo-booth'].map((id) => ({
+        id,
+        name: id,
+        points: 2,
+      })),
+    },
+  ];
 
   it('offers only Gathering activities other than Early arrival', () => {
     const g = gatheringActivities(cats);

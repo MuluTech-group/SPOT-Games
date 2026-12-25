@@ -11,7 +11,7 @@ export function levelLabel(level: string): string {
 }
 
 /** Points used when an event's saved settings have no activity for the level (events set up before the level existed). */
-const DEFAULT_LEVEL_POINTS: Partial<Record<EmojiLevel, number>> = { riddle: 3, orthodox: 3 };
+const DEFAULT_LEVEL_POINTS: Record<EmojiLevel, number> = { easy: 2, medium: 3, hard: 5, extreme: 7, riddle: 3, orthodox: 3 };
 
 export const CHOICES = ['A', 'B', 'C', 'D'] as const;
 export type Choice = (typeof CHOICES)[number];
@@ -122,7 +122,9 @@ export interface EmojiAnswer {
 }
 
 export const EMOJI_GAME_ID = 'emoji';
-export const DEFAULT_EMOJI_TIMER_SECONDS = 20;
+export const DEFAULT_EMOJI_TIMER_SECONDS = 30;
+/** Extreme questions ask for a whole verse, so they get more time. */
+export const DEFAULT_EXTREME_TIMER_SECONDS = 60;
 
 export const emojiContentPath = (eventId: string) => eventPath('content/emoji', eventId);
 export const emojiGamePath = (eventId: string) => eventPath('games/emoji', eventId);
@@ -308,14 +310,20 @@ export function playOrder(questions: readonly EmojiQuestion[]): EmojiQuestion[] 
   return questions.filter((q) => q.selected !== false);
 }
 
-/** Timer length in seconds from settings.timers (timer named "Emoji puzzle"). */
-export function emojiTimerSeconds(timers: TimerSettings | null | undefined): number {
+/**
+ * Timer length in seconds for a question of this level, from settings.timers.
+ * Extreme uses the timer "Emoji puzzle extreme"; every other level, and practice, uses "Emoji puzzle".
+ */
+export function emojiTimerSeconds(timers: TimerSettings | null | undefined, level: EmojiLevel): number {
+  const extreme = level === 'extreme';
+  const id = extreme ? 'emoji-extreme' : 'emoji';
+  const name = extreme ? 'emoji puzzle extreme' : 'emoji puzzle';
   const list = toList<{ id?: string; name?: string; seconds?: number }>(timers?.timers);
   const found =
-    list.find((t) => typeof t.name === 'string' && t.name.trim().toLowerCase() === 'emoji puzzle') ??
-    list.find((t) => t.id === 'emoji');
+    list.find((t) => typeof t.name === 'string' && normalizeName(t.name) === name) ?? list.find((t) => t.id === id);
   const seconds = Number(found?.seconds);
-  return Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_EMOJI_TIMER_SECONDS;
+  if (Number.isFinite(seconds) && seconds > 0) return seconds;
+  return extreme ? DEFAULT_EXTREME_TIMER_SECONDS : DEFAULT_EMOJI_TIMER_SECONDS;
 }
 
 export interface LevelScoring {
@@ -350,7 +358,7 @@ export function levelScoring(scoring: ScoringSettings | null | undefined, level:
   return {
     categoryId: games?.id ?? 'games',
     activityId: activity?.id ?? 'emoji-' + level,
-    points: activity && Number.isFinite(Number(activity.points)) ? Number(activity.points) : (DEFAULT_LEVEL_POINTS[level] ?? 0),
+    points: activity && Number.isFinite(Number(activity.points)) ? Number(activity.points) : DEFAULT_LEVEL_POINTS[level],
     activityName,
   };
 }

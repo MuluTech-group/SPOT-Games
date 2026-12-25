@@ -37,7 +37,7 @@ export interface FeudScore {
   total: number;
 }
 
-export const DEFAULT_POINTS: readonly number[] = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+export const DEFAULT_POINTS: readonly number[] = [20, 16, 14, 12, 10, 8, 6, 4, 2, 1];
 
 const FILLER = new Set(
   'the a an of to be is being get getting more my your our their his her and or in on for with at book gospel saint st king prophet apostle some very really i we it them do doing go going'.split(

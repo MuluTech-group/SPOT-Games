@@ -194,7 +194,7 @@ export async function startAnswers(
   if (!question) return { ok: false, message: 'The current question was not found.' };
 
   const timers = await db.get<TimerSettings>(eventPath('settings/timers', eventId));
-  const seconds = emojiTimerSeconds(timers);
+  const seconds = emojiTimerSeconds(timers, question.level);
 
   let stale = false;
   const tx = await db.runTransaction<Record<string, unknown>>(emojiGamePath(eventId), (current) => {
@@ -716,7 +716,7 @@ export async function openQuestion(
       return openQuestion(db, eventId, target, now);
     }
     const timers = await db.get<TimerSettings>(eventPath('settings/timers', eventId));
-    const seconds = emojiTimerSeconds(timers);
+    const seconds = emojiTimerSeconds(timers, PRACTICE_EMOJI_QUESTION.level);
     await db.update(emojiGamePath(eventId), {
       status: 'open',
       endsAt: now + seconds * 1000,
@@ -733,15 +733,15 @@ export async function openQuestion(
   if (id !== state.currentQuestionId && (await blocksMovingOn(db, eventId, state))) {
     return { ok: false, message: REVEAL_FIRST_MESSAGE };
   }
+  const question = list.find((q) => q.id === id)!;
   const timers = await db.get<TimerSettings>(eventPath('settings/timers', eventId));
-  const seconds = emojiTimerSeconds(timers);
+  const seconds = emojiTimerSeconds(timers, question.level);
   const reopenSame =
     id === state.currentQuestionId &&
     state.opensAt !== null &&
     (await hasAnswers(db, eventId, id)) &&
     !(await isRevealed(db, eventId, id));
   const opensAt = reopenSame && state.opensAt !== null ? state.opensAt : now;
-  const question = list.find((q) => q.id === id)!;
   await db.update(emojiGamePath(eventId), {
     status: 'open',
     currentQuestionId: id,

@@ -3,6 +3,7 @@ import { render, within, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { createMemoryDb, type MemoryDb } from '../../lib/db/memoryDb';
 import { seedDemoEvent } from '../../lib/domain/seed';
+import { setSimplePoints } from '../../test/simplePoints';
 import { eventPath } from '../../lib/db/event';
 import { hashPin, markUnlocked } from '../auth/pin';
 import EmojiHostPage from '../emoji-host';
@@ -76,6 +77,7 @@ describe('T48 host step-by-step flow', () => {
     sessionStorage.clear();
     db = createMemoryDb();
     await seedDemoEvent(db, { teams: 0, eventId: EVENT });
+    await setSimplePoints(db, EVENT);
     const hash = await hashPin('2468');
     await db.update(eventPath('settings', EVENT), { staffPinHash: hash });
     markUnlocked(hash);
