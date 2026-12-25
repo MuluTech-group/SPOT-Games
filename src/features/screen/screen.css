@@ -67,7 +67,7 @@ body:has(.screen-root) {
   overflow: hidden;
 }
 
-/* Scrambled verse: only the game name and where to submit, never the verse. */
+/* Verse: only the game name and what to do, never the verse. */
 .screen-verse {
   container-type: inline-size;
   display: flex;
@@ -92,6 +92,13 @@ body:has(.screen-root) {
   font-size: clamp(1.3rem, 5.5vw, 4rem);
   font-size: clamp(1.3rem, 5.5cqi, 4rem);
   font-weight: 600;
+}
+
+.screen-verse-count {
+  margin: 2vh 0 0;
+  color: var(--color-crimson);
+  font-size: clamp(1.2rem, 4vw, 3rem);
+  font-weight: 700;
 }
 
 /* Blank: a dark, empty screen. */

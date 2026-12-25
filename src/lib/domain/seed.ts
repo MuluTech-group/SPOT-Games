@@ -71,7 +71,6 @@ export function defaultSettings(): Settings {
       timers: [
         { id: 'emoji', name: 'Emoji puzzle', seconds: 30 },
         { id: 'emoji-extreme', name: 'Emoji puzzle extreme', seconds: 60 },
-        { id: 'verse', name: 'Scrambled verse', seconds: 600 },
         { id: 'family-feud', name: 'Family Feud', seconds: 90 },
       ],
     },

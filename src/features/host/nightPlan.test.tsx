@@ -60,7 +60,7 @@ describe('Night plan pure helpers', () => {
     const start = normalizeNightPlan(null);
     expect(start.map((s) => s.name)).toEqual([
       'Check-in',
-      'Scrambled verse',
+      'Unscramble the verse',
       'Emoji puzzles',
       'Family Feud',
       'Winners',
@@ -134,7 +134,7 @@ describe('Night plan on /host', () => {
 
     // Device 2 updates automatically without reload
     await waitFor(() => {
-      expect(within(device2).getByTestId('night-plan-current-name')).toHaveTextContent('Scrambled verse');
+      expect(within(device2).getByTestId('night-plan-current-name')).toHaveTextContent('Unscramble the verse');
       expect(within(device2).getByTestId('night-plan-step-checkin')).toHaveAttribute('data-status', 'done');
       expect(within(device2).getByTestId('night-plan-step-verse')).toHaveAttribute('data-status', 'now');
     });
@@ -413,7 +413,7 @@ describe('Night plan changes from two hosts (transactions)', () => {
     // New event (nothing saved) uses the slide order: Check-in, Scrambled verse, Emoji puzzles, Family Feud, Winners
     expect(normalizeNightPlan(await db.get(P)).map((s) => s.name)).toEqual([
       'Check-in',
-      'Scrambled verse',
+      'Unscramble the verse',
       'Emoji puzzles',
       'Family Feud',
       'Winners',
@@ -424,7 +424,7 @@ describe('Night plan changes from two hosts (transactions)', () => {
       { id: 'checkin', name: 'Check-in', status: 'done', path: '/checkin' },
       { id: 'emoji', name: 'Emoji puzzles', status: 'now', path: '/host/emoji' },
       { id: 'family-feud', name: 'Family Feud', status: 'not-started', path: '/host/family-feud' },
-      { id: 'verse', name: 'Scrambled verse', status: 'not-started', path: '/host/verse' },
+      { id: 'verse', name: 'Unscramble the verse', status: 'not-started', path: '/host/verse' },
       { id: 'winners', name: 'Winners', status: 'not-started', path: '/host/winners' },
     ];
     await saveNightPlan(db, EVENT, previousOrder);
@@ -432,7 +432,7 @@ describe('Night plan changes from two hosts (transactions)', () => {
       'Check-in',
       'Emoji puzzles',
       'Family Feud',
-      'Scrambled verse',
+      'Unscramble the verse',
       'Winners',
     ]);
   });

@@ -71,6 +71,7 @@ function SettingsContent({ db, eventId }: { db: Db; eventId: string }) {
         current={readPacketCount(settings.packetCount)}
         reducer={setPacketCount}
       />
+      <VerseReferenceSection db={db} eventId={eventId} required={settings.verseReferenceRequired !== false} />
       {isStaffMode() ? (
         <section className="settings-section" aria-labelledby="staff-pin-owner-title">
           <h2 id="staff-pin-owner-title">Staff PIN</h2>
@@ -79,6 +80,30 @@ function SettingsContent({ db, eventId }: { db: Db; eventId: string }) {
       ) : (
         <ChangePinSection db={db} eventId={eventId} />
       )}
+    </section>
+  );
+}
+
+function VerseReferenceSection({ db, eventId, required }: { db: Db; eventId: string; required: boolean }) {
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(value: boolean) {
+    try {
+      setError(await applyReducer(db, eventId, (s) => ({ ok: true, settings: { ...s, verseReferenceRequired: value } })));
+    } catch (e) {
+      setError('Could not save: ' + (e instanceof Error ? e.message : String(e)));
+    }
+  }
+
+  return (
+    <section className="settings-section" aria-labelledby="verse-reference-title">
+      <h2 id="verse-reference-title">Unscramble the verse</h2>
+      <label className="settings-check">
+        <input type="checkbox" role="switch" checked={required} onChange={(e) => void save(e.target.checked)} />
+        The reference must be right too
+      </label>
+      <p className="muted">When this is off, the words alone decide. Change it before Game 1 starts.</p>
+      {error ? <p role="alert" className="pin-error">{error}</p> : null}
     </section>
   );
 }

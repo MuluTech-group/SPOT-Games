@@ -6,7 +6,7 @@
  * dependency) with the repo's database.rules.json and a demo- project id, then plays a whole
  * night with 30 teams through the app's own functions and FirebaseDb:
  *   300 guests checked in by 3 staff clients at once, 30 teams, 30 anonymous leader clients,
- *   5 emoji questions, 3 Family Feud questions (10, 8 and 4 answers), the scrambled verse, the winners.
+ *   5 emoji questions, 3 Family Feud questions (10, 8 and 4 answers), the verse, the winners.
  * Trouble included: 5 leaders disconnect in the middle of a question and come back, 2 host devices
  * press the same button at the same moment, and one leader sends an answer after the end.
  * At the end it checks guests, team names and codes, team totals, double scoring and the winners.
@@ -264,9 +264,8 @@ function fakeSettings() {
             { id: 'emoji-medium', name: 'Emoji puzzle medium', points: 3 },
             { id: 'emoji-hard', name: 'Emoji puzzle hard', points: 5 },
             { id: 'emoji-extreme', name: 'Emoji puzzle extreme', points: 7 },
-            { id: 'verse-first', name: 'Scrambled verse first', points: 10 },
-            { id: 'verse-second', name: 'Scrambled verse second', points: 5 },
-            { id: 'verse-wrong-order', name: 'Scrambled verse wrong order', points: -2 },
+            { id: 'verse-correct', name: 'Unscramble the verse correct', points: 10 },
+            { id: 'verse-tried', name: 'Unscramble the verse tried', points: 2 },
           ],
         },
       ],
@@ -275,7 +274,6 @@ function fakeSettings() {
       timers: [
         { id: 'emoji', name: 'Emoji puzzle', seconds: 30 },
         { id: 'emoji-extreme', name: 'Emoji puzzle extreme', seconds: 60 },
-        { id: 'verse', name: 'Scrambled verse', seconds: 600 },
         { id: 'family-feud', name: 'Family Feud', seconds: 90 },
       ],
     },
@@ -309,23 +307,18 @@ const FEUD = [10, 8, 4].map((n, qi) => ({
   offBoard: [],
 }));
 
-const VERSE = { reference: 'Test 1:1', text: 'fake verse words for the night test only' };
+// 10 fake verses. The packets go around the list, so packet 11 has verse 1 again.
+const VERSES = Array.from({ length: 10 }, (_, i) => ({
+  number: i + 1,
+  book: 'Ruth',
+  chapter: 1,
+  verse: i + 1,
+  text: 'fake verse words for the night test only number' + 'abcdefghij'[i].repeat(3),
+}));
 
 // ---------------------------------------------------------------- the night
 
 const ev = (sub) => 'events/' + EVENT_ID + (sub ? '/' + sub : '');
-
-/** Stored verse submissions (teamId -> submissionId -> submission, or the old flat shape) as submissionId -> submission. */
-function flattenVerse(map) {
-  const out = {};
-  if (!map || typeof map !== 'object') return out;
-  for (const [key, value] of Object.entries(map)) {
-    if (!value || typeof value !== 'object') continue;
-    if (typeof value.teamId === 'string') out[key] = value;
-    else for (const [id, sub] of Object.entries(value)) if (sub && typeof sub === 'object' && typeof sub.teamId === 'string') out[id] = sub;
-  }
-  return out;
-}
 
 async function runNight(ports) {
   const timings = {};
@@ -334,9 +327,6 @@ async function runNight(ports) {
   const staff = [];
   const hosts = [];
   const leaders = [];
-  let verseSaved = 0;
-  const verseProblems = [];
-  let verseErrors = [];
   const all = [];
   const mk = (name, list) => {
     const d = new Device(name, ports);
@@ -360,7 +350,7 @@ async function runNight(ports) {
     await admin.call('set', { path: ev('settings'), value: fakeSettings() });
     await admin.call('set', { path: ev('content/emoji'), value: EMOJI });
     await admin.call('set', { path: ev('content/feud'), value: Object.fromEntries(FEUD.map((q) => [q.id, q])) });
-    await admin.call('set', { path: ev('content/verse'), value: VERSE });
+    await admin.call('set', { path: ev('content/verse'), value: VERSES });
 
     // ---- check-in: 30 teams are created first, then 300 guests (10 per team) are checked in
     // by 3 staff clients at the same time, using the check-in page's addGuest and setLeader.
@@ -388,6 +378,7 @@ async function runNight(ports) {
     const teamsMap = (await admin.call('get', { path: ev('teams') })) ?? {};
     const teamIds = Object.keys(teamsMap).sort((a, b) => teamsMap[a].name.localeCompare(teamsMap[b].name, undefined, { numeric: true }));
     for (const id of teamIds) expected[id] = 0;
+    for (let i = 0; i < teamIds.length; i++) await staff[i % STAFF_CLIENTS].call('setPacket', { teamId: teamIds[i], packet: i + 1 });
     log('Check-in done: ' + teamIds.length + ' teams.');
 
     // ---- 30 anonymous leader clients connect.
@@ -402,6 +393,42 @@ async function runNight(ports) {
 
     const failures = [];
 
+    // ---- verse: open from early in the evening until Game 1 starts, one packet per team
+    const verseAnswer = (i, wrong) => {
+      const { book, chapter, verse, text } = VERSES[i % VERSES.length];
+      return { book, chapter, verse, text: wrong ? 'fake wrong words' : text };
+    };
+    const verseMine = ev('submissions/verse/' + teamIds[0]);
+    const storedVerse = { ...verseAnswer(0), at: await admin.call('now') };
+    if (await allowed(leaders[0], verseMine, storedVerse)) failures.push('A phone could answer the verse before it opened.');
+    await hostA.call('verseOpen');
+    for (const [ok, what, value] of [
+      [true, 'submit the verse', storedVerse],
+      [true, 'replace its answer', { ...storedVerse, verse: 2 }],
+      [false, 'store something else with the verse', { ...storedVerse, correct: true }],
+      [false, 'submit a verse without a text', { ...storedVerse, text: '' }],
+      [false, 'delete its answer', null],
+    ]) {
+      if ((await allowed(leaders[0], verseMine, value)) !== ok) failures.push('A phone ' + (ok ? 'could not ' : 'could ') + what + '.');
+    }
+    for (const path of ['content/verse', 'submissions/verse', 'games/verse', 'games/verse/scored']) {
+      if (await leaders[0].call('get', { path: ev(path) }).then(() => true, () => false)) failures.push('A phone could read ' + path + '.');
+    }
+    // Teams 3, 7, 11 ... are wrong, and the last team does not submit. Everyone else edits a wrong answer first.
+    const versePoints = (i) => (i === TEAMS - 1 ? 0 : i % 4 === 3 ? 2 : 10);
+    for (const wrong of [true, false]) {
+      const sent = await Promise.all(
+        leaders.map((d, i) => (i === TEAMS - 1 ? null : d.call('verseSubmit', { teamId: teamIds[i], answer: verseAnswer(i, wrong || i % 4 === 3) }))),
+      );
+      sent.forEach((r, i) => {
+        if (r && !r.ok) failures.push('The verse of team ' + (i + 1) + ' was refused: ' + r.error);
+      });
+    }
+    if (Object.values((await adminGet(ports.dbPort, ev('scoreLog'))) ?? {}).length > 0) failures.push('The verse gave points before Game 1.');
+    teamIds.forEach((id, i) => {
+      expected[id] += versePoints(i);
+    });
+
     // ---- emoji: 5 questions (T48 step-by-step flow)
     let scoringMs = 0;
     let revealMs = 0;
@@ -410,8 +437,15 @@ async function runNight(ports) {
     for (let qi = 0; qi < EMOJI.length; qi++) {
       const q = EMOJI[qi];
       if (qi === 0) {
-        const started = await hostA.call('emojiStart');
-        if (!started.ok) throw new Error('emoji start failed: ' + started.message);
+        // Two host devices press Start at the same moment: one wins, and the verse locks and scores once.
+        const starts = await Promise.all([hostA.call('emojiStart'), hostB.call('emojiStart')]);
+        const started = starts.filter((r) => r.ok);
+        if (started.length !== 1) throw new Error('emoji start: ' + starts.map((r) => r.message).join(' / '));
+        const right = teamIds.filter((_, i) => versePoints(i) === 10).length;
+        if (!started[0].message.includes(right + ' of ' + (TEAMS - 1) + ' answers correct')) failures.push('Verse scoring said: ' + started[0].message);
+        if (await allowed(leaders[0], verseMine, storedVerse)) failures.push('A phone could change the verse after Game 1 started.');
+        // The host corrects one team, and changes their mind.
+        for (const correct of [true, false]) await hostB.call('verseOverrule', { teamId: teamIds[3], correct });
         const cdState = await admin.call('get', { path: ev('games/emoji') });
         if (cdState.question) failures.push('Emoji leaked question during countdown.');
         await sleep(5200);
@@ -626,67 +660,6 @@ async function runNight(ports) {
       await hostA.call('feudPress'); // Next
     }
 
-    // ---- scrambled verse (T48 5-second countdown)
-    await hostA.call('verseStart');
-    const earlyVerse = await leaders[0].call('verseSubmit', {
-      teamId: teamIds[0],
-      reference: VERSE.reference,
-      text: VERSE.text,
-    });
-    if (earlyVerse?.ok) failures.push('Scrambled verse accepted a submission during the 5-second countdown.');
-    await sleep(5200); // wait for countdown to finish and open on phones
-    const verseResults = await Promise.all(
-      leaders.map((d, i) =>
-        d.call('verseSubmit', {
-          teamId: teamIds[i],
-          reference: i % 4 === 3 ? 'Test 9:9' : VERSE.reference,
-          text: i % 4 === 3 ? 'fake wrong words' : VERSE.text,
-        }),
-      ),
-    );
-    await hostA.call('verseStatus', { status: 'closed' });
-    // What each leader's submit call said (only a note: the check below counts what is stored).
-    verseErrors = verseResults.map((r, i) => ({ i, r })).filter((x) => !x.r || !x.r.ok);
-    if (verseErrors.length) notes.push('verse submit calls not ok: ' + verseErrors.length + ' of ' + TEAMS + ' ' + JSON.stringify(verseErrors.slice(0, 3)));
-    // Stored verse submissions, read straight from the database (not from what submitVerse returned).
-    const storedVerse = flattenVerse((await adminGet(ports.dbPort, ev('submissions/verse'))) ?? {});
-    verseSaved = Object.keys(storedVerse).length;
-    const storedByTeam = {};
-    for (const [id, sub] of Object.entries(storedVerse)) {
-      if (!storedByTeam[sub.teamId]) storedByTeam[sub.teamId] = [];
-      storedByTeam[sub.teamId].push({ id, ...sub });
-    }
-    let approved = 0;
-    let intended = 0; // approvals the script means to make, in team order
-    const ts = Date.now();
-    for (let i = 0; i < teamIds.length; i++) {
-      const teamId = teamIds[i];
-      const teamName = teamsMap[teamId]?.name ?? teamId;
-      const mine = (storedByTeam[teamId] ?? []).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
-      const wantsReject = i % 4 === 3;
-      // Expected points for every submission the script means to approve, whether or not the approval works.
-      let pts = 0;
-      if (!wantsReject) {
-        pts = intended === 0 ? 10 : 5;
-        intended++;
-        expected[teamId] += pts;
-      }
-      if (!mine.length) {
-        verseProblems.push('Verse submission of team ' + teamName + ' is missing from the database' + (wantsReject ? '.' : ', so it cannot be approved.'));
-        continue;
-      }
-      const sub = mine[0];
-      if (wantsReject) {
-        const res = await hostA.call('verseReject', { submissionId: sub.id });
-        if (!res || !res.ok) verseProblems.push('Verse rejection failed for team ' + teamName + ': ' + ((res && res.error) || JSON.stringify(res)));
-        continue;
-      }
-      const res = await hostA.call('verseApprove', { submissionId: sub.id, points: pts });
-      if (res && res.ok) approved++;
-      else verseProblems.push('Verse approval failed for team ' + teamName + ': ' + ((res && res.error) || JSON.stringify(res)));
-    }
-    scoringMs += Date.now() - ts;
-    notes.push('Verse: ' + approved + ' approved.');
     notes.push('30-team reveal latencies (ms): ' + revealLatencies.map((x) => x.game + ':' + x.qid + '=' + x.ms + 'ms').join(', '));
 
     // ---- winners
@@ -695,8 +668,6 @@ async function runNight(ports) {
     for (let i = 0; i < 4; i++) await hostA.call('winnersNext');
 
     // ---- checks
-    if (verseSaved !== TEAMS) failures.push('Verse submissions missing or extra: ' + verseSaved + ' of ' + TEAMS + ' verse submissions are stored' + (verseErrors.length ? ' (submit calls not ok: ' + JSON.stringify(verseErrors) + ')' : '') + '.');
-    for (const p of verseProblems) failures.push(p);
     const guests = (await adminGet(ports.dbPort, ev('guests'))) ?? {};
     const teams = (await adminGet(ports.dbPort, ev('teams'))) ?? {};
     const scoreLog = (await adminGet(ports.dbPort, ev('scoreLog'))) ?? {};
@@ -743,7 +714,7 @@ async function runNight(ports) {
       let key = null;
       const m = /\[emoji:([^\]]+)\]|\[feud:([^\]]+)\]/.exec(e.reason ?? '');
       if (m) key = (m[1] ? 'emoji:' + m[1] : 'feud:' + m[2]) + (/-speed$/.test(e.activityId ?? '') ? ' speed bonus' : '');
-      else if (typeof e.reason === 'string' && e.reason.startsWith('Scrambled verse') && !/wrong order/.test(e.reason)) key = 'verse';
+      else if (/^verse-/.test(e.activityId ?? '')) key = 'verse';
       if (!key) continue;
       const k = e.teamId + '|' + key;
       if (!perTeamQuestion.has(k)) perTeamQuestion.set(k, []);

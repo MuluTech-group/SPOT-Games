@@ -3,6 +3,7 @@ import { eventPath } from '../../lib/db/event';
 import { scoreLogPath } from '../../lib/domain/score';
 import { readSpeedBonus } from '../../lib/domain/bonusPoints';
 import { speedBonuses } from '../../lib/domain/speedBonus';
+import { lockVerse } from '../verse-panel/verseData';
 import type { ScoreEntry, ScoringSettings, TimerSettings } from '../../lib/domain/types';
 import {
   COUNTDOWN_MS,
@@ -118,6 +119,7 @@ export async function firstUnplayedQuestionId(db: Db, eventId: string): Promise<
  * Step 1: Starts the emoji game with a 5-second countdown.
  * Continues with the first unplayed question (or the selected unplayed question).
  * Never writes question text or choices to the public game node yet.
+ * This is the start of Game 1, so it also locks and scores the verse.
  */
 export async function startGame(
   db: Db,
@@ -172,7 +174,10 @@ export async function startGame(
     };
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not start the game.' };
-  return { ok: true, message: 'Game starting: 5 second countdown.' };
+  // Only the device whose start was accepted gets here. The game goes on if the
+  // verse can't be scored; the host pages then finish it (useVerseScoring).
+  const verse = await lockVerse(db, eventId).catch(() => ({ message: 'The verse could not be scored yet. Open its host page.' }));
+  return { ok: true, message: ('Game starting: 5 second countdown. ' + verse.message).trim() };
 }
 
 /**
