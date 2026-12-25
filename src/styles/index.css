@@ -423,3 +423,184 @@ th {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ------------------------------------------------------------------
+   T52: one fixed menu bar at the top of every page.
+   --app-bar-height is the bar itself; --app-top-offset is the whole fixed top
+   (demo banner in demo mode, the bar and the pattern band). App.tsx updates
+   --app-top-offset to the measured height of the fixed top.
+   ------------------------------------------------------------------ */
+:root {
+  --app-bar-height: 56px;
+  --app-bar-height-projector: 48px;
+  --app-band-height: 12px;
+  --app-top-offset: calc(var(--app-bar-height) + var(--app-band-height) + env(safe-area-inset-top, 0px));
+}
+
+html {
+  scroll-padding-top: calc(var(--app-top-offset) + 8px);
+}
+
+.app {
+  padding-top: var(--app-top-offset);
+}
+
+.app-top {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+}
+
+.app-topbar {
+  background: var(--color-emerald);
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.app-topbar .app-header {
+  height: var(--app-bar-height);
+  padding-top: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+  flex-wrap: nowrap;
+}
+
+.app-topbar.is-projector {
+  --app-bar-height: var(--app-bar-height-projector);
+}
+
+.app-header-brand.app-brand-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 44px;
+  color: #fff;
+  text-decoration: none;
+}
+
+.app-nav-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.app-nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.2rem 0.6rem;
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.app-nav-link[aria-current='page'] {
+  background: rgba(255, 255, 255, 0.18);
+  text-decoration: underline;
+  text-decoration-color: var(--color-gold);
+  text-decoration-thickness: 3px;
+  text-underline-offset: 6px;
+}
+
+.app-menu-button {
+  display: none;
+  min-height: 40px;
+  padding: 0.2rem 0.8rem;
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .app-nav-link:hover {
+    background: rgba(255, 255, 255, 0.12);
+  }
+}
+
+/* Below 800px the staff links go into the "Menu" button. The bar stays one row. */
+@media (max-width: 799px) {
+  .app-menu-button {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .app-nav {
+    display: none;
+    position: absolute;
+    top: 100%;
+    right: 0.5rem;
+    min-width: 12rem;
+    max-width: calc(100vw - 1rem);
+    background: var(--color-emerald-dark);
+    border: 2px solid var(--color-gold);
+    border-radius: 0 0 10px 10px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+    padding: 0.4rem;
+  }
+
+  .app-nav.is-open {
+    display: block;
+  }
+
+  .app-nav-list {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.1rem;
+  }
+
+  .app-nav-link {
+    display: flex;
+    min-height: 48px;
+    padding: 0.4rem 0.8rem;
+  }
+}
+
+/* Projector views start below the fixed top instead of at the top of the window. */
+.screen-page,
+.winners-screen,
+.emoji-screen,
+.feud-screen {
+  top: var(--app-top-offset);
+}
+
+/* The projector branding fills the area below the fixed top; its own top band is not repeated. */
+.brand-chrome {
+  top: var(--app-top-offset);
+}
+
+.brand-chrome-top,
+.brand-corner-logo {
+  display: none;
+}
+
+@media print {
+  .app-top {
+    display: none !important;
+  }
+
+  .app {
+    padding-top: 0 !important;
+  }
+}
+
+/* The projector pages set `inset: 0` in their own CSS, which comes later; keep them below the fixed top. */
+html .screen-page,
+html .winners-screen,
+html .emoji-screen,
+html .feud-screen {
+  top: var(--app-top-offset);
+}
+
+/* /board: the board box is as tall as the window minus the fixed top, and starts right below it. */
+html .app:has(.board-page) {
+  padding-top: 0;
+  margin-top: var(--app-top-offset);
+}
