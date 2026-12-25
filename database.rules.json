@@ -43,6 +43,18 @@
             "status": {
               ".read": "auth != null && !$eventId.contains('-archive-')"
             },
+            "points": {
+              ".read": "auth != null && !$eventId.contains('-archive-')",
+              "inGame": {
+                ".validate": "newData.isNumber() && newData.val() >= 0"
+              },
+              "stillToWin": {
+                ".validate": "newData.isNumber() && newData.val() >= 0"
+              },
+              "$other": {
+                ".validate": false
+              }
+            },
             "submissions": {
               ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
               ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'"

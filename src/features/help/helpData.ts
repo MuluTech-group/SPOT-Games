@@ -44,7 +44,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Run each game step by step:',
-        text: 'Share /screen on the projector (never share the host page). For emoji and Family Feud, tap the main button step by step: "Start game" (5-second countdown, then question appears on the big screen only), "Start answers" (unlocks phones and starts the timer), wait for 0:00 or tap "End time early", then reveal ("Reveal answer" for Emoji, or reveal Family Feud answers in any order with "Reveal" / "Reveal all the rest"), then "Next question" (no countdown between questions) or "End game". Unscramble the verse: tap "Open the verse" early in the evening. It locks and scores by itself when you start the emoji game, which first shows the teams that have not submitted. Correct a decision with "Mark as correct" or "Mark as wrong".',
+        text: 'Share /screen on the projector (never share the host page). For emoji and Family Feud, tap the main button step by step: "Start game" (5-second countdown, then question appears on the big screen only), "Start answers" (unlocks phones and starts the timer), wait for 0:00 or tap "End time early", then reveal ("Reveal answer" for Emoji, or reveal Family Feud answers in any order with "Reveal" / "Reveal all the rest"), then "Next question" (no countdown between questions) or "End game". During each game, the big screen and every team phone show two boxes at the top: "Points in this game" and "Still to win". Both are what one team can earn: the points of all selected emoji questions, the full board of every ready Family Feud question with its multiplier, or 10 for Unscramble the verse. "Still to win" goes down when a question is fully revealed and its points are given, and it is 0 at the end of the game. Speed bonuses are not included ("plus speed bonuses"). If you change the question list during a game, the numbers follow at the next step. Between games, the leaderboard on the big screen shows the next game, for example "Next: Family Feud, up to 840 points". Unscramble the verse: tap "Open the verse" early in the evening. It locks and scores by itself when you start the emoji game, which first shows the teams that have not submitted. Correct a decision with "Mark as correct" or "Mark as wrong".',
       },
       {
         lead: 'Hide the board before winners:',
@@ -71,7 +71,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Keep the page open:',
-        text: 'Leave your team page open during the night. Your score, rank, and every game appear here automatically.',
+        text: 'Leave your team page open during the night. Your score, rank, and every game appear here automatically. At the top of each game, two boxes show "Points in this game" and "Still to win": how much one team can earn in this game, and how much is still left, including the question on screen. They go down after a question is fully revealed, and speed bonuses come on top.',
       },
       {
         lead: 'Answers save automatically:',

@@ -293,6 +293,18 @@ async function run() {
   await adminSet('events/' + EVENT + '/games/verse/status', 'open');
   await expectWrite('anon can submit verse again once it is open', anon, e + '/submissions/verse/t1', verseOk, true);
 
+  console.log('# T61 points in this game and still to win');
+  for (const g of ['emoji', 'family-feud', 'verse']) {
+    await adminSet(e + '/games/' + g + '/points', { inGame: 20, stillToWin: 10 });
+    await expectRead('anon phone can read games/' + g + '/points', anon, e + '/games/' + g + '/points', true);
+    await expectWrite('anon cannot write games/' + g + '/points', anon, e + '/games/' + g + '/points', { inGame: 1, stillToWin: 1 }, false);
+    await expectWrite('staff can write the two numbers to games/' + g + '/points', staff, e + '/games/' + g + '/points', { inGame: 20, stillToWin: 8 }, true);
+    await expectWrite('games/' + g + '/points refuses anything besides the two numbers', staff, e + '/games/' + g + '/points', { inGame: 20, stillToWin: 8, nextLevel: 'hard' }, false);
+    await expectWrite('games/' + g + '/points refuses a value that is not a number', staff, e + '/games/' + g + '/points/inGame', 'hard', false);
+  }
+  await expectRead('anon still cannot read the verse game as a whole', anon, e + '/games/verse', false);
+  await expectRead('anon cannot read archived points', anon, 'events/' + EVENT + '-archive-1/games/verse/points', false);
+
   console.log('# Staff');
   await expectRead('staff can read the event root', staff, e, true);
   await expectRead('staff can read content', staff, e + '/content', true);

@@ -1,3 +1,5 @@
+import { GamePointsBoxes } from '../../components/GamePointsBoxes';
+import { NextGameLine } from './NextGameLine';
 import { useState } from 'react';
 import { PinGate } from '../auth/PinGate';
 import type { Db } from '../../lib/db/types';
@@ -35,6 +37,7 @@ function VerseScreen({ db, eventId }: { db: Db; eventId: string }) {
   const teamIds = Object.keys(teams);
   return (
     <section className="screen-verse" data-testid="screen-verse">
+      <GamePointsBoxes db={db} eventId={eventId} gameId="verse" place="screen" />
       <h1 className="screen-verse-title">{VERSE_GAME_NAME}</h1>
       <p className="screen-verse-message">Open your packet and submit on your leader's phone.</p>
       <p className="screen-verse-message">You can edit until Game 1 starts.</p>
@@ -97,7 +100,12 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
       {view === 'family-feud' ? <FeudProjectorView db={db} eventId={eventId} /> : null}
       {view === 'verse' ? <VerseScreen db={db} eventId={eventId} /> : null}
       {view === 'winners' ? <WinnersScreen db={db} eventId={eventId} /> : null}
-      {view === 'leaderboard' ? <BoardView db={db} eventId={eventId} /> : null}
+      {view === 'leaderboard' ? (
+        <div className="screen-leaderboard-wrap" data-testid="screen-leaderboard-wrap">
+          <NextGameLine db={db} eventId={eventId} />
+          <BoardView db={db} eventId={eventId} />
+        </div>
+      ) : null}
       {view === 'welcome' ? <WelcomeScreen db={db} eventId={eventId} /> : null}
       {view === 'blank' ? <div className="screen-blank" data-testid="screen-blank" aria-hidden="true" /> : null}
     </>

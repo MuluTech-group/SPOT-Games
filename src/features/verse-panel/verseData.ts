@@ -1,3 +1,4 @@
+import { syncGamePoints } from '../../lib/domain/gamePoints';
 import type { Db } from '../../lib/db/types';
 import { EVENT_ID, eventPath } from '../../lib/db/event';
 import { findBook, referenceExists, sameReference, type BibleReference } from '../../lib/domain/bible';
@@ -254,12 +255,14 @@ export async function openVerse(db: Db, eventId: string = EVENT_ID): Promise<Act
     const rest = Object.entries(log).filter(([, entry]) => !isVerseEntry(entry));
     return rest.length === Object.keys(log).length ? undefined : Object.fromEntries(rest);
   });
+  await syncGamePoints(db, eventId, 'verse');
   return { ok: true, message: 'The verse is open. Teams can submit and edit until Game 1 starts.' };
 }
 
 /** Closes the verse without scoring it, for one that was opened too early. */
 export async function closeVerse(db: Db, eventId: string = EVENT_ID): Promise<ActionResult> {
   await db.set(verseStatusPath(eventId), 'closed');
+  await syncGamePoints(db, eventId, 'verse');
   return { ok: true, message: 'The verse is closed. Nothing was scored.' };
 }
 
@@ -309,6 +312,8 @@ export async function scoreVerse(db: Db, eventId: string = EVENT_ID): Promise<Ac
     });
   }
   await db.set(verseGamePath(eventId) + '/scored', true);
+  // The verse points are given now: "Still to win" drops to 0.
+  await syncGamePoints(db, eventId, 'verse');
   return { ok: true, message: `Verse scored: ${right} of ${submissions.length} answers correct.` };
 }
 

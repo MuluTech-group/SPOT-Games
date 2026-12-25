@@ -1,3 +1,4 @@
+import { syncGamePoints } from '../../lib/domain/gamePoints';
 import type { Db } from '../../lib/db/types';
 import { eventPath } from '../../lib/db/event';
 import { answerPoints, scoreTeam, tokens, type FeudQuestion } from '../../lib/domain/feudMatch';
@@ -148,6 +149,7 @@ export async function startGame(
     };
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not start the game.' };
+  await syncGamePoints(db, eventId, 'family-feud');
   return { ok: true, message: 'Game starting: 5 second countdown.' };
 }
 
@@ -199,6 +201,7 @@ export async function startAnswers(
     };
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not start answers.' };
+  if (!practice) await syncGamePoints(db, eventId, 'family-feud');
   return { ok: true, message: (practice ? 'Practice answers' : 'Answers') + ' open for ' + seconds + ' seconds.' };
 }
 
@@ -253,6 +256,7 @@ export async function openQuestion(
     };
   });
   if (!tx.committed || stale) return { ok: false, message: 'Finish the current question first.' };
+  await syncGamePoints(db, eventId, 'family-feud');
   return { ok: true, message: 'Question opened for ' + seconds + ' seconds.' };
 }
 
@@ -277,6 +281,7 @@ export async function endTimeEarly(
     };
   });
   if (!tx.committed) return expected ? STALE_STEP : { ok: false, message: 'The question is not open.' };
+  if (!practice) await syncGamePoints(db, eventId, 'family-feud');
   return {
     ok: true,
     message: practice ? 'Practice boxes locked. No points.' : 'Time ended early. Answers locked.',
@@ -602,6 +607,9 @@ async function revealRanks(
     }
   }
 
+  // A step of the game: the host writes the two numbers again. After the full reveal
+  // the points of this question are given, so "Still to win" drops. Practice changes nothing.
+  if (!practice) await syncGamePoints(db, eventId, 'family-feud');
   if (becameComplete) {
     return {
       ok: true,
@@ -701,6 +709,7 @@ export async function nextQuestion(
     };
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not move to the next question.' };
+  await syncGamePoints(db, eventId, 'family-feud');
   return { ok: true, message: 'Next question shown on the big screen. Press Start answers.' };
 }
 
@@ -732,6 +741,7 @@ export async function endGame(
     };
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not end the game.' };
+  if (!isPractice(await db.get<unknown>(feudGamePath(eventId)))) await syncGamePoints(db, eventId, 'family-feud', { ended: true });
   return { ok: true, message: 'Game ended. Big screen returned to the leaderboard.' };
 }
 

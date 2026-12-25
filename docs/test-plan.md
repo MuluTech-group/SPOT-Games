@@ -381,6 +381,27 @@ Use made-up questions, facts and team names only.
     - Expected: Everything fits cleanly with no horizontal overflow and all buttons are at least 44px tall.
     - Result: PASS / FAIL
 
+## 22d. Points in this game and still to win (T61)
+
+89. With fake questions, start each game (Unscramble the verse, Emoji Bible Puzzles, Family Feud) and look at the top of the game on `/screen` and on a team phone `/t/<code>`.
+    - Expected: Two boxes at the top, "Points in this game" and "Still to win", with the small text "plus speed bonuses" under them. Both show what one team can earn: emoji, the points of all selected questions; Family Feud, the full board of every ready question with its multiplier; the verse, 10. At the start both numbers are the same.
+    - Result: PASS / FAIL
+90. Play each game step by step and watch the boxes after "Start answers", after the time ends, after a partial Family Feud reveal, after the full reveal, and after the last question.
+    - Expected: "Still to win" does not change when a question opens or when only some Family Feud answers are revealed. It goes down by the points of the question only after the full reveal, when its points are given. It includes the question on screen until then, and it is 0 at the end of the game. Speed bonuses do not change it.
+    - Result: PASS / FAIL
+91. Refresh the host page and open a second host device during a game. Then play the practice question.
+    - Expected: The two numbers stay the same after the refresh and on the second host device. Practice does not change them.
+    - Result: PASS / FAIL
+92. During a game, change the question list on `/host/questions` (for example select one more emoji question).
+    - Expected: The boxes do not change at once. They follow the new list at the next host step.
+    - Result: PASS / FAIL
+93. On a team phone, check what the phone can read (for example with `npm run test:rules`).
+    - Expected: The phone can read `games/{gameId}/points`, which holds only the two numbers `inGame` and `stillToWin`. It cannot read the questions, and nothing about a coming question (its points, level or number of answers) is stored there. Phones cannot write the points.
+    - Result: PASS / FAIL
+94. Between games, show the leaderboard on `/screen`. Then show the longest question with the timer at 1280x720, 1920x1080 and on a 360px wide phone.
+    - Expected: The leaderboard view shows the next game that is not finished, for example "Next: Family Feud, up to 840 points", and nothing when every game is finished. The boxes fit with the timer and the longest question, with nothing cut off or scrolling.
+    - Result: PASS / FAIL
+
 ## 22c. Side leaderboard beside the game on the big screen (T49)
 
 Use made-up questions, answers and team names only.

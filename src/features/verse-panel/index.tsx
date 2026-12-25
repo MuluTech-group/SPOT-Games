@@ -1,3 +1,4 @@
+import { GamePointsBoxes } from '../../components/GamePointsBoxes';
 import { useId, useState, type FormEvent } from 'react';
 import type { Db } from '../../lib/db/types';
 import { db as appDb } from '../../lib/db';
@@ -48,6 +49,7 @@ export default function VersePanel({ team, eventId, db = appDb }: VersePanelProp
   const stored = useDbValue<unknown>(db, verseSubmissionPath(team.id, eventId));
   return (
     <div className="game-panel verse-panel" data-testid="verse-panel">
+      <GamePointsBoxes db={db} eventId={eventId} gameId="verse" place="phone" />
       <h3>{VERSE_GAME_NAME}</h3>
       <p className="verse-lock-note">This locks when Game 1 starts.</p>
       {typeof team.packetNumber !== 'number' ? (

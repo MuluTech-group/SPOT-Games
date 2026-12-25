@@ -1,3 +1,4 @@
+import { GamePointsBoxes } from '../../components/GamePointsBoxes';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ProjectorBrand } from '../../components/brand/ProjectorBrand';
 import { useSearchParams } from 'react-router-dom';
@@ -515,6 +516,7 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
 
   return (
     <section className="feud-screen" data-testid="feud-screen" data-phase={phase}>
+      <GamePointsBoxes db={db} eventId={eventId} gameId="family-feud" place="screen" />
       <h1>Family Feud</h1>
       {practice && phase !== 'closed' ? (
         <p className="feud-practice-label" data-testid="feud-screen-practice"><strong>{PRACTICE_LABEL}</strong></p>
