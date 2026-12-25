@@ -19,7 +19,6 @@ import {
   feudSubmissionPath,
   feudSubmissionsPath,
   normalizeGameState as normalizeFeudState,
-  readBoxes,
   readStoredQuestions,
   scoreEntryId,
   type FeudGameState,
@@ -214,7 +213,8 @@ export class PlayAlong {
         kind: 'emoji',
         roundKey: 'emoji:' + qid + ':' + (emoji.opensAt ?? 0),
         questionId: qid,
-        answered: new Set(Object.keys(answers).filter((t) => answers[t] != null)),
+        // Only a submitted answer is final (a choice without Submit can still change).
+        answered: new Set(Object.keys(answers).filter((t) => answers[t] != null && answers[t].submittedAt != null)),
       });
     }
     const feud = normalizeFeudState(feudRaw);
@@ -225,7 +225,8 @@ export class PlayAlong {
         kind: 'feud',
         roundKey: 'feud:' + qid + ':' + (feud.opensAt ?? 0),
         questionId: qid,
-        answered: new Set(Object.keys(subs).filter((t) => readBoxes(subs[t], feud.boxCount).some((b) => b.trim() !== ''))),
+        // Only teams that pressed "Submit answers" are done.
+        answered: new Set(Object.keys(subs).filter((t) => subs[t] != null && subs[t].submittedAt != null)),
       });
     }
     if (versePhaseOf(verseStatus) === 'open') {
@@ -368,7 +369,7 @@ export async function readGameLines(db: Db, eventId: string): Promise<GameStatus
   if (emoji.currentQuestionId && emoji.opensAt !== null) {
     const qid = emoji.currentQuestionId;
     const answers = (await db.get<Record<string, EmojiAnswer>>(emojiAnswersPath(e, qid))) ?? {};
-    const answered = pretend.filter((t) => answers[t] != null).length;
+    const answered = pretend.filter((t) => answers[t] != null && answers[t].submittedAt != null).length;
     let scoringText: string | null = null;
     if ((await db.get<unknown>(emojiRevealedPath(e, qid))) === true) {
       const marker = questionMarker(qid);
@@ -384,7 +385,7 @@ export async function readGameLines(db: Db, eventId: string): Promise<GameStatus
   if (feud.questionId && feud.opensAt !== null) {
     const qid = feud.questionId;
     const subs = (await db.get<Record<string, FeudSubmission>>(feudSubmissionsPath(e, qid))) ?? {};
-    const answered = pretend.filter((t) => readBoxes(subs[t], feud.boxCount).some((b) => b.trim() !== '')).length;
+    const answered = pretend.filter((t) => subs[t] != null && subs[t].submittedAt != null).length;
     let scoringText: string | null = null;
     // Time ran out, or the host locked early.
     const start =

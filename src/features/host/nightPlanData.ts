@@ -25,7 +25,7 @@ export const NIGHT_PLAN_PAGE_OPTIONS: ReadonlyArray<{ label: string; path: strin
   { label: 'Unscramble the verse', path: '/host/verse' },
   { label: 'Winners', path: '/host/winners' },
   { label: 'Scoring', path: '/score' },
-  { label: 'Early bird', path: '/earlybird' },
+  { label: 'Early arrival', path: '/earlybird' },
   { label: 'Big screen', path: '/screen' },
 ];
 

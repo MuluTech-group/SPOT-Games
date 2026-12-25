@@ -105,6 +105,22 @@ const handlers: Record<string, (a: Args) => Promise<unknown>> = {
   async emojiAnswer(a) {
     return emoji.submitAnswer(db, eventId, s(a, 'questionId'), s(a, 'teamId'), s(a, 'choice') as Choice);
   },
+  /** Chooses without Submit: the choice counts at time out, without a speed bonus. */
+  async emojiChoose(a) {
+    return emoji.sendAnswer(db, eventId, s(a, 'questionId'), s(a, 'teamId'), {
+      choice: s(a, 'choice') as Choice,
+      at: db.now(),
+      submit: false,
+    });
+  },
+  async emojiStartPractice() {
+    await db.get(eventPath('games/emoji', eventId));
+    return emoji.startPractice(db, eventId);
+  },
+  async emojiEndPractice() {
+    await db.get(eventPath('games/emoji', eventId));
+    return emoji.endPractice(db, eventId);
+  },
   // Family Feud
   async feudPress(a) {
     // The host page keeps games/family-feud subscribed; read it first so this device's cache is warm

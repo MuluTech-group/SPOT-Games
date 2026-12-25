@@ -82,7 +82,7 @@ A new team gets the next `teamNumber` across all colors (1, 2, 3 ...) and is nam
 | `/checkin` | Check-in | Staff PIN |
 | `/score` | Scoring | Staff PIN |
 | `/score/settings` | Score settings | Staff PIN |
-| `/earlybird` | Early bird | Staff PIN |
+| `/earlybird` | Early arrival | Staff PIN |
 | `/host` | Host | Staff PIN |
 | `/host/ready` | Ready for tonight check page | Staff PIN |
 | `/host/rehearsal` | Rehearsal mode (dev and test only) | Staff PIN |
