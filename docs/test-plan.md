@@ -188,8 +188,14 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 
 ## 12. Family Feud (`/host/family-feud`, leader page)
 
-37. Open a Family Feud question with 10 answer boxes. On a leader phone, fill all 10 boxes. There is no Submit button: the page says "Your answers save automatically."
-    - Expected: All 10 boxes are saved. The host sees "X of N teams answering".
+37. Open a Family Feud question with 10 answer boxes. On a leader phone, fill all 10 boxes, then tap "Submit answers" and "Yes, submit".
+    - Expected: The boxes save while you type. Submit asks once, then locks the boxes on every phone of that team, also after a reload. The host page and the big screen show "X of N teams submitted".
+    - Result: PASS / FAIL
+37a. Submit from four phones, one after the other. The first one has no right answer. Leave a fifth team with a right answer unsubmitted.
+    - Expected: The fifth team gets its normal points. After the full reveal, the second, third and fourth team get +3, +2 and +1 on top of their points, and the big screen names them. Nothing shows this earlier.
+    - Result: PASS / FAIL
+37b. After the reveal, count the first team's answer with "Count as...".
+    - Expected: The bonus moves to the right teams, once.
     - Result: PASS / FAIL
 38. Open a question with 8 answers (8 boxes on the board).
     - Expected: The leader phone shows only as many boxes as the question has answers (8), not 10.

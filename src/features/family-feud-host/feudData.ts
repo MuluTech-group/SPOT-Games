@@ -3,6 +3,8 @@ import { compareTeamNames } from '../../lib/domain/teams';
 import { DEFAULT_POINTS } from '../../lib/domain/feudMatch';
 import type { TimerSettings } from '../../lib/domain/types';
 
+/** Activity id of the speed bonus in the score log. */
+export const FEUD_SPEED_ACTIVITY_ID = 'family-feud-speed';
 /** Game id used everywhere for Family Feud. */
 export const FEUD_GAME_ID = 'family-feud';
 export const DEFAULT_FEUD_TIMER_SECONDS = 90;
@@ -102,11 +104,9 @@ export function formatTeamCount(count: number): string {
   return count + ' teams';
 }
 
-/** True when a team has filled every box for the current question. */
-export function isTeamAnswered(sub: Partial<FeudSubmission> | null | undefined, boxCount: number): boolean {
-  if (boxCount <= 0) return false;
-  const boxes = readBoxes(sub, boxCount);
-  return boxes.length >= boxCount && boxes.every((b) => b.trim().length > 0);
+/** True when a team pressed Submit for the current question. */
+export function isSubmitted(sub: Partial<FeudSubmission> | null | undefined): boolean {
+  return typeof sub?.submittedAt === 'number';
 }
 
 /**
@@ -139,7 +139,10 @@ export interface FeudResultRow {
 export interface FeudSubmission {
   boxes: string[];
   updatedAt: number;
-  result?: { rows: FeudResultRow[]; total: number; scoredAt: number };
+  /** When the leader pressed Submit. The boxes can't change after it. Missing: the boxes still count, without a speed bonus. */
+  submittedAt?: number;
+  /** `total` is without the speed bonus. */
+  result?: { rows: FeudResultRow[]; total: number; bonus?: number; scoredAt: number };
 }
 
 export const feudContentPath = (eventId: string) => eventPath('content/feud', eventId);
@@ -311,6 +314,11 @@ export function boxesLocked(state: FeudGameState, now: number): boolean {
 /** Fixed score log id: one entry per team per question. */
 export function scoreEntryId(questionId: string, teamId: string): string {
   return 'feud-' + questionId + '-' + teamId;
+}
+
+/** Fixed score log id of the speed bonus. */
+export function speedEntryId(questionId: string, teamId: string): string {
+  return scoreEntryId(questionId, teamId) + '-speed';
 }
 
 export function localBoxesKey(eventId: string, questionId: string, teamId: string): string {

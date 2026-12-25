@@ -217,12 +217,11 @@ describe('Family Feud leader panel', () => {
     expect(screen.getAllByRole('textbox')).toHaveLength(8);
   });
 
-  it('autosaves typed text without a submit button and keeps it after a refresh', async () => {
+  it('autosaves typed text before Submit and keeps it after a refresh', async () => {
     const user = userEvent.setup();
     await openQuestion(appDb, APP_EVENT_ID, Q1, appDb.now());
     const view = await renderPanel(ids[0]);
     await screen.findByTestId('feud-panel');
-    expect(screen.queryByRole('button', { name: /submit/i })).toBeNull();
     const box = await screen.findByLabelText('Answer 3');
     await user.type(box, 'Fake date');
     await waitFor(async () => {

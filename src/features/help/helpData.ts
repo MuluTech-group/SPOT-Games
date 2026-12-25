@@ -75,7 +75,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Answers save automatically:',
-        text: 'Tap your choice and "Submit" before the timer ends. Family Feud boxes save automatically as you type. For Unscramble the verse, pick the book, chapter and verse, type the words in order and tap "Submit"; you can edit it until Game 1 starts.',
+        text: 'Tap your choice and "Submit" before the timer ends. Family Feud boxes save automatically as you type; tap "Submit answers" when your team is done, because the first three teams with a right answer get bonus points. You can\'t change your answers after that. For Unscramble the verse, pick the book, chapter and verse, type the words in order and tap "Submit"; you can edit it until Game 1 starts.',
       },
       {
         lead: 'Pass leadership:',
