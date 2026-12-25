@@ -2,6 +2,7 @@ import type { Db } from '../../lib/db/types';
 import { eventPath } from '../../lib/db/event';
 import { readSpeedBonus } from '../../lib/domain/bonusPoints';
 import { speedBonuses } from '../../lib/domain/speedBonus';
+import { buildComebackSnapshot, comebackFactor, readComebackSnapshot } from './comeback';
 import { answerPoints, scoreTeam, tokens, type FeudQuestion } from '../../lib/domain/feudMatch';
 import type { ScoreEntry, Team, TimerSettings } from '../../lib/domain/types';
 import {
@@ -181,6 +182,7 @@ export async function startAnswers(
   const pub = practice
     ? { questionId: PRACTICE_ID, questionText: PRACTICE_FEUD_QUESTION.text, boxCount: PRACTICE_BOX_COUNT, wordList: null }
     : publicFields(q);
+  const comeback = practice ? null : await buildComebackSnapshot(db, eventId, q.id);
 
   let stale = false;
   const tx = await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
@@ -191,8 +193,11 @@ export async function startAnswers(
       stale = true;
       return undefined;
     }
+    const stored = (c.comeback && typeof c.comeback === 'object' ? { ...(c.comeback as Record<string, unknown>) } : {}) as Record<string, unknown>;
+    if (comeback && stored[q.id] == null) stored[q.id] = comeback;
     return {
       ...c,
+      ...(comeback ? { comeback: stored } : {}),
       status: 'open',
       ...pub,
       countdownEndsAt: null,
@@ -236,17 +241,22 @@ export async function openQuestion(
   const q = list.find((x) => x.id === id);
   if (!q) return { ok: false, message: 'That question is not ready.' };
   const seconds = feudTimerSeconds(await db.get<TimerSettings>(eventPath('settings/timers', eventId)));
+  const comeback = await buildComebackSnapshot(db, eventId, q.id);
   let stale = false;
   const tx = await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
     stale = false;
-    const s = normalizeGameState(current as Partial<FeudGameState> | null);
+    const c = (current ?? {}) as Record<string, unknown>;
+    const s = normalizeGameState(c as Partial<FeudGameState>);
     const sEff = effectivePhase(s, now);
     if (sEff === 'open' || sEff === 'locked' || !stepMatches(s, now, expected)) {
       stale = true;
       return undefined;
     }
+    const stored = (c.comeback && typeof c.comeback === 'object' ? { ...(c.comeback as Record<string, unknown>) } : {}) as Record<string, unknown>;
+    if (stored[q.id] == null) stored[q.id] = comeback;
     return {
-      ...(current ?? {}),
+      ...c,
+      comeback: stored,
       status: 'open',
       ...publicFields(q),
       countdownEndsAt: null,
@@ -313,16 +323,19 @@ export function scoreAllTeams(
   subs: Record<string, FeudSubmission>,
   rankPoints: readonly number[],
   speedBonus: readonly number[],
+  doubledTeamIds: readonly string[] = [],
 ): Scored[] {
+  const doubled = new Set(doubledTeamIds);
   const boxCount = boxCountOf(q);
   const match = toMatchQuestion(q);
   const scored = teamIds.map((teamId) => {
     const boxes = readBoxes(subs[teamId], boxCount);
     const s = scoreTeam(boxes, match, rankPoints);
+    const factor = comebackFactor(q.multiplier, doubled.has(teamId));
     return {
       teamId,
-      rows: s.rows.map((r) => ({ ...r, points: r.points * q.multiplier })),
-      total: s.total * q.multiplier,
+      rows: s.rows.map((r) => ({ ...r, points: r.points * factor })),
+      total: s.total * factor,
     };
   });
   // One right answer is enough for the bonus, but a team with none never takes a place.
@@ -511,7 +524,9 @@ async function computeScoresWithData(
   const teams = teamsRaw ?? {};
   const subs = subsRaw ?? {};
   const rankPoints = practice ? [...readRankPoints(null)] : readRankPoints(rankRaw);
-  const scored = scoreAllTeams(q, Object.keys(teams).sort(), subs, rankPoints, readSpeedBonus(speedRaw));
+  const snap = practice ? null : readComebackSnapshot(await db.get<unknown>(feudGamePath(eventId) + '/comeback/' + q.id));
+  const doubled = snap?.active ? snap.teamIds : [];
+  const scored = scoreAllTeams(q, Object.keys(teams).sort(), subs, rankPoints, readSpeedBonus(speedRaw), doubled);
   return { scored, subs, rankPoints };
 }
 

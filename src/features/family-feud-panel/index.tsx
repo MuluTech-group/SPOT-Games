@@ -24,6 +24,7 @@ import {
   type FeudResultRow,
   type FeudSubmission,
 } from '../family-feud-host/feudData';
+import { PhoneComebackNotice } from '../family-feud-host/ComebackNotice';
 import '../family-feud-host/family-feud.css';
 
 interface FeudPanelProps extends GamePanelProps {
@@ -272,6 +273,9 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
   return (
     <div className="game-panel feud-panel" data-testid="feud-panel" data-phase={phase}>
       <h3>Family Feud</h3>
+      {!practice && questionId && (phase === 'open' || phase === 'locked' || phase === 'revealed') ? (
+        <PhoneComebackNotice db={db} eventId={eventId} questionId={questionId} teamId={team.id} />
+      ) : null}
       {practice && questionId && phase !== 'closed' ? (
         <p className="feud-practice-label" data-testid="feud-panel-practice"><strong>{PRACTICE_LABEL}</strong></p>
       ) : null}
