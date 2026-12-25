@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ComponentType } from 'react';
 import type { Db } from '../../lib/db/types';
 import type { Team } from '../../lib/domain/types';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
+import { HowToPlay } from '../../components/HowToPlay';
+import type { HowToPlaySteps } from './howToPlay';
 import type { WithId } from './teamPageData';
 import { gamePanels } from './gamePanels';
 import { gameStatusPath, isGameOpen } from './gameStatus';
@@ -21,6 +23,8 @@ export interface GamePanelEntry {
   id: string;
   label: string;
   Panel: ComponentType<GamePanelProps>;
+  /** The steps shown when the leader taps "How to Play". */
+  howToPlay: HowToPlaySteps;
 }
 
 export interface GameAreaProps {
@@ -72,6 +76,7 @@ function GameSlot({ entry, team, eventId, db, online, onOpenChange }: {
           {GAME_PANEL_OFFLINE_MESSAGE}
         </p>
       ) : null}
+      <HowToPlay title={entry.howToPlay.title} steps={entry.howToPlay.steps} />
       <ErrorBoundary>
         <Panel team={team} eventId={eventId} />
       </ErrorBoundary>

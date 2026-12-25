@@ -1,4 +1,5 @@
 import { eventPath } from '../../lib/db/event';
+import { compareTeamNames } from '../../lib/domain/teams';
 import { DEFAULT_POINTS } from '../../lib/domain/feudMatch';
 import type { TimerSettings } from '../../lib/domain/types';
 
@@ -435,7 +436,7 @@ export interface BestTeam extends RoundTeam {
 export function bestThisRound(teams: readonly RoundTeam[]): BestTeam[] {
   const sorted = teams
     .filter((t) => t.points > 0)
-    .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name) || a.teamId.localeCompare(b.teamId));
+    .sort((a, b) => b.points - a.points || compareTeamNames(a.name, b.name) || a.teamId.localeCompare(b.teamId));
   const out: BestTeam[] = [];
   let lastPoints: number | undefined;
   let lastPlace = 0;

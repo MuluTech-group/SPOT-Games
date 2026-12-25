@@ -325,3 +325,26 @@
 .checkin-guest-actions {
   flex-wrap: wrap;
 }
+
+/* Sealed verse packet: number and small form, wraps on a phone */
+.checkin-packet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.3rem 0;
+}
+
+.checkin-packet label {
+  flex: 1 1 100%;
+}
+
+.checkin-packet input,
+.checkin-packet-new input {
+  width: 6rem;
+}
+
+.checkin-no-packet {
+  font-weight: 700;
+  color: #7a4b00;
+}

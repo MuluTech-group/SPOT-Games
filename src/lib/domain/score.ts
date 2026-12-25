@@ -1,4 +1,5 @@
 import type { Db } from '../db/types';
+import { compareTeamNames } from './teams';
 import { EVENT_ID, eventPath } from '../db/event';
 import type { ScoreEntry, ScoreRole } from './types';
 
@@ -52,7 +53,7 @@ export function computeTotals(entries: ScoreEntries): TeamTotals {
  */
 export function rank(totals: readonly TeamTotal[]): RankedTeam[] {
   const sorted = [...totals].sort(
-    (a, b) => b.total - a.total || a.name.localeCompare(b.name) || a.teamId.localeCompare(b.teamId),
+    (a, b) => b.total - a.total || compareTeamNames(a.name, b.name) || a.teamId.localeCompare(b.teamId),
   );
   let lastTotal: number | undefined;
   let lastRank = 0;

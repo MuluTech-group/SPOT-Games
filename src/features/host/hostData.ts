@@ -1,4 +1,5 @@
 import type { Db } from '../../lib/db/types';
+import { compareTeamNames } from '../../lib/domain/teams';
 import { eventPath } from '../../lib/db/event';
 import { computeTotals, undoScore } from '../../lib/domain/score';
 import { effectiveLeaderId, type LeadershipMap } from '../../lib/domain/leadership';
@@ -96,6 +97,9 @@ export interface TeamRow {
   members: string[];
   leaderName: string;
   score: number;
+  /** Permanent team number, 0 for teams without one. */
+  teamNumber: number;
+  packetNumber: number | null;
   createdAt: number;
 }
 
@@ -132,10 +136,12 @@ export function buildTeamRows(
         members: members.map((m) => m.guest.fullName ?? ''),
         leaderName: leader?.fullName ?? '',
         score: totals[id] ?? 0,
+        teamNumber: team.teamNumber ?? 0,
+        packetNumber: team.packetNumber ?? null,
         createdAt: team.createdAt ?? 0,
       };
     })
-    .sort((a, b) => a.createdAt - b.createdAt || a.name.localeCompare(b.name));
+    .sort((a, b) => a.teamNumber - b.teamNumber || a.createdAt - b.createdAt || compareTeamNames(a.name, b.name));
 }
 
 export interface Overview {
@@ -283,11 +289,17 @@ export function toCsv(rows: readonly (readonly unknown[])[]): string {
   return '\uFEFF' + rows.map((row) => row.map(csvField).join(',')).join('\r\n') + '\r\n';
 }
 
-export const TEAMS_CSV_HEADER = ['team', 'member names', 'leader'] as const;
+export const TEAMS_CSV_HEADER = ['team', 'member names', 'leader', 'team number', 'packet'] as const;
 
 /** teams.csv: team, member names (separated by "; "), leader. */
 export function buildTeamsCsv(rows: readonly TeamRow[]): string {
-  return toCsv([TEAMS_CSV_HEADER, ...rows.map((r) => [r.name, r.members.join('; '), r.leaderName])]);
+  return toCsv([TEAMS_CSV_HEADER, ...rows.map((r) => [
+      r.name,
+      r.members.join('; '),
+      r.leaderName,
+      r.teamNumber || '',
+      r.packetNumber ?? '',
+    ])]);
 }
 
 export const SCORES_CSV_HEADER = [

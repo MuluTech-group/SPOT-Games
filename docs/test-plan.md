@@ -39,7 +39,10 @@ Numbered checklist the tester runs on the **target environment** before approvin
 Set team size to 10 on `/settings` for this section unless an item says otherwise.
 
 6. On `/checkin`, create a team in the color Blue, then create another team in Blue.
-   - Expected: the first team is named "Blue" and the second is named "Blue-2".
+   - Expected: both names have the next free team number, for example "Team 1 Blue" and "Team 2 Blue". A team in another color gets the number after that.
+   - Result: PASS / FAIL
+6a. Check in a guest as "Team leader" and enter a packet number. Then choose a leader for a second team and enter the same packet number.
+   - Expected: the first team shows "Packet N" on `/checkin` and on the leader's phone. The second is refused with "Packet N is already with Team ...". Skipping it shows "No packet", and it can be added later in the teams list.
    - Result: PASS / FAIL
 7. Check in 6 single guests one at a time, so one open team has 6 members. Then check in a group of 5 arriving together.
    - Expected: the group of 5 goes to a new team. Both teams stay open, with 6 and 5 members.
@@ -152,6 +155,20 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Result: PASS / FAIL
 33b. Start answers for an easy and for an extreme question.
     - Expected: 30 seconds, then 60 seconds, the same on the phone, the host page and the big screen.
+    - Result: PASS / FAIL
+
+33c. On a leader's phone, open "How to Play" above each game, then close it. Do it once with a half typed Family Feud answer.
+    - Expected: Closed at first. A tap opens three short steps and turns the arrow, another tap closes it. The typed answer stays. It never opens or closes by itself.
+    - Result: PASS / FAIL
+
+33d. On a leader's phone during an emoji question, tap A, then C, then B, and press "Submit answer B". Tap A again.
+    - Expected: The choice changes with every tap. After Submit the answers are locked and it says "Your answer is in."
+    - Result: PASS / FAIL
+33e. Let three teams submit the right answer one after the other, one team choose it without Submit, and one team submit a wrong answer first. Then reveal.
+    - Expected: The big screen counted submitted teams only and showed no team's choice before the reveal. Then it names the three fastest correct teams with +3, +2 and +1. The team that did not submit gets the points without a bonus. The phone shows points and bonus separately.
+    - Result: PASS / FAIL
+33f. Turn off a leader phone's connection, choose and submit, reload the page, and turn the connection on again before time runs out.
+    - Expected: It says "Not sent yet. Keep this page open." and then "Your answer is in."
     - Result: PASS / FAIL
 
 ## 11. Scrambled verse (`/host/verse`, leader page)

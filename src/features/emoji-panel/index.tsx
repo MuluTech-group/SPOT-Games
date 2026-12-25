@@ -1,11 +1,10 @@
-import { useState } from 'react';
 import type { Db } from '../../lib/db/types';
 import { db as appDb } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
 import { useNow } from '../../lib/db/useNow';
 import type { ScoreEntry } from '../../lib/domain/types';
 import type { GamePanelProps } from '../team-page/GameArea';
-import { useDbValue } from '../team-page/useDbValue';
+import { useDbValue, useOnline } from '../team-page/useDbValue';
 import {
   CHOICES,
   PRACTICE_LABEL,
@@ -19,16 +18,29 @@ import {
   practiceRoundOf,
   readPublicQuestion,
   secondsLeft,
+  teamQuestionBonus,
   teamQuestionPoints,
-  type Choice,
   type EmojiAnswer,
   type EmojiGameState,
 } from '../emoji-host/emojiData';
-import { submitAnswer, type SubmitResult } from '../emoji-host/emojiGame';
+import { useEmojiAnswer, type EmojiAnswerState } from './useEmojiAnswer';
 import '../emoji-host/emoji-host.css';
 
 export interface EmojiPanelProps extends GamePanelProps {
   db?: Db;
+}
+
+export const NOT_SENT_IN_TIME = 'Your last tap was not sent before time ran out, so it does not count.';
+
+function pointsText(points: number): string {
+  return '+' + points + (points === 1 ? ' point' : ' points');
+}
+
+/** One line under the Submit button that says if the database has the answer. */
+function statusText(mine: EmojiAnswerState): string {
+  if (mine.choice === null) return 'You can change your answer until you submit.';
+  if (mine.unsent) return 'Not sent yet. Keep this page open.';
+  return mine.submitted ? 'Your answer is in.' : 'Saved. You can change it until you submit.';
 }
 
 /**
@@ -51,24 +63,19 @@ export default function EmojiPanel({ team, eventId, db = appDb }: EmojiPanelProp
   const now = useNow(db, 250);
   const phase = effectivePhase(state, now);
 
-  const [lastResult, setLastResult] = useState<{ key: string; value: SubmitResult } | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const key = practice ? 'practice-' + practiceRound : (state.currentQuestionId ?? '');
-  const result = lastResult?.key === key ? lastResult.value : null;
-  const mine = answer.value;
-  const canAnswer = phase === 'open' && !mine && !busy && Boolean(question);
-
-  const tap = async (choice: Choice) => {
-    if (!question || !canAnswer) return;
-    setBusy(true);
-    try {
-      const r = await submitAnswer(db, eventId, question.id, team.id, choice);
-      setLastResult({ key, value: r });
-    } finally {
-      setBusy(false);
-    }
-  };
+  const mine = useEmojiAnswer({
+    db,
+    eventId,
+    teamId: team.id,
+    questionId: question?.id ?? null,
+    roundKey: state.currentQuestionId + ':' + (practice ? practiceRound : (state.opensAt ?? 0)),
+    stored: answer.value,
+    open: phase === 'open',
+    online: useOnline(db),
+  });
+  const correct = mine.choice !== null && !mine.unsent && mine.choice === question?.answer;
+  const bonus = question ? teamQuestionBonus(log.value, question.id, team.id) : 0;
+  const points = question ? teamQuestionPoints(log.value, question.id, team.id) - bonus : 0;
 
   if (!game.loaded) return <p className="muted">Loading…</p>;
 
@@ -105,25 +112,39 @@ export default function EmojiPanel({ team, eventId, db = appDb }: EmojiPanelProp
               <button
                 key={c}
                 type="button"
-                className={'emoji-choice' + (mine?.choice === c ? ' emoji-choice-mine' : '')}
-                onClick={() => tap(c)}
-                disabled={!canAnswer}
-                aria-pressed={mine?.choice === c}
+                className={'emoji-choice' + (mine.choice === c ? ' emoji-choice-mine' : '')}
+                onClick={() => mine.choose(c)}
+                disabled={mine.submitted}
+                aria-pressed={mine.choice === c}
               >
                 <strong>{c}</strong> {question.options?.[c]}
               </button>
             ))}
           </div>
-          {mine ? <p role="status">Answer locked in</p> : null}
-          {result === 'late' ? <p role="alert">Too late: the timer has ended.</p> : null}
-          {result === 'not-open' ? <p role="alert">This question is not open.</p> : null}
+          <button
+            type="button"
+            className="btn-primary emoji-submit"
+            onClick={mine.submit}
+            disabled={mine.choice === null || mine.submitted}
+          >
+            {mine.choice === null
+              ? 'Choose an answer'
+              : (mine.submitted ? 'Submitted: ' : 'Submit answer ') + mine.choice}
+          </button>
+          <p role="status" className="emoji-panel-status" data-testid="emoji-panel-status">
+            {statusText(mine)}
+          </p>
         </>
       ) : null}
 
       {phase === 'locked' ? (
         <div data-testid="emoji-panel-locked">
           <p role="status">Answers locked. Watch the big screen.</p>
-          {mine ? <p className="muted">Your answer: {mine.choice}</p> : null}
+          {mine.unsent ? (
+            <p role="alert">{NOT_SENT_IN_TIME}</p>
+          ) : mine.choice ? (
+            <p className="muted">Your answer: {mine.choice}</p>
+          ) : null}
         </div>
       ) : null}
 
@@ -132,19 +153,17 @@ export default function EmojiPanel({ team, eventId, db = appDb }: EmojiPanelProp
           <p>
             Answer: <strong>{question.answer}</strong>. {question.answer ? question.options?.[question.answer] : null}
           </p>
-          {mine ? (
-            mine.choice === question.answer ? (
-              <p role="status">
-                {practice
-                  ? 'Correct! Practice, no points.'
-                  : 'Correct! You earned ' + teamQuestionPoints(log.value, question.id, team.id) + ' point(s).'}
-              </p>
-            ) : (
-              <p role="status">Wrong. You answered {mine.choice}.</p>
-            )
-          ) : (
-            <p role="status">No answer from your team.</p>
-          )}
+          <p role="status">
+            {mine.unsent
+              ? NOT_SENT_IN_TIME
+              : mine.choice === null
+                ? 'No answer from your team.'
+                : !correct
+                  ? 'Wrong. You answered ' + mine.choice + '.'
+                  : practice
+                    ? 'Correct! Practice, no points.'
+                    : 'Correct! ' + pointsText(points) + (bonus > 0 ? ', +' + bonus + ' speed bonus' : '')}
+          </p>
         </div>
       ) : null}
     </div>

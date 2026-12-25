@@ -145,7 +145,7 @@ describe('T48 host step-by-step flow', () => {
     await emojiGame.submitAnswer(db, EVENT, 'eq1', 't1', 'A');
     await emojiGame.submitAnswer(db, EVENT, 'eq1', 't2', 'B');
     await waitFor(() => {
-      expect(within(host.container).getByText(/All teams answered/)).toBeInTheDocument();
+      expect(within(host.container).getByText(/All teams submitted/)).toBeInTheDocument();
     });
 
     await new Promise((r) => setTimeout(r, 750));
