@@ -171,6 +171,8 @@
 }
 
 .checkin fieldset {
+  /* Fieldsets default to min-width: min-content, which can widen a card past a 360px phone. */
+  min-width: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
   padding: 0.75rem 0.85rem;
@@ -250,6 +252,8 @@
   border-radius: var(--radius-control);
   padding: 0.8rem 0.9rem;
   display: grid;
+  /* Keep the implicit column from growing to fit wide children such as a select with long nicknames. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.45rem;
   min-width: 0;
 }
