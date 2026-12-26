@@ -1063,10 +1063,11 @@ async function runNight(ports) {
     for (const l of lateAttempts) if (l.changed) failures.push('A late answer after the end of ' + l.qid + ' was stored.');
 
     // Winners match the expected totals: same teams in the same rank order, same points.
+    // Tied teams are ordered by team number (#200): names now start with the color.
     const live = teamIds
-      .map((id) => ({ id, name: names[id], total: expected[id].total }))
+      .map((id) => ({ id, name: names[id], total: expected[id].total, teamNumber: teams[id]?.teamNumber ?? 0 }))
       .filter((t) => t.total > 0)
-      .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name, undefined, { numeric: true }) || a.id.localeCompare(b.id));
+      .sort((a, b) => b.total - a.total || a.teamNumber - b.teamNumber || a.id.localeCompare(b.id));
     let lastTotal;
     let lastRank = 0;
     live.forEach((t, i) => {
