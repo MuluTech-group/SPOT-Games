@@ -159,10 +159,15 @@
 
   /* In dark mode <html> keeps color-scheme: dark, which paints the page canvas
      behind the @page margins dark even though html and body are white. */
+  /* :root[data-theme='dark'] in tokens.css has specificity (0, 2, 0), so the
+     override must be at least as specific and use !important. */
+  :root:has(.help-page),
+  :root[data-theme='dark']:has(.help-page),
   html:has(.help-page) {
-    color-scheme: light;
+    color-scheme: light !important;
   }
 
+  :root[data-theme='dark']:has(.help-page),
   html:has(.help-page),
   body:has(.help-page),
   .app:has(.help-page),
