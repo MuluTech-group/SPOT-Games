@@ -7,8 +7,8 @@ import './brand.css';
 export const BRAND_LOGO_ALT = 'SPOT, Saint Paul Ethiopian Orthodox Tewahedo Church';
 
 export interface BrandLogoProps {
-  /** "dark" is the black logo (only on ivory or white); "light" is the white logo (only on emerald or dark). */
-  tone: 'dark' | 'light';
+  /** "dark" is the black logo (on light); "light" is the white logo (on dark); "auto" switches with data-theme. */
+  tone: 'dark' | 'light' | 'auto';
   className?: string;
   /** Hide the image from assistive technology when the text title is next to it. */
   decorative?: boolean;
@@ -18,6 +18,29 @@ export interface BrandLogoProps {
 export function BrandLogo({ tone, className, decorative }: BrandLogoProps) {
   const [failed, setFailed] = useState(false);
   if (failed) return null;
+  if (tone === 'auto') {
+    const extra = className ? ' ' + className : '';
+    return (
+      <>
+        <img
+          className={'brand-logo brand-logo-dark brand-logo-theme-light' + extra}
+          src={logoDark}
+          alt={decorative ? '' : BRAND_LOGO_ALT}
+          aria-hidden={decorative ? true : undefined}
+          draggable={false}
+          onError={() => setFailed(true)}
+        />
+        <img
+          className={'brand-logo brand-logo-light brand-logo-theme-dark' + extra}
+          src={logoLight}
+          alt={decorative ? '' : BRAND_LOGO_ALT}
+          aria-hidden={decorative ? true : undefined}
+          draggable={false}
+          onError={() => setFailed(true)}
+        />
+      </>
+    );
+  }
   return (
     <img
       className={'brand-logo brand-logo-' + tone + (className ? ' ' + className : '')}

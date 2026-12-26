@@ -1,4 +1,4 @@
-/* Church branding (T44). Sacred art is never cropped, stretched, recolored or rotated. */
+/* Church branding (T44, updated T66). Sacred art is never cropped, stretched, recolored or rotated. */
 
 .brand-logo {
   display: block;
@@ -6,6 +6,17 @@
   height: auto;
   object-fit: contain;
   max-width: 100%;
+}
+
+/* Auto-switching logo: dark logo on light theme, light logo on dark theme. */
+.brand-logo-theme-dark {
+  display: none;
+}
+:root[data-theme='dark'] .brand-logo-theme-light {
+  display: none;
+}
+:root[data-theme='dark'] .brand-logo-theme-dark {
+  display: block;
 }
 
 .saint-paul {
@@ -16,43 +27,38 @@
   max-width: 100%;
 }
 
-/* Pattern band: green with a gold line and small diamonds. */
-.pattern-band {
-  height: 12px;
-  line-height: 0;
-  overflow: hidden;
-}
-.pattern-band-svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-/* Header: light logo beside "SPOT Games", one row even at 360px. */
+/* Header: logo, divider and "SPOT Games", one row even at 360px. */
 .app-header-brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.75rem;
   min-width: 0;
 }
 .app-header .brand-logo-header {
-  height: 2rem;
+  height: 2.25rem;
   width: auto;
   flex: 0 0 auto;
 }
-@media (max-width: 400px) {
+.app-topbar.is-projector .brand-logo-header {
+  height: 2rem;
+}
+@media (max-width: 480px) {
   .app-header {
-    gap: 0.4rem;
+    gap: 0.35rem;
     padding: 0 0.6rem;
   }
+  .app-header-brand {
+    gap: 0.4rem;
+  }
   .app-header .brand-logo-header {
-    height: 1.7rem;
-    /* T52: the logo is wide; keep it small enough that "SPOT Games", the Menu button
-       and the badge fit on one row at 360px without overlapping. */
-    max-width: 3.6rem;
+    height: 1.55rem;
+    /* T52 & T66: the logo is wide; keep it compact so "SPOT Games", the badge,
+       the Menu icon button and the 44px dark-mode slot fit on one row at 360px. */
+    max-width: 2.85rem;
   }
   .app-header .app-title {
-    font-size: 1.05rem;
+    font-size: 0.92rem;
+    padding-left: 0.4rem;
     white-space: nowrap;
   }
 }
@@ -107,45 +113,6 @@ h1,
   }
 }
 
-/* Projector branding */
-.brand-chrome {
-  position: fixed;
-  inset: 0;
-  z-index: 15;
-  pointer-events: none;
-}
-.brand-chrome .pattern-band {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: clamp(10px, 2.2vh, 24px);
-}
-.brand-chrome-top {
-  top: 0;
-}
-.brand-chrome-bottom {
-  bottom: 0;
-}
-.brand-corner-logo {
-  position: absolute;
-  left: 1.2vw;
-  bottom: calc(clamp(10px, 2.2vh, 24px) + 0.8vh);
-  height: clamp(18px, 4.2vh, 46px);
-  width: auto;
-  opacity: 0.92;
-}
-/* Keep projector content clear of the bands. */
-.board-page,
-.emoji-screen,
-.feud-screen,
-.winners-screen,
-.screen-verse,
-.screen-welcome {
-  padding-top: max(1.5vh, calc(clamp(10px, 2.2vh, 24px) + 0.6vh)) !important;
-  /* Room for the bottom band and the small corner logo, so the logo never covers text. */
-  padding-bottom: calc(clamp(10px, 2.2vh, 24px) + clamp(18px, 4.2vh, 46px) + 1.6vh) !important;
-}
-
 /* Welcome view on the big screen. */
 .screen-welcome {
   display: flex;
@@ -155,9 +122,8 @@ h1,
   gap: 2vh;
   height: 100%;
   box-sizing: border-box;
-  padding-left: 6vw;
-  padding-right: 6vw;
-  background: var(--color-ivory);
+  padding: 2vh 6vw;
+  background: var(--bg);
   text-align: center;
 }
 .screen-welcome .brand-logo-welcome {
@@ -166,7 +132,7 @@ h1,
 .screen-welcome-title {
   margin: 0;
   font-size: clamp(2rem, 8vh, 6rem);
-  color: var(--color-emerald-dark);
+  color: var(--text);
 }
 .screen-welcome-event {
   margin: 0;

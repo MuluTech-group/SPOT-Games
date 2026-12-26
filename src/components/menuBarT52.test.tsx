@@ -58,7 +58,7 @@ describe('T52 menu bar on every route', () => {
       const header = bar()!;
       expect(within(header).getByText('SPOT Games')).toBeInTheDocument();
       expect(header.querySelector('.brand-logo-header')).not.toBeNull();
-      expect(document.querySelector('.app-topbar .pattern-band')).not.toBeNull();
+      expect(document.querySelector('.app-topbar .pattern-band')).toBeNull();
       // No Saint Paul icon in the bar.
       expect(header.querySelector('.saint-paul')).toBeNull();
       const teamPage = path.startsWith('/t/');
@@ -265,8 +265,9 @@ describe('T52 styles', () => {
     expect(index).toMatch(/@media print \{[\s\S]*\.app-top \{\s*display: none !important/);
   });
 
-  it('hides the corner logo from T44 on the projector pages, so the logo does not show twice', () => {
-    expect(index).toMatch(/\.brand-corner-logo \{\s*display: none/);
+  it('does not render the removed corner logo or brand chrome on projector pages', () => {
+    expect(index).not.toContain('.brand-corner-logo');
+    expect(index).not.toContain('.brand-chrome');
   });
 
   it('puts the staff links into the Menu button below 800px', () => {
