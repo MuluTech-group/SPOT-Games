@@ -233,14 +233,6 @@ body:has(.emoji-screen) {
   font-size: 1.1rem;
 }
 
-.host-projector-warning {
-  padding: 8px 12px;
-  border-radius: 8px;
-  background: #fff5d6;
-  border: 1px solid #c9a227;
-  color: #5b4100;
-  margin: 8px 0;
-}
 .emoji-main-button {
   min-height: 52px;
   min-width: 180px;
