@@ -5,6 +5,7 @@ import { computeTotals, undoScore } from '../../lib/domain/score';
 import { effectiveLeaderId, type LeadershipMap } from '../../lib/domain/leadership';
 import type { Guest, ScoreEntry, Settings, Team, TeamColor } from '../../lib/domain/types';
 import { toArray } from '../auth/settingsStore';
+import { normalizeBigScreenTheme, type Theme } from '../../lib/theme';
 
 export type TeamMap = Record<string, Team> | null | undefined;
 export type GuestMap = Record<string, Guest> | null | undefined;
@@ -18,6 +19,8 @@ export interface DisplaySettings {
   screen: ScreenMode;
   /** Show the side leaderboard beside games on /screen, stored at display/sideBoard (on by default). */
   sideBoard: boolean;
+  /** Big screen look (/screen, /board, /winners, ?view=screen), stored at display/theme (light by default). */
+  theme: Theme;
 }
 
 /** Choices of the host control "Big screen". */
@@ -35,7 +38,7 @@ export function normalizeScreenMode(raw: unknown): ScreenMode {
   return raw === 'leaderboard' || raw === 'blank' || raw === 'welcome' ? raw : 'automatic';
 }
 
-export const DEFAULT_DISPLAY: DisplaySettings = { boardHidden: false, boardTopN: 10, screen: 'automatic', sideBoard: true };
+export const DEFAULT_DISPLAY: DisplaySettings = { boardHidden: false, boardTopN: 10, screen: 'automatic', sideBoard: true, theme: 'light' };
 export const MAX_TOP_N = 200;
 export const FEED_LIMIT = 20;
 
@@ -58,7 +61,7 @@ export function normalizeDisplay(raw: unknown): DisplaySettings {
   const r = raw as Record<string, unknown>;
   const n = Number(r.boardTopN);
   const boardTopN = Number.isInteger(n) && n >= 1 ? Math.min(n, MAX_TOP_N) : DEFAULT_DISPLAY.boardTopN;
-  return { boardHidden: truthy(r.boardHidden), boardTopN, screen: normalizeScreenMode(r.screen), sideBoard: normalizeSideBoard(r.sideBoard) };
+  return { boardHidden: truthy(r.boardHidden), boardTopN, screen: normalizeScreenMode(r.screen), sideBoard: normalizeSideBoard(r.sideBoard), theme: normalizeBigScreenTheme(r.theme) };
 }
 
 /** Parses a "top N" input: a whole number from 1 to MAX_TOP_N, or null when invalid. */
@@ -87,6 +90,11 @@ export async function setScreenMode(db: Db, eventId: string, mode: ScreenMode): 
 /** Saves the side leaderboard toggle at display/sideBoard. Writes only that field. */
 export async function setSideBoard(db: Db, eventId: string, enabled: boolean): Promise<void> {
   await db.update(displayPath(eventId), { sideBoard: enabled });
+}
+
+/** Saves the big screen theme at display/theme. Writes only that field. */
+export async function setBigScreenTheme(db: Db, eventId: string, theme: Theme): Promise<void> {
+  await db.update(displayPath(eventId), { theme });
 }
 
 export interface TeamRow {

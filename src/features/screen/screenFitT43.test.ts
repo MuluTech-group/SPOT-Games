@@ -21,7 +21,7 @@ describe('T43 screen fit', () => {
     expect(btn).toContain('color: var(--text)');
     expect(btn).toContain('white-space: nowrap');
     // The color variable used must exist.
-    expect(read('src/styles/index.css')).toContain('--color-text:');
+    expect(read('src/styles/tokens.css')).toContain('--text:');
   });
 
   it('sizes the emoji projector row by the emoji count and does not rely on nowrap', () => {

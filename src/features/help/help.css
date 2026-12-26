@@ -174,9 +174,9 @@
   .app:has(.help-page) .app-main,
   .help-page,
   .help-page * {
-    background: #fff !important;
+    background: var(--surface) !important;
     background-image: none !important;
-    color: #000 !important;
+    color: var(--text) !important;
     box-shadow: none !important;
     text-shadow: none !important;
   }
@@ -211,7 +211,7 @@
   }
 
   .help-card {
-    border: 1px solid #000;
+    border: 1px solid var(--text);
     border-radius: 6px;
     padding: 0.9rem 1rem;
     overflow: visible;
@@ -234,7 +234,7 @@
 
   .help-dl-row {
     border: none;
-    border-bottom: 1px solid #000;
+    border-bottom: 1px solid var(--text);
     border-radius: 0;
     padding: 0.4rem 0;
   }

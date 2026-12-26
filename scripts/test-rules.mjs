@@ -183,6 +183,11 @@ async function run() {
   await expectWrite('anon cannot write content', anon, e + '/content/verse', { text: 'x' }, false);
   await expectWrite('anon cannot write guests', anon, e + '/guests/g2', { fullName: 'x' }, false);
   await expectWrite('anon cannot write display', anon, e + '/display/boardHidden', true, false);
+  await expectRead('signed-out cannot read display/theme', nobody, e + '/display/theme', false);
+  await expectRead('anon can read display/theme', anon, e + '/display/theme', true);
+  await expectWrite('anon cannot write display/theme', anon, e + '/display/theme', 'dark', false);
+  await expectWrite('staff can write display/theme to dark', staff, e + '/display/theme', 'dark', true);
+  await expectWrite('staff can write display/theme to light', staff, e + '/display/theme', 'light', true);
 
   console.log('# Emoji answers');
   await expectWrite('anon can answer emoji for an existing team while open', anon, e + '/submissions/emoji/q1/t1', { choice: 'A', at: now }, true);
