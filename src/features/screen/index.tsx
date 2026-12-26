@@ -20,7 +20,6 @@ import {
 import { SideLeaderboard } from './SideLeaderboard';
 import { shouldShowSideBoard } from './sideBoardData';
 import { useDisplayWakeLock } from './useWakeLock';
-import { BigScreenBrandScope, BrandChrome } from '../../components/brand/ProjectorBrand';
 import { BrandLogo } from '../../components/brand/BrandLogo';
 import type { Settings } from '../../lib/domain/types';
 import './screen.css';
@@ -119,7 +118,6 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
       data-online={online}
       data-side-board={showSideBoard}
     >
-      <BigScreenBrandScope>
         <div
           className={'screen-view' + (showSideBoard ? ' has-side-board' : '')}
           data-testid="screen-view"
@@ -142,10 +140,6 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
             mainView
           )}
         </div>
-      </BigScreenBrandScope>
-      {view !== null && view !== 'blank' ? (
-        <BrandChrome tone={view === 'winners' ? 'dark' : 'ivory'} />
-      ) : null}
       {!online ? (
         <p className="screen-offline" role="status" data-testid="screen-offline">
           {OFFLINE_BADGE_TEXT}
