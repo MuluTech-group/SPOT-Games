@@ -64,34 +64,25 @@ describe('nickname checks', () => {
 
 describe('team labels', () => {
   const team = { name: 'Team 7 Blue', teamNumber: 7 };
-  it('shows only the nickname for guests', () => {
+  it('shows only the nickname everywhere when nicknames are on', () => {
     expect(formatTeamLabel(team, 'Lions')).toBe('Lions');
     expect(formatTeamLabel(team, null)).toBe('Blue-7');
     expect(formatTeamLabel(team, 'Lions', { on: false })).toBe('Blue-7');
   });
-  it('shows the color name and nickname for staff', () => {
-    expect(formatTeamLabel(team, 'Lions', { staff: true })).toBe('Blue-7 (Lions)');
-    expect(formatTeamLabel(team, null, { staff: true })).toBe('Blue-7');
-    expect(formatTeamLabel(team, 'Lions', { staff: true, on: false })).toBe('Blue-7');
-  });
 });
 
 describe('short team names (#200)', () => {
-  it('shows the three rows of the table', () => {
+  it('shows the rows of the table for guests and staff alike', () => {
     const plain = { name: 'Red-1', teamNumber: 1 };
     expect(formatTeamLabel(plain, null)).toBe('Red-1');
-    expect(formatTeamLabel(plain, null, { staff: true })).toBe('Red-1');
     const named = { name: 'Red-1', teamNumber: 1 };
     expect(formatTeamLabel(named, 'Lions')).toBe('Lions');
-    expect(formatTeamLabel(named, 'Lions', { staff: true })).toBe('Red-1 (Lions)');
   });
 
   it('shows the short name to everyone when nicknames are switched off or removed', () => {
     const team = { name: 'Red-1', teamNumber: 1 };
     expect(formatTeamLabel(team, 'Lions', { on: false })).toBe('Red-1');
-    expect(formatTeamLabel(team, 'Lions', { on: false, staff: true })).toBe('Red-1');
     expect(formatTeamLabel(team, null)).toBe('Red-1');
-    expect(formatTeamLabel(team, null, { staff: true })).toBe('Red-1');
   });
 
   it('shows an old saved name in the old form as the short name', () => {
@@ -99,7 +90,6 @@ describe('short team names (#200)', () => {
     const old = { name: ['Team', '7', 'Blue'].join(' '), teamNumber: 7 };
     expect(formatTeamLabel(old, null)).toBe('Blue-7');
     expect(formatTeamLabel(old, 'Lions')).toBe('Lions');
-    expect(formatTeamLabel(old, 'Lions', { staff: true })).toBe('Blue-7 (Lions)');
     expect(formatTeamLabel(old, 'Lions', { on: false })).toBe('Blue-7');
     expect(old.name).toBe(['Team', '7', 'Blue'].join(' '));
   });

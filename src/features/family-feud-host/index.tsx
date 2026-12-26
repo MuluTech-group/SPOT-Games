@@ -427,7 +427,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
           <ul className="feud-scores" data-testid="feud-scores">
             {liveScored.map((s) => (
               <li key={s.teamId}>
-                <strong>{teams[s.teamId] ? formatTeamLabel(teams[s.teamId], nicknames.of(s.teamId), { on: nicknames.on, staff: true }) : s.teamId}</strong>: {s.total} pt
+                <strong>{teams[s.teamId] ? formatTeamLabel(teams[s.teamId], nicknames.of(s.teamId), { on: nicknames.on }) : s.teamId}</strong>: {s.total} pt
                 {s.bonus > 0 ? ' +' + s.bonus + ' speed bonus' : ''}
               </li>
             ))}

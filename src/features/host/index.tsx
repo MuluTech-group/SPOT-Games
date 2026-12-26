@@ -202,7 +202,7 @@ function HostContent({
                       style={r.colorHex ? { backgroundColor: r.colorHex } : undefined}
                       aria-hidden="true"
                     />
-                    <TeamLabel team={teams.value?.[r.id] ?? { name: r.name }} nickname={nicknames.of(r.id)} on={nicknames.on} staff />
+                    <TeamLabel team={teams.value?.[r.id] ?? { name: r.name }} nickname={nicknames.of(r.id)} on={nicknames.on} />
                     <span className="host-leader-page" data-testid="host-team-leader-page">
                       {isLeaderConnected(presence.value, r.id, now) ? (
                         <span className="host-leader-connected">Leader page connected</span>
@@ -560,7 +560,7 @@ function ScoreFeed({
   const [busy, setBusy] = useState(false);
 
   const teamName = (tid: string) =>
-    teams?.[tid] ? formatTeamLabel(teams[tid], feedNicknames.of(tid), { on: feedNicknames.on, staff: true }) : tid;
+    teams?.[tid] ? formatTeamLabel(teams[tid], feedNicknames.of(tid), { on: feedNicknames.on }) : tid;
 
   async function confirmUndo() {
     if (!pendingUndo) return;

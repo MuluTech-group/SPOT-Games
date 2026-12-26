@@ -56,7 +56,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Keep a backup:',
-        text: 'Teams can save a nickname once from the leader page, and it shows at once with no approval. Guests see only the nickname, "Lions", on the projector; staff lists show "Blue-7 (Lions)". A team without a nickname shows "Blue-7". On the Host page, the "Nicknames" switch is on by default: turn it off to hide every nickname on every page. "Remove nickname" removes one team\'s nickname, frees the name, and stops that team from setting a new one until you tap "Allow again". This is the only way to change a saved nickname. Export adds a nickname column to teams.csv. On the Host page, tap "Export" any time to download a copy of teams and scores.',
+        text: 'Teams can save a nickname once from the leader page, and it shows at once with no approval. Everyone (guests and staff) sees only the nickname, "Lions", with the team color beside it. A team without a nickname shows "Blue-7". On the Host page, the "Nicknames" switch is on by default: turn it off to hide every nickname on every page. "Remove nickname" removes one team\'s nickname, frees the name, and stops that team from setting a new one until you tap "Allow again". This is the only way to change a saved nickname. Export adds a nickname column to teams.csv. On the Host page, tap "Export" any time to download a copy of teams and scores.',
       },
     ],
   },

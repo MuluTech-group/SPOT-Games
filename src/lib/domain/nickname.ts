@@ -155,28 +155,24 @@ export function isNicknameBlocked(blocks: NicknameBlockMap, teamId: string): boo
 }
 
 export interface TeamLabelParts {
-  /** The team's own short name, "Blue-7". For guests with a nickname: the nickname. */
+  /** The label to show: the nickname ("Lions") when nicknames are on and one is set, otherwise "Blue-7". */
   base: string;
   /** The nickname shown, or null when there is none or nicknames are hidden. */
   nickname: string | null;
 }
 
 /**
- * What to show for a team.
- * Guests (leaderboard, side leaderboard, fastest teams, winners, team phone): only the nickname, "Lions",
- * or "Blue-7" without a nickname.
- * Staff (check-in, Score, Early arrival, Host): "Blue-7 (Lions)", or "Blue-7" without a nickname.
- * When nicknames are switched off or removed, everyone sees "Blue-7".
+ * What to show for a team on every page (guests and staff):
+ * only the nickname, "Lions", or "Blue-7" when there is no nickname or nicknames are switched off.
  */
 export function teamLabelParts(
   team: Pick<Team, 'name' | 'teamNumber'> | null | undefined,
   nickname: string | null | undefined,
-  options: { on?: boolean; staff?: boolean } = {},
+  options: { on?: boolean } = {},
 ): TeamLabelParts {
   const base = displayTeamName(team);
   const nick = typeof nickname === 'string' ? nickname.trim() : '';
   if (!team || !nick || options.on === false) return { base, nickname: null };
-  if (options.staff) return { base, nickname: nick };
   return { base: nick, nickname: nick };
 }
 
@@ -184,10 +180,9 @@ export function teamLabelParts(
 export function formatTeamLabel(
   team: Pick<Team, 'name' | 'teamNumber'> | null | undefined,
   nickname: string | null | undefined,
-  options: { on?: boolean; staff?: boolean } = {},
+  options: { on?: boolean } = {},
 ): string {
-  const parts = teamLabelParts(team, nickname, options);
-  return parts.nickname && options.staff ? parts.base + ' (' + parts.nickname + ')' : parts.base;
+  return teamLabelParts(team, nickname, options).base;
 }
 
 function isPermissionDenied(e: unknown): boolean {

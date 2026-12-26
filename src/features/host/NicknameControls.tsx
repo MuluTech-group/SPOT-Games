@@ -75,7 +75,7 @@ export function NicknameControls({
           const blocked = nicknames.blocked(id);
           return (
             <li key={id} data-testid="host-nickname-row" data-team={id}>
-              <TeamLabel team={team} nickname={nick} on={nicknames.on} staff />
+              <TeamLabel team={team} nickname={nick} on={nicknames.on} />
               {nick ? (
                 confirmId === id ? (
                   <span className="host-nickname-confirm" role="group" aria-label={'Remove nickname of ' + displayTeamName(team) + '?'}>

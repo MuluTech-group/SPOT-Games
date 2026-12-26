@@ -7,26 +7,16 @@ export interface TeamLabelProps {
   nickname?: string | null;
   /** settings/nicknamesOn. Nicknames are hidden everywhere when false. */
   on?: boolean;
-  /** Staff lists show "Blue-7 (Lions)"; guests see only the nickname, "Lions". */
-  staff?: boolean;
   className?: string;
 }
 
 /**
- * Shows a team name with its nickname, the same way on every page. Always plain text.
- * Without a (visible) nickname it renders exactly the team's name and nothing else,
- * so teams without a nickname look as they did before.
+ * Shows a team's nickname ("Lions") on every page (guests and staff), or its short
+ * name ("Blue-7") when there is no nickname or nicknames are off. Always plain text.
  */
-export function TeamLabel({ team, nickname, on = true, staff = false, className }: TeamLabelProps) {
-  const parts = teamLabelParts(team, nickname, { on, staff });
+export function TeamLabel({ team, nickname, on = true, className }: TeamLabelProps) {
+  const parts = teamLabelParts(team, nickname, { on });
   if (!parts.nickname) return <>{parts.base}</>;
-  if (staff) {
-    return (
-      <span className={'team-label team-label--staff' + (className ? ' ' + className : '')} data-testid="team-label">
-        {parts.base} <span className="team-label-nickname">({parts.nickname})</span>
-      </span>
-    );
-  }
   return (
     <span className={'team-label' + (className ? ' ' + className : '')} data-testid="team-label">
       {parts.base}

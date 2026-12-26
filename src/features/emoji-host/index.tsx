@@ -282,7 +282,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
             <p>Starting Game 1 locks the verse. Teams without an answer get 0 points for it.</p>
             <ul>
               {verseMissing.map((t) => (
-                <li key={t.id}><TeamLabel team={t} nickname={nicknames.of(t.id)} on={nicknames.on} staff /></li>
+                <li key={t.id}><TeamLabel team={t} nickname={nicknames.of(t.id)} on={nicknames.on} /></li>
               ))}
             </ul>
             <div className="emoji-buttons">
@@ -304,7 +304,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
         {answeredEntries.length === 0 ? <p className="muted">No answers yet.</p> : null}
         <ul className="emoji-answers" data-testid="emoji-answers">
           {answeredEntries.map(([teamId, a]) => {
-            const name = teams[teamId] ? formatTeamLabel(teams[teamId], nicknames.of(teamId), { on: nicknames.on, staff: true }) : teamId;
+            const name = teams[teamId] ? formatTeamLabel(teams[teamId], nicknames.of(teamId), { on: nicknames.on }) : teamId;
             const inTime = isAnswerInTime(a, state);
             const correct = current ? a.choice === current.answer : false;
             return (

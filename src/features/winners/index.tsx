@@ -94,7 +94,7 @@ function WinnersHost({ db, eventId }: { db: Db; eventId: string }) {
         <ol className="winners-preview" data-testid="winners-preview">
           {preview.map((t) => (
             <li key={t.teamId}>
-              {placeName(t.rank)}: <TeamLabel team={t} nickname={hostNicknames.of(t.teamId)} on={hostNicknames.on} staff /> · {t.points} pt
+              {placeName(t.rank)}: <TeamLabel team={t} nickname={hostNicknames.of(t.teamId)} on={hostNicknames.on} /> · {t.points} pt
             </li>
           ))}
         </ol>

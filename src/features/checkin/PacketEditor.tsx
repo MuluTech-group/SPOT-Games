@@ -8,12 +8,14 @@ export interface PacketEditorProps {
   team: TeamWithId;
   /** Start with the number box open, for example right after a leader was chosen. */
   startOpen?: boolean;
+  /** Show the short team name ("Red-1") next to the packet number when the team is shown by its nickname. */
+  showTeamName?: boolean;
   /** Called after a save, a clear or a cancel. */
   onDone?: () => void;
 }
 
 /** Shows which sealed verse packet a team has, and lets staff add, correct or clear it. */
-export function PacketEditor({ db, eventId, team, startOpen = false, onDone }: PacketEditorProps) {
+export function PacketEditor({ db, eventId, team, startOpen = false, showTeamName = false, onDone }: PacketEditorProps) {
   const id = useId();
   const [open, setOpen] = useState(startOpen);
   const [draft, setDraft] = useState('');
@@ -50,6 +52,11 @@ export function PacketEditor({ db, eventId, team, startOpen = false, onDone }: P
   if (!open) {
     return (
       <div className="checkin-packet">
+        {showTeamName ? (
+          <span className="muted" data-testid="checkin-team-short-name">
+            {displayTeamName(team)}
+          </span>
+        ) : null}
         <span className={packet === null ? 'checkin-no-packet' : 'checkin-packet-badge'}>
           {packet === null ? 'No packet' : 'Packet ' + packet}
         </span>

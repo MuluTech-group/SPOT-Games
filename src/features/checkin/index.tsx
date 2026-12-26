@@ -478,7 +478,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
                     />
                     <span className="checkin-swatch" style={{ backgroundColor: color?.hex ?? 'var(--surface-soft)' }} aria-hidden="true" />
                     <span>
-                      <TeamLabel team={t} nickname={placeNicknames.of(t.id)} on={placeNicknames.on} staff /> {count}/{teamSize}
+                      <TeamLabel team={t} nickname={placeNicknames.of(t.id)} on={placeNicknames.on} /> {count}/{teamSize}
                       {full ? ' (full)' : ''}
                       {suggested === t.id ? ' - suggested' : ''}
                     </span>
@@ -591,18 +591,18 @@ function TeamQrPanel({
   return (
     <section className="checkin-card checkin-qr" aria-label={'Team QR for ' + displayTeamName(team)} data-testid="qr-panel">
       <h2>
-        <TeamLabel team={team} nickname={qrNicknames.of(team.id)} on={qrNicknames.on} staff /> {count}/{teamSize}
+        <TeamLabel team={team} nickname={qrNicknames.of(team.id)} on={qrNicknames.on} /> {count}/{teamSize}
       </h2>
       {color ? (
         <p className="checkin-qr-color">
           <span className="checkin-swatch" style={{ backgroundColor: color.hex }} aria-hidden="true" /> {color.name}
         </p>
       ) : null}
-      <PacketEditor key={team.id} db={db} eventId={eventId} team={team} />
+      <PacketEditor key={team.id} db={db} eventId={eventId} team={team} showTeamName={Boolean(qrNicknames.on && qrNicknames.of(team.id))} />
       {hasLeader ? (
         <div className="print-card" data-testid="print-card">
           <p className="print-card-title">SPOT Games</p>
-          <p className="print-card-team"><TeamLabel team={team} nickname={qrNicknames.of(team.id)} on={qrNicknames.on} staff /></p>
+          <p className="print-card-team"><TeamLabel team={team} nickname={qrNicknames.of(team.id)} on={qrNicknames.on} /></p>
           {color ? (
             <p className="print-card-color">
               <span className="checkin-swatch" style={{ backgroundColor: color.hex }} aria-hidden="true" /> Color: {color.name}
@@ -698,11 +698,11 @@ function TeamsOverview({
               <li key={t.id} data-testid={'team-' + t.name}>
                 <div className="checkin-team-head">
                   <span className="checkin-swatch" style={{ backgroundColor: color?.hex ?? 'var(--surface-soft)' }} aria-hidden="true" />
-                  <strong><TeamLabel team={t} nickname={overviewNicknames.of(t.id)} on={overviewNicknames.on} staff /></strong> {count}/{teamSize}
+                  <strong><TeamLabel team={t} nickname={overviewNicknames.of(t.id)} on={overviewNicknames.on} /></strong> {count}/{teamSize}
                   {count >= teamSize ? ' (full)' : ''}
                 </div>
                 <div className="muted">Leader: {leader ? leader.fullName : 'none'}</div>
-                <PacketEditor db={db} eventId={eventId} team={t} />
+                <PacketEditor db={db} eventId={eventId} team={t} showTeamName={Boolean(overviewNicknames.on && overviewNicknames.of(t.id))} />
                 {members.length > 0 ? (
                   <div className="checkin-team-members">{members.map((m) => m.fullName + (m.id === leaderId ? ' (leader)' : '')).join(', ')}</div>
                 ) : null}
@@ -964,7 +964,7 @@ function GuestList({
                     </form>
                   ) : (
                     <>
-                      <strong>{g.fullName}</strong> <span className="muted">{team ? <TeamLabel team={team} nickname={guestNicknames.of(team.id)} on={guestNicknames.on} staff /> : 'no team'}</span>
+                      <strong>{g.fullName}</strong> <span className="muted">{team ? <TeamLabel team={team} nickname={guestNicknames.of(team.id)} on={guestNicknames.on} /> : 'no team'}</span>
                       {isLeader ? <span className="checkin-leader-tag">Leader</span> : null}
                     </>
                   )}
@@ -986,7 +986,7 @@ function GuestList({
                       .filter((t) => t.id !== g.teamId)
                       .map((t) => (
                         <option key={t.id} value={t.id}>
-                          {formatTeamLabel(t, guestNicknames.of(t.id), { on: guestNicknames.on, staff: true })} ({counts[t.id] ?? 0}/{teamSize})
+                          {formatTeamLabel(t, guestNicknames.of(t.id), { on: guestNicknames.on })} ({counts[t.id] ?? 0}/{teamSize})
                         </option>
                       ))}
                   </select>

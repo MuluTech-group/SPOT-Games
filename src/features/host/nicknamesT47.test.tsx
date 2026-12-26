@@ -131,7 +131,7 @@ describe('team nicknames', () => {
     expect((bad[0] as PromiseRejectedResult).reason.message).toBe(NICKNAME_TAKEN_MESSAGE);
   });
 
-  it('shows staff the color name with the nickname, and host controls remove it', async () => {
+  it('shows only the nickname on the host list, and host controls remove it', async () => {
     const db = await seeded();
     const hash = await hashPin('2468');
     await db.update(base + '/settings', { staffPinHash: hash });
@@ -146,7 +146,8 @@ describe('team nicknames', () => {
     await screen.findAllByTestId('host-nickname-row');
     const rows = screen.getAllByTestId('host-nickname-row');
     const mine = rows.find((r) => r.getAttribute('data-team') === teams[0].id)!;
-    expect(mine).toHaveTextContent(teams[0].name + ' (Lions)');
+    expect(mine).toHaveTextContent('Lions');
+    expect(mine).not.toHaveTextContent('(Lions)');
     await userEvent.click(within(mine).getByRole('button', { name: 'Remove nickname of ' + teams[0].name }));
     await userEvent.click(within(mine).getByRole('button', { name: 'Yes, remove' }));
     expect(await within(mine).findByRole('button', { name: 'Allow again for ' + teams[0].name })).toBeInTheDocument();

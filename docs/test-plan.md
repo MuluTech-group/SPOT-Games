@@ -508,7 +508,7 @@ Use made-up nicknames only.
    - Expected: the team shows as only its nickname, "Lions", on its wristband color. A team without a nickname shows "Blue-7". Saving or removing a nickname updates these screens without a reload.
    - Result: PASS / FAIL
 5. Look at check-in, Score, Early arrival and the Host team list.
-   - Expected: staff see "Blue-7 (Lions)". Searching on Score and check-in finds the nickname, and also "Blue-7", "blue 7" and "7".
+   - Expected: staff see only the nickname, "Lions" (with "Blue-7" shown as a separate small detail next to the packet number on check-in). Searching on Score and check-in finds the nickname, and also "Blue-7", "blue 7" and "7".
    - Result: PASS / FAIL
 6. On `/host`, turn the "Nicknames" switch off, then on.
    - Expected: it is on by default. When off, every page hides nicknames at once and teams look as before.
