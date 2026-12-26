@@ -514,3 +514,183 @@ body:has(.emoji-screen) {
 .emoji-choice-text {
   text-align: left;
 }
+
+/* ===== T74 (#188): emoji host controls in the redesign look. Tokens only. Host page only (.emoji-host). ===== */
+.emoji-host h1,
+.emoji-host h2,
+.emoji-host h3 {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.emoji-host .emoji-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  padding: 1rem 1.1rem 1.1rem;
+  margin: 1rem 0;
+}
+.emoji-host .emoji-card h2 {
+  margin-top: 0;
+  font-size: 1.15rem;
+}
+.emoji-host [data-testid='emoji-message'] {
+  margin: 0.75rem 0;
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-control);
+  background: var(--blue-bg);
+  color: var(--blue-fg);
+  font-weight: 600;
+}
+.emoji-host [data-testid='emoji-status'] {
+  display: inline-block;
+  padding: 0.05rem 0.6rem;
+  border-radius: 999px;
+  background: var(--grey-bg);
+  color: var(--grey-fg);
+  font-weight: 700;
+}
+.emoji-host .emoji-practice-label {
+  border-radius: 999px;
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+  font-weight: 700;
+}
+.emoji-host .emoji-options li {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  padding: 0.55rem 0.8rem;
+}
+.emoji-host .emoji-options li.emoji-correct {
+  border-color: var(--green-fg) !important;
+  background: var(--green-bg);
+  color: var(--green-fg);
+  font-weight: 700;
+}
+.emoji-host [data-testid='emoji-reveal-first'] {
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-control);
+  background: var(--red-bg);
+  color: var(--red-fg);
+  font-weight: 600;
+}
+
+/* Buttons: the main step button is the one primary button; every other button is quieter. */
+.emoji-host button {
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0.5rem 0.95rem;
+}
+.emoji-host button:disabled {
+  opacity: 0.55;
+}
+.emoji-host .emoji-buttons .emoji-main-button {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+  font-weight: 700;
+  min-height: 52px;
+  font-size: 1.15rem;
+}
+.emoji-host .emoji-buttons .emoji-main-button:disabled {
+  opacity: 0.5;
+}
+.emoji-host .emoji-buttons .emoji-main-button.emoji-all-answered {
+  background: var(--green-fg) !important;
+  border-color: var(--green-fg) !important;
+  color: var(--surface) !important;
+}
+/* Start check: "Start anyway" is the confirming action, "Wait" stays quiet. */
+.emoji-host .emoji-start-check {
+  border: 1px solid var(--red-fg);
+  border-radius: var(--radius-card);
+  background: var(--red-bg);
+  color: var(--text);
+  padding: 0.9rem 1rem;
+}
+.emoji-host .emoji-start-check h3 {
+  color: var(--red-fg);
+}
+.emoji-host .emoji-start-check .emoji-buttons button:last-child {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+  font-weight: 700;
+}
+@media (hover: hover) {
+  .emoji-host button:hover:not(:disabled) {
+    border-color: var(--text);
+    background: var(--surface-soft);
+  }
+  .emoji-host .emoji-buttons .emoji-main-button:hover:not(:disabled),
+  .emoji-host .emoji-start-check .emoji-buttons button:last-child:hover:not(:disabled) {
+    background: var(--text-soft);
+    border-color: var(--text-soft);
+  }
+}
+
+.emoji-host .emoji-answers {
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.3rem;
+}
+.emoji-host .emoji-list {
+  gap: 0.5rem;
+}
+.emoji-host .emoji-list button {
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  padding: 0.55rem 0.9rem;
+}
+.emoji-host .emoji-selected button {
+  outline: 2px solid var(--primary);
+  outline-offset: 0;
+  border-color: var(--primary);
+  background: var(--surface-soft);
+  font-weight: 700;
+}
+.emoji-host textarea {
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  padding: 0.6rem 0.75rem;
+}
+.emoji-host .emoji-errors {
+  margin: 0.6rem 0 0;
+  padding: 0.55rem 0.8rem 0.55rem 2rem;
+  border-radius: var(--radius-control);
+  background: var(--red-bg);
+  color: var(--red-fg);
+  font-weight: 600;
+}
+.emoji-host [data-testid='emoji-import-preview'] {
+  margin: 0.6rem 0 0;
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-control);
+  background: var(--green-bg);
+  color: var(--green-fg);
+  font-weight: 600;
+}
+
+/*
+ * Phones: the main button is full width on its own row, and the other buttons
+ * (practice, Wait / Start anyway) stack under it, so it is never beside another button.
+ */
+@media (max-width: 599px) {
+  .emoji-host .emoji-buttons {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.6rem;
+  }
+  .emoji-host .emoji-buttons button {
+    width: 100%;
+  }
+}

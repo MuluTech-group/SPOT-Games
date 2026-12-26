@@ -124,7 +124,7 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
               <button type="button" className="btn" disabled={busy} onClick={() => run(() => closeVerse(db, eventId))}>
                 Close without scoring
               </button>
-              <button type="button" className="btn" disabled={busy} onClick={() => setConfirming('lock')}>
+              <button type="button" className="btn btn-primary" disabled={busy} onClick={() => setConfirming('lock')}>
                 Lock and score now
               </button>
             </>
