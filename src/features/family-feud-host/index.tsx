@@ -4,7 +4,6 @@ import { useNicknames } from '../../components/useNicknames';
 import { formatTeamLabel } from '../../lib/domain/nickname';
 import { readComebackSnapshot } from './comeback';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ProjectorBrand } from '../../components/brand/ProjectorBrand';
 import { useSearchParams } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
 import { NightPlanBackLink } from '../host/NightPlanBackLink';
@@ -637,7 +636,6 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
           ) : null}
         </>
       ) : null}
-      <ProjectorBrand />
     </section>
   );
 }
