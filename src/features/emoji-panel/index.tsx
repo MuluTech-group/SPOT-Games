@@ -26,7 +26,7 @@ import {
   type EmojiGameState,
 } from '../emoji-host/emojiData';
 import { useEmojiAnswer, type EmojiAnswerState } from './useEmojiAnswer';
-import '../emoji-host/emoji-host.css';
+import './emoji-panel.css';
 
 export interface EmojiPanelProps extends GamePanelProps {
   db?: Db;
@@ -43,6 +43,11 @@ function statusText(mine: EmojiAnswerState): string {
   if (mine.choice === null) return 'You can change your answer until you submit.';
   if (mine.unsent) return 'Not sent yet. Keep this page open.';
   return mine.submitted ? 'Your answer is in.' : 'Saved. You can change it until you submit.';
+}
+
+function timerPercent(opensAt: number | null, endsAt: number | null, now: number): number {
+  if (opensAt === null || endsAt === null || endsAt <= opensAt) return 0;
+  return Math.max(0, Math.min(100, ((endsAt - now) / (endsAt - opensAt)) * 100));
 }
 
 /**
@@ -81,18 +86,30 @@ export default function EmojiPanel({ team, eventId, db = appDb }: EmojiPanelProp
   const correct = mine.choice !== null && !mine.unsent && mine.choice === question?.answer;
   const bonus = question ? teamQuestionBonus(log.value, question.id, team.id) : 0;
   const points = question ? teamQuestionPoints(log.value, question.id, team.id) - bonus : 0;
+  const pct = timerPercent(state.opensAt, state.endsAt, now);
 
   if (!game.loaded) return <p className="muted">Loading…</p>;
 
   return (
     <div className="game-panel emoji-panel" data-testid="emoji-panel" data-phase={phase}>
       <GamePointsBoxes db={db} eventId={eventId} gameId="emoji" place="phone" />
-      <h3>Emoji Bible Puzzles</h3>
-      {practice && phase !== 'closed' ? (
-        <p className="emoji-practice-label" data-testid="emoji-panel-practice"><strong>{PRACTICE_LABEL}</strong></p>
-      ) : null}
+      <div className="emoji-panel-head">
+        <div className="emoji-panel-title-wrap">
+          <h3>Emoji Bible Puzzles</h3>
+          {practice && phase !== 'closed' ? (
+            <p className="emoji-practice-label" data-testid="emoji-panel-practice">
+              <strong>{PRACTICE_LABEL}</strong>
+            </p>
+          ) : null}
+        </div>
+        {phase === 'open' && question ? (
+          <p className="emoji-panel-timer" data-testid="emoji-panel-timer">
+            {secondsLeft(state.endsAt, now)} s
+          </p>
+        ) : null}
+      </div>
 
-      {phase === 'closed' ? <p>Waiting for the next question…</p> : null}
+      {phase === 'closed' ? <p className="emoji-panel-message">Waiting for the next question…</p> : null}
 
       {phase === 'countdown' ? (
         <div className="emoji-panel-countdown" data-testid="emoji-panel-countdown">
@@ -109,27 +126,29 @@ export default function EmojiPanel({ team, eventId, db = appDb }: EmojiPanelProp
 
       {phase === 'open' && question ? (
         <>
+          <div className="emoji-panel-bar" aria-hidden="true">
+            <div className="emoji-panel-bar-fill" style={{ width: pct + '%' }} />
+          </div>
           <p className="emoji-panel-emojis" data-testid="emoji-panel-emojis">{question.emojis}</p>
-          <p className="emoji-panel-timer" data-testid="emoji-panel-timer">
-            {secondsLeft(state.endsAt, now)} s
-          </p>
           <div className="emoji-panel-choices" role="group" aria-label="Answers">
             {CHOICES.map((c) => (
               <button
                 key={c}
                 type="button"
                 className={'emoji-choice' + (mine.choice === c ? ' emoji-choice-mine' : '')}
+                data-choice={c}
                 onClick={() => mine.choose(c)}
                 disabled={mine.submitted}
                 aria-pressed={mine.choice === c}
               >
-                <strong>{c}</strong> {question.options?.[c]}
+                <span className="emoji-choice-letter">{c}</span>{' '}
+                <span className="emoji-choice-text">{question.options?.[c]}</span>
               </button>
             ))}
           </div>
           <button
             type="button"
-            className="btn-primary emoji-submit"
+            className="btn btn-primary emoji-submit"
             onClick={mine.submit}
             disabled={mine.choice === null || mine.submitted}
           >
@@ -144,10 +163,10 @@ export default function EmojiPanel({ team, eventId, db = appDb }: EmojiPanelProp
       ) : null}
 
       {phase === 'locked' ? (
-        <div data-testid="emoji-panel-locked">
+        <div className="emoji-panel-state-card" data-testid="emoji-panel-locked">
           <p role="status">Answers locked. Watch the big screen.</p>
           {mine.unsent ? (
-            <p role="alert">{NOT_SENT_IN_TIME}</p>
+            <p role="alert" className="emoji-panel-alert">{NOT_SENT_IN_TIME}</p>
           ) : mine.choice ? (
             <p className="muted">Your answer: {mine.choice}</p>
           ) : null}
@@ -155,11 +174,11 @@ export default function EmojiPanel({ team, eventId, db = appDb }: EmojiPanelProp
       ) : null}
 
       {phase === 'revealed' && question ? (
-        <div data-testid="emoji-panel-result">
+        <div className="emoji-panel-state-card" data-testid="emoji-panel-result">
           <p>
             Answer: <strong>{question.answer}</strong>. {question.answer ? question.options?.[question.answer] : null}
           </p>
-          <p role="status">
+          <p role="status" className={mine.unsent ? 'emoji-panel-alert' : correct ? 'emoji-panel-correct' : undefined}>
             {mine.unsent
               ? NOT_SENT_IN_TIME
               : mine.choice === null

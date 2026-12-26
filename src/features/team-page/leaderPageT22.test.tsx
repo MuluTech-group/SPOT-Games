@@ -45,7 +45,6 @@ function visualOrder(container: HTMLElement): string[] {
   Array.from(page.children).forEach((el, index) => {
     let name = 'other';
     if (el.classList.contains('team-banner')) name = 'banner';
-    else if (el.classList.contains('team-stats')) name = 'stats';
     else if (el.classList.contains('team-members-section')) name = 'members';
     else if (el.classList.contains('game-area')) name = 'game';
     else if (el.classList.contains('team-history-section')) name = 'history';
@@ -70,7 +69,7 @@ describe('game first while a game is open', () => {
     const db = await seededDb();
     const { container } = renderPage(db, 'AAAAAA');
     await screen.findByTestId('team-score');
-    expect(visualOrder(container)).toEqual(['banner', 'stats', 'members', 'game', 'history', 'nickname']);
+    expect(visualOrder(container)).toEqual(['banner', 'members', 'game', 'history', 'nickname']);
 
     await act(async () => {
       await db.set(base + '/games/verse/status', 'open');
@@ -90,7 +89,7 @@ describe('game first while a game is open', () => {
       await db.set(base + '/games/verse/status', 'closed');
     });
     expect(container.querySelector('.team-page')).toHaveAttribute('data-game-open', 'false');
-    expect(visualOrder(container)).toEqual(['banner', 'stats', 'members', 'game', 'history', 'nickname']);
+    expect(visualOrder(container)).toEqual(['banner', 'members', 'game', 'history', 'nickname']);
   });
 });
 
