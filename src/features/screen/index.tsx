@@ -52,7 +52,7 @@ function WelcomeScreen({ db, eventId }: { db: Db; eventId: string }) {
   const eventName = typeof settings.value?.name === 'string' ? settings.value.name : '';
   return (
     <section className="screen-welcome" data-testid="screen-welcome">
-      <BrandLogo tone="dark" className="brand-logo-welcome" />
+      <BrandLogo tone="auto" className="brand-logo-welcome" />
       <h1 className="screen-welcome-title">SPOT Games</h1>
       {eventName ? (
         <p className="screen-welcome-event" data-testid="screen-welcome-event">
