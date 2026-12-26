@@ -111,61 +111,138 @@
   gap: 0.45rem;
 }
 
-.winners-preview {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  gap: 0.5rem;
-}
-
-.winners-preview-item {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.45rem 0.55rem;
-  padding: 0.65rem 0.85rem;
+/* Shared winners table (used in /host/winners preview and /winners top 10). */
+.winners-table-wrap {
+  border: 1px solid var(--line);
   border-radius: var(--radius-control);
-  background: var(--surface-soft);
-  color: var(--text);
-  font-weight: 600;
-}
-
-.winners-preview-rank-1 {
-  background: var(--gold-bg);
-}
-
-.winners-preview-rank-2 {
-  background: var(--silver-bg);
-}
-
-.winners-preview-rank-3 {
-  background: var(--bronze-bg);
-}
-
-.winners-preview-place {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-weight: 700;
-}
-
-.winners-preview-team {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
+  background: var(--surface);
+  overflow: hidden;
   min-width: 0;
 }
 
-.winners-preview-sep {
-  color: var(--text-muted);
+.winners-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  color: var(--text);
 }
 
-.winners-preview-points {
-  margin-left: auto;
+.winners-table .winners-col-place {
+  width: 4.8em;
+}
+
+.winners-table .winners-col-points {
+  width: 5em;
+}
+
+.winners-table th {
+  background: var(--surface-soft);
+  color: var(--text-muted);
+  font-size: 0.82em;
+  font-weight: 700;
+  padding: 0.55em 0.7em;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.winners-table th.winners-col-num {
+  text-align: right;
+}
+
+.winners-table th.winners-col-name-head {
+  text-align: left;
+}
+
+.winners-table td {
+  padding: 0.65em 0.7em;
+  vertical-align: middle;
+  color: var(--text);
+}
+
+.winners-table tbody tr {
+  background: var(--surface);
+}
+
+.winners-table tbody tr + tr td {
+  border-top: 1px solid var(--line);
+}
+
+.winners-table tbody tr[data-rank='1'] {
+  background: var(--gold-bg);
+}
+
+.winners-table tbody tr[data-rank='2'] {
+  background: var(--silver-bg);
+}
+
+.winners-table tbody tr[data-rank='3'] {
+  background: var(--bronze-bg);
+}
+
+.winners-table-place {
+  text-align: right;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.winners-table-place-inner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.3em;
+}
+
+.winners-table-place .winners-crown {
+  width: 0.95em;
+  height: 0.95em;
+}
+
+.winners-table-name {
+  text-align: left;
+  font-weight: 700;
+  overflow: hidden;
+}
+
+.winners-table-team {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.winners-table-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.winners-table-points {
+  text-align: right;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.winners-preview {
+  font-size: 0.95rem;
+}
+
+@media (max-width: 420px) {
+  .winners-preview th,
+  .winners-preview td {
+    padding-inline: 0.5rem;
+  }
+
+  .winners-preview .winners-col-place {
+    width: 4.1rem;
+  }
+
+  .winners-preview .winners-col-points {
+    width: 4.3rem;
+  }
 }
 
 .winners-changed {
@@ -451,8 +528,7 @@ body:has(.winners-screen) {
   font-size: clamp(1.3rem, 6.2vh, 4.8rem);
 }
 
-.winners-team-text,
-.winners-top10-name {
+.winners-team-text {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -537,12 +613,16 @@ body:has(.winners-screen) {
   display: none;
 }
 
-/* Top 10: two columns, ranks 1-5 left, 6-10 right. */
+/* Top 10: Place / Name / Points table sized to fit 1280x720 and 1920x1080 without scrolling. */
 .winners-top10-wrap {
   flex: 1 1 auto;
   min-height: 0;
+  width: 100%;
+  max-width: min(1160px, 100%);
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
+  justify-content: center;
 }
 
 .winners-top10-title {
@@ -551,11 +631,11 @@ body:has(.winners-screen) {
   align-items: center;
   justify-content: center;
   gap: 0.35em;
-  font-size: clamp(1.6rem, 5.8vh, 4.4rem);
+  font-size: clamp(1.35rem, 4.4vh, 3.4rem);
   font-weight: 800;
   letter-spacing: -0.025em;
   line-height: 1.1;
-  margin: 0 0 clamp(10px, 2vh, 24px);
+  margin: 0 0 clamp(8px, 1.5vh, 20px);
   color: var(--text);
 }
 
@@ -566,69 +646,31 @@ body:has(.winners-screen) {
   flex: none;
 }
 
-.winners-top10 {
-  flex: 1 1 auto;
+.winners-top10-table-wrap {
+  flex: 0 1 auto;
   min-height: 0;
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(5, minmax(0, 1fr));
-  grid-auto-flow: column;
-  gap: clamp(8px, 1.3vh, 16px) clamp(14px, 2vw, 28px);
-  font-size: clamp(0.95rem, 3.6vh, 2.7rem);
-}
-
-.winners-top10 li {
-  min-height: 0;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: 2.6em auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: clamp(8px, 0.9vw, 16px);
-  text-align: left;
-  padding: 0.35vh clamp(12px, 1.4vw, 22px);
   border-radius: var(--radius-card);
-  background: var(--surface);
-  border: 1px solid var(--line);
   box-shadow: var(--shadow-card);
-  color: var(--text);
-  overflow: hidden;
 }
 
-.winners-top10 li[data-rank='1'],
-.winners-top10 li[data-rank='2'],
-.winners-top10 li[data-rank='3'] {
-  background: var(--row-top);
+.winners-top10 {
+  font-size: clamp(0.95rem, 2.7vh, 2.15rem);
 }
 
-.winners-top10-rank {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 0.25em;
-  font-variant-numeric: tabular-nums;
+.winners-top10 th {
+  padding: clamp(6px, 0.85vh, 14px) clamp(10px, 1.4vw, 24px);
 }
 
-.winners-top10-rank strong {
-  font-weight: 800;
+.winners-top10 td {
+  padding: clamp(5px, 0.85vh, 14px) clamp(10px, 1.4vw, 24px);
 }
 
-.winners-top10-rank .winners-crown {
-  width: 0.9em;
-  height: 0.9em;
+.winners-top10 .winners-col-place {
+  width: 5.2em;
 }
 
-.winners-top10-name {
-  font-weight: 700;
-  color: var(--text);
-}
-
-.winners-top10-points {
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
+.winners-top10 .winners-col-points {
+  width: 5.4em;
 }
 
 .winners-confetti {
@@ -690,9 +732,5 @@ body:has(.winners-screen) {
   .winners-team-members {
     -webkit-line-clamp: 1;
     line-clamp: 1;
-  }
-  .winners-top10 {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: repeat(10, minmax(0, 1fr));
   }
 }

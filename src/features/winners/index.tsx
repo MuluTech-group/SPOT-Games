@@ -55,6 +55,77 @@ function useLiveResults(db: Db, eventId: string): WinnerTeam[] {
   return buildResults(teams, guests, log, settings?.teamColors);
 }
 
+function WinnersTable({
+  teams,
+  nicknames,
+  staff = false,
+  className,
+  wrapClassName,
+  testId,
+}: {
+  teams: WinnerTeam[];
+  nicknames: ReturnType<typeof useNicknames>;
+  staff?: boolean;
+  className?: string;
+  wrapClassName?: string;
+  testId: string;
+}) {
+  return (
+    <div className={'winners-table-wrap' + (wrapClassName ? ' ' + wrapClassName : '')}>
+      <table className={'winners-table' + (className ? ' ' + className : '')} data-testid={testId}>
+        <colgroup>
+          <col className="winners-col-place" />
+          <col className="winners-col-name" />
+          <col className="winners-col-points" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col" className="winners-col-num">
+              Place
+            </th>
+            <th scope="col" className="winners-col-name-head">
+              Name
+            </th>
+            <th scope="col" className="winners-col-num">
+              Points
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {teams.map((t) => (
+            <tr key={t.teamId} data-rank={t.rank}>
+              <td className="winners-table-place">
+                <span className="winners-table-place-inner">
+                  {t.rank <= 3 ? (
+                    <Icon name="crown" filled className={'winners-crown winners-crown-' + t.rank} />
+                  ) : null}
+                  <span>{t.rank}</span>
+                </span>
+              </td>
+              <td className="winners-table-name">
+                <span
+                  className="winners-table-team"
+                  title={formatTeamLabel(t, nicknames.of(t.teamId), { on: nicknames.on, staff })}
+                >
+                  <span
+                    className="winners-swatch"
+                    style={{ backgroundColor: t.colorHex || undefined }}
+                    aria-hidden="true"
+                  />
+                  <span className="winners-table-name-text">
+                    <TeamLabel team={t} nickname={nicknames.of(t.teamId)} on={nicknames.on} staff={staff} />
+                  </span>
+                </span>
+              </td>
+              <td className="winners-table-points">{t.points}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** Winners host controls (/host/winners), behind the staff PIN. */
 export default function WinnersHostPage({ db = appDb, eventId = EVENT_ID }: PageProps) {
   return (
@@ -64,7 +135,7 @@ export default function WinnersHostPage({ db = appDb, eventId = EVENT_ID }: Page
   );
 }
 
-function WinnersHost({ db, eventId }: { db: Db; eventId: string }) {
+export function WinnersHost({ db = appDb, eventId = EVENT_ID }: PageProps) {
   const live = useLiveResults(db, eventId);
   const hostNicknames = useNicknames(db, eventId);
   const frozen = normalizeFrozen(useValue<Partial<FrozenResults>>(db, winnersFrozenPath(eventId)));
@@ -115,29 +186,17 @@ function WinnersHost({ db, eventId }: { db: Db; eventId: string }) {
           <Icon name="crown" size={20} filled className="winners-crown winners-crown-1" />
           Preview: top 3 {started ? '(frozen)' : '(live)'}
         </h2>
-        {preview.length === 0 ? <p className="muted">No scores yet.</p> : null}
-        <ol className="winners-preview" data-testid="winners-preview">
-          {preview.map((t) => (
-            <li key={t.teamId} className={'winners-preview-item winners-preview-rank-' + t.rank}>
-              <span className="winners-preview-place">
-                <Icon name="crown" size={18} filled className={'winners-crown winners-crown-' + t.rank} />
-                <span>{placeName(t.rank)}:</span>
-              </span>
-              <span className="winners-preview-team">
-                <span
-                  className="winners-swatch"
-                  style={{ backgroundColor: t.colorHex || undefined }}
-                  aria-hidden="true"
-                />
-                <TeamLabel team={t} nickname={hostNicknames.of(t.teamId)} on={hostNicknames.on} staff />
-              </span>
-              <span className="winners-preview-sep" aria-hidden="true">
-                ·
-              </span>
-              <span className="winners-preview-points">{t.points} pt</span>
-            </li>
-          ))}
-        </ol>
+        {preview.length === 0 ? (
+          <p className="muted">No scores yet.</p>
+        ) : (
+          <WinnersTable
+            teams={preview}
+            nicknames={hostNicknames}
+            staff
+            className="winners-preview"
+            testId="winners-preview"
+          />
+        )}
       </section>
 
       {changed ? (
@@ -291,30 +350,13 @@ export function WinnersScreen({ db = appDb, eventId = EVENT_ID }: PageProps) {
             <Icon name="trophy" className="winners-top10-icon" />
             Top 10
           </h1>
-          <ol className="winners-top10" data-testid="winners-top10">
-            {top10.map((t) => (
-              <li key={t.teamId} data-rank={t.rank}>
-                <span className="winners-top10-rank">
-                  {t.rank <= 3 ? (
-                    <Icon name="crown" filled className={'winners-crown winners-crown-' + t.rank} />
-                  ) : null}
-                  <strong>{t.rank}</strong>
-                </span>
-                <span
-                  className="winners-swatch"
-                  style={{ backgroundColor: t.colorHex || undefined }}
-                  aria-hidden="true"
-                />
-                <span
-                  className="winners-top10-name"
-                  title={formatTeamLabel(t, nicknames.of(t.teamId), { on: nicknames.on })}
-                >
-                  <TeamLabel team={t} nickname={nicknames.of(t.teamId)} on={nicknames.on} />
-                </span>
-                <span className="winners-top10-points">{t.points}</span>
-              </li>
-            ))}
-          </ol>
+          <WinnersTable
+            teams={top10}
+            nicknames={nicknames}
+            className="winners-top10"
+            wrapClassName="winners-top10-table-wrap"
+            testId="winners-top10"
+          />
         </div>
       ) : null}
       {!top10 && ordered.length > 0 ? (
