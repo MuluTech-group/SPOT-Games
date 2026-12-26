@@ -600,6 +600,13 @@ body:has(.feud-screen) {
   border-style: solid;
   border-color: var(--line);
   background: var(--surface);
+  grid-template-rows: auto auto;
+  align-content: center;
+  align-content: safe center;
+  row-gap: 0.15em;
+}
+.feud-screen-board li[data-shown='true'] .feud-slot-text {
+  align-self: center;
 }
 .feud-screen-board li[data-shown='true'] > strong {
   background: var(--blue-bg);
