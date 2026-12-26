@@ -468,6 +468,61 @@ async function run() {
   await expectWrite('first team claims a free nickname index key', anon, e + '/nicknameIndex/wolves', 't4', true);
   await expectWrite('second team cannot claim the same nickname index key', anon, e + '/nicknameIndex/wolves', 't5', false);
 
+  await bonusRules(anon, client(STAFF));
+}
+
+/** The bonus round (#208): who may answer, how often and until when. All data is made up. */
+async function bonusRules(anon, staff) {
+  const e = 'events/' + EVENT;
+  const now = Date.now();
+  const question = { question: 'Fake question', choices: { A: 'a', B: 'b', C: 'c', D: 'd' } };
+  const game = (patch) =>
+    adminSet(e + '/games/bonus', {
+      status: 'running', roundId: 'r1', teamIds: { t1: true, t2: true }, opensAt: now - 10000, endsAt: now + 50000,
+      questions: [question, question, question, question, question], ...patch,
+    });
+  const answers = e + '/submissions/bonus/r1';
+  const tap = (at = now - 100) => ({ choice: 'A', at });
+  await adminSet(e + '/content/bonus', { questions: [{ id: 'q1', answer: 'A' }], rounds: { r1: { key: ['A'], groups: [{ place: 1 }] } } });
+  await game({});
+
+  await expectRead('phone cannot read the bonus answers and places', anon, e + '/content/bonus', false);
+  await expectRead('phone cannot read the tied places of a round', anon, e + '/content/bonus/rounds/r1/groups', false);
+  await expectRead('phone reads games/bonus', anon, e + '/games/bonus', true);
+  await expectWrite('phone cannot write games/bonus', anon, e + '/games/bonus/scores/teams/t1/score', 99, false);
+  await expectWrite('phone cannot change the bonus questions', anon, e + '/content/bonus/questions/0/answer', 'B', false);
+
+  await expectWrite('team in the round answers', anon, answers + '/t1/0', tap(), true);
+  await expectWrite('second answer to the same question is refused', anon, answers + '/t1/0', { choice: 'B', at: now }, false);
+  await expectWrite('an answer cannot be removed', anon, answers + '/t1/0', null, false);
+  await expectWrite('several answers at once are refused', anon, answers + '/t1', { 1: tap(), 2: tap() }, false);
+  await expectWrite('team outside the round is refused', anon, answers + '/t4/0', tap(), false);
+  await expectWrite('answer of an old round is refused', anon, e + '/submissions/bonus/r0/t1/1', tap(), false);
+  await expectWrite('question that does not exist is refused', anon, answers + '/t1/9', tap(), false);
+  await expectWrite('choice E is refused', anon, answers + '/t1/1', { choice: 'E', at: now }, false);
+  await expectWrite('extra data in an answer is refused', anon, answers + '/t1/1', { ...tap(), right: true }, false);
+  await expectWrite('tap from before the start is refused', anon, answers + '/t1/1', tap(now - 20000), false);
+  await expectWrite('tap in the future is refused', anon, answers + '/t1/1', tap(now + 30000), false);
+  await expectRead('team reads its own answers', anon, answers + '/t1', true);
+  await expectRead('phone cannot read the answers of the round', anon, answers, false);
+  await expectRead('staff reads the answers of the round', staff, answers, true);
+
+  const late = Date.now();
+  await game({ opensAt: late - 63000, endsAt: late - 3000 });
+  await expectWrite('answer tapped in time that arrives 3 s late counts', anon, answers + '/t2/0', tap(late - 5000), true);
+  await expectWrite('answer tapped after 0:00 is refused', anon, answers + '/t2/1', tap(late - 1000), false);
+  await game({ opensAt: late - 70000, endsAt: late - 10000 });
+  await expectWrite('answer that arrives 10 s late is refused', anon, answers + '/t2/2', tap(late - 12000), false);
+  await game({ status: 'done' });
+  await expectWrite('answer after the result is refused', anon, answers + '/t2/3', tap(), false);
+
+  const ready = e + '/submissions/bonusReady/r1';
+  await expectWrite('ready is refused when the round is not offered', anon, ready + '/t1', Date.now(), false);
+  await game({ status: 'offered' });
+  await expectWrite('answer before the start is refused', anon, answers + '/t2/3', tap(), false);
+  await expectWrite('tied team taps ready', anon, ready + '/t1', Date.now(), true);
+  await expectWrite('team that is not tied cannot tap ready', anon, ready + '/t4', Date.now(), false);
+  await expectWrite('staff may write any answer', staff, answers + '/t2/3', tap(), true);
 }
 
 async function main() {

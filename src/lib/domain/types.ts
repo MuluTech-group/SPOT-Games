@@ -64,6 +64,8 @@ export interface Settings {
   speedBonus?: number[];
   /** Points by the place in which a team filled up. */
   earlyArrival?: EarlyArrivalPoints;
+  /** Bonus round: points for a right answer, and points taken off for a wrong one. Default 3 and 1. */
+  bonusPoints?: { right: number; wrong: number };
 }
 
 /** /events/{eventId}/teams/{teamId} */
