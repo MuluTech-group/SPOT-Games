@@ -614,16 +614,93 @@ html {
   }
 }
 
-/* Compact desktop range (800px..1080px): keep links, badge and reserved slot on one row. */
-@media (min-width: 800px) and (max-width: 1080px) {
+/* Desktop (>= 800px): the brand, nav and badge never shrink, and if the row is ever too narrow
+   the overflow goes to the right instead of pushing .app-nav left over .app-header-brand. */
+@media (min-width: 800px) {
+  .app-header-brand.app-brand-link {
+    flex-shrink: 0;
+  }
+
+  .app-header-right {
+    justify-content: safe flex-end;
+  }
+
+  .app-nav,
+  .app-nav-list,
+  .app-header .connection-badge {
+    flex-shrink: 0;
+  }
+}
+
+/* Compact desktop range (800px..1120px): logo, "SPOT Games", the 6 staff links, the badge
+   (short "Offline" label) and the 44px reserved slot fit on one row without overlapping. */
+@media (min-width: 800px) and (max-width: 1120px) {
   .app-header {
-    padding: 0 0.75rem;
+    padding: 0 0.5rem;
     gap: 0.4rem;
   }
+
+  .app-header-brand.app-brand-link {
+    gap: 0.5rem;
+  }
+
+  .app-header .brand-logo-header {
+    height: 1.9rem;
+  }
+
+  .app-header .app-title {
+    font-size: 1rem;
+    padding-left: 0.5rem;
+    white-space: nowrap;
+  }
+
+  .app-header-right {
+    gap: 0.35rem;
+    padding-right: calc(44px + 0.35rem);
+  }
+
+  .app-nav-list {
+    gap: 0.1rem;
+  }
+
   .app-nav-link {
+    padding: 0 0.22rem;
+    gap: 0.22rem;
+    font-size: 0.8rem;
+  }
+
+  .app-nav-link .icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .app-header .connection-badge {
+    position: relative;
     padding: 0 0.55rem;
+    font-size: 0.8rem;
     gap: 0.3rem;
-    font-size: 0.88rem;
+  }
+}
+
+/* 800px..1239px: the full "Offline - changes will sync" text does not fit beside the staff links
+   until about 1220px, so show the short "Offline" label (the full text stays for screen readers). */
+@media (min-width: 800px) and (max-width: 1239px) {
+  .app-header .connection-badge .connection-label-full {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .app-header .connection-badge .connection-label-short {
+    display: inline;
+  }
+
+  .app-header .connection-badge {
+    position: relative;
   }
 }
 
