@@ -20,9 +20,11 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  border: 2px solid var(--color-emerald-dark, #1f6f4a);
+  /* #198: theme tokens, so the boxes follow light and dark on the phone and the big screen. */
+  border: 2px solid var(--line-control);
   border-radius: 0.5em;
-  background: #fff;
+  background: var(--surface);
+  color: var(--text);
   padding: 0.15em 0.7em;
   min-width: 0;
 }
