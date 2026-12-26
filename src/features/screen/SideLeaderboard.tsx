@@ -245,7 +245,7 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
                 ) : null}
                 <span className="side-board-team-cell" data-testid="side-board-team-cell" data-color={row.colorId}>
                   <TeamColorSquare colorHex={row.colorHex} colorId={row.colorId} />
-                  <SideTeamName name={row.name} nickname={nicknames.of(row.teamId)} on={nicknames.on} />
+                  <SideTeamName name={row.name} teamNumber={row.teamNumber} nickname={nicknames.of(row.teamId)} on={nicknames.on} />
                   {ranked && delta ? (
                     <span className="board-delta" data-testid="side-board-delta">
                       {formatDelta(delta)}
@@ -280,12 +280,22 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
 }
 
 /**
- * Team name in the side leaderboard (#148, #154). The number and color are in their own
- * span that never shrinks, so they are never cut with "...". A nickname (which replaces
- * the color on the big screen) is in a second span that may end with "...".
+ * Team name in the side leaderboard (#148, #154, #200). Guests see only the nickname when the
+ * team has one, otherwise the short name "Red-1". The short name is in its own span that never
+ * shrinks. A nickname is in a span that may end with "..." when it is long.
  */
-function SideTeamName({ name, nickname, on }: { name: string; nickname: string | null; on: boolean }) {
-  const parts = teamLabelParts({ name }, nickname, { on });
+function SideTeamName({
+  name,
+  teamNumber,
+  nickname,
+  on,
+}: {
+  name: string;
+  teamNumber?: number;
+  nickname: string | null;
+  on: boolean;
+}) {
+  const parts = teamLabelParts({ name, teamNumber }, nickname, { on });
   if (!parts.nickname) {
     return (
       <span className="board-team side-board-team">
@@ -293,11 +303,9 @@ function SideTeamName({ name, nickname, on }: { name: string; nickname: string |
       </span>
     );
   }
-  const prefix = /^Team \d+(?=\s|$)/.exec(name)?.[0] ?? '';
   return (
     <span className="board-team side-board-team">
-      {prefix ? <span className="side-board-team-base">{prefix}</span> : null}
-      <span className="side-board-team-nick">{(prefix ? ' ' : '') + parts.nickname}</span>
+      <span className="side-board-team-nick">{parts.base}</span>
     </span>
   );
 }

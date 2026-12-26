@@ -1,5 +1,5 @@
 import type { Db } from '../../lib/db/types';
-import { compareTeamNames } from '../../lib/domain/teams';
+import { compareTeamNames, displayTeamName } from '../../lib/domain/teams';
 import { eventPath } from '../../lib/db/event';
 import { computeTotals, undoScore } from '../../lib/domain/score';
 import { effectiveLeaderId, type LeadershipMap } from '../../lib/domain/leadership';
@@ -296,7 +296,7 @@ export const TEAMS_CSV_HEADER = ['team', 'member names', 'leader', 'team number'
 /** teams.csv: team, member names (separated by "; "), leader. */
 export function buildTeamsCsv(rows: readonly TeamRow[]): string {
   return toCsv([TEAMS_CSV_HEADER, ...rows.map((r) => [
-      r.name,
+      displayTeamName(r),
       r.members.join('; '),
       r.leaderName,
       r.teamNumber || '',
@@ -334,7 +334,7 @@ export function buildScoresCsv(log: ScoreLogMap, teams: TeamMap): string {
   const rows = items.map(({ id, entry }) => [
     id,
     isoTime(entry.at),
-    teams?.[entry.teamId]?.name ?? entry.teamId ?? '',
+    teams?.[entry.teamId] ? displayTeamName(teams[entry.teamId]) : entry.teamId ?? '',
     Number(entry.points) || 0,
     entry.categoryId ?? '',
     entry.activityId ?? '',

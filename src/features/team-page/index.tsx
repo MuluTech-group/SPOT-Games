@@ -7,6 +7,7 @@ import { LoadingMessage } from '../../components/LoadingMessage';
 import GameArea from './GameArea';
 import NicknameCard from './NicknameCard';
 import TeamLabel from '../../components/TeamLabel';
+import { displayTeamName } from '../../lib/domain/teams';
 import { useNicknames } from '../../components/useNicknames';
 import PassLeadership from './PassLeadership';
 import { useTeamLeadershipState } from './useTeamLeadership';
@@ -164,7 +165,13 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
             </h1>
             <p className="team-color-name">
               {[
-                typeof team.teamNumber === 'number' ? 'Team number ' + team.teamNumber : null,
+                // With a nickname the big name is only the nickname, so the short name "Red-1"
+                // shows once here, and the leader can tell staff which team they are (#200).
+                nicknames.on && nicknames.of(team.id)
+                  ? displayTeamName(team)
+                  : typeof team.teamNumber === 'number'
+                    ? 'Team number ' + team.teamNumber
+                    : null,
                 typeof team.packetNumber === 'number' ? 'Packet ' + team.packetNumber : null,
                 color?.name,
               ]

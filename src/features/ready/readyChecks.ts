@@ -2,6 +2,7 @@ import type { Db } from '../../lib/db/types';
 import { eventPath } from '../../lib/db/event';
 import { effectiveLeaderId, type LeadershipMap } from '../../lib/domain/leadership';
 import type { Settings, TeamColor, TimerSetting } from '../../lib/domain/types';
+import { displayTeamName } from '../../lib/domain/teams';
 import { toArray } from '../auth/settingsStore';
 import { CHOICES } from '../emoji-host/emojiData';
 import { feudRankPointsPath, readRankPoints, readStoredQuestions } from '../family-feud-host/feudData';
@@ -463,7 +464,10 @@ export function checkPackets(snapshot: ReadySnapshot): ReadyCheck {
     return typeof p !== 'number' || !Number.isInteger(p) || p < 1;
   });
   if (missing.length > 0) {
-    const names = missing.map((id) => snapshot.teams?.[id]?.name ?? id).join(', ');
+    const names = missing.map((id) => {
+      const t = snapshot.teams?.[id];
+      return t ? displayTeamName(t) : id;
+    }).join(', ');
     return {
       ...base,
       level: 'red',

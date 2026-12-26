@@ -284,8 +284,8 @@ describe('T60 full leaderboard columns', () => {
   it('shows per-game columns including speed bonuses and hides Other when unused', async () => {
     const db = createMemoryDb();
     await db.set(base + '/teams', {
-      a: team('Team 1 Red', 'red'),
-      b: team('Team 2 Yellow', 'yellow'),
+      a: team('Red-1', 'red'),
+      b: team('Yellow-2', 'yellow'),
     });
     await db.set(base + '/settings/teamColors', DEFAULT_TEAM_COLORS);
     await db.set(base + '/scoreLog', {
@@ -313,7 +313,7 @@ describe('T60 full leaderboard columns', () => {
     expect(screen.getByRole('columnheader', { name: 'Total' })).toBeInTheDocument();
     expect(screen.queryByTestId('board-th-other')).not.toBeInTheDocument();
 
-    // Team 1 Red row: 5 + 10 + (3+2) + (12+1) = 33
+    // Red-1 row: 5 + 10 + (3+2) + (12+1) = 33
     const rowA = rows[0];
     expect(within(rowA).getByTestId('board-col-early-arrival')).toHaveTextContent('5');
     expect(within(rowA).getByTestId('board-col-verse')).toHaveTextContent('10');
@@ -326,8 +326,8 @@ describe('T60 full leaderboard columns', () => {
   it('shows the Other column only when one of the shown teams has Other points', async () => {
     const db = createMemoryDb();
     await db.set(base + '/teams', {
-      a: team('Team 1 Red', 'red'),
-      b: team('Team 2 Blue', 'blue'),
+      a: team('Red-1', 'red'),
+      b: team('Blue-2', 'blue'),
     });
     await db.set(base + '/settings/teamColors', DEFAULT_TEAM_COLORS);
     await db.set(base + '/scoreLog', {
@@ -335,13 +335,13 @@ describe('T60 full leaderboard columns', () => {
       s2: { ...entry('b', 4, 2000), activityId: 'manual', categoryId: 'bonus', reason: 'Tiebreaker bonus' },
     });
 
-    // With ?top=1, only Team 1 Red is shown (0 other points) -> Other column is hidden
+    // With ?top=1, only Red-1 is shown (0 other points) -> Other column is hidden
     const first = renderBoard(db, '?top=1');
     await within(first.container).findAllByTestId('board-row');
     expect(within(first.container).queryByTestId('board-th-other')).not.toBeInTheDocument();
     first.unmount();
 
-    // With default top 10, Team 2 Blue is shown (4 other points) -> Other column appears
+    // With default top 10, Blue-2 is shown (4 other points) -> Other column appears
     renderBoard(db);
     const rows = await screen.findAllByTestId('board-row');
     expect(screen.getByTestId('board-th-other')).toHaveTextContent('Other');

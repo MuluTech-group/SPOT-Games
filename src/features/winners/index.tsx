@@ -58,14 +58,12 @@ function useLiveResults(db: Db, eventId: string): WinnerTeam[] {
 function WinnersTable({
   teams,
   nicknames,
-  staff = false,
   className,
   wrapClassName,
   testId,
 }: {
   teams: WinnerTeam[];
   nicknames: ReturnType<typeof useNicknames>;
-  staff?: boolean;
   className?: string;
   wrapClassName?: string;
   testId: string;
@@ -105,7 +103,7 @@ function WinnersTable({
               <td className="winners-table-name">
                 <span
                   className="winners-table-team"
-                  title={formatTeamLabel(t, nicknames.of(t.teamId), { on: nicknames.on, staff })}
+                  title={formatTeamLabel(t, nicknames.of(t.teamId), { on: nicknames.on })}
                 >
                   <span
                     className="winners-swatch"
@@ -113,7 +111,7 @@ function WinnersTable({
                     aria-hidden="true"
                   />
                   <span className="winners-table-name-text">
-                    <TeamLabel team={t} nickname={nicknames.of(t.teamId)} on={nicknames.on} staff={staff} />
+                    <TeamLabel team={t} nickname={nicknames.of(t.teamId)} on={nicknames.on} />
                   </span>
                 </span>
               </td>
@@ -192,7 +190,6 @@ export function WinnersHost({ db = appDb, eventId = EVENT_ID }: PageProps) {
           <WinnersTable
             teams={preview}
             nicknames={hostNicknames}
-            staff
             className="winners-preview"
             testId="winners-preview"
           />
