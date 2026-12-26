@@ -654,7 +654,7 @@ body:has(.winners-screen) {
 }
 
 .winners-top10 {
-  font-size: clamp(0.95rem, 2.7vh, 2.15rem);
+  font-size: clamp(0.95rem, min(2.7vh, 3.2vw), 2.15rem);
 }
 
 .winners-top10 th {
@@ -732,5 +732,18 @@ body:has(.winners-screen) {
   .winners-team-members {
     -webkit-line-clamp: 1;
     line-clamp: 1;
+  }
+  .winners-top10 {
+    font-size: 0.95rem;
+  }
+  .winners-top10 th,
+  .winners-top10 td {
+    padding-inline: 0.5rem;
+  }
+  .winners-top10 .winners-col-place {
+    width: 4.1rem;
+  }
+  .winners-top10 .winners-col-points {
+    width: 4.3rem;
   }
 }

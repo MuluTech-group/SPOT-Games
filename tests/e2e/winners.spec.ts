@@ -96,5 +96,32 @@ test('scores hidden, then winners revealed', async ({ browser, eventId }) => {
   await expect.poll(step).toBe('top10');
   await expect(winners.getByTestId('winners-top10')).toBeVisible();
   await expect(winners.getByTestId('winners-top10').locator('tbody tr')).toHaveCount(3);
+
+  // At 360px phone width, Top 10 team names remain readable on one line without truncating short names.
+  const winnersPhone = await openDevice(browser, eventId, '/winners', { width: 360, height: 740, errors });
+  await expect(winnersPhone.getByTestId('winners-top10')).toBeVisible();
+  const phoneCheck = await winnersPhone.evaluate(() => {
+    const docOverflow = document.documentElement.scrollWidth > document.documentElement.clientWidth;
+    const names = Array.from(document.querySelectorAll<HTMLElement>('.winners-top10 .winners-table-name-text')).map((el) => ({
+      text: el.textContent?.trim() ?? '',
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+      height: el.getBoundingClientRect().height,
+    }));
+    const cells = Array.from(document.querySelectorAll<HTMLElement>('.winners-top10 .winners-table-place, .winners-top10 .winners-table-points')).map((el) => ({
+      text: el.textContent?.trim() ?? '',
+      overflow: el.scrollWidth > el.clientWidth + 1,
+    }));
+    return { docOverflow, names, cells };
+  });
+  expect(phoneCheck.docOverflow).toBe(false);
+  expect(phoneCheck.names.length).toBe(3);
+  for (const n of phoneCheck.names) {
+    expect(n.scrollWidth).toBeLessThanOrEqual(n.clientWidth + 1);
+  }
+  for (const c of phoneCheck.cells) {
+    expect(c.overflow).toBe(false);
+  }
+
   expect(errors).toEqual([]);
 });
