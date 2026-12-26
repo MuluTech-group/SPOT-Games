@@ -1,28 +1,83 @@
-/* Rehearsal mode (mobile first, 360px). */
+/* Rehearsal mode (T73 redesign, mobile first, 360px). Tokens only: see src/styles/tokens.css.
+   The whole page sits in a dashed amber frame with a striped band, so it never looks like the real event pages. */
 .rehearsal-page {
   max-width: 100%;
   overflow-x: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.85rem;
+  padding: 1rem;
+  border: 3px dashed var(--amber-fg);
+  border-radius: var(--radius-panel);
+  background-color: var(--bg);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    var(--amber-bg) 0 14px,
+    transparent 14px 28px
+  );
+  background-repeat: no-repeat;
+  background-size: 100% 14px;
+  background-position: top left;
+  padding-top: 1.75rem;
+}
+
+.rehearsal-page > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.rehearsal-page h1 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.rehearsal-page h1 .icon {
+  color: var(--amber-fg);
+}
+
+.rehearsal-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.6rem 0.9rem;
+  border-radius: var(--radius-control);
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+  border: 1px solid var(--amber-fg);
+  font-weight: 700;
 }
 
 .rehearsal-card {
-  background: #fff;
-  border: 1px solid #e6dcc3;
-  border-radius: 10px;
-  padding: 0.75rem 1rem 1rem;
-  margin-bottom: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  padding: 1rem 1.1rem 1.1rem;
   display: grid;
-  gap: 0.5rem;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
 }
 
 .rehearsal-card h2 {
-  margin: 0.25rem 0;
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--text);
 }
 
 .rehearsal-page input[type='number'] {
   font: inherit;
-  padding: 0.5rem 0.6rem;
-  border: 1px solid #b8ad92;
-  border-radius: 8px;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
   width: 100%;
   max-width: 8rem;
   min-width: 0;
@@ -31,6 +86,7 @@
 
 .rehearsal-page label {
   font-weight: 600;
+  color: var(--text);
 }
 
 .rehearsal-page .btn {
@@ -60,9 +116,14 @@
 
 .rehearsal-live li {
   overflow-wrap: anywhere;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  font-variant-numeric: tabular-nums;
 }
 
 .rehearsal-error {
-  color: var(--color-crimson);
+  color: var(--red-fg);
   font-weight: 600;
 }
