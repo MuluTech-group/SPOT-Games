@@ -42,6 +42,7 @@ import {
 import { NightPlanCard } from './NightPlanCard';
 import { NicknameControls } from './NicknameControls';
 import TeamLabel from '../../components/TeamLabel';
+import { Icon } from '../../components/Icon';
 import { useNicknames } from '../../components/useNicknames';
 import { formatTeamLabel } from '../../lib/domain/nickname';
 import { AutoBackupSwitch } from '../event-tools/AutoBackupSwitch';
@@ -123,10 +124,12 @@ function HostContent({
 
   return (
     <section className="page host-page" data-testid="host-page">
-      <h1>Host</h1>
-      <p><Link to="/host/ready">Ready for tonight</Link></p>
-      <p><Link to="/host/questions">Question board</Link></p>
-      <p><Link to="/host/rehearsal">Rehearsal mode</Link></p>
+      <h1 className="host-title"><Icon name="microphone" size={28} /> Host</h1>
+      <nav className="host-quick-links" aria-label="Host pages">
+        <Link to="/host/ready"><Icon name="flag" size={18} /> Ready for tonight</Link>
+        <Link to="/host/questions"><Icon name="help" size={18} /> Question board</Link>
+        <Link to="/host/rehearsal"><Icon name="clapper" size={18} /> Rehearsal mode</Link>
+      </nav>
       {error ? (
         <p role="alert" className="host-error">
           {error}
@@ -139,6 +142,21 @@ function HostContent({
       ) : null}
 
       <NightPlanCard db={db} eventId={eventId} />
+
+      <DisplayControls
+        db={db}
+        eventId={eventId}
+        hidden={display.boardHidden}
+        topN={display.boardTopN}
+        screen={display.screen}
+        sideBoard={display.sideBoard}
+        disabled={!loaded}
+        onError={setError}
+        onStatus={setStatus}
+      />
+
+      <NicknameControls db={db} eventId={eventId} teams={teams.value} />
+
       <section className="host-section" aria-labelledby="host-comeback-title">
         <h2 id="host-comeback-title">Comeback questions</h2>
         <ComebackSwitch db={db} eventId={eventId} settings={settings.value} />
@@ -207,21 +225,9 @@ function HostContent({
         </p>
       </section>
 
-      <p>
-        <Link to="/host/winners">Winners reveal</Link>
+      <p className="host-winners-link">
+        <Link to="/host/winners"><Icon name="crown" size={18} /> Winners reveal</Link>
       </p>
-
-      <DisplayControls
-        db={db}
-        eventId={eventId}
-        hidden={display.boardHidden}
-        topN={display.boardTopN}
-        screen={display.screen}
-        sideBoard={display.sideBoard}
-        disabled={!loaded}
-        onError={setError}
-        onStatus={setStatus}
-      />
 
       <GameControls db={db} eventId={eventId} gameFolders={gameFolders} disabled={!loaded} onError={setError} onStatus={setStatus} />
 
@@ -245,8 +251,6 @@ function HostContent({
           Export
         </button>
       </section>
-
-      <NicknameControls db={db} eventId={eventId} teams={teams.value} />
 
       <AutoBackupSwitch db={db} eventId={eventId} />
     </section>
