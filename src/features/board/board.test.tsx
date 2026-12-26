@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -5,8 +7,7 @@ import { createMemoryDb } from '../../lib/db/memoryDb';
 import { seedDemoEvent } from '../../lib/domain/seed';
 import type { ScoreEntry, Team } from '../../lib/domain/types';
 import BoardPage from './index';
-import { BOARD_PALETTE, DEFAULT_TOP, HIDDEN_MESSAGE, buildBoardRows, hasOtherColumn, parseBoardOptions, takeTop } from './boardData';
-import { contrastRatio, readableTextOn } from '../screen/sideBoardData';
+import { DEFAULT_TOP, HIDDEN_MESSAGE, buildBoardRows, hasOtherColumn, parseBoardOptions, takeTop } from './boardData';
 import { DEFAULT_TEAM_COLORS } from '../../lib/domain/seed';
 
 const EVENT = 'test-event';
@@ -189,7 +190,10 @@ describe('BoardPage', () => {
       { team: 'f', rank: 5, name: 'White', points: 0 },
     ]);
     const redRow = screen.getAllByTestId('board-row')[0];
-    expect(within(redRow).getByTestId('board-team-cell')).toHaveStyle({ backgroundColor: '#b91c1c', color: '#ffffff' });
+    // T68: the team color is only in the small square before the name, not on the whole team cell.
+    const redSquare = within(redRow).getByTestId('team-color-square');
+    expect(redSquare).toHaveStyle({ backgroundColor: '#b91c1c' });
+    expect(redSquare).toHaveTextContent('');
   });
 
   it('shows the event name and the connection badge in the footer', async () => {
@@ -359,35 +363,16 @@ describe('T60 full leaderboard columns', () => {
     expect(screen.queryAllByTestId('board-points')).toHaveLength(0);
   });
 
-  it('meets WCAG 4.5:1 contrast in every header, number, total, and wristband team cell', () => {
-    const pairs: [string, string, string][] = [
-      ['rank header', BOARD_PALETTE.rankHeaderBg, BOARD_PALETTE.rankHeaderText],
-      ['team header', BOARD_PALETTE.teamHeaderBg, BOARD_PALETTE.teamHeaderText],
-      ['early arrival header', BOARD_PALETTE.earlyArrivalHeaderBg, BOARD_PALETTE.earlyArrivalHeaderText],
-      ['verse header', BOARD_PALETTE.verseHeaderBg, BOARD_PALETTE.verseHeaderText],
-      ['emoji header', BOARD_PALETTE.emojiHeaderBg, BOARD_PALETTE.emojiHeaderText],
-      ['family feud header', BOARD_PALETTE.familyFeudHeaderBg, BOARD_PALETTE.familyFeudHeaderText],
-      ['total header', BOARD_PALETTE.totalHeaderBg, BOARD_PALETTE.totalHeaderText],
-      ['other header', BOARD_PALETTE.otherHeaderBg, BOARD_PALETTE.otherHeaderText],
-      ['number cell', BOARD_PALETTE.numberCellBg, BOARD_PALETTE.numberCellText],
-      ['total cell', BOARD_PALETTE.totalCellBg, BOARD_PALETTE.totalCellText],
-    ];
-    for (const [label, bg, fg] of pairs) {
-      const ratio = contrastRatio(bg, fg);
-      expect(ratio, label).not.toBeNull();
-      expect(ratio!, label).toBeGreaterThanOrEqual(4.5);
+  it('uses only theme tokens for the leaderboard colors, with no fixed colors left (T68)', () => {
+    // Was: contrast of the fixed BOARD_PALETTE colors, which T68 replaced with tokens.
+    // tokens.test.ts checks the contrast of the tokens in light and dark mode.
+    const files = ['board.css', 'index.tsx', 'boardData.ts', 'BoardRowItem.tsx', 'TeamColorSquare.tsx'];
+    for (const file of files) {
+      const text = readFileSync(resolve(__dirname, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+      expect(text, file).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+      expect(text, file).not.toMatch(/\b(rgba?|hsla?)\(/i);
+      expect(text, file).not.toMatch(/--color-/);
     }
     expect(DEFAULT_TEAM_COLORS).toHaveLength(6);
-    for (const color of DEFAULT_TEAM_COLORS) {
-      const fg = readableTextOn(color.hex);
-      const ratio = contrastRatio(color.hex, fg);
-      expect(ratio, color.id).not.toBeNull();
-      expect(ratio!, color.id).toBeGreaterThanOrEqual(4.5);
-      if (color.id === 'yellow' || color.id === 'white') {
-        expect(fg, color.id).toBe('#14281f');
-      } else {
-        expect(fg, color.id).toBe('#ffffff');
-      }
-    }
   });
 });

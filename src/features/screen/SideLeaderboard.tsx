@@ -22,9 +22,10 @@ import {
   nextPageIndex,
   pageCount,
   pageSlice,
-  readableTextOn,
 } from './sideBoardData';
 import { teamLabelParts } from '../../lib/domain/nickname';
+import { Icon } from '../../components/Icon';
+import { TeamColorSquare } from '../board/TeamColorSquare';
 import { useNicknames } from '../../components/useNicknames';
 import './side-board.css';
 
@@ -223,7 +224,6 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
             ]
               .filter(Boolean)
               .join(' ');
-            const bg = row.colorHex ?? undefined;
             return (
               <li
                 key={row.teamId}
@@ -236,15 +236,15 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
               >
                 {ranked ? (
                   <span className="side-board-rank" aria-label={'Rank ' + ranked.rank}>
-                    {ranked.rank}
+                    {ranked.rank >= 1 && ranked.rank <= 3 ? (
+                      <Icon name="crown" filled className={'side-board-crown side-board-crown-' + ranked.rank} />
+                    ) : (
+                      ranked.rank
+                    )}
                   </span>
                 ) : null}
-                <span
-                  className="side-board-team-cell"
-                  data-testid="side-board-team-cell"
-                  data-color={row.colorId}
-                  style={bg ? { backgroundColor: bg, color: readableTextOn(bg) } : undefined}
-                >
+                <span className="side-board-team-cell" data-testid="side-board-team-cell" data-color={row.colorId}>
+                  <TeamColorSquare colorHex={row.colorHex} colorId={row.colorId} />
                   <SideTeamName name={row.name} nickname={nicknames.of(row.teamId)} on={nicknames.on} />
                   {ranked && delta ? (
                     <span className="board-delta" data-testid="side-board-delta">

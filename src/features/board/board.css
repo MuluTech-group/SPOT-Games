@@ -1,7 +1,6 @@
-/* Projector leaderboard (/board and /screen leaderboard view).
-   Church palette columns: gold (verse), emerald (Emoji), crimson (Family Feud),
-   gray (Early arrival), dark green (Rank, Team, Total). Only the team cell uses
-   the wristband color. 10 rows fit at 1280x720 and 1920x1080 with >=20px numbers. */
+/* Projector leaderboard (/board and /screen leaderboard view), redesign T68 (#182).
+   Tokens only (src/styles/tokens.css), so light and dark mode both work.
+   Only the small team color square uses a team color (from the event settings). */
 
 /* Let the board use the full viewport width (the app shell limits .app-main). */
 .app-main:has(> .board-page) {
@@ -25,51 +24,156 @@
 }
 
 .board-page {
-  --board-bg: var(--color-ivory);
-  --board-ink: #10261d;
-  --board-accent: var(--color-emerald);
-  --board-accent-dark: var(--color-emerald-dark);
-  --board-highlight: var(--color-gold);
-  --board-cell-bg: #ffffff;
-  --board-cell-border: var(--color-ivory-dark);
-  --board-total-bg: #fdf3d0;
-  --board-total-border: var(--color-gold);
-  --board-grid-cols: 3.6rem minmax(18rem, 2.6fr) repeat(4, minmax(4.6rem, 0.8fr)) minmax(5rem, 0.85fr);
+  --board-grid-cols: minmax(2.2rem, 0.5fr) minmax(0, 3.4fr) repeat(4, minmax(0, 0.95fr)) minmax(0, 0.9fr);
 
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: hidden;
-  padding: 1vh 2vw 0.8vh;
-  background: var(--board-bg);
-  color: var(--board-ink);
+  padding: 1.2vh 2.2vw 0.8vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+}
+
+/* Title on the left, the three place cards on the right. */
+.board-top {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2vw;
+  padding-bottom: 1vh;
 }
 
 .board-page .board-header {
   display: flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 1.5vw;
-  flex: 0 0 auto;
-  padding-bottom: 0.7vh;
-  border-bottom: 0.35vh solid var(--board-highlight);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2vh;
+  min-width: 0;
 }
 
 .board-page h1.board-title {
   margin: 0;
   border: 0;
   padding: 0;
-  color: var(--board-accent-dark);
-  font-size: clamp(1.4rem, 4.2vh, 3.6rem);
-  line-height: 1.1;
+  color: var(--text);
+  font-weight: 800;
+  font-size: clamp(1.6rem, 6.4vh, 4.6rem);
+  line-height: 1.05;
+  letter-spacing: -0.01em;
 }
 
 .board-subtitle {
   margin: 0;
-  color: var(--board-accent);
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: clamp(0.85rem, 2.4vh, 1.9rem);
+}
+
+/* Places 1 to 3: gold, silver and bronze cards. */
+.board-podium {
+  flex: 0 1 auto;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 1vw;
+}
+
+.board-place-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.2vh;
+  width: clamp(9rem, 15.5vw, 19rem);
+  min-width: 0;
+  padding: 1.1vh 1.1vw 1.2vh;
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.board-place-card.is-place-1 {
+  background: var(--gold-bg);
+}
+
+.board-place-card.is-place-2 {
+  background: var(--silver-bg);
+}
+
+.board-place-card.is-place-3 {
+  background: var(--bronze-bg);
+}
+
+.board-place-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5vw;
+}
+
+.board-place-head .team-color-square {
+  width: clamp(1.3rem, 3.6vh, 2.8rem);
+  height: clamp(1.3rem, 3.6vh, 2.8rem);
+  border-radius: 0.45rem;
+}
+
+.board-crown {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+.board-place-head .board-crown {
+  font-size: clamp(1.3rem, 3.8vh, 3rem);
+}
+
+.board-crown-1 {
+  color: var(--gold);
+}
+
+.board-crown-2 {
+  color: var(--silver);
+}
+
+.board-crown-3 {
+  color: var(--bronze);
+}
+
+.board-place-total {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(1.8rem, 7.2vh, 5.4rem);
+  line-height: 1;
+  color: var(--text);
+}
+
+.board-place-name {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  font-size: clamp(0.85rem, 2.2vh, 1.9rem);
+  font-size: clamp(0.9rem, 2.5vh, 1.9rem);
+  line-height: 1.2;
+  color: var(--text);
+}
+
+/* Small square in the team color only (no number). */
+.team-color-square {
+  flex: none;
+  display: inline-block;
+  width: 1.25em;
+  height: 1.25em;
+  border-radius: 0.3em;
+  background: var(--surface-soft);
+  box-shadow: inset 0 0 0 1.5px var(--chip-ring);
 }
 
 .board-table-scroll {
@@ -77,81 +181,67 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  margin-top: 0.8vh;
+  margin-top: 0.6vh;
   overflow: hidden;
 }
 
 .board-table {
   flex: 1 1 auto;
   min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.55vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.2vw;
+}
+
+.board-table.has-two-cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .board-table.has-other {
-  --board-grid-cols: 3.4rem minmax(17rem, 2.4fr) repeat(4, minmax(4.2rem, 0.75fr)) minmax(4.8rem, 0.8fr) minmax(4.2rem, 0.7fr);
+  --board-grid-cols: minmax(2rem, 0.5fr) minmax(0, 3.2fr) repeat(4, minmax(0, 0.9fr)) minmax(0, 0.85fr) minmax(0, 0.8fr);
+}
+
+.board-table-card {
+  min-width: 0;
+  overflow: hidden;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0.8vh 0.8vw 0.9vh;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-card);
 }
 
 .board-table-head {
   flex: 0 0 auto;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 0.4vh;
 }
 
 .board-head-row {
   display: grid;
   grid-template-columns: var(--board-grid-cols);
-  gap: 0.55vw;
-  align-items: stretch;
+  gap: 0.4vw;
+  align-items: end;
 }
 
 .board-th {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
   text-align: center;
-  padding: 0.55vh 0.45vw;
-  border-radius: 6px;
-  font-weight: 800;
-  font-size: clamp(0.85rem, 1.9vh, 1.45rem);
+  padding: 0.3vh 0.3vw 0.6vh;
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: clamp(0.75rem, 1.8vh, 1.4rem);
   line-height: 1.1;
-  letter-spacing: 0.01em;
-}
-
-.board-th-rank,
-.board-th-team,
-.board-th-total {
-  background: var(--color-emerald-dark);
-  color: #ffffff;
 }
 
 .board-th-team {
   justify-content: flex-start;
-  padding-left: 0.85vw;
-}
-
-.board-th-early {
-  background: #4b5563;
-  color: #ffffff;
-}
-
-.board-th-verse {
-  background: var(--color-gold);
-  color: #14281f;
-}
-
-.board-th-emoji {
-  background: var(--color-emerald);
-  color: #ffffff;
-}
-
-.board-th-feud {
-  background: var(--color-crimson);
-  color: #ffffff;
-}
-
-.board-th-other {
-  background: #475569;
-  color: #ffffff;
+  padding-left: 0.6vw;
 }
 
 .board-list {
@@ -162,16 +252,31 @@
   padding: 0;
   display: grid;
   grid-template-rows: repeat(var(--board-rows, 10), minmax(0, 1fr));
-  gap: 0.5vh;
+  gap: 0.35vh;
 }
 
 .board-row {
   display: grid;
   grid-template-columns: var(--board-grid-cols);
-  gap: 0.55vw;
-  align-items: stretch;
+  gap: 0.4vw;
+  align-items: center;
   min-height: 0;
+  border-radius: calc(var(--radius-card) * 0.6);
   will-change: transform;
+}
+
+.board-row + .board-row {
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+
+.board-row.is-podium {
+  background: var(--row-top);
+  border-top-color: transparent;
+}
+
+.board-row.is-podium + .board-row {
+  border-top-color: transparent;
 }
 
 .board-cell {
@@ -180,30 +285,35 @@
   justify-content: center;
   min-width: 0;
   min-height: 0;
-  padding: 0 0.5vw;
-  border-radius: 6px;
-  font-weight: 700;
+  padding: 0 0.3vw;
+  font-weight: 600;
   line-height: 1.05;
+  color: var(--text);
 }
 
 .board-rank {
-  background: var(--board-cell-bg);
-  border: 1.5px solid var(--board-cell-border);
-  color: var(--board-ink);
+  color: var(--text-soft);
   font-variant-numeric: tabular-nums;
-  font-size: clamp(1.25rem, 2.9vh, 2.35rem);
+  font-weight: 700;
+  font-size: clamp(1.1rem, 2.8vh, 2.3rem);
 }
 
-.board-row.is-podium .board-rank {
-  border-color: var(--board-highlight);
+.board-rank .board-crown {
+  font-size: clamp(1.2rem, 3.2vh, 2.6rem);
 }
 
 .board-team {
   justify-content: flex-start;
-  padding: 0 0.85vw;
-  border: 1.5px solid rgba(20, 40, 31, 0.22);
-  font-size: clamp(1.05rem, 2.5vh, 2rem);
+  gap: 0.55em;
+  padding: 0 0.6vw;
+  font-size: clamp(1rem, 2.6vh, 2.1rem);
+  font-weight: 700;
   overflow: hidden;
+}
+
+.board-team .team-color-square {
+  width: 1.35em;
+  height: 1.35em;
 }
 
 .board-team-name {
@@ -215,20 +325,15 @@
 }
 
 .board-num {
-  background: var(--board-cell-bg);
-  border: 1.5px solid var(--board-cell-border);
-  color: var(--board-ink);
+  color: var(--text-soft);
   font-variant-numeric: tabular-nums;
-  font-size: clamp(1.25rem, 3vh, 2.45rem);
+  font-size: clamp(1.1rem, 2.9vh, 2.4rem);
 }
 
 .board-points {
-  background: var(--board-total-bg);
-  border: 2px solid var(--board-total-border);
-  color: var(--board-ink);
   font-variant-numeric: tabular-nums;
   font-weight: 800;
-  font-size: clamp(1.25rem, 3.1vh, 2.55rem);
+  font-size: clamp(1.15rem, 3.1vh, 2.55rem);
 }
 
 .board-loading,
@@ -236,6 +341,7 @@
   flex: 1 1 auto;
   display: grid;
   place-items: center;
+  color: var(--text-muted);
   font-size: clamp(1rem, 3vh, 2.5rem);
 }
 
@@ -253,15 +359,16 @@
   margin: 0;
   border: 0;
   padding: 0 0 1.5vh;
-  border-bottom: 0.6vh solid var(--board-highlight);
-  color: var(--board-accent-dark);
+  border-bottom: 0.6vh solid var(--gold);
+  color: var(--text);
+  font-weight: 800;
   font-size: clamp(2rem, 10vh, 8rem);
   letter-spacing: 0.04em;
 }
 
 .board-hidden-message {
   margin: 0;
-  color: var(--board-ink);
+  color: var(--text-soft);
   font-weight: 700;
   font-size: clamp(1.2rem, 5.5vh, 4.5rem);
 }
@@ -274,23 +381,24 @@
   gap: 1rem;
   margin-top: 0.7vh;
   padding-top: 0.6vh;
-  border-top: 0.3vh solid var(--board-highlight);
+  border-top: 1px solid var(--line);
   font-size: clamp(0.75rem, 1.9vh, 1.5rem);
 }
 
 .board-event-name {
   font-weight: 700;
-  color: var(--board-accent-dark);
+  color: var(--text-muted);
 }
 
 .board-footer .connection-badge {
-  background: var(--board-accent);
-  color: #fff;
+  background: var(--green-bg);
+  color: var(--green-fg);
   font-size: inherit;
 }
 
 .board-footer .connection-badge.is-offline {
-  background: var(--color-crimson);
+  background: var(--red-bg);
+  color: var(--red-fg);
 }
 
 /* Phones: allow scrolling so the full multi-column table stays readable at 360px. */
@@ -307,12 +415,29 @@
     padding: 0.75rem;
   }
 
+  .board-top {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .board-podium {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .board-place-card {
+    flex: 1 1 8rem;
+    width: auto;
+  }
+
   .board-table-scroll {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
   }
 
-  .board-table {
+  .board-table,
+  .board-table.has-two-cards {
+    grid-template-columns: minmax(0, 1fr);
     min-width: 640px;
   }
 
@@ -340,4 +465,14 @@
     transition: none;
     animation: none;
   }
+}
+
+/* The name itself stays inside its clipping box, so a shortened nickname never sticks out. */
+.board-place-name .team-label,
+.board-team-name .team-label {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

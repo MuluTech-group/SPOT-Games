@@ -1,30 +1,23 @@
-/* Side leaderboard panel beside games on /screen (T49). */
+/* Side leaderboard panel beside games on /screen (T49), redesign T68 (#182).
+   One surface card, tokens only (src/styles/tokens.css), so light and dark mode both work.
+   Only the small team color square uses a team color (from the event settings). */
 
 .side-board {
-  --side-bg: var(--color-ivory, #fffdf7);
-  --side-card: #ffffff;
-  --side-ink: var(--color-text, #14281f);
-  --side-accent: var(--color-emerald, #0f6b4f);
-  --side-accent-dark: var(--color-emerald-dark, #0a4d39);
-  --side-gold: var(--color-gold, #c9a227);
-  --side-gold-soft: #fdf4d4;
-  --side-border: #d9d2c0;
-
   display: flex;
   flex-direction: column;
-  height: 100%;
+  height: auto;
   min-height: 0;
   min-width: 0;
   overflow: hidden;
   box-sizing: border-box;
-  background: var(--side-bg);
-  color: var(--side-ink);
-  border-left: 3px solid var(--side-gold);
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-card);
   /* Leave room at the bottom for the bottom-right offline badge. */
-  padding-top: 1.2vh;
-  padding-bottom: 1.8rem;
-  padding-left: 3px;
-  padding-right: 3px;
+  margin: 1.2vh 0.8vw 2.2rem 0.4vw;
+  padding: 1.2vh 0.5vw 0.8vh;
 }
 
 .side-board-header {
@@ -34,7 +27,7 @@
   justify-content: space-between;
   margin-bottom: 0.5vh;
   padding-bottom: 0.4vh;
-  border-bottom: 2px solid var(--side-gold);
+  border-bottom: 1px solid var(--line);
 }
 
 .side-board-title {
@@ -42,7 +35,8 @@
   font-family: var(--font);
   font-size: clamp(20px, 2.9vh, 30px);
   line-height: 1.1;
-  color: var(--side-accent-dark);
+  font-weight: 800;
+  color: var(--text);
 }
 
 .side-board-hidden-message {
@@ -50,8 +44,8 @@
   margin: 0 0 0.5vh;
   padding: 0.35rem 0.5rem;
   border-radius: 0.35rem;
-  background: var(--side-gold-soft);
-  color: var(--side-accent-dark);
+  background: var(--amber-bg);
+  color: var(--amber-fg);
   font-size: clamp(20px, 2.4vh, 24px);
   font-weight: 700;
   line-height: 1.15;
@@ -87,9 +81,9 @@
   gap: 0.35em;
   min-height: 0;
   padding: 0 0.4rem;
-  background: var(--side-card);
-  border: 1.5px solid var(--side-border);
-  border-radius: 0.35rem;
+  background: transparent;
+  border: 0;
+  border-radius: calc(var(--radius-card) * 0.5);
   font-size: clamp(20px, 2.85vh, 30px);
   font-weight: 700;
   line-height: 1.1;
@@ -101,41 +95,31 @@
 }
 
 .side-board .side-board-row.is-podium {
-  border-color: var(--side-gold);
-  background: #fff8e1;
+  border-color: transparent;
+  background: var(--row-top);
 }
 
 .side-board .side-board-row.is-changed {
-  background: #dcfce7;
-  border-color: var(--side-accent);
-  box-shadow: inset 0 0 0 1px var(--side-accent);
+  background: var(--green-bg);
+  box-shadow: inset 0 0 0 1.5px var(--green-fg);
 }
 
 .side-board .board-rank {
   text-align: right;
   font-variant-numeric: tabular-nums;
-  color: var(--side-accent-dark);
-}
-
-.side-board .board-chip {
-  width: 0.7em;
-  height: 0.7em;
-  border-radius: 999px;
-  border: 1.5px solid rgba(0, 0, 0, 0.25);
-  background: var(--side-border);
-  flex: none;
+  color: var(--text-soft);
 }
 
 .side-board .board-team {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--side-ink);
+  color: var(--text);
 }
 
 .side-board .board-points {
   font-variant-numeric: tabular-nums;
-  color: var(--side-accent-dark);
+  color: var(--text);
   text-align: right;
 }
 
@@ -143,8 +127,8 @@
   font-variant-numeric: tabular-nums;
   font-size: 0.85em;
   font-weight: 800;
-  color: #ffffff;
-  background: var(--side-accent);
+  color: var(--on-primary);
+  background: var(--primary);
   padding: 0.05em 0.35em;
   border-radius: 999px;
   white-space: nowrap;
@@ -162,7 +146,7 @@
   font-size: clamp(20px, 2.5vh, 26px);
   font-weight: 700;
   line-height: 1.1;
-  color: var(--side-accent-dark);
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -192,7 +176,7 @@
   font-size: clamp(20px, 2.4vh, 26px);
   font-weight: 800;
   line-height: 1.05;
-  color: var(--side-accent-dark);
+  color: var(--text-soft);
 }
 
 .side-board-cols-head .side-board-col-game,
@@ -209,7 +193,7 @@
   font-size: 1em;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--side-accent-dark);
+  color: var(--text-soft);
 }
 
 .side-board .side-board-team-cell {
@@ -221,7 +205,6 @@
   margin: 1px 0;
   padding: 0 0.35em;
   border-radius: 0.25rem;
-  border: 1px solid rgba(0, 0, 0, 0.18);
   overflow: hidden;
   line-height: 1.3;
 }
@@ -241,7 +224,7 @@
 .side-board .side-board-col-total {
   font-variant-numeric: tabular-nums;
   text-align: right;
-  color: var(--side-accent-dark);
+  color: var(--text-soft);
   white-space: nowrap;
 }
 
@@ -281,7 +264,7 @@
 
 .side-board .side-board-team-cell {
   position: relative;
-  gap: 0;
+  gap: 0.3em;
   padding-left: 0.15em;
   padding-right: 0.15em;
   overflow: visible;
@@ -340,4 +323,40 @@
   flex: none;
   margin-left: 0.2em;
   padding: 0.05em 0.2em;
+}
+
+/* T68: crowns for places 1 to 3 in the rank column, colored gold, silver and bronze. */
+.side-board .side-board-rank {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.side-board .side-board-crown {
+  width: 1em;
+  height: 1em;
+  flex: none;
+}
+
+.side-board .side-board-crown-1 {
+  color: var(--gold);
+}
+
+.side-board .side-board-crown-2 {
+  color: var(--silver);
+}
+
+.side-board .side-board-crown-3 {
+  color: var(--bronze);
+}
+
+/* T68: small square in the team color only (no number), before the name. */
+.side-board .team-color-square {
+  flex: none;
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  border-radius: 0.25em;
+  background: var(--surface-soft);
+  box-shadow: inset 0 0 0 1.5px var(--chip-ring);
 }
