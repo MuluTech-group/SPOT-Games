@@ -33,7 +33,8 @@
   font-weight: 600;
 }
 .emoji-dim {
-  opacity: 0.55;
+  background: var(--surface-soft);
+  color: var(--text-soft);
 }
 .emoji-buttons {
   display: flex;
@@ -502,7 +503,15 @@ body:has(.emoji-screen) {
   stroke-width: 3;
 }
 .emoji-screen-options li.emoji-dim {
-  opacity: 0.6;
+  opacity: 1;
+  background: var(--surface-soft);
+  color: var(--text-soft);
+  border-color: var(--line);
+}
+.emoji-screen-options li.emoji-dim .emoji-choice-letter {
+  background: var(--grey-bg);
+  color: var(--grey-fg);
+  border: 1px solid var(--line);
 }
 .emoji-screen .emoji-screen-answer {
   color: var(--text);

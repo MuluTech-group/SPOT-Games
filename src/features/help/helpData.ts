@@ -40,7 +40,7 @@ export const GUIDES: readonly Guide[] = [
     steps: [
       {
         lead: 'Follow the night plan:',
-        text: 'Start on the Host page to check what is next, control the big screen, and jump into each game. Starting Game 1 (Emoji) for real (not practice) gives 1 point to teams with guests that never filled up and closes early arrival (/earlybird is read-only).',
+        text: 'Start on the Host page to check what is next, control the big screen (including "Big screen look: Light / Dark", which stays light until you switch it), and jump into each game. Use the sun/moon button in the top bar to switch staff pages between light and dark; printed guides always print in light. Starting Game 1 (Emoji) for real (not practice) gives 1 point to teams with guests that never filled up and closes early arrival (/earlybird is read-only).',
       },
       {
         lead: 'Run each game step by step:',
@@ -71,7 +71,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Keep the page open:',
-        text: 'On your team page, the "Team nickname" card lets your team pick a nickname of 2 to 20 characters. Tap Save, then confirm "Save this nickname? You can\'t change it later". You can save only once, so choose carefully. A nickname that another team already has, or that looks like a team name such as "Blue" or "Team 7", is refused. With a nickname, screens show your team as only its nickname, "Lions", and your team page shows "Blue-7" in small text under it; the wristband color name stays for check-in and scoring. A phone that is view only after passing leadership cannot set it. Leave your team page open during the night. Your score, rank, and every game appear here automatically. At the top of each game, two boxes show "Points in this game" and "Still to win": how much one team can earn in this game, and how much is still left, including the question on screen. They go down after a question is fully revealed, and speed bonuses come on top.',
+        text: 'On your team page, the "Team nickname" card lets your team pick a nickname of 2 to 20 characters. Tap Save, then confirm "Save this nickname? You can\'t change it later". You can save only once, so choose carefully. A nickname that another team already has, or that looks like a team name such as "Blue" or "Team 7", is refused. With a nickname, screens show your team as only its nickname, "Lions", and your team page shows "Blue-7" in small text under it; the wristband color name stays for check-in and scoring. A phone that is view only after passing leadership cannot set it. Leave your team page open during the night (use the sun/moon button in the top bar to switch between light and dark). Your score, rank, and every game appear here automatically. At the top of each game, two boxes show "Points in this game" and "Still to win": how much one team can earn in this game, and how much is still left, including the question on screen. They go down after a question is fully revealed, and speed bonuses come on top.',
       },
       {
         lead: 'Answers save automatically:',

@@ -1,6 +1,8 @@
 /* Rehearsal mode (T73 redesign, mobile first, 360px). Tokens only: see src/styles/tokens.css.
    The whole page sits in a dashed amber frame with a striped band, so it never looks like the real event pages. */
 .rehearsal-page {
+  /* Small gap below the staff "Lock this device" bar, so the dashed frame does not touch the button (#190). */
+  margin: 0.75rem auto 0;
   max-width: 100%;
   overflow-x: hidden;
   display: grid;
