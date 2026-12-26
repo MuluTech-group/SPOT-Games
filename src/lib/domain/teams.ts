@@ -83,12 +83,54 @@ export function nextTeamNumber(everUsed: readonly Team[]): number {
   return everUsed.reduce((max, t) => Math.max(max, Number(t.teamNumber) || 0), everUsed.length) + 1;
 }
 
-/** The display name of a new team: "Team 7 Blue". */
+/** The display name of a new team: "Blue-7". */
 export function teamNameFor(teamNumber: number, colorName: string): string {
-  return `Team ${teamNumber} ${colorName}`;
+  return `${colorName}-${teamNumber}`;
 }
 
-/** Sorts team names so that "Team 2 Red" comes before "Team 10 Blue". */
+/** Old saved team names look like "Team" + number + color: the number, then the color name. */
+const OLD_TEAM_NAME = /^Team (\d+) (\S.*)$/;
+
+/**
+ * The short name shown for a team (#200): "Blue-7".
+ * A team saved earlier in the old form ("Team", number, color) shows as "Blue-7" (color name from the saved
+ * name, number from teamNumber), without changing the saved data.
+ * Any other name (for example "Blue-2", or a name staff typed) stays as it is.
+ */
+export function displayTeamName(team: Pick<Team, 'name' | 'teamNumber'> | null | undefined): string {
+  const name = team?.name ?? '';
+  const m = OLD_TEAM_NAME.exec(name.trim());
+  if (!m) return name;
+  const number = typeof team?.teamNumber === 'number' && team.teamNumber > 0 ? team.teamNumber : Number(m[1]);
+  return `${m[2].trim()}-${number}`;
+}
+
+/** Text a search can match for a team: the saved name, the short name, and the team number. */
+export function teamSearchTexts(team: Pick<Team, 'name' | 'teamNumber'> | null | undefined): string[] {
+  if (!team) return [];
+  const out = [team.name ?? '', displayTeamName(team)];
+  if (typeof team.teamNumber === 'number' && team.teamNumber > 0) out.push(String(team.teamNumber));
+  return out;
+}
+
+/** Search key: lower case, without spaces or hyphens, so "Red-1", "red 1" and "red1" match. */
+export function teamSearchKey(text: string): string {
+  return text.toLowerCase().replace(/[\s\-\u2010-\u2015]+/g, '');
+}
+
+/** True when the query matches the team's short name, saved name, number or nickname. */
+export function teamMatchesSearch(
+  team: Pick<Team, 'name' | 'teamNumber'> | null | undefined,
+  query: string,
+  nickname?: string | null,
+): boolean {
+  const q = teamSearchKey(query);
+  if (!q) return true;
+  if (teamSearchTexts(team).some((t) => teamSearchKey(t).includes(q))) return true;
+  return Boolean(nickname && nickname.toLowerCase().includes(query.trim().toLowerCase()));
+}
+
+/** Sorts team names with numbers in number order (2 before 10). */
 export function compareTeamNames(a: string, b: string): number {
   return a.localeCompare(b, undefined, { numeric: true });
 }
@@ -506,7 +548,7 @@ export function packetProblem(
     return `Enter a packet number from 1 to ${packetCount}.`;
   }
   const holder = Object.entries(teams ?? {}).find(([id, t]) => t != null && id !== teamId && t.packetNumber === packet);
-  return holder ? `Packet ${packet} is already with ${holder[1].name}.` : null;
+  return holder ? `Packet ${packet} is already with ${displayTeamName(holder[1])}.` : null;
 }
 
 /**
@@ -603,7 +645,7 @@ export interface EarlyArrivalAward {
   at: number;
 }
 
-/** Short check-in notice when a team fills up, e.g. "Team 7 Blue is full: place 4, +5 points". */
+/** Short check-in notice when a team fills up, e.g. "Blue-7 is full: place 4, +5 points". */
 export function formatTeamFullMessage(teamName: string, award: Pick<EarlyArrivalAward, 'place' | 'points'>): string {
   const unit = award.points === 1 ? 'point' : 'points';
   return `${teamName} is full: place ${award.place}, +${award.points} ${unit}`;

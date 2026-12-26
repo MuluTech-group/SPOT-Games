@@ -114,7 +114,7 @@ describe('check-in page', () => {
     await waitFor(() => expect(screen.getByTestId('count-open')).toHaveTextContent('2'));
   });
 
-  it('creating Blue twice gives Team 1 Blue then Team 2 Blue', async () => {
+  it('creating Blue twice gives Blue-1 then Blue-2', async () => {
     const user = userEvent.setup();
     open();
     await ready();
@@ -124,7 +124,7 @@ describe('check-in page', () => {
     await user.click(screen.getByRole('button', { name: 'Create new team in this color' }));
     await waitFor(async () => expect(Object.keys(await teams()).length).toBe(2));
     const names = Object.values(await teams()).map((t) => t.name).sort();
-    expect(names).toEqual(['Team 1 Blue', 'Team 2 Blue']);
+    expect(names).toEqual(['Blue-1', 'Blue-2']);
   });
 
   it('moving a guest and swapping the leader update the team list immediately on a second device', async () => {
@@ -148,7 +148,7 @@ describe('check-in page', () => {
     const bobId = Object.entries(gs).find(([, g]) => g.fullName === 'Bob Member')![0];
     const aliceId = Object.entries(gs).find(([, g]) => g.fullName === 'Alice Leader')![0];
     const aliceTeam = gs[aliceId].teamId;
-    const blueId = Object.entries(await teams()).find(([, t]) => t.name === 'Team 2 Blue')![0];
+    const blueId = Object.entries(await teams()).find(([, t]) => t.name === 'Blue-2')![0];
 
     const rowA = (id: string) => within(a.container).getByTestId('guest-' + id);
     await user.click(within(rowA(aliceId)).getByRole('button', { name: 'Make leader' }));
@@ -164,7 +164,7 @@ describe('check-in page', () => {
     await waitFor(async () => expect((await guests())[bobId].teamId).toBe(blueId));
     await waitFor(() => {
       const second = lists()[1];
-      expect(within(second).getByTestId('team-Team 2 Blue')).toHaveTextContent('Bob Member');
+      expect(within(second).getByTestId('team-Blue-2')).toHaveTextContent('Bob Member');
     });
   });
 
@@ -248,7 +248,7 @@ describe('packet number at check-in', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Team leader' }));
     await user.type(screen.getByLabelText(/Packet number the leader drew/), '7');
     await user.click(screen.getByRole('button', { name: 'Check in' }));
-    expect(await screen.findByText('Packet 7 is already with Team 1 Blue.')).toBeInTheDocument();
+    expect(await screen.findByText('Packet 7 is already with Blue-1.')).toBeInTheDocument();
     expect(screen.getByLabelText(/Packet number the leader drew/)).toHaveFocus();
     expect(Object.keys(await guests())).toHaveLength(0);
     expect(Object.keys(await teams())).toHaveLength(1);
@@ -264,16 +264,16 @@ describe('packet number at check-in', () => {
 
     // Making someone the leader asks for the packet right there.
     await user.click(screen.getByRole('button', { name: 'Make leader' }));
-    const form = await within(screen.getByTestId('guest-list')).findByRole('form', { name: /^Packet for Team 1/ });
+    const form = await within(screen.getByTestId('guest-list')).findByRole('form', { name: /^Packet for Red-1/ });
     await user.click(within(form).getByRole('button', { name: 'Skip' }));
     expect(within(screen.getByTestId('guest-list')).queryByRole('form')).not.toBeInTheDocument();
 
-    await user.click(within(list).getByRole('button', { name: /^Add packet for Team 1/ }));
-    await user.type(within(list).getByLabelText(/^Packet number for Team 1/), '99');
+    await user.click(within(list).getByRole('button', { name: /^Add packet for Red-1/ }));
+    await user.type(within(list).getByLabelText(/^Packet number for Red-1/), '99');
     await user.click(within(list).getByRole('button', { name: 'Save packet' }));
     expect(await within(list).findByRole('alert')).toHaveTextContent('Enter a packet number from 1 to 30.');
-    await user.clear(within(list).getByLabelText(/^Packet number for Team 1/));
-    await user.type(within(list).getByLabelText(/^Packet number for Team 1/), '12');
+    await user.clear(within(list).getByLabelText(/^Packet number for Red-1/));
+    await user.type(within(list).getByLabelText(/^Packet number for Red-1/), '12');
     await user.click(within(list).getByRole('button', { name: 'Save packet' }));
     expect(await within(list).findByText('Packet 12')).toBeInTheDocument();
   });
@@ -292,8 +292,8 @@ describe('early arrival notice and reconnect on check-in', () => {
 
     await waitFor(() => {
       const status = screen.getByRole('status');
-      expect(status).toHaveTextContent('Checked in 1 guest on Team 1 Blue.');
-      expect(status).toHaveTextContent('Team 1 Blue is full: place 1, +5 points.');
+      expect(status).toHaveTextContent('Checked in 1 guest on Blue-1.');
+      expect(status).toHaveTextContent('Blue-1 is full: place 1, +5 points.');
     });
   });
 
@@ -311,8 +311,8 @@ describe('early arrival notice and reconnect on check-in', () => {
 
     await waitFor(() => {
       const status = screen.getByRole('status');
-      expect(status).toHaveTextContent('Checked in 2 guests on Team 1 Red.');
-      expect(status).toHaveTextContent('Team 1 Red is full: place 1, +5 points.');
+      expect(status).toHaveTextContent('Checked in 2 guests on Red-1.');
+      expect(status).toHaveTextContent('Red-1 is full: place 1, +5 points.');
     });
   });
 
@@ -333,7 +333,7 @@ describe('early arrival notice and reconnect on check-in', () => {
 
     await waitFor(() => {
       const statuses = screen.getAllByRole('status');
-      expect(statuses.some((s) => s.textContent?.includes('Team 2 Blue is full: place 1, +5 points.'))).toBe(true);
+      expect(statuses.some((s) => s.textContent?.includes('Blue-2 is full: place 1, +5 points.'))).toBe(true);
     });
   });
 
@@ -355,7 +355,7 @@ describe('early arrival notice and reconnect on check-in', () => {
       const entry = await db.get<ScoreEntry>(base + '/scoreLog/' + earlyArrivalEntryId(teamId));
       expect(entry?.points).toBe(5);
     });
-    expect(await screen.findByRole('status')).toHaveTextContent('Team 1 Red is full: place 1, +5 points');
+    expect(await screen.findByRole('status')).toHaveTextContent('Red-1 is full: place 1, +5 points');
   });
 
   it('awards early arrival points to all pending full teams in one pass without reopening check-in', async () => {

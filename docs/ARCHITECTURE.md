@@ -72,7 +72,7 @@ The TypeScript types are in `src/lib/domain/types.ts`.
 
 ## Team naming
 
-A new team gets the next `teamNumber` across all colors (1, 2, 3 ...) and is named "Team 7 Blue". Numbers of retired teams are not used again. Teams from before Dec 25, 2026 have no `teamNumber` and keep names such as Blue-2. `packetNumber` is the sealed verse packet the leader drew; two teams never have the same one.
+A new team gets the next `teamNumber` across all colors (1, 2, 3 ...) and is named "Blue-7" (color, then the permanent team number). Teams saved earlier as "Team" followed by the number and color show as "Blue-7" too, without changing the saved data. Numbers of retired teams are not used again. Teams from before Dec 25, 2026 have no `teamNumber` and keep names such as Blue-2. `packetNumber` is the sealed verse packet the leader drew; two teams never have the same one.
 
 ## Pages and access
 

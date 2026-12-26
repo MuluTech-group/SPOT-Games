@@ -224,7 +224,7 @@ describe('T58 big screen', () => {
     await act(async () => void (await revealAnswer(db, EVENT, 1)));
     expect(screen.queryByTestId('feud-screen-fastest')).toBeNull();
     await reveal();
-    expect(await screen.findByTestId('feud-screen-fastest')).toHaveTextContent('Fastest: Team 2 Yellow +3, Team 1 Red +2');
+    expect(await screen.findByTestId('feud-screen-fastest')).toHaveTextContent('Fastest: Yellow-2 +3, Red-1 +2');
   });
 
   it('practice works the same way without points', async () => {
@@ -236,7 +236,7 @@ describe('T58 big screen', () => {
     showScreen();
     await lock();
     await reveal();
-    expect(await screen.findByTestId('feud-screen-fastest')).toHaveTextContent(/^Fastest: Team 2 Yellow$/);
+    expect(await screen.findByTestId('feud-screen-fastest')).toHaveTextContent(/^Fastest: Yellow-2$/);
     expect(await scores()).toEqual({});
   });
 });

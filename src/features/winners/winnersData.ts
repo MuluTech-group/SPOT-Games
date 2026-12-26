@@ -59,6 +59,8 @@ export function buildResults(
     teamId,
     name: team.name ?? teamId,
     total: totals[teamId] ?? 0,
+    teamNumber: team.teamNumber,
+    createdAt: team.createdAt,
   }));
   const guestList = Object.values(guests ?? {}).filter(Boolean);
   // Teams with no points are not winners: they never appear on the podium or in the top 10.

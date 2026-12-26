@@ -14,7 +14,7 @@ test('check-in: a group of 5, a new team, the QR link opens the team page, a sec
   await staff.getByRole('checkbox', { name: 'Team leader' }).first().check();
   await staff.getByRole('radio', { name: 'Blue' }).check();
   await staff.getByRole('button', { name: 'Create new team in this color' }).click();
-  await expect(staff.getByText('Created team Team 1 Blue.')).toBeVisible();
+  await expect(staff.getByText('Created team Blue-1.')).toBeVisible();
   await staff.getByRole('button', { name: 'Check in', exact: true }).click();
 
   await expect.poll(async () => Object.keys((await dbGet<Record<string, unknown>>(ev(eventId, 'guests'))) ?? {}).length).toBe(5);

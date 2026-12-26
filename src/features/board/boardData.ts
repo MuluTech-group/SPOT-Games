@@ -56,6 +56,7 @@ export interface HiddenBoardRow {
   colorId: string;
   colorHex: string | null;
   colorName: string | null;
+  teamNumber?: number;
 }
 
 export interface BoardOptions {
@@ -103,6 +104,8 @@ export function buildBoardRows(
       teamId: id,
       name: team.name ?? id,
       total: byTeam[id]?.total ?? 0,
+      teamNumber: team.teamNumber,
+      createdAt: team.createdAt,
     }));
   return rank(list).map((row) => {
     const colorId = teams?.[row.teamId]?.color ?? '';
@@ -146,6 +149,7 @@ export function buildHiddenBoardRows(
       return {
         teamId: id,
         name: team.name ?? id,
+        teamNumber: team.teamNumber,
         colorId,
         colorHex: color?.hex ?? null,
         colorName: color?.name ?? null,
@@ -156,6 +160,8 @@ export function buildHiddenBoardRows(
       const orderB = colorOrder.has(b.colorId) ? colorOrder.get(b.colorId)! : Number.MAX_SAFE_INTEGER;
       if (orderA !== orderB) return orderA - orderB;
       if (a.colorId !== b.colorId) return a.colorId.localeCompare(b.colorId, undefined, { sensitivity: 'base' });
+      const byNumber = (a.teamNumber ?? 0) - (b.teamNumber ?? 0);
+      if (byNumber !== 0) return byNumber;
       const byName = a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
       if (byName !== 0) return byName;
       return a.teamId.localeCompare(b.teamId);

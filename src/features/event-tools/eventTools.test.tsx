@@ -101,7 +101,7 @@ describe('start fresh', () => {
     const blue = DEFAULT_TEAM_COLORS.find((c) => c.id === 'blue')!;
     await startFresh(db, EVENT, 7000);
     const created = await createTeam(db, blue, EVENT);
-    expect(created.team.name).toBe('Team 1 Blue');
+    expect(created.team.name).toBe('Blue-1');
   });
 
   it('leader links of old teams show Team not found after a reset', async () => {
