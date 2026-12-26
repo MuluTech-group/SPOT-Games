@@ -7,6 +7,7 @@ import { scoreLogPath } from '../../lib/domain/score';
 import { earlyArrivalClosedPath, readTeamSize } from '../../lib/domain/teams';
 import type { Guest, Team } from '../../lib/domain/types';
 import { buildEarlyArrivalView, type MapOf, type ScoreLogMap } from './earlybirdData';
+import { Icon } from '../../components/Icon';
 import TeamLabel from '../../components/TeamLabel';
 import { useNicknames } from '../../components/useNicknames';
 import './earlybird.css';
@@ -79,7 +80,7 @@ function EarlyBirdContent({ db, eventId }: { db: Db; eventId: string }) {
       ) : null}
 
       <section className="earlybird-section" aria-labelledby={id + '-full'}>
-        <h2 id={id + '-full'}>Teams that filled up ({fullTeams.length})</h2>
+        <h2 id={id + '-full'}><Icon name="clock" size={20} /> Teams that filled up ({fullTeams.length})</h2>
         {!loaded ? (
           <p className="muted">Loading…</p>
         ) : fullTeams.length === 0 ? (

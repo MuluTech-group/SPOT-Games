@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { PinGate } from '../auth/PinGate';
 import { toArray } from '../auth/settingsStore';
+import { Icon } from '../../components/Icon';
 import { QrCode } from '../../components/QrCode';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
@@ -367,7 +368,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
       ))}
 
       <form className="checkin-card" onSubmit={onSubmit} aria-labelledby={uid + '-add'}>
-        <h2 id={uid + '-add'}>Add guests</h2>
+        <h2 id={uid + '-add'}><Icon name="check-in" size={20} /> Add guests</h2>
         <ol className="checkin-names">
           {names.map((name, i) => (
             <li key={i}>
@@ -474,7 +475,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
                       checked={effectiveChoice === t.id}
                       onChange={() => setChoice(t.id)}
                     />
-                    <span className="checkin-swatch" style={{ backgroundColor: color?.hex ?? '#ccc' }} aria-hidden="true" />
+                    <span className="checkin-swatch" style={{ backgroundColor: color?.hex ?? 'var(--surface-soft)' }} aria-hidden="true" />
                     <span>
                       <TeamLabel team={t} nickname={placeNicknames.of(t.id)} on={placeNicknames.on} staff /> {count}/{teamSize}
                       {full ? ' (full)' : ''}
@@ -627,7 +628,7 @@ function TeamQrPanel({
         >
           Show QR again
         </button>
-        <button type="button" onClick={onPrint} disabled={!hasLeader}>
+        <button type="button" className="btn-primary" onClick={onPrint} disabled={!hasLeader}>
           Print card
         </button>
         <button type="button" onClick={onClose}>
@@ -680,7 +681,7 @@ function TeamsOverview({
 
   return (
     <section className="checkin-card" aria-labelledby="checkin-teams-title">
-      <h2 id="checkin-teams-title">Teams</h2>
+      <h2 id="checkin-teams-title"><Icon name="users" size={20} /> Teams</h2>
       {retireMessage ? <p role="status">{retireMessage}</p> : null}
       {teams.length === 0 ? (
         <p className="muted">No teams yet.</p>
@@ -695,7 +696,7 @@ function TeamsOverview({
             return (
               <li key={t.id} data-testid={'team-' + t.name}>
                 <div className="checkin-team-head">
-                  <span className="checkin-swatch" style={{ backgroundColor: color?.hex ?? '#ccc' }} aria-hidden="true" />
+                  <span className="checkin-swatch" style={{ backgroundColor: color?.hex ?? 'var(--surface-soft)' }} aria-hidden="true" />
                   <strong><TeamLabel team={t} nickname={overviewNicknames.of(t.id)} on={overviewNicknames.on} staff /></strong> {count}/{teamSize}
                   {count >= teamSize ? ' (full)' : ''}
                 </div>
@@ -713,7 +714,7 @@ function TeamsOverview({
                   confirmRetire === t.id ? (
                     <span className="checkin-confirm" role="group" aria-label={'Retire ' + t.name + '?'}>
                       Retire {t.name}?{' '}
-                      <button type="button" className="btn-small" onClick={() => retire(t)}>
+                      <button type="button" className="btn-small btn-danger" onClick={() => retire(t)}>
                         Yes, retire
                       </button>{' '}
                       <button type="button" className="btn-small" onClick={() => setConfirmRetire(null)}>
@@ -721,7 +722,7 @@ function TeamsOverview({
                       </button>
                     </span>
                   ) : (
-                    <button type="button" className="btn-small" onClick={() => setConfirmRetire(t.id)}>
+                    <button type="button" className="btn-small btn-danger" onClick={() => setConfirmRetire(t.id)}>
                       Retire empty team {t.name}
                     </button>
                   )
@@ -1003,7 +1004,7 @@ function GuestList({
                   {confirmRemove === g.id ? (
                     <span className="checkin-confirm" role="group" aria-label={'Remove ' + g.fullName + '?'}>
                       Remove?{' '}
-                      <button type="button" className="btn-small" onClick={() => remove(g)}>
+                      <button type="button" className="btn-small btn-danger" onClick={() => remove(g)}>
                         Yes, remove
                       </button>{' '}
                       <button type="button" className="btn-small" onClick={() => setConfirmRemove(null)}>
@@ -1011,7 +1012,7 @@ function GuestList({
                       </button>
                     </span>
                   ) : (
-                    <button type="button" className="btn-small" onClick={() => setConfirmRemove(g.id)}>
+                    <button type="button" className="btn-small btn-danger" onClick={() => setConfirmRemove(g.id)}>
                       Remove
                     </button>
                   )}

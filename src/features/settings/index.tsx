@@ -19,6 +19,7 @@ import {
   type ReducerResult,
 } from './reducers';
 import '../auth/auth.css';
+import { Icon } from '../../components/Icon';
 import { ComebackSwitch } from '../family-feud-host/ComebackSwitch';
 import './settings.css';
 
@@ -52,9 +53,11 @@ function SettingsContent({ db, eventId }: { db: Db; eventId: string }) {
   return (
     <section className="page settings-page">
       <h1>Settings</h1>
-      <p>
-        <Link to="/settings/event">Event tools: name, start fresh, archive</Link>
-      </p>
+      <Link className="settings-event-link" to="/settings/event">
+        <Icon name="sliders" size={20} />
+        <span>Event tools: name, start fresh, archive</span>
+        <Icon name="chevron" size={18} />
+      </Link>
       <TeamColorsSection db={db} eventId={eventId} settings={settings} teams={teams} />
       <NumberSection
         db={db}
