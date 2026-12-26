@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
+import { Icon } from '../../components/Icon';
 import TeamLabel from '../../components/TeamLabel';
 import { useNicknames } from '../../components/useNicknames';
 import { formatTeamLabel } from '../../lib/domain/nickname';
@@ -31,6 +32,14 @@ interface PageProps {
   db?: Db;
   eventId?: string;
 }
+
+const CONFETTI_COLORS = [
+  'var(--gold)',
+  'var(--choice-a)',
+  'var(--choice-b)',
+  'var(--choice-c)',
+  'var(--choice-d)',
+] as const;
 
 function useValue<T>(db: Db, path: string): T | null {
   const [state, setState] = useState<{ path: string; value: T | null }>({ path, value: null });
@@ -75,65 +84,100 @@ function WinnersHost({ db, eventId }: { db: Db; eventId: string }) {
 
   return (
     <section className="page winners-host">
-      <h1>Winners</h1>
+      <h1 className="winners-host-title">
+        <Icon name="trophy" size={28} />
+        Winners
+      </h1>
       <NightPlanBackLink db={db} eventId={eventId} currentPath="/host/winners" />
-      <p>
-        <Link to="/host">Back to host</Link> ·{' '}
-        <a href="/winners" target="_blank" rel="noreferrer">
+      <div className="winners-host-links">
+        <Link to="/host" className="winners-link-pill">
+          <Icon name="home" size={18} />
+          Back to host
+        </Link>
+        <a href="/winners" target="_blank" rel="noreferrer" className="winners-link-pill">
+          <Icon name="screen" size={18} />
           Open winners screen
         </a>
-      </p>
-      {message ? <p role="status">{message}</p> : null}
-      <p data-testid="winners-step">
+      </div>
+
+      {message ? (
+        <p role="status" className="winners-status">
+          {message}
+        </p>
+      ) : null}
+
+      <p className="winners-step" data-testid="winners-step">
         Step: <strong>{stepLabel(step)}</strong>
       </p>
 
       <section className="winners-card" aria-labelledby="winners-preview-title">
-        <h2 id="winners-preview-title">Preview: top 3 {started ? '(frozen)' : '(live)'}</h2>
+        <h2 id="winners-preview-title" className="winners-card-title">
+          <Icon name="crown" size={20} filled className="winners-crown winners-crown-1" />
+          Preview: top 3 {started ? '(frozen)' : '(live)'}
+        </h2>
         {preview.length === 0 ? <p className="muted">No scores yet.</p> : null}
         <ol className="winners-preview" data-testid="winners-preview">
           {preview.map((t) => (
-            <li key={t.teamId}>
-              {placeName(t.rank)}: <TeamLabel team={t} nickname={hostNicknames.of(t.teamId)} on={hostNicknames.on} staff /> · {t.points} pt
+            <li key={t.teamId} className={'winners-preview-item winners-preview-rank-' + t.rank}>
+              <span className="winners-preview-place">
+                <Icon name="crown" size={18} filled className={'winners-crown winners-crown-' + t.rank} />
+                <span>{placeName(t.rank)}:</span>
+              </span>
+              <span className="winners-preview-team">
+                <span
+                  className="winners-swatch"
+                  style={{ backgroundColor: t.colorHex || undefined }}
+                  aria-hidden="true"
+                />
+                <TeamLabel team={t} nickname={hostNicknames.of(t.teamId)} on={hostNicknames.on} staff />
+              </span>
+              <span className="winners-preview-sep" aria-hidden="true">
+                ·
+              </span>
+              <span className="winners-preview-points">{t.points} pt</span>
             </li>
           ))}
         </ol>
       </section>
 
       {changed ? (
-        <p role="alert" className="winners-changed" data-testid="winners-changed">
-          Scores changed after Prepare. The ceremony still uses the frozen results.{' '}
-          <button type="button" onClick={() => run(prepare(db, eventId))}>
+        <div role="alert" className="winners-changed" data-testid="winners-changed">
+          <p className="winners-changed-text">
+            Scores changed after Prepare. The ceremony still uses the frozen results.
+          </p>
+          <button type="button" className="btn" onClick={() => run(prepare(db, eventId))}>
             Prepare again
           </button>
-        </p>
+        </div>
       ) : null}
 
-      <div className="winners-buttons">
-        {!started ? (
-          <button type="button" className="btn btn-primary" onClick={() => run(prepare(db, eventId))}>
-            Prepare
-          </button>
-        ) : (
-          <>
-            <button
-              type="button"
-              className="btn btn-primary winners-main"
-              data-testid="winners-next"
-              onClick={() => run(showNext(db, eventId))}
-              disabled={atEnd}
-            >
-              {nextButtonLabel(step, teams)}
+      <section className="winners-card winners-controls-card" aria-label="Ceremony controls">
+        <div className="winners-buttons">
+          {!started ? (
+            <button type="button" className="btn btn-primary winners-main" onClick={() => run(prepare(db, eventId))}>
+              Prepare
             </button>
-            <button type="button" className="btn" onClick={() => run(goBack(db, eventId))} disabled={step === 'prepared'}>
-              Back
-            </button>
-            <button type="button" className="btn" onClick={() => run(endCeremony(db, eventId))}>
-              End
-            </button>
-          </>
-        )}
-      </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn btn-primary winners-main"
+                data-testid="winners-next"
+                onClick={() => run(showNext(db, eventId))}
+                disabled={atEnd}
+              >
+                {nextButtonLabel(step, teams)}
+              </button>
+              <button type="button" className="btn" onClick={() => run(goBack(db, eventId))} disabled={step === 'prepared'}>
+                Back
+              </button>
+              <button type="button" className="btn" onClick={() => run(endCeremony(db, eventId))}>
+                End
+              </button>
+            </>
+          )}
+        </div>
+      </section>
     </section>
   );
 }
@@ -148,7 +192,7 @@ function Confetti() {
           style={{
             left: (i * 37) % 100 + '%',
             animationDelay: ((i * 13) % 30) / 10 + 's',
-            backgroundColor: ['#b91c1c', '#eab308', '#1d4ed8', '#15803d', '#f59e0b'][i % 5],
+            backgroundColor: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
           }}
         />
       ))}
@@ -156,20 +200,42 @@ function Confetti() {
   );
 }
 
-function PlaceBlock({ place, teams, big, nicknames }: { place: number; teams: WinnerTeam[]; big?: boolean; nicknames: ReturnType<typeof useNicknames> }) {
+function PlaceBlock({
+  place,
+  teams,
+  big,
+  nicknames,
+}: {
+  place: number;
+  teams: WinnerTeam[];
+  big?: boolean;
+  nicknames: ReturnType<typeof useNicknames>;
+}) {
   return (
     <div
       className={'winners-place winners-place-' + place + (big ? ' winners-place-big' : '')}
       data-testid={'winners-place-' + place}
       data-teams={teams.length}
     >
-      <h2>{placeName(place)}</h2>
+      <div className="winners-place-head">
+        <Icon name="crown" filled className={'winners-crown winners-crown-' + place} />
+        <h2>{placeName(place)}</h2>
+      </div>
       <div className="winners-place-teams">
         {teams.map((t) => (
-          <div key={t.teamId} className="winners-team" style={{ borderColor: t.colorHex || undefined }}>
-            <p className="winners-team-name" title={formatTeamLabel(t, nicknames.of(t.teamId), { on: nicknames.on })}>
-              <span className="winners-swatch" style={{ backgroundColor: t.colorHex || undefined }} aria-hidden="true" />
-              <span className="winners-team-text"><TeamLabel team={t} nickname={nicknames.of(t.teamId)} on={nicknames.on} /></span>
+          <div key={t.teamId} className="winners-team">
+            <p
+              className="winners-team-name"
+              title={formatTeamLabel(t, nicknames.of(t.teamId), { on: nicknames.on })}
+            >
+              <span
+                className="winners-swatch"
+                style={{ backgroundColor: t.colorHex || undefined }}
+                aria-hidden="true"
+              />
+              <span className="winners-team-text">
+                <TeamLabel team={t} nickname={nicknames.of(t.teamId)} on={nicknames.on} />
+              </span>
             </p>
             <p className="winners-team-points">{t.points} points</p>
             {t.members.length ? (
@@ -199,22 +265,50 @@ export function WinnersScreen({ db = appDb, eventId = EVENT_ID }: PageProps) {
   return (
     <section className="winners-screen" data-testid="winners-screen" data-step={pub.step}>
       {firstShown ? <Confetti /> : null}
-      {pub.step === 'idle' ? <p className="winners-wait">Winners coming soon…</p> : null}
-      {pub.step === 'prepared' ? <p className="winners-wait">And the winners are…</p> : null}
+      {pub.step === 'idle' ? (
+        <div className="winners-wait-box">
+          <Icon name="trophy" className="winners-wait-icon" />
+          <p className="winners-wait">Winners coming soon…</p>
+        </div>
+      ) : null}
+      {pub.step === 'prepared' ? (
+        <div className="winners-wait-box">
+          <Icon name="crown" filled className="winners-wait-icon winners-crown-1" />
+          <p className="winners-wait">And the winners are…</p>
+        </div>
+      ) : null}
       {noScores ? (
-        <p className="winners-wait" data-testid="winners-empty">
-          No scores yet
-        </p>
+        <div className="winners-wait-box">
+          <Icon name="trophy" className="winners-wait-icon" />
+          <p className="winners-wait" data-testid="winners-empty">
+            No scores yet
+          </p>
+        </div>
       ) : null}
       {top10 && top10.length > 0 ? (
         <div className="winners-top10-wrap">
-          <h1>Top 10</h1>
+          <h1 className="winners-top10-title">
+            <Icon name="trophy" className="winners-top10-icon" />
+            Top 10
+          </h1>
           <ol className="winners-top10" data-testid="winners-top10">
             {top10.map((t) => (
-              <li key={t.teamId}>
-                <strong>{t.rank}</strong>
-                <span className="winners-swatch" style={{ backgroundColor: t.colorHex || undefined }} aria-hidden="true" />
-                <span className="winners-top10-name" title={formatTeamLabel(t, nicknames.of(t.teamId), { on: nicknames.on })}>
+              <li key={t.teamId} data-rank={t.rank}>
+                <span className="winners-top10-rank">
+                  {t.rank <= 3 ? (
+                    <Icon name="crown" filled className={'winners-crown winners-crown-' + t.rank} />
+                  ) : null}
+                  <strong>{t.rank}</strong>
+                </span>
+                <span
+                  className="winners-swatch"
+                  style={{ backgroundColor: t.colorHex || undefined }}
+                  aria-hidden="true"
+                />
+                <span
+                  className="winners-top10-name"
+                  title={formatTeamLabel(t, nicknames.of(t.teamId), { on: nicknames.on })}
+                >
                   <TeamLabel team={t} nickname={nicknames.of(t.teamId)} on={nicknames.on} />
                 </span>
                 <span className="winners-top10-points">{t.points}</span>
