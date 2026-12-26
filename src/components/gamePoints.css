@@ -75,7 +75,7 @@
   text-align: center;
   font-weight: 700;
   font-size: clamp(1.1rem, 3.2vw, 2.6rem);
-  color: var(--color-emerald-dark, #1f6f4a);
+  color: var(--text);
   pointer-events: none;
 }
 
@@ -109,7 +109,7 @@
   min-height: 0;
   box-sizing: border-box;
   padding-top: max(1.5vh, calc(clamp(10px, 2.2vh, 24px) + 0.6vh));
-  background: var(--color-ivory);
+  background: var(--bg);
 }
 .screen-leaderboard-wrap > .board-page {
   flex: 1 1 auto;
@@ -157,4 +157,28 @@
 .emoji-screen[data-phase='revealed']:has(> .game-points) .emoji-screen-answer {
   font-size: min(2.6vw, 3.6vh) !important;
   font-size: min(3.4cqi, 3.6vh) !important;
+}
+
+/* T69 (#183): two soft tiles, blue and amber, on the big screen and on team phones. */
+.game-points-box {
+  border: 0;
+  border-radius: var(--radius-control);
+  padding: 0.2em 0.9em;
+}
+.game-points-in-game,
+[data-testid='game-points-in-game'] {
+  background: var(--blue-bg);
+  color: var(--blue-fg);
+}
+.game-points-still,
+[data-testid='game-points-still'] {
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+}
+.game-points-note {
+  color: var(--text-muted);
+  opacity: 1;
+}
+.screen-next-game {
+  color: var(--text);
 }
