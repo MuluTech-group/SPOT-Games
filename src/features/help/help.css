@@ -157,6 +157,12 @@
     margin: 12mm;
   }
 
+  /* In dark mode <html> keeps color-scheme: dark, which paints the page canvas
+     behind the @page margins dark even though html and body are white. */
+  html:has(.help-page) {
+    color-scheme: light;
+  }
+
   html:has(.help-page),
   body:has(.help-page),
   .app:has(.help-page),
