@@ -13,7 +13,7 @@ const team: Team & { id: string } = {
   id: 't1',
   color: 'blue',
   number: 1,
-  name: 'Team 1 Blue',
+  name: 'Blue-1',
   code: 'AAAAAA',
   leaderGuestId: null,
   createdAt: 0,

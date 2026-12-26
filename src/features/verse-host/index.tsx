@@ -167,7 +167,7 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
           <ul className="verse-missing">
             {missing.map((t) => (
               <li key={t.id}>
-                <TeamLabel team={t} nickname={nicknames.of(t.id)} on={nicknames.on} staff />
+                <TeamLabel team={t} nickname={nicknames.of(t.id)} on={nicknames.on} />
                 {typeof t.packetNumber === 'number' ? '' : ' (no packet number)'}
               </li>
             ))}
@@ -234,7 +234,7 @@ function AnswerRow({
   if (!locked) {
     return (
       <li className="verse-answer" data-testid="verse-answer">
-        <strong><TeamLabel team={team} nickname={nicknames.of(teamId)} on={nicknames.on} staff /></strong> <span className="muted">submitted</span>
+        <strong><TeamLabel team={team} nickname={nicknames.of(teamId)} on={nicknames.on} /></strong> <span className="muted">submitted</span>
       </li>
     );
   }
@@ -244,7 +244,7 @@ function AnswerRow({
   return (
     <li className="verse-answer" data-testid="verse-answer">
       <p>
-        <strong><TeamLabel team={team} nickname={nicknames.of(teamId)} on={nicknames.on} staff /></strong>{' '}
+        <strong><TeamLabel team={team} nickname={nicknames.of(teamId)} on={nicknames.on} /></strong>{' '}
         <span className={correct ? 'verse-right' : 'verse-wrong'} data-testid="verse-decision">
           {correct ? 'Correct' : 'Wrong'}
           {entry ? `, ${entry.undone ? 0 : entry.points} points` : ''}

@@ -1,7 +1,7 @@
 import type { Db } from '../db/types';
-import { compareTeamNames } from './teams';
+import { compareTeams } from './teams';
 import { EVENT_ID, eventPath } from '../db/event';
-import type { ScoreEntry, ScoreRole } from './types';
+import type { ScoreEntry, ScoreRole, Team } from './types';
 
 /** Score log as stored in Firebase (map keyed by entry id) or as a list. */
 export type ScoreEntries =
@@ -18,6 +18,9 @@ export interface TeamTotal {
   teamId: string;
   name: string;
   total: number;
+  /** Permanent team number, used to order tied teams (#200). */
+  teamNumber?: number;
+  createdAt?: number;
 }
 
 /** A team total with its rank. */
@@ -48,12 +51,18 @@ export function computeTotals(entries: ScoreEntries): TeamTotals {
 
 /**
  * Ranks teams by total, highest first. Ties share a rank (competition
- * ranking: 1, 2, 2, 4) and tied teams are ordered by team name.
+ * ranking: 1, 2, 2, 4) and tied teams are ordered by team number.
  * Does not mutate the input.
  */
 export function rank(totals: readonly TeamTotal[]): RankedTeam[] {
   const sorted = [...totals].sort(
-    (a, b) => b.total - a.total || compareTeamNames(a.name, b.name) || a.teamId.localeCompare(b.teamId),
+    (a, b) =>
+      b.total - a.total ||
+      compareTeams(
+        { teamNumber: a.teamNumber, createdAt: a.createdAt, name: a.name } as Team,
+        { teamNumber: b.teamNumber, createdAt: b.createdAt, name: b.name } as Team,
+      ) ||
+      a.teamId.localeCompare(b.teamId),
   );
   let lastTotal: number | undefined;
   let lastRank = 0;

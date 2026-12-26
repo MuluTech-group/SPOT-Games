@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { compareTeams } from '../../lib/domain/teams';
+import { compareTeams, teamMatchesSearch } from '../../lib/domain/teams';
 import type { Db } from '../../lib/db/types';
 import { EVENT_ID, eventPath } from '../../lib/db/event';
 import { defaultSettings } from '../../lib/domain/seed';
@@ -240,10 +240,10 @@ export function searchTeams(
     .filter(({ id, team }) => {
       if (!q) return true;
       return (
-        team.name.toLowerCase().includes(q) ||
+        teamMatchesSearch(team, query) ||
         team.color.toLowerCase().includes(q) ||
         colorName(team.color).toLowerCase().includes(q) ||
-        (nicknameOfTeam?.(id) ?? '').toLowerCase().includes(q)
+        teamMatchesSearch(null, query, nicknameOfTeam?.(id))
       );
     })
     .sort((a, b) => compareTeams(a.team, b.team));

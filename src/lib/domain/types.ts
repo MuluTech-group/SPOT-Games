@@ -79,7 +79,7 @@ export interface Team {
   teamNumber?: number;
   /** Number on the sealed verse packet the leader drew. Missing or null: no packet yet. */
   packetNumber?: number | null;
-  /** Display name: "Team 7 Blue". Teams without a teamNumber keep "Blue", "Blue-2", ... */
+  /** Display name: "Blue-7". Older teams may be saved as "Team" + number + color. Teams without a teamNumber keep "Blue", "Blue-2", ... */
   name: string;
   /** Short unique code used in the leader link /t/{code}. */
   code: string;

@@ -100,7 +100,7 @@ function EarlyBirdContent({ db, eventId }: { db: Db; eventId: string }) {
                 {fullTeams.map((row) => (
                   <tr key={row.teamId} className={row.undone ? 'is-undone' : undefined}>
                     <td>{row.place}</td>
-                    <td><TeamLabel team={{ name: row.teamName }} nickname={nicknames.of(row.teamId)} on={nicknames.on} staff /></td>
+                    <td><TeamLabel team={{ name: row.teamName }} nickname={nicknames.of(row.teamId)} on={nicknames.on} /></td>
                     <td>{formatTime(row.filledAt)}</td>
                     <td>
                       +{row.points}
@@ -133,7 +133,7 @@ function EarlyBirdContent({ db, eventId }: { db: Db; eventId: string }) {
               <tbody>
                 {notFullTeams.map((row) => (
                   <tr key={row.teamId} className={row.closingUndone ? 'is-undone' : undefined}>
-                    <td><TeamLabel team={{ name: row.teamName }} nickname={nicknames.of(row.teamId)} on={nicknames.on} staff /></td>
+                    <td><TeamLabel team={{ name: row.teamName }} nickname={nicknames.of(row.teamId)} on={nicknames.on} /></td>
                     <td>
                       {row.memberCount} / {row.teamSize}
                     </td>

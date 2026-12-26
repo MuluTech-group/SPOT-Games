@@ -101,7 +101,7 @@ function demoCode(index: number, rand: () => number): string {
 
 /**
  * Fills a database with a demo event: settings, `teams` teams spread over the
- * default colors (named Team 1 Red, Team 2 Yellow, ...), guests (the first guest of each
+ * default colors (named Red-1, Yellow-2, ...), guests (the first guest of each
  * team is its leader) and score log entries, some of them undone.
  * Used by tests and by DEMO MODE. Writes only; never deletes.
  */

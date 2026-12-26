@@ -56,7 +56,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Keep a backup:',
-        text: 'Teams can save a nickname once from the leader page, and it shows at once with no approval. Guests see "Team 7 Lions" on the projector; staff lists show "Team 7 Blue (Lions)". On the Host page, the "Nicknames" switch is on by default: turn it off to hide every nickname on every page. "Remove nickname" removes one team\'s nickname, frees the name, and stops that team from setting a new one until you tap "Allow again". This is the only way to change a saved nickname. Export adds a nickname column to teams.csv. On the Host page, tap "Export" any time to download a copy of teams and scores.',
+        text: 'Teams can save a nickname once from the leader page, and it shows at once with no approval. Everyone (guests and staff) sees only the nickname, "Lions", with the team color beside it. A team without a nickname shows "Blue-7". On the Host page, the "Nicknames" switch is on by default: turn it off to hide every nickname on every page. "Remove nickname" removes one team\'s nickname, frees the name, and stops that team from setting a new one until you tap "Allow again". This is the only way to change a saved nickname. Export adds a nickname column to teams.csv. On the Host page, tap "Export" any time to download a copy of teams and scores.',
       },
     ],
   },
@@ -71,7 +71,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Keep the page open:',
-        text: 'On your team page, the "Team nickname" card lets your team pick a nickname of 2 to 20 characters. Tap Save, then confirm "Save this nickname? You can\'t change it later". You can save only once, so choose carefully. A nickname that another team already has, or that looks like a team name such as "Blue" or "Team 7", is refused. With a nickname, screens show your team as "Team 7 Lions"; the wristband color name stays for check-in and scoring. A phone that is view only after passing leadership cannot set it. Leave your team page open during the night. Your score, rank, and every game appear here automatically. At the top of each game, two boxes show "Points in this game" and "Still to win": how much one team can earn in this game, and how much is still left, including the question on screen. They go down after a question is fully revealed, and speed bonuses come on top.',
+        text: 'On your team page, the "Team nickname" card lets your team pick a nickname of 2 to 20 characters. Tap Save, then confirm "Save this nickname? You can\'t change it later". You can save only once, so choose carefully. A nickname that another team already has, or that looks like a team name such as "Blue" or "Team 7", is refused. With a nickname, screens show your team as only its nickname, "Lions", and your team page shows "Blue-7" in small text under it; the wristband color name stays for check-in and scoring. A phone that is view only after passing leadership cannot set it. Leave your team page open during the night. Your score, rank, and every game appear here automatically. At the top of each game, two boxes show "Points in this game" and "Still to win": how much one team can earn in this game, and how much is still left, including the question on screen. They go down after a question is fully revealed, and speed bonuses come on top.',
       },
       {
         lead: 'Answers save automatically:',
