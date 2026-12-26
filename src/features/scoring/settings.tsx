@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
+import { bonusPointsPath, readBonusPoints } from '../bonus-host/bonusData';
 import type { ScoringCategory, ScoringSettings, TimerSettings } from '../../lib/domain/types';
 import {
   addActivity,
@@ -313,19 +314,24 @@ const BONUS_FIELDS: { label: string; whole?: boolean }[] = [
   { label: 'Early arrival: teams in the next group', whole: true },
   { label: 'Early arrival: points for the next group' },
   { label: 'Early arrival: points for the other teams' },
+  { label: 'Bonus round: points for a right answer' },
+  { label: 'Bonus round: points off for a wrong answer' },
 ];
 
 function BonusPointsSection({ db, eventId }: { db: Db; eventId: string }) {
   const id = useId();
   const [speed, setSpeed] = useState<unknown>(null);
   const [early, setEarly] = useState<unknown>(null);
+  const [bonus, setBonus] = useState<unknown>(null);
   const [draft, setDraft] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  useEffect(() => db.subscribe<unknown>(bonusPointsPath(eventId), (v) => setBonus(v)), [db, eventId]);
   useEffect(() => db.subscribe<unknown>(eventPath('settings/speedBonus', eventId), (v) => setSpeed(v)), [db, eventId]);
   useEffect(() => db.subscribe<unknown>(eventPath('settings/earlyArrival', eventId), (v) => setEarly(v)), [db, eventId]);
   const e = readEarlyArrival(early);
-  const stored = [...readSpeedBonus(speed), e.firstTeams, e.firstPoints, e.nextTeams, e.nextPoints, e.restPoints];
+  const b = readBonusPoints(bonus);
+  const stored = [...readSpeedBonus(speed), e.firstTeams, e.firstPoints, e.nextTeams, e.nextPoints, e.restPoints, b.right, b.wrong];
   const values = draft ?? stored.map(String);
 
   async function onSave(event: FormEvent) {
@@ -339,6 +345,7 @@ function BonusPointsSection({ db, eventId }: { db: Db; eventId: string }) {
       await db.update(eventPath('settings', eventId), {
         speedBonus: n.slice(0, 3),
         earlyArrival: { firstTeams: n[3], firstPoints: n[4], nextTeams: n[5], nextPoints: n[6], restPoints: n[7] },
+        bonusPoints: { right: n[8], wrong: n[9] },
       });
       setDraft(null);
       setError(null);
@@ -350,9 +357,10 @@ function BonusPointsSection({ db, eventId }: { db: Db; eventId: string }) {
 
   return (
     <section className="scoring-section" aria-labelledby={id + '-title'}>
-      <h2 id={id + '-title'}>Speed bonus and early arrival</h2>
+      <h2 id={id + '-title'}>Speed bonus, early arrival and bonus round</h2>
       <p className="muted">
         The speed bonus is for Emoji and Family Feud. Early arrival points follow the order in which teams fill up.
+        The bonus round only breaks ties: its points are never added to a team's total.
       </p>
       {error ? (
         <p role="alert" className="scoring-error">

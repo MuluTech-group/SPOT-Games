@@ -22,6 +22,7 @@ export const NIGHT_PLAN_PAGE_OPTIONS: ReadonlyArray<{ label: string; path: strin
   { label: 'Check-in', path: '/checkin' },
   { label: 'Emoji puzzles', path: '/host/emoji' },
   { label: 'Family Feud', path: '/host/family-feud' },
+  { label: 'Bonus round', path: '/host/bonus' },
   { label: 'Unscramble the verse', path: '/host/verse' },
   { label: 'Winners', path: '/host/winners' },
   { label: 'Scoring', path: '/score' },

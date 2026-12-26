@@ -6,6 +6,8 @@ import { readComebackSnapshot } from './comeback';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
+import { BonusCard } from '../bonus-host/BonusCard';
+import { useBonusRunner } from '../bonus-host/bonusRunner';
 import { NightPlanBackLink } from '../host/NightPlanBackLink';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
@@ -119,6 +121,7 @@ function revealedRoundTeams(
 }
 
 function HostView({ db, eventId }: { db: Db; eventId: string }) {
+  useBonusRunner(db, eventId);
   const nicknames = useNicknames(db, eventId);
   const { rawState, state, list, current: realCurrent } = useGame(db, eventId);
   const rawGame = rawState as Record<string, unknown> | null;
@@ -261,6 +264,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
     <section className="page feud-host">
       <h1>Family Feud host</h1>
       <NightPlanBackLink db={db} eventId={eventId} currentPath="/host/family-feud" />
+      <BonusCard db={db} eventId={eventId} />
       <p className="host-projector-warning" data-testid="host-projector-warning">
         <strong>{HOST_PROJECTOR_WARNING}</strong>
       </p>
