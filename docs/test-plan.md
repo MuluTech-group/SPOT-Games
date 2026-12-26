@@ -93,7 +93,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 ## 5. Leaderboard
 
 20. Open `/board` (and the leaderboard view of `/screen`) on one screen and change a team's score on `/score` on another device.
-    - Expected: `/board` shows columns for Rank, Team (in its wristband color with readable text), Early arrival, Unscramble the verse, Emoji, Family Feud, and Total (plus Other only when a shown team has manual/other points). Speed bonuses count in their own game column, undone entries count nowhere, the columns add up to Total, and teams re-order live without a refresh with tied teams sharing a rank.
+    - Expected: `/board` shows columns for Rank, Team (with its team color square and readable text), Early arrival, Unscramble the verse, Emoji, Family Feud, and Total (plus Other only when a shown team has manual/other points). Speed bonuses count in their own game column, undone entries count nowhere, the columns add up to Total, and teams re-order live without a refresh with tied teams sharing a rank.
     - Result: PASS / FAIL
 21. Open `/board?top=5`, then `/board` with no option.
     - Expected: `?top=5` shows 5 teams. With no option, the top 10 are shown.
@@ -420,7 +420,7 @@ Use made-up questions, answers and team names only.
     - Result: PASS / FAIL
 83. Check the side leaderboard with 6, 15, 16 and 30 teams.
     - Expected: Teams are sorted by points with ties sharing a rank, matching `/board`. Up to 15 teams fit in one column with no page indicator. With 16 or 30 teams, pages of up to 15 rotate every 8 seconds with "1 of 2" / "2 of 2" at the bottom, without scrolling or shrinking text.
-    - Expected: The side table has three columns: team (the cell has the team's wristband color, with dark text on yellow and white and white text on red, blue, black and green), this game (header "Emoji", "Feud" or "Verse", matching the game on screen) and Total, with a thin rank in front. All text in the side table is at least 20px tall at 1280x720.
+    - Expected: The side table has three columns: team (with its team color square and outline beside the name), this game (header "Emoji", "Feud" or "Verse", matching the game on screen) and Total, with a thin rank in front. All text in the side table is at least 20px tall at 1280x720.
     - Result: PASS / FAIL
 84. Watch the side leaderboard during the last 10 seconds of an open Emoji or Family Feud countdown timer when there are more than 15 teams.
     - Expected: The page does not switch during the last 10 seconds of the timer, then resumes normal rotation once the timer ends.
@@ -505,7 +505,7 @@ Use made-up nicknames only.
    - Expected: that phone cannot set or change the nickname.
    - Result: PASS / FAIL
 4. With a nickname saved, look at the leaderboard, the big screen and the winners screen.
-   - Expected: the team shows as only its nickname, "Lions", on its wristband color. A team without a nickname shows "Blue-7". Saving or removing a nickname updates these screens without a reload.
+   - Expected: the team shows as only its nickname, "Lions", with its team color square beside it. A team without a nickname shows "Blue-7". Saving or removing a nickname updates these screens without a reload.
    - Result: PASS / FAIL
 5. Look at check-in, Score, Early arrival and the Host team list.
    - Expected: staff see only the nickname, "Lions" (with "Blue-7" shown as a separate small detail next to the packet number on check-in). Searching on Score and check-in finds the nickname, and also "Blue-7", "blue 7" and "7".
@@ -521,4 +521,13 @@ Use made-up nicknames only.
    - Result: PASS / FAIL
 9. Start fresh, and back up and restore the event.
    - Expected: nicknames, nickname blocks and the nickname index are archived and cleared by Start fresh, and are included in backup and restore.
+   - Result: PASS / FAIL
+
+## Light and dark mode (T75, T76)
+
+1. Open staff pages (`/host`, `/checkin`) and a leader phone (`/t/<code>`). Tap the sun/moon theme button in the top menu bar, then reload.
+   - Expected: pages follow the device preference when no choice is saved, switch immediately between light and dark when toggled, keep the chosen theme after a reload, and always print in light mode.
+   - Result: PASS / FAIL
+2. Open `/screen`, `/board`, and `/winners` on a device set to dark mode, then switch "Big screen look" between Light and Dark on `/host`.
+   - Expected: big-screen routes stay light by default regardless of device theme, switch immediately when the host changes "Big screen look", and keep White, Black, and Yellow team color squares clearly outlined and readable in both themes.
    - Result: PASS / FAIL

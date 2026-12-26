@@ -1038,6 +1038,22 @@ async function runNight(ports) {
       if (sum !== actual[id].total) failures.push('Team ' + names[id] + ': columns add up to ' + sum + ', total is ' + actual[id].total + '.');
     }
     notes.push('Compared ' + columnsCompared + ' column values and ' + teamIds.length + ' totals with the values worked out in the test.');
+    const colSums = emptyRow();
+    for (const id of teamIds) {
+      for (const c of COLUMNS) colSums[c] += actual[id][c];
+      colSums.total += actual[id].total;
+    }
+    notes.push(
+      'Point totals across ' +
+        teamIds.length +
+        ' teams: ' +
+        COLUMNS.map((c) => c + '=' + colSums[c]).join(', ') +
+        ', total=' +
+        colSums.total +
+        ' (expected total=' +
+        teamIds.reduce((s, id) => s + expected[id].total, 0) +
+        ').',
+    );
 
     // No team scored twice for the same question.
     const perTeamQuestion = new Map();

@@ -1,6 +1,11 @@
 import type { Browser, Page } from '@playwright/test';
 import { test, expect, openDevice, staffSignIn, dbPut, ev, COLORS } from './helpers';
 import { longTimers, pressUntil } from './part2-helpers';
+import { contrastProblems } from './contrast';
+
+type Theme = 'light' | 'dark';
+const THEMES: readonly Theme[] = ['light', 'dark'];
+const BIG_SCREEN_PATHS = new Set(['/screen', '/board', '/winners']);
 
 /** Records console errors and uncaught page errors. */
 function watchErrors(page: Page, errors: string[], label: string) {
@@ -19,6 +24,73 @@ async function sideways(page: Page) {
       body: b.scrollWidth - b.clientWidth,
     };
   });
+}
+
+/** Checks that no visible text element is clipped sideways or vertically inside its box. */
+async function cutOffProblems(page: Page, width: number) {
+  return page.evaluate((viewportWidth) => {
+    const out: string[] = [];
+    const label = (el: Element) =>
+      el.tagName.toLowerCase() +
+      (el.getAttribute('data-testid') ? '[' + el.getAttribute('data-testid') + ']' : '') +
+      ' "' +
+      (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40) +
+      '"';
+
+    const visible = (el: Element) => {
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false;
+      const r = el.getBoundingClientRect();
+      if (!(r.width > 0 && r.height > 0)) return false;
+      if (r.width <= 1 && r.height <= 1 && cs.overflow === 'hidden') return false;
+      let p = el.parentElement;
+      while (p && p !== document.body) {
+        const pcs = getComputedStyle(p);
+        if (pcs.overflowX !== 'visible' || pcs.overflowY !== 'visible') {
+          const pr = p.getBoundingClientRect();
+          if (r.bottom <= pr.top + 1 || r.top >= pr.bottom - 1 || r.right <= pr.left + 1 || r.left >= pr.right - 1) {
+            return false;
+          }
+        }
+        p = p.parentElement;
+      }
+      return true;
+    };
+
+    for (const el of Array.from(document.body.querySelectorAll<HTMLElement>('*'))) {
+      if (!visible(el)) continue;
+      if (el.closest('[aria-hidden="true"]')) continue;
+      const ownText = Array.from(el.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim());
+      if (!ownText) continue;
+
+      const r = el.getBoundingClientRect();
+      if (r.left < -1 || r.right > viewportWidth + 1) {
+        out.push('extends past viewport sideways: ' + label(el));
+      }
+
+      // Skip intentionally scrollable wrappers (e.g. responsive tables with overflow-x: auto).
+      let node: HTMLElement | null = el;
+      while (node && node !== document.body) {
+        const cs = getComputedStyle(node);
+        const clipsX = cs.overflowX === 'hidden' || cs.overflowX === 'clip';
+        const clipsY = cs.overflowY === 'hidden' || cs.overflowY === 'clip';
+        if (clipsX && node.scrollWidth > node.clientWidth + 1) {
+          // Allow ellipsis on long team nicknames in leaderboards.
+          const isEllipsis = cs.textOverflow === 'ellipsis' && Boolean(node.closest('.side-board, .board-page'));
+          if (!isEllipsis) {
+            out.push('text cut off sideways: ' + label(el) + ' in ' + label(node));
+          }
+          break;
+        }
+        if (clipsY && node.scrollHeight > node.clientHeight + 1 && node === el) {
+          out.push('text cut off vertically: ' + label(el));
+          break;
+        }
+        node = node.parentElement;
+      }
+    }
+    return out;
+  }, width);
 }
 
 /** 130 characters, made-up words. */
@@ -54,7 +126,7 @@ async function seedLongTeams(eventId: string, count: number) {
   const teamMap: Record<string, unknown> = {};
   const guestMap: Record<string, unknown> = {};
   const nickMap: Record<string, unknown> = {};
-  const teams = [];
+  const teams: { id: string; name: string; code: string; color: string }[] = [];
   for (let i = 0; i < count; i++) {
     const c = COLORS[i % COLORS.length];
     const id = 'team-' + (i + 1);
@@ -63,7 +135,7 @@ async function seedLongTeams(eventId: string, count: number) {
     teamMap[id] = { name, color: c.id, code, teamNumber: i + 1, leaderGuestId: 'guest-' + (i + 1), createdAt: 1000 + i };
     guestMap['guest-' + (i + 1)] = { fullName: 'Fake Leader ' + (i + 1), teamId: id, isLeader: true, createdAt: 1000 + i };
     nickMap[id] = { text: 'Long Nickname ' + String(i + 1).padStart(2, '0'), at: 1000 + i };
-    teams.push({ id, name, code });
+    teams.push({ id, name, code, color: c.id });
   }
   await dbPut(ev(eventId, 'teams'), teamMap);
   await dbPut(ev(eventId, 'guests'), guestMap);
@@ -94,45 +166,108 @@ const STAFF_PAGES = [
 ];
 const PUBLIC_PAGES = ['/', '/board', '/winners', '/help', '/no-such-page'];
 
-test('layout: every page has no browser errors and no sideways scrolling at 360px', async ({ browser, eventId }) => {
-  const errors: string[] = [];
-  const teams = await seedLongTeams(eventId, 12);
-  await dbPut(ev(eventId, 'content/emoji'), LONG_EMOJI);
-  await dbPut(ev(eventId, 'content/feud'), { [LONG_FEUD.id]: LONG_FEUD });
+for (const theme of THEMES) {
+  for (const viewport of [
+    { width: 360, height: 740 },
+    { width: 1280, height: 800 },
+  ]) {
+    test(
+      'layout & contrast: every route in ' + theme + ' at ' + viewport.width + 'px',
+      async ({ browser, eventId }) => {
+        const errors: string[] = [];
+        const teams = await seedLongTeams(eventId, 12);
+        await dbPut(ev(eventId, 'content/emoji'), LONG_EMOJI);
+        await dbPut(ev(eventId, 'content/feud'), { [LONG_FEUD.id]: LONG_FEUD });
+        await dbPut(ev(eventId, 'display/theme'), theme);
 
-  const problems: string[] = [];
-  const visit = async (path: string, staff: boolean) => {
-    const ctx = await browser.newContext({ viewport: { width: 360, height: 740 } });
-    const page = await ctx.newPage();
-    watchErrors(page, errors, path);
-    await page.goto(path + '?event=' + eventId);
-    if (staff) await staffSignIn(page);
-    await expect(page.locator('body')).not.toBeEmpty();
-    await page.waitForLoadState('networkidle');
-    const s = await sideways(page);
-    if (s.doc > 0 || s.body > 0) problems.push(path + ' scrolls sideways at 360px: ' + JSON.stringify(s));
-    if (path === '/checkin') {
-      // Every counter, including "Open teams", is fully inside the 360px screen.
-      const counters = page.locator('.checkin-counters > div');
-      await expect(counters).toHaveCount(3);
-      for (let i = 0; i < 3; i++) {
-        const box = await counters.nth(i).boundingBox();
-        const text = (await counters.nth(i).innerText()).replace(/\s+/g, ' ').trim();
-        if (!box || box.x < 0 || box.x + box.width > 360) {
-          problems.push('/checkin counter "' + text + '" is not fully on the 360px screen: ' + JSON.stringify(box));
+        // Include White, Black, and Yellow team phone pages so all tricky team colors are checked.
+        const teamPages = ['white', 'black', 'yellow'].map((colorId) => {
+          const team = teams.find((t) => t.color === colorId);
+          if (!team) throw new Error('Missing seeded team for color ' + colorId);
+          return '/t/' + team.code;
+        });
+
+        const problems: string[] = [];
+
+        const checkPage = async (page: Page, path: string) => {
+          await expect(page.locator('body')).not.toBeEmpty();
+          await page.waitForLoadState('networkidle');
+          await expect
+            .poll(() => page.evaluate(() => document.documentElement.dataset.theme), { timeout: 10_000 })
+            .toBe(theme);
+
+          const where = path + ' (' + theme + ', ' + viewport.width + 'px)';
+          const s = await sideways(page);
+          if (s.doc > 0 || s.body > 0) problems.push(where + ': scrolls sideways: ' + JSON.stringify(s));
+
+          if (path === '/checkin' && viewport.width === 360) {
+            const counters = page.locator('.checkin-counters > div');
+            await expect(counters).toHaveCount(3);
+            for (let i = 0; i < 3; i++) {
+              const box = await counters.nth(i).boundingBox();
+              const text = (await counters.nth(i).innerText()).replace(/\s+/g, ' ').trim();
+              if (!box || box.x < 0 || box.x + box.width > 360) {
+                problems.push(where + ': counter "' + text + '" is not fully on the 360px screen: ' + JSON.stringify(box));
+              }
+            }
+          }
+
+          // Skip big-screen routes for cutOffProblems at 360px/1280x800 if they are checked at projector sizes,
+          // but still verify sideways scroll, console errors, and contrast everywhere.
+          if (!BIG_SCREEN_PATHS.has(path)) {
+            for (const c of await cutOffProblems(page, viewport.width)) {
+              problems.push(where + ': ' + c);
+            }
+          }
+
+          for (const c of await contrastProblems(page)) {
+            problems.push(where + ': ' + c);
+          }
+        };
+
+        const openThemedContext = async () => {
+          const ctx = await browser.newContext({ viewport, colorScheme: theme });
+          await ctx.addInitScript((t) => {
+            try {
+              window.localStorage.setItem('spot-theme', t);
+            } catch {
+              /* ignore */
+            }
+          }, theme);
+          return ctx;
+        };
+
+        // Public pages & team phones (White, Black, Yellow).
+        const pubCtx = await openThemedContext();
+        const pubPage = await pubCtx.newPage();
+        watchErrors(pubPage, errors, 'public ' + theme + ' ' + viewport.width + 'px');
+        for (const p of [...PUBLIC_PAGES, ...teamPages]) {
+          await pubPage.goto(p + '?event=' + eventId);
+          await checkPage(pubPage, p);
         }
-      }
-    }
-    await ctx.close();
-  };
+        await pubCtx.close();
 
-  for (const p of PUBLIC_PAGES) await visit(p, false);
-  await visit('/t/' + teams[0].code, false);
-  for (const p of STAFF_PAGES) await visit(p, true);
+        // Staff pages: sign in once and visit every staff route in the same context.
+        const staffCtx = await openThemedContext();
+        const staffPage = await staffCtx.newPage();
+        watchErrors(staffPage, errors, 'staff ' + theme + ' ' + viewport.width + 'px');
+        let signedIn = false;
+        for (const p of STAFF_PAGES) {
+          await staffPage.goto(p + '?event=' + eventId);
+          if (!signedIn) {
+            await staffSignIn(staffPage);
+            signedIn = true;
+          }
+          await checkPage(staffPage, p);
+        }
+        await staffCtx.close();
 
-  expect(problems).toEqual([]);
-  expect(errors).toEqual([]);
-});
+        expect(problems, problems.join('\n')).toEqual([]);
+        expect(errors, errors.join('\n')).toEqual([]);
+      },
+    );
+  }
+}
 
 /**
  * Waits until the layout stops moving: the leaderboard reorders its rows with a
@@ -216,9 +351,6 @@ async function projectorProblems(page: Page, width: number, height: number) {
         // cut off sideways is a problem.
         const nicknameShortenedOk = (node: HTMLElement) => {
           const text = (node.textContent ?? '').trim().replace(/\s+/g, ' ');
-          // #148, #154: in the side leaderboard the nickname is in its own span
-          // (.side-board-team-nick), after the "Team N" span. A shortened nickname is fine
-          // there when that "Team N" span is shown in full. Only this span gets this rule.
           if (node.classList.contains('side-board-team-nick') && node.closest('.side-board')) {
             const labelBox = node.parentElement;
             const base = labelBox?.querySelector<HTMLElement>(':scope > .side-board-team-base');
@@ -237,7 +369,6 @@ async function projectorProblems(page: Page, width: number, height: number) {
           }
           const m = /^(Team \d+)(?:\s+(Red|Yellow|Blue|Black|Green|White))?(?=\s|$)/.exec(text);
           if (!m || !node.closest('.side-board, .board-page')) return false;
-          // The box that clips the label with "...".
           let clip: HTMLElement | null = node;
           while (clip && getComputedStyle(clip).textOverflow !== 'ellipsis') clip = clip.parentElement;
           if (!clip) return false;
@@ -251,7 +382,6 @@ async function projectorProblems(page: Page, width: number, height: number) {
           return need <= room + 1;
         };
 
-        // Text cut off inside its own box or a clipping ancestor.
         let node: HTMLElement | null = el;
         while (node && node !== document.body) {
           const cs = getComputedStyle(node);
@@ -269,7 +399,6 @@ async function projectorProblems(page: Page, width: number, height: number) {
           }
           node = node.parentElement;
         }
-        // Covered by something else on top at its center.
         const cx = Math.min(width - 1, Math.max(0, r.left + r.width / 2));
         const cy = Math.min(height - 1, Math.max(0, r.top + r.height / 2));
         const top = document.elementFromPoint(cx, cy);
@@ -277,9 +406,6 @@ async function projectorProblems(page: Page, width: number, height: number) {
           out.push('covered: ' + label(el) + ' by ' + label(top));
         }
       }
-      // #175: side leaderboard column headers ("Emoji" / "Feud" / "Verse" and "Total")
-      // have aria-hidden="true", so check explicitly that they fit their boxes and stay
-      // visibly separated.
       const head = document.querySelector<HTMLElement>('.side-board-cols-head:not(.is-score-hidden)');
       if (head && visible(head)) {
         const gameHead = head.querySelector<HTMLElement>('.side-board-col-game');
@@ -358,83 +484,89 @@ async function openProjector(browser: Browser, eventId: string, path: string, wi
   return page;
 }
 
-for (const size of [
-  { width: 1280, height: 720 },
-  { width: 1920, height: 1080 },
-]) {
-  test(
-    'layout: projector pages have no overflow and nothing covered at ' + size.width + 'x' + size.height,
-    async ({ browser, eventId }) => {
-      const errors: string[] = [];
-      await seedLongTeams(eventId, 30);
-      await longTimers(eventId);
-      await dbPut(ev(eventId, 'content/emoji'), LONG_EMOJI);
-      await dbPut(ev(eventId, 'content/feud'), { [LONG_FEUD.id]: LONG_FEUD });
+for (const theme of THEMES) {
+  for (const size of [
+    { width: 1280, height: 720 },
+    { width: 1920, height: 1080 },
+  ]) {
+    test(
+      'layout & contrast: projector pages in ' + theme + ' at ' + size.width + 'x' + size.height,
+      async ({ browser, eventId }) => {
+        const errors: string[] = [];
+        await seedLongTeams(eventId, 30);
+        await longTimers(eventId);
+        await dbPut(ev(eventId, 'content/emoji'), LONG_EMOJI);
+        await dbPut(ev(eventId, 'content/feud'), { [LONG_FEUD.id]: LONG_FEUD });
+        await dbPut(ev(eventId, 'display/theme'), theme);
 
-      const problems: string[] = [];
-      const check = async (page: Page, where: string) => {
-        await page.waitForLoadState('networkidle');
-        await settled(page);
-        const found = await projectorProblems(page, size.width, size.height);
-        for (const f of found) problems.push(where + ': ' + f);
-      };
+        const problems: string[] = [];
+        const check = async (page: Page, where: string) => {
+          await page.waitForLoadState('networkidle');
+          await expect
+            .poll(() => page.evaluate(() => document.documentElement.dataset.theme), { timeout: 10_000 })
+            .toBe(theme);
+          await settled(page);
+          for (const f of await projectorProblems(page, size.width, size.height)) problems.push(where + ': ' + f);
+          for (const f of await contrastProblems(page)) problems.push(where + ': ' + f);
+        };
 
-      const emojiHost = await openDevice(browser, eventId, '/host/emoji', { errors });
-      await staffSignIn(emojiHost);
-      const feudHost = await openDevice(browser, eventId, '/host/family-feud', { errors });
-      await staffSignIn(feudHost);
-      const screen = await openProjector(browser, eventId, '/screen', size.width, size.height, errors);
-      const board = await openProjector(browser, eventId, '/board', size.width, size.height, errors);
-      const winners = await openProjector(browser, eventId, '/winners', size.width, size.height, errors);
+        const emojiHost = await openDevice(browser, eventId, '/host/emoji', { errors });
+        await staffSignIn(emojiHost);
+        const feudHost = await openDevice(browser, eventId, '/host/family-feud', { errors });
+        await staffSignIn(feudHost);
+        const screen = await openProjector(browser, eventId, '/screen', size.width, size.height, errors);
+        const board = await openProjector(browser, eventId, '/board', size.width, size.height, errors);
+        const winners = await openProjector(browser, eventId, '/winners', size.width, size.height, errors);
 
-      await expect(board.getByTestId('board-page')).toBeVisible();
-      await check(board, '/board leaderboard');
-      await check(winners, '/winners idle');
-      await check(screen, '/screen leaderboard');
+        await expect(board.getByTestId('board-page')).toBeVisible();
+        await check(board, '/board leaderboard (' + theme + ')');
+        await check(winners, '/winners idle (' + theme + ')');
+        await check(screen, '/screen leaderboard (' + theme + ')');
 
-      const emojiFit = async (where: string) => {
-        await settled(screen);
-        for (const f of await emojiFitProblems(screen, size.width, size.height)) problems.push(where + ': ' + f);
-      };
+        const emojiFit = async (where: string) => {
+          await settled(screen);
+          for (const f of await emojiFitProblems(screen, size.width, size.height)) problems.push(where + ': ' + f);
+        };
 
-      // Emoji: 6 emojis, 4 choices of 130 characters.
-      const emojiStatus = emojiHost.getByTestId('emoji-status');
-      await emojiHost.getByTestId('emoji-main-button').click();
-      await expect(emojiStatus).toHaveText('shown', { timeout: 20_000 });
-      await expect(screen.getByTestId('emoji-screen')).toBeVisible();
-      await check(screen, '/screen emoji shown');
-      await emojiFit('/screen emoji shown');
-      await emojiHost.getByTestId('emoji-main-button').click();
-      await expect(emojiStatus).toHaveText('open');
-      await check(screen, '/screen emoji open');
-      await emojiFit('/screen emoji open');
-      await pressUntil(emojiHost, 'emoji-main-button', 'emoji-status', 'locked');
-      await check(screen, '/screen emoji locked');
-      await emojiFit('/screen emoji locked');
-      await pressUntil(emojiHost, 'emoji-main-button', 'emoji-status', 'revealed');
-      await expect(screen.getByTestId('emoji-screen-answer')).toBeVisible();
-      await check(screen, '/screen emoji revealed');
-      await emojiFit('/screen emoji revealed');
+        // Emoji: 6 emojis, 4 choices of 130 characters.
+        const emojiStatus = emojiHost.getByTestId('emoji-status');
+        await emojiHost.getByTestId('emoji-main-button').click();
+        await expect(emojiStatus).toHaveText('shown', { timeout: 20_000 });
+        await expect(screen.getByTestId('emoji-screen')).toBeVisible();
+        await check(screen, '/screen emoji shown (' + theme + ')');
+        await emojiFit('/screen emoji shown (' + theme + ')');
+        await emojiHost.getByTestId('emoji-main-button').click();
+        await expect(emojiStatus).toHaveText('open');
+        await check(screen, '/screen emoji open (' + theme + ')');
+        await emojiFit('/screen emoji open (' + theme + ')');
+        await pressUntil(emojiHost, 'emoji-main-button', 'emoji-status', 'locked');
+        await check(screen, '/screen emoji locked (' + theme + ')');
+        await emojiFit('/screen emoji locked (' + theme + ')');
+        await pressUntil(emojiHost, 'emoji-main-button', 'emoji-status', 'revealed');
+        await expect(screen.getByTestId('emoji-screen-answer')).toBeVisible();
+        await check(screen, '/screen emoji revealed (' + theme + ')');
+        await emojiFit('/screen emoji revealed (' + theme + ')');
 
-      // End the emoji game so /screen follows Family Feud.
-      await pressUntil(emojiHost, 'emoji-main-button', 'emoji-status', 'closed');
+        // End the emoji game so /screen follows Family Feud.
+        await pressUntil(emojiHost, 'emoji-main-button', 'emoji-status', 'closed');
 
-      // Family Feud: 10 answers, shown, open, locked and revealed.
-      const feudStatus = feudHost.getByTestId('feud-status');
-      await feudHost.getByTestId('feud-main-button').click();
-      await expect(feudStatus).toHaveText('shown', { timeout: 20_000 });
-      await expect(screen.getByTestId('feud-screen')).toBeVisible();
-      await check(screen, '/screen feud shown');
-      await pressUntil(feudHost, 'feud-main-button', 'feud-status', 'open');
-      await check(screen, '/screen feud open');
-      await pressUntil(feudHost, 'feud-main-button', 'feud-status', 'locked');
-      await check(screen, '/screen feud locked');
-      await feudHost.getByTestId('feud-reveal-all').click();
-      await expect(feudStatus).toHaveText('revealed');
-      await check(screen, '/screen feud revealed');
+        // Family Feud: 10 answers, shown, open, locked and revealed.
+        const feudStatus = feudHost.getByTestId('feud-status');
+        await feudHost.getByTestId('feud-main-button').click();
+        await expect(feudStatus).toHaveText('shown', { timeout: 20_000 });
+        await expect(screen.getByTestId('feud-screen')).toBeVisible();
+        await check(screen, '/screen feud shown (' + theme + ')');
+        await pressUntil(feudHost, 'feud-main-button', 'feud-status', 'open');
+        await check(screen, '/screen feud open (' + theme + ')');
+        await pressUntil(feudHost, 'feud-main-button', 'feud-status', 'locked');
+        await check(screen, '/screen feud locked (' + theme + ')');
+        await feudHost.getByTestId('feud-reveal-all').click();
+        await expect(feudStatus).toHaveText('revealed');
+        await check(screen, '/screen feud revealed (' + theme + ')');
 
-      expect(problems, problems.join('\n')).toEqual([]);
-      expect(errors).toEqual([]);
-    },
-  );
+        expect(problems, problems.join('\n')).toEqual([]);
+        expect(errors, errors.join('\n')).toEqual([]);
+      },
+    );
+  }
 }

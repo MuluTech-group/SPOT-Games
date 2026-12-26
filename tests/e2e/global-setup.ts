@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export const PROJECT_ID = 'demo-spot-e2e';
-export const DB_PORT = 9000;
-export const AUTH_PORT = 9099;
-export const APP_PORT = 4517;
+export const DB_PORT = Number(process.env.E2E_DB_PORT) || 9000;
+export const AUTH_PORT = Number(process.env.E2E_AUTH_PORT) || 9099;
+export const APP_PORT = Number(process.env.E2E_APP_PORT) || 4517;
 export const STAFF_EMAIL = 'staff@example.test';
 export const STAFF_PASSWORD = 'e2e-staff-pass';
 
@@ -107,6 +107,8 @@ async function startAll() {
     VITE_FIREBASE_PROJECT_ID: PROJECT_ID,
     VITE_STAFF_EMAIL: STAFF_EMAIL,
     VITE_USE_FIREBASE_EMULATOR: '1',
+    VITE_EMULATOR_DB_PORT: String(DB_PORT),
+    VITE_EMULATOR_AUTH_PORT: String(AUTH_PORT),
     NETLIFY: '',
   };
   await new Promise<void>((resolve, reject) => {
