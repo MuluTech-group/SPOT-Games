@@ -90,7 +90,7 @@ function EventNameSection({ db, eventId }: { db: Db; eventId: string }) {
       <form className="event-tools-form" onSubmit={onSave}>
         <label htmlFor="event-name-input">Event name</label>
         <input id="event-name-input" value={value} onChange={(e) => setDraft(e.target.value)} />
-        <button type="submit" className="btn" disabled={draft === null || !value.trim()}>
+        <button type="submit" className="btn btn-primary" disabled={draft === null || !value.trim()}>
           Save name
         </button>
       </form>
@@ -139,7 +139,7 @@ function StartFreshSection({ db, eventId }: { db: Db; eventId: string }) {
       <label htmlFor="reset-confirm">Type RESET to confirm</label>
       <input id="reset-confirm" autoComplete="off" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
       <div>
-        <button type="button" className="btn" data-testid="start-fresh-button" disabled={!ready} onClick={onReset}>
+        <button type="button" className="btn btn-danger" data-testid="start-fresh-button" disabled={!ready} onClick={onReset}>
           Start fresh
         </button>
       </div>
@@ -215,7 +215,7 @@ function BackupSection({ db, eventId }: { db: Db; eventId: string }) {
       <h2 id="backup-title">Backup</h2>
       <p className="muted">Saves everything of this event, except old archives and who is connected, to one file.</p>
       <div className="event-tools-inline">
-        <button type="button" className="btn" data-testid="download-backup-button" disabled={busy} onClick={onDownload}>
+        <button type="button" className="btn btn-primary" data-testid="download-backup-button" disabled={busy} onClick={onDownload}>
           Download backup
         </button>
         <span className="event-tools-private">Keep this file private.</span>
@@ -332,7 +332,7 @@ function RestoreSection({ db, eventId }: { db: Db; eventId: string }) {
             onChange={(e) => setConfirm(e.target.value)}
           />
           <div>
-            <button type="button" className="btn" data-testid="restore-button" disabled={!ready} onClick={onRestore}>
+            <button type="button" className="btn btn-danger" data-testid="restore-button" disabled={!ready} onClick={onRestore}>
               Restore from file
             </button>
           </div>

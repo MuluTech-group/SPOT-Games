@@ -346,6 +346,7 @@ export function QrCode({ value, size = 200, label }: QrCodeProps) {
     }
   }
   return (
+    /* QR codes must stay black on white with a white quiet zone in both light and dark themes so phones can scan them. */
     <svg
       className="qr-code"
       role="img"
@@ -355,9 +356,10 @@ export function QrCode({ value, size = 200, label }: QrCodeProps) {
       height={size}
       viewBox={'0 0 ' + dim + ' ' + dim}
       shapeRendering="crispEdges"
+      style={{ backgroundColor: '#ffffff', display: 'block' }}
     >
-      <rect width={dim} height={dim} fill="#fff" />
-      <path d={path} fill="#000" />
+      <rect width={dim} height={dim} fill="#ffffff" />
+      <path d={path} fill="#000000" />
     </svg>
   );
 }

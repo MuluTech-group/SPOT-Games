@@ -50,7 +50,7 @@ export function PacketEditor({ db, eventId, team, startOpen = false, onDone }: P
   if (!open) {
     return (
       <div className="checkin-packet">
-        <span className={packet === null ? 'checkin-no-packet' : undefined}>
+        <span className={packet === null ? 'checkin-no-packet' : 'checkin-packet-badge'}>
           {packet === null ? 'No packet' : 'Packet ' + packet}
         </span>
         <button
@@ -81,11 +81,11 @@ export function PacketEditor({ db, eventId, team, startOpen = false, onDone }: P
         aria-invalid={error !== null}
         aria-describedby={error ? id + '-error' : undefined}
       />
-      <button type="submit" className="btn-small" disabled={busy}>
+      <button type="submit" className="btn-small btn-primary" disabled={busy}>
         Save packet
       </button>
       {packet !== null ? (
-        <button type="button" className="btn-small" onClick={() => save(null)} disabled={busy}>
+        <button type="button" className="btn-small btn-danger" onClick={() => save(null)} disabled={busy}>
           No packet
         </button>
       ) : null}
