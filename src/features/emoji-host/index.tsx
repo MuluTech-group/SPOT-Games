@@ -1,3 +1,4 @@
+import { Icon } from '../../components/Icon';
 import { GamePointsBoxes } from '../../components/GamePointsBoxes';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -500,7 +501,11 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
           >
             {CHOICES.map((c) => (
               <li key={c} className={revealed && current.answer === c ? 'emoji-correct' : revealed ? 'emoji-dim' : ''}>
-                <strong>{c}</strong> {current.options?.[c]}
+                <strong className="emoji-choice-letter" data-choice={c}>{c}</strong>{' '}
+                <span className="emoji-choice-text">{current.options?.[c]}</span>
+                {revealed && current.answer === c ? (
+                  <Icon name="check" className="emoji-correct-check" />
+                ) : null}
               </li>
             ))}
           </ol>
