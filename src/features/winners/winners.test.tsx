@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { createMemoryDb } from '../../lib/db/memoryDb';
 import type { Db } from '../../lib/db/types';
 import { seedDemoEvent } from '../../lib/domain/seed';
 import type { ScoreEntry, Team } from '../../lib/domain/types';
 import { endCeremony, goBack, prepare, showNext } from './winnersGame';
-import { WinnersScreen } from './index';
+import { WinnersHost, WinnersScreen } from './index';
 import {
   buildResults,
   normalizeFrozen,
@@ -297,5 +298,81 @@ describe('winners top 10 and zero-point teams', () => {
     render(<WinnersScreen db={db} eventId={EVENT} />);
     expect(await screen.findByTestId('winners-empty')).toHaveTextContent('No scores yet');
     expect(screen.queryByTestId('winners-top10')).toBeNull();
+  });
+});
+
+describe('winners Place / Name / Points table', () => {
+  it('renders /host/winners Preview: top 3 as a Place / Name / Points table with ties, crowns, swatches, and no "1st place:" / "pt" / "·"', async () => {
+    await setTotals([18, 18, 15, 10]);
+    const n = await names();
+    render(
+      <MemoryRouter>
+        <WinnersHost db={db} eventId={EVENT} />
+      </MemoryRouter>,
+    );
+    const table = await screen.findByTestId('winners-preview');
+    expect(table.tagName).toBe('TABLE');
+
+    const headers = within(table).getAllByRole('columnheader').map((h) => h.textContent?.trim());
+    expect(headers).toEqual(['Place', 'Name', 'Points']);
+
+    const rows = table.querySelectorAll('tbody tr');
+    expect(rows).toHaveLength(3);
+
+    const cellsOf = (row: Element) => Array.from(row.querySelectorAll('td')).map((td) => td.textContent?.trim());
+    expect(cellsOf(rows[0])).toEqual(['1', n[teamIds[0]], '18']);
+    expect(cellsOf(rows[1])).toEqual(['1', n[teamIds[1]], '18']);
+    expect(cellsOf(rows[2])).toEqual(['3', n[teamIds[2]], '15']);
+
+    expect(rows[0]).toHaveAttribute('data-rank', '1');
+    expect(rows[1]).toHaveAttribute('data-rank', '1');
+    expect(rows[2]).toHaveAttribute('data-rank', '3');
+
+    expect(rows[0].querySelector('.winners-crown-1')).not.toBeNull();
+    expect(rows[1].querySelector('.winners-crown-1')).not.toBeNull();
+    expect(rows[2].querySelector('.winners-crown-3')).not.toBeNull();
+    for (const row of rows) {
+      expect(row.querySelector('.winners-swatch')).not.toBeNull();
+    }
+
+    expect(table.textContent).not.toMatch(/1st place|2nd place|3rd place|\bpt\b|·/i);
+  });
+
+  it('renders /winners top 10 as a Place / Name / Points table with crowns for places 1 to 3 only', async () => {
+    await setTotals([18, 18, 15, 12, 9]);
+    const n = await names();
+    await prepare(db, EVENT, 1000);
+    // Tie for 1st skips 2nd: prepared -> third -> first -> top10
+    await showNext(db, EVENT);
+    await showNext(db, EVENT);
+    await showNext(db, EVENT);
+    expect((await pub()).step).toBe('top10');
+
+    render(<WinnersScreen db={db} eventId={EVENT} />);
+    const table = await screen.findByTestId('winners-top10');
+    expect(table.tagName).toBe('TABLE');
+
+    const headers = within(table).getAllByRole('columnheader').map((h) => h.textContent?.trim());
+    expect(headers).toEqual(['Place', 'Name', 'Points']);
+
+    const rows = table.querySelectorAll('tbody tr');
+    expect(rows).toHaveLength(5);
+
+    const cellsOf = (row: Element) => Array.from(row.querySelectorAll('td')).map((td) => td.textContent?.trim());
+    expect(cellsOf(rows[0])).toEqual(['1', n[teamIds[0]], '18']);
+    expect(cellsOf(rows[1])).toEqual(['1', n[teamIds[1]], '18']);
+    expect(cellsOf(rows[2])).toEqual(['3', n[teamIds[2]], '15']);
+    expect(cellsOf(rows[3])).toEqual(['4', n[teamIds[3]], '12']);
+    expect(cellsOf(rows[4])).toEqual(['5', n[teamIds[4]], '9']);
+
+    expect(rows[0].querySelector('.winners-crown-1')).not.toBeNull();
+    expect(rows[2].querySelector('.winners-crown-3')).not.toBeNull();
+    expect(rows[3].querySelector('.winners-crown')).toBeNull();
+    expect(rows[4].querySelector('.winners-crown')).toBeNull();
+    for (const row of rows) {
+      expect(row.querySelector('.winners-swatch')).not.toBeNull();
+    }
+
+    expect(table.textContent).not.toMatch(/1st place|2nd place|3rd place|\bpt\b|·/i);
   });
 });
