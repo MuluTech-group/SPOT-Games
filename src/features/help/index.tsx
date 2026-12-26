@@ -1,7 +1,10 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
+import { Icon, type IconName } from '../../components/Icon';
 import { GUIDES, TROUBLESHOOTING } from './helpData';
 import './help.css';
+
+const GUIDE_ICONS: Record<string, IconName> = { checkin: 'check-in', host: 'microphone', leader: 'users' };
 
 /** Public /help page with short, printable guides for Check-in, Host, and Leader roles. */
 export default function HelpPage() {
@@ -20,7 +23,7 @@ export default function HelpPage() {
     <section className="page help-page" data-testid="help-page">
       <div className="help-top">
         <div>
-          <h1>Quick guides</h1>
+          <h1><Icon name="help" size={28} /> Quick guides</h1>
           <p className="muted">Short instructions for volunteers and team leaders. Each guide prints on one page.</p>
         </div>
         <div className="help-actions">
@@ -39,7 +42,12 @@ export default function HelpPage() {
 
       {GUIDES.map((guide) => (
         <article key={guide.id} id={guide.id} className="help-card help-guide" aria-labelledby={'help-title-' + guide.id}>
-          <h2 id={'help-title-' + guide.id}>{guide.title}</h2>
+          <h2 id={'help-title-' + guide.id}>
+            <span className="help-card-icon">
+              <Icon name={GUIDE_ICONS[guide.id] ?? 'help'} size={20} />
+            </span>
+            {guide.title}
+          </h2>
           <p className="muted help-subtitle">{guide.subtitle}</p>
           <ol className="help-steps">
             {guide.steps.map((step, index) => (
@@ -52,7 +60,12 @@ export default function HelpPage() {
       ))}
 
       <article id="troubleshooting" className="help-card help-trouble" aria-labelledby="help-title-trouble">
-        <h2 id="help-title-trouble">When something goes wrong</h2>
+        <h2 id="help-title-trouble">
+          <span className="help-card-icon">
+            <Icon name="help" size={20} />
+          </span>
+          When something goes wrong
+        </h2>
         <dl className="help-dl">
           {TROUBLESHOOTING.map((item) => (
             <div key={item.problem} className="help-dl-row">
