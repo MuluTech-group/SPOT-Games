@@ -475,4 +475,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* Room for the font's full height, so the layout check does not see the name cut vertically. */
+  line-height: 1.35;
 }
