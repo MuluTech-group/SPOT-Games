@@ -95,6 +95,6 @@ test('scores hidden, then winners revealed', async ({ browser, eventId }) => {
   await next.click();
   await expect.poll(step).toBe('top10');
   await expect(winners.getByTestId('winners-top10')).toBeVisible();
-  await expect(winners.getByTestId('winners-top10').locator('li')).toHaveCount(3);
+  await expect(winners.getByTestId('winners-top10').locator('tbody tr')).toHaveCount(3);
   expect(errors).toEqual([]);
 });
