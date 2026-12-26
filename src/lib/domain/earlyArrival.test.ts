@@ -99,8 +99,8 @@ describe('early arrival points (T56)', () => {
     expect(e1.categoryId).toBe('gathering');
     expect(e1.activityId).toBe('early-arrival');
     expect(parseEarlyArrivalPlace(e1.reason)).toBe(1);
-    expect(formatTeamFullMessage('Team 7 Blue', { place: 4, points: 5 })).toBe(
-      'Team 7 Blue is full: place 4, +5 points',
+    expect(formatTeamFullMessage('Blue-7', { place: 4, points: 5 })).toBe(
+      'Blue-7 is full: place 4, +5 points',
     );
   });
 

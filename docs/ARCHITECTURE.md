@@ -8,7 +8,7 @@
 - Firebase Realtime Database (anonymous auth)
 - Netlify (static hosting, SPA redirect)
 
-No UI framework: plain CSS in `src/styles`.
+No UI framework: plain CSS in `src/styles` using light and dark design tokens (`src/styles/tokens.css`) and self-hosted Plus Jakarta Sans.
 
 ## Environments
 
@@ -51,7 +51,7 @@ There is a single active event id in `VITE_EVENT_ID` (default `nye-2026`). All d
 - `games/{gameId}/status` (and `endsAt`, `lockedAt`, `questionId` for Family Feud): the state of each game. Leaders may read `status` only.
 - `submissions/emoji/{questionId}/{teamId}`, `submissions/family-feud/{questionId}/{teamId}`, `submissions/verse/{teamId}`: what leader phones send.
 - `settings/feudRankPoints`: points by rank for Family Feud. An answer's own `points` is stored only when it differs from this setting.
-- `display`: what the big screen and the board show.
+- `display`: what the big screen and the board show (including `display/sideBoard` and `display/theme`, which is `'light'` or `'dark'` and defaults to light).
 - `presence/{teamId}`: a number written by an open leader page.
 - `removedGuests`, `removedTeams`, `archives`: removals and Start fresh keep their data here; nothing is deleted.
 
@@ -72,7 +72,7 @@ The TypeScript types are in `src/lib/domain/types.ts`.
 
 ## Team naming
 
-A new team gets the next `teamNumber` across all colors (1, 2, 3 ...) and is named "Team 7 Blue". Numbers of retired teams are not used again. Teams from before Dec 25, 2026 have no `teamNumber` and keep names such as Blue-2. `packetNumber` is the sealed verse packet the leader drew; two teams never have the same one.
+A new team gets the next `teamNumber` across all colors (1, 2, 3 ...) and is named "Blue-7" (color, then the permanent team number). Teams saved earlier as "Team" followed by the number and color show as "Blue-7" too, without changing the saved data. Numbers of retired teams are not used again. Teams from before Dec 25, 2026 have no `teamNumber` and keep names such as Blue-2. `packetNumber` is the sealed verse packet the leader drew; two teams never have the same one.
 
 ## Pages and access
 

@@ -194,11 +194,11 @@ const BIG_TIMER_CSS = `
   font-weight: 900;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  color: var(--color-emerald-dark, #0a4d39);
+  color: var(--on-primary);
   transition: transform 0.3s ease, font-size 0.3s ease;
 }
 .big-timer-urgent {
-  color: var(--color-crimson, #9f1239);
+  color: var(--on-primary);
   font-size: clamp(3.4rem, min(16vw, 23vh), 15rem);
   font-size: clamp(3.4rem, min(16cqi, 23vh), 15rem);
   transform: scale(1.08);
@@ -210,7 +210,7 @@ const BIG_TIMER_CSS = `
   vertical-align: middle;
 }
 .big-timer-done {
-  color: var(--color-crimson, #9f1239);
+  color: var(--on-primary);
 }
 .big-timer-done-text {
   display: block;
@@ -226,19 +226,19 @@ const BIG_TIMER_CSS = `
 .big-timer-bar {
   width: min(80%, 60rem);
   height: clamp(0.8rem, 2.5vh, 2.2rem);
-  border: 3px solid var(--color-text, #1f2933);
+  border: 3px solid var(--track);
   border-radius: 999px;
   overflow: hidden;
-  background: #fff;
+  background: var(--track);
   box-sizing: border-box;
 }
 .big-timer-bar-fill {
   height: 100%;
-  background: var(--color-emerald, #0f6b4f);
+  background: var(--timer);
   transition: width 0.2s linear;
 }
 .big-timer-bar-urgent {
-  background: repeating-linear-gradient(135deg, var(--color-crimson, #9f1239) 0 12px, #fff 12px 18px);
+  background: repeating-linear-gradient(135deg, var(--on-primary) 0 12px, var(--track) 12px 18px);
 }
 .big-timer-answered {
   margin: 0;
@@ -327,5 +327,38 @@ const BIG_TIMER_CSS = `
     font-size: clamp(3rem, min(14vw, 20vh), 13rem);
     font-size: clamp(3rem, min(14cqi, 20vh), 13rem);
   }
+}
+
+/* T69 (#183): the timer in a rounded box (--primary), the bar (--timer on --track). */
+.big-timer-number {
+  color: var(--on-primary);
+  background: var(--primary);
+  border-radius: var(--radius-panel);
+  padding: 0.08em 0.32em 0.12em;
+  min-width: 1.6em;
+  text-align: center;
+  box-sizing: border-box;
+}
+.big-timer-urgent {
+  color: var(--on-primary);
+  background: var(--timer);
+}
+.big-timer-done {
+  color: var(--on-primary);
+  background: var(--timer);
+}
+.big-timer-bar {
+  border: 0;
+  background: var(--track);
+}
+.big-timer-bar-fill {
+  background: var(--timer);
+  border-radius: 999px;
+}
+.big-timer-bar-urgent {
+  background: repeating-linear-gradient(135deg, var(--timer) 0 12px, var(--track) 12px 18px);
+}
+.big-timer-answered {
+  color: var(--text-soft);
 }
 `;

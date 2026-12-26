@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Icon } from '../../components/Icon';
 import { PinGate } from '../auth/PinGate';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
@@ -41,7 +42,7 @@ function RehearsalGate({ db, eventId, env, playAlongTiming }: Required<Pick<Rehe
   if (!isRehearsalAllowed(resolved)) {
     return (
       <section className="page rehearsal-page" data-testid="rehearsal-not-available">
-        <h1>Rehearsal mode</h1>
+        <h1><Icon name="clapper" size={28} /> Rehearsal mode</h1>
         <p role="status">Not available</p>
         <p className="muted">Rehearsal mode only works on the dev and test sites, or in DEMO MODE.</p>
         <p>
@@ -139,7 +140,10 @@ function RehearsalContent({
 
   return (
     <section className="page rehearsal-page" data-testid="rehearsal-page">
-      <h1>Rehearsal mode</h1>
+      <h1><Icon name="clapper" size={28} /> Rehearsal mode</h1>
+      <p className="rehearsal-banner" data-testid="rehearsal-banner">
+        <Icon name="clapper" size={20} /> Practice run only: this is not the real event.
+      </p>
       <p>
         <Link to="/host">Back to host</Link>
       </p>

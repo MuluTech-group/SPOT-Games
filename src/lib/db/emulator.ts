@@ -10,8 +10,8 @@ type Env = Record<string, string | boolean | undefined>;
 declare const __NETLIFY_BUILD__: boolean | undefined;
 
 export const EMULATOR_HOST = '127.0.0.1';
-export const EMULATOR_DB_PORT = 9000;
-export const EMULATOR_AUTH_PORT = 9099;
+export const EMULATOR_DB_PORT = Number((import.meta.env as unknown as Env).VITE_EMULATOR_DB_PORT) || 9000;
+export const EMULATOR_AUTH_PORT = Number((import.meta.env as unknown as Env).VITE_EMULATOR_AUTH_PORT) || 9099;
 
 /** Pure check, so tests can cover every combination. */
 export function emulatorRequested(env: Env, netlifyBuild: boolean): boolean {

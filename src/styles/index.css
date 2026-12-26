@@ -1,16 +1,3 @@
-:root {
-  --color-ivory: #fbf7ee;
-  --color-ivory-dark: #f1eadb;
-  --color-emerald: #0f6b4f;
-  --color-emerald-dark: #0a4d39;
-  --color-crimson: #9f1239;
-  --color-gold: #c9a227;
-  --color-text: #1f2933;
-  --color-muted: #5b6470;
-  --radius: 10px;
-  color-scheme: light;
-}
-
 * {
   box-sizing: border-box;
 }
@@ -22,20 +9,23 @@ body {
 }
 
 body {
-  background: var(--color-ivory);
-  color: var(--color-text);
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  /* Digits of one width, so counting timers and score columns do not move. */
+  font-variant-numeric: tabular-nums;
   line-height: 1.5;
   min-width: 320px;
 }
 
 a {
-  color: var(--color-emerald-dark);
+  color: var(--link);
 }
 
 .demo-banner {
-  background: var(--color-gold);
-  color: #2b2206;
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+  border-bottom: 1px solid var(--line);
   text-align: center;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -48,58 +38,60 @@ a {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.75rem 1rem;
-  background: var(--color-emerald);
-  color: #fff;
-  border-bottom: 3px solid var(--color-gold);
+  padding: 0 1.25rem;
+  background: var(--surface);
+  color: var(--text);
+  border-bottom: 1px solid var(--line);
 }
 
 .app-title {
-  color: #fff;
-  font-weight: 700;
+  color: var(--text);
+  font-weight: 800;
   font-size: 1.15rem;
   text-decoration: none;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--line);
 }
 
 .app-header-right {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-}
-
-.app-help-link {
-  color: #fff;
-  font-size: 0.85rem;
-  font-weight: 600;
-  text-decoration: underline;
-  padding: 0.2rem 0.4rem;
-  white-space: nowrap;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  min-width: 0;
 }
 
 .connection-badge {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  font-size: 0.8rem;
-  padding: 0.2rem 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  min-height: 32px;
+  padding: 0 0.7rem;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.15);
+  background: var(--green-bg);
+  color: var(--green-fg);
   white-space: nowrap;
+  flex: 0 0 auto;
 }
 
 .connection-dot {
-  width: 0.6rem;
-  height: 0.6rem;
+  width: 0.55rem;
+  height: 0.55rem;
   border-radius: 50%;
-  background: #7ee2b8;
+  background: var(--green-fg);
+  flex: 0 0 auto;
 }
 
 .connection-badge.is-offline {
-  background: var(--color-crimson);
+  background: var(--red-bg);
+  color: var(--red-fg);
 }
 
 .connection-badge.is-offline .connection-dot {
-  background: var(--color-gold);
+  background: var(--red-fg);
 }
 
 .app-main {
@@ -109,32 +101,13 @@ a {
 }
 
 .page h1 {
-  color: var(--color-emerald-dark);
+  color: var(--text);
   margin-top: 0.5rem;
-  border-left: 5px solid var(--color-crimson);
-  padding-left: 0.6rem;
+  line-height: 1.15;
 }
 
 .muted {
-  color: var(--color-muted);
-}
-
-.home-links {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: 0.6rem;
-}
-
-.home-links a {
-  display: block;
-  padding: 0.75rem 1rem;
-  background: #fff;
-  border: 1px solid var(--color-ivory-dark);
-  border-left: 4px solid var(--color-gold);
-  border-radius: var(--radius);
-  text-decoration: none;
-  font-weight: 600;
+  color: var(--text-muted);
 }
 
 /* ------------------------------------------------------------------
@@ -143,11 +116,7 @@ a {
    ------------------------------------------------------------------ */
 
 :root {
-  --color-surface: #ffffff;
-  --color-line: #e6dcc3;
-  --color-line-strong: #b8ad92;
-  --shadow-card: 0 1px 2px rgba(31, 41, 51, 0.06), 0 2px 8px rgba(31, 41, 51, 0.04);
-  --focus-ring: var(--color-emerald-dark);
+  --focus-ring: var(--link);
 }
 
 img,
@@ -157,33 +126,17 @@ canvas {
   max-width: 100%;
 }
 
-/* Thin gold and crimson cross-pattern border under the header (own inline SVG). */
-.app-border {
-  height: 10px;
-  background-color: var(--color-ivory);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='10' viewBox='0 0 20 10'%3E%3Cpath d='M10 1v8M6 5h8' stroke='%239f1239' stroke-width='1.6' stroke-linecap='round'/%3E%3Cpath d='M0 1v8M-4 5h8M20 1v8M16 5h8' stroke='%23c9a227' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
-  background-repeat: repeat-x;
-  background-position: center;
-  background-size: 20px 10px;
-  border-top: 1px solid var(--color-gold);
-  border-bottom: 1px solid var(--color-gold);
-}
-
 .app-title {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  letter-spacing: 0.01em;
+  min-height: 32px;
+  letter-spacing: -0.01em;
 }
 
-/* Visible focus rings everywhere (gold on the emerald header). */
+/* Visible focus rings everywhere. */
 :focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
-}
-
-.app-header :focus-visible {
-  outline-color: var(--color-gold);
 }
 
 /* Buttons */
@@ -192,7 +145,7 @@ button {
   font-size: 1rem;
   line-height: 1.3;
   min-height: 44px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -207,39 +160,39 @@ button:disabled {
   font-weight: 600;
   min-height: 44px;
   padding: 0.55rem 0.95rem;
-  border-radius: 8px;
-  border: 1px solid var(--color-line-strong);
-  background: var(--color-surface);
-  color: var(--color-emerald-dark);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line-control);
+  background: var(--surface);
+  color: var(--text);
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .btn-primary {
-  background: var(--color-emerald);
-  border-color: var(--color-emerald);
-  color: #fff;
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
 }
 
 .btn-danger {
-  color: var(--color-crimson);
-  border-color: var(--color-crimson);
-  background: var(--color-surface);
+  color: var(--red-fg);
+  border-color: var(--red-fg);
+  background: var(--surface);
 }
 
 @media (hover: hover) {
   .btn:hover:not(:disabled) {
-    border-color: var(--color-emerald);
-    background: var(--color-ivory-dark);
+    border-color: var(--text);
+    background: var(--surface-soft);
   }
 
   .btn-primary:hover:not(:disabled) {
-    background: var(--color-emerald-dark);
-    border-color: var(--color-emerald-dark);
+    background: var(--text-soft);
+    border-color: var(--text-soft);
   }
 
   .btn-danger:hover:not(:disabled) {
-    background: #fbe9ee;
-    border-color: var(--color-crimson);
+    background: var(--red-bg);
+    border-color: var(--red-fg);
   }
 }
 
@@ -253,10 +206,10 @@ select,
 textarea {
   font-family: inherit;
   font-size: 1rem;
-  color: var(--color-text);
-  background-color: var(--color-surface);
-  border: 1px solid var(--color-line-strong);
-  border-radius: 8px;
+  color: var(--text);
+  background-color: var(--surface);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-control);
   max-width: 100%;
 }
 
@@ -267,11 +220,11 @@ select {
 
 input[type='checkbox'],
 input[type='radio'] {
-  accent-color: var(--color-emerald);
+  accent-color: var(--primary);
 }
 
 ::placeholder {
-  color: var(--color-muted);
+  color: var(--text-muted);
   opacity: 1;
 }
 
@@ -290,14 +243,14 @@ input[type='radio'] {
 .team-stat,
 .verse-host-section,
 .verse-submission {
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
 }
 
 .verse-preview {
-  background: var(--color-ivory);
+  background: var(--bg);
   border-radius: 8px;
 }
 
@@ -308,7 +261,7 @@ table {
 }
 
 th {
-  color: var(--color-emerald-dark);
+  color: var(--text-muted);
   font-weight: 700;
 }
 
@@ -325,8 +278,8 @@ th {
 .earlybird-tag {
   display: inline-block;
   padding: 0.05rem 0.5rem;
-  background: var(--color-ivory-dark);
-  color: var(--color-text);
+  background: var(--surface-soft);
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -340,7 +293,7 @@ th {
 .scoring-error,
 .verse-error,
 .team-not-found-message {
-  color: var(--color-crimson);
+  color: var(--red-fg);
   font-weight: 600;
 }
 
@@ -350,17 +303,25 @@ th {
 .qb-status,
 .scoring-status,
 .verse-match {
-  color: var(--color-emerald-dark);
+  color: var(--green-fg);
   font-weight: 600;
 }
 
 .checkin-warning,
 .qb-warning {
-  color: #5c3a00;
-  background: #fff4d6;
-  border-left: 4px solid var(--color-gold);
-  border-radius: 6px;
+  color: var(--amber-fg);
+  background: var(--amber-bg);
+  border-radius: 10px;
   padding: 0.45rem 0.65rem;
+}
+
+.host-projector-warning {
+  padding: 0.5rem 0.75rem;
+  border-radius: 10px;
+  background: var(--amber-bg);
+  border: 1px solid var(--amber-fg);
+  color: var(--amber-fg);
+  margin: 0.5rem 0;
 }
 
 .verse-status {
@@ -368,73 +329,285 @@ th {
   padding: 0.5rem 0.75rem;
 }
 
-/* Home page groups */
+/* Home page (T67): card grids, icon tiles, Big screen and Winners panels. */
+.app-main:has(.home-page) {
+  max-width: 1180px;
+}
+
+.home-page {
+  padding-bottom: 1.5rem;
+}
+
 .home-group {
-  margin-top: 1.25rem;
+  margin-top: 1.35rem;
 }
 
 .home-group-title {
-  margin: 0 0 0.5rem;
-  font-size: 0.85rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--color-crimson);
+  margin: 0 0 0.7rem;
+  font-size: 1.1rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--text);
 }
 
-.home-subtitle {
-  margin: 0.9rem 0 0.5rem;
-  font-size: 1rem;
-  color: var(--color-emerald-dark);
-}
-
-.home-links {
+.home-grid {
+  list-style: none;
   margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
 }
 
-.home-links a {
+.home-card {
   display: flex;
   align-items: center;
-  min-height: 48px;
+  gap: 0.85rem;
+  min-height: 72px;
+  padding: 0.8rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-card);
+  text-decoration: none;
+  color: var(--text);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
-.home-links-screen a {
-  background: var(--color-emerald);
-  border-color: var(--color-emerald);
-  border-left-color: var(--color-gold);
-  color: #fff;
-  font-size: 1.1rem;
+.home-icon-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  flex: 0 0 auto;
+}
+
+.home-tile-red { background: var(--red-bg); color: var(--red-fg); }
+.home-tile-blue { background: var(--blue-bg); color: var(--blue-fg); }
+.home-tile-amber { background: var(--amber-bg); color: var(--amber-fg); }
+.home-tile-purple { background: var(--purple-bg); color: var(--purple-fg); }
+.home-tile-green { background: var(--green-bg); color: var(--green-fg); }
+.home-tile-orange { background: var(--orange-bg); color: var(--orange-fg); }
+.home-tile-grey { background: var(--grey-bg); color: var(--grey-fg); }
+
+.home-card-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.home-card-title {
+  font-size: 0.98rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--text);
+}
+
+.home-card-desc {
+  font-size: 0.85rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--text-muted);
+  margin-top: 0.1rem;
+}
+
+.home-card-arrow {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  transition: color 0.15s ease;
+}
+
+.home-bottom {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.home-panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-card);
+  padding: 1.25rem;
+}
+
+.home-panel-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--text);
+}
+
+.home-panel-desc {
+  margin: 0.2rem 0 0;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.home-screen-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.home-screen-info {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.home-screen-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  color: var(--text);
+  flex: 0 0 auto;
+}
+
+.home-screen-text {
+  min-width: 0;
+}
+
+.home-screen-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.home-screen-btn,
+.home-board-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  text-decoration: none;
+  padding: 0.6rem 1.1rem;
+  white-space: nowrap;
+}
+
+.home-winners-card {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.home-winners-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  flex: 0 0 auto;
+}
+
+.home-winners-body {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.home-winners-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  margin-top: 0.75rem;
+  min-height: 44px;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.home-footer {
+  margin-top: 1.25rem;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.home-help-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 44px;
+  padding: 0.4rem 0.75rem;
+  border-radius: var(--radius-control);
+  color: var(--text-soft);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
 }
 
 @media (hover: hover) {
-  .home-links a:hover {
-    border-color: var(--color-gold);
+  .home-card:hover {
+    border-color: var(--line-control);
   }
 
-  .home-links-screen a:hover {
-    background: var(--color-emerald-dark);
-    border-color: var(--color-emerald-dark);
-    border-left-color: var(--color-gold);
+  .home-card:hover .home-card-arrow {
+    color: var(--text);
+  }
+
+  .home-winners-btn:hover {
+    border-color: var(--line-control);
+  }
+
+  .home-help-link:hover {
+    color: var(--text);
+    background: var(--surface-soft);
   }
 }
 
 @media (min-width: 640px) {
-  .home-group .home-links {
+  .home-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .home-screen-card {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+@media (min-width: 960px) {
+  .home-bottom {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: stretch;
+  }
+}
+
+@media (min-width: 1100px) {
+  .home-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 /* ------------------------------------------------------------------
-   T52: one fixed menu bar at the top of every page.
+   T52 & T66: one fixed menu bar at the top of every page.
    --app-bar-height is the bar itself; --app-top-offset is the whole fixed top
-   (demo banner in demo mode, the bar and the pattern band). App.tsx updates
-   --app-top-offset to the measured height of the fixed top.
+   (demo banner in demo mode and the bar). App.tsx updates --app-top-offset
+   to the measured height of the fixed top.
    ------------------------------------------------------------------ */
 :root {
-  --app-bar-height: 56px;
-  --app-bar-height-projector: 48px;
-  --app-band-height: 12px;
-  --app-top-offset: calc(var(--app-bar-height) + var(--app-band-height) + env(safe-area-inset-top, 0px));
+  --app-bar-height: 60px;
+  --app-bar-height-projector: 52px;
+  --app-top-offset: calc(var(--app-bar-height) + env(safe-area-inset-top, 0px));
 }
 
 html {
@@ -454,7 +627,7 @@ html {
 }
 
 .app-topbar {
-  background: var(--color-emerald);
+  background: var(--surface);
   padding-top: env(safe-area-inset-top, 0px);
 }
 
@@ -462,7 +635,7 @@ html {
   height: var(--app-bar-height);
   padding-top: 0;
   padding-bottom: 0;
-  border-bottom: 0;
+  border-bottom: 1px solid var(--line);
   flex-wrap: nowrap;
 }
 
@@ -473,11 +646,16 @@ html {
 .app-header-brand.app-brand-link {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.75rem;
   min-width: 0;
   min-height: 44px;
-  color: #fff;
+  color: var(--text);
   text-decoration: none;
+  flex: 0 0 auto;
+}
+
+.app-nav {
+  margin: 0 auto;
 }
 
 .app-nav-list {
@@ -492,58 +670,97 @@ html {
 .app-nav-link {
   display: inline-flex;
   align-items: center;
+  gap: 0.45rem;
   min-height: 44px;
-  padding: 0.2rem 0.6rem;
-  color: #fff;
+  padding: 0 0.85rem;
+  color: var(--text);
   font-weight: 600;
+  font-size: 0.95rem;
   text-decoration: none;
-  border-radius: 6px;
+  border-radius: 999px;
   white-space: nowrap;
 }
 
+.app-nav-link .icon {
+  flex: 0 0 auto;
+}
+
 .app-nav-link[aria-current='page'] {
-  background: rgba(255, 255, 255, 0.18);
-  text-decoration: underline;
-  text-decoration-color: var(--color-gold);
-  text-decoration-thickness: 3px;
-  text-underline-offset: 6px;
+  background: var(--surface-soft);
+  color: var(--text);
+  text-decoration: none;
 }
 
 .app-menu-button {
   display: none;
-  min-height: 40px;
-  padding: 0.2rem 0.8rem;
-  background: rgba(255, 255, 255, 0.15);
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.6);
-  font-weight: 600;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  color: var(--text);
+  justify-content: center;
+  flex: 0 0 auto;
+}
+
+.app-theme-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  color: var(--text);
+  flex: 0 0 auto;
 }
 
 @media (hover: hover) {
   .app-nav-link:hover {
-    background: rgba(255, 255, 255, 0.12);
+    background: var(--surface-soft);
   }
 }
 
-/* Below 800px the staff links go into the "Menu" button. The bar stays one row. */
+/* Below 800px the staff links go into the "Menu" icon button. The bar stays one row. */
 @media (max-width: 799px) {
+  .app-header-right {
+    gap: 0.35rem;
+  }
+
   .app-menu-button {
     display: inline-flex;
     align-items: center;
+    order: 2;
+  }
+
+  .app-theme-button {
+    order: 3;
+  }
+
+  .app-header .connection-badge {
+    order: 1;
+    padding: 0 0.55rem;
+    font-size: 0.8rem;
   }
 
   .app-nav {
     display: none;
     position: absolute;
-    top: 100%;
+    top: calc(100% + 4px);
     right: 0.5rem;
-    min-width: 12rem;
+    min-width: 13rem;
     max-width: calc(100vw - 1rem);
-    background: var(--color-emerald-dark);
-    border: 2px solid var(--color-gold);
-    border-radius: 0 0 10px 10px;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
     padding: 0.4rem;
+    margin: 0;
   }
 
   .app-nav.is-open {
@@ -553,13 +770,139 @@ html {
   .app-nav-list {
     flex-direction: column;
     align-items: stretch;
-    gap: 0.1rem;
+    gap: 0.15rem;
   }
 
   .app-nav-link {
     display: flex;
-    min-height: 48px;
-    padding: 0.4rem 0.8rem;
+    min-height: 44px;
+    padding: 0.4rem 0.85rem;
+    border-radius: var(--radius-control);
+  }
+}
+
+/* Compact phone range (<= 480px): logo, divider, "SPOT Games", badge, Menu icon button,
+   and the 44px reserved slot fit on one row at 360px without overlapping (including "Offline"). */
+@media (max-width: 480px) {
+  .app-header {
+    padding: 0 0.5rem;
+    gap: 0.25rem;
+  }
+
+  .app-header-brand.app-brand-link {
+    gap: 0.35rem;
+  }
+
+  .app-header .brand-logo-header {
+    height: 1.5rem;
+    max-width: 2.75rem;
+  }
+
+  .app-header .app-title {
+    font-size: 0.9rem;
+    padding-left: 0.35rem;
+    white-space: nowrap;
+  }
+
+  .app-header-right {
+    gap: 0.3rem;
+  }
+
+  .app-header .connection-badge {
+    padding: 0 0.5rem;
+    font-size: 0.78rem;
+    gap: 0.3rem;
+    min-height: 30px;
+  }
+}
+
+/* Desktop (>= 800px): the brand, nav and badge never shrink, and if the row is ever too narrow
+   the overflow goes to the right instead of pushing .app-nav left over .app-header-brand. */
+@media (min-width: 800px) {
+  .app-header-brand.app-brand-link {
+    flex-shrink: 0;
+  }
+
+  .app-header-right {
+    justify-content: safe flex-end;
+  }
+
+  .app-nav,
+  .app-nav-list,
+  .app-header .connection-badge,
+  .app-theme-button {
+    flex-shrink: 0;
+  }
+}
+
+/* Compact desktop range (800px..1120px): logo, "SPOT Games", the 6 staff links, the badge
+   (short "Offline" label) and the 44px reserved slot fit on one row without overlapping. */
+@media (min-width: 800px) and (max-width: 1120px) {
+  .app-header {
+    padding: 0 0.5rem;
+    gap: 0.4rem;
+  }
+
+  .app-header-brand.app-brand-link {
+    gap: 0.5rem;
+  }
+
+  .app-header .brand-logo-header {
+    height: 1.9rem;
+  }
+
+  .app-header .app-title {
+    font-size: 1rem;
+    padding-left: 0.5rem;
+    white-space: nowrap;
+  }
+
+  .app-header-right {
+    gap: 0.35rem;
+  }
+
+  .app-nav-list {
+    gap: 0.1rem;
+  }
+
+  .app-nav-link {
+    padding: 0 0.22rem;
+    gap: 0.22rem;
+    font-size: 0.8rem;
+  }
+
+  .app-nav-link .icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .app-header .connection-badge {
+    position: relative;
+    padding: 0 0.55rem;
+    font-size: 0.8rem;
+    gap: 0.3rem;
+  }
+}
+
+/* 800px..1239px: the full "Offline - changes will sync" text does not fit beside the staff links
+   until about 1220px, so show the short "Offline" label (the full text stays for screen readers). */
+@media (min-width: 800px) and (max-width: 1239px) {
+  .app-header .connection-badge .connection-label-full {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .app-header .connection-badge .connection-label-short {
+    display: inline;
+  }
+
+  .app-header .connection-badge {
+    position: relative;
   }
 }
 
@@ -569,16 +912,6 @@ html {
 .emoji-screen,
 .feud-screen {
   top: var(--app-top-offset);
-}
-
-/* The projector branding fills the area below the fixed top; its own top band is not repeated. */
-.brand-chrome {
-  top: var(--app-top-offset);
-}
-
-.brand-chrome-top,
-.brand-corner-logo {
-  display: none;
 }
 
 @media print {

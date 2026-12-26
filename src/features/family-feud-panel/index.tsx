@@ -27,7 +27,7 @@ import {
   type FeudSubmission,
 } from '../family-feud-host/feudData';
 import { PhoneComebackNotice } from '../family-feud-host/ComebackNotice';
-import '../family-feud-host/family-feud.css';
+import './family-feud-panel.css';
 
 interface FeudPanelProps extends GamePanelProps {
   /** Database to use (defaults to the app-wide db). Used by tests. */
@@ -383,10 +383,10 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
           {editable && confirming ? (
             <div className="feud-submit-confirm" role="group" aria-label="Submit your answers?">
               <p>Submit? You can't change your answers after this.</p>
-              <button type="button" className="btn-primary feud-submit" onClick={submit}>
+              <button type="button" className="btn btn-primary feud-submit" onClick={submit}>
                 Yes, submit
               </button>
-              <button type="button" className="feud-submit" onClick={() => setConfirming(false)}>
+              <button type="button" className="btn feud-submit" onClick={() => setConfirming(false)}>
                 Keep typing
               </button>
             </div>
@@ -394,7 +394,7 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
           {!locked && !(editable && confirming) ? (
             <button
               type="button"
-              className="btn-primary feud-submit"
+              className="btn btn-primary feud-submit"
               onClick={() => setConfirming(true)}
               disabled={!editable || empty || !showingThisTeam}
             >

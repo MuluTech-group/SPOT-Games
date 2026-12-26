@@ -11,7 +11,7 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   reporter: process.env.CI ? [['list'], ['github']] : [['list']],
   use: {
-    baseURL: 'http://127.0.0.1:4517',
+    baseURL: 'http://127.0.0.1:' + (Number(process.env.E2E_APP_PORT) || 4517),
     browserName: 'chromium',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',

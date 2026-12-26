@@ -2,6 +2,7 @@ import type { Db } from '../../lib/db/types';
 import { eventPath } from '../../lib/db/event';
 import { effectiveLeaderId, type LeadershipMap } from '../../lib/domain/leadership';
 import type { Settings, TeamColor, TimerSetting } from '../../lib/domain/types';
+import { displayTeamName } from '../../lib/domain/teams';
 import { toArray } from '../auth/settingsStore';
 import { CHOICES } from '../emoji-host/emojiData';
 import { feudRankPointsPath, readRankPoints, readStoredQuestions } from '../family-feud-host/feudData';
@@ -21,6 +22,7 @@ import {
   type TeamMap,
 } from '../host/hostData';
 import { readEmojiList } from '../questions/questionsData';
+import { BONUS_MIN_QUESTIONS, readBonusQuestions, readyBonusQuestions } from '../bonus-host/bonusData';
 import { VERSE_GAME_NAME, VERSE_WORD_LIST_ID, readSubmissions, readVerses } from '../verse-panel/verseData';
 
 /** 'neutral' means the check does not apply yet (for example, the event has not started). */
@@ -48,7 +50,7 @@ export interface ReadySnapshot {
   games: Record<string, { status?: unknown } | null> | null;
   display: unknown;
   presence: PresenceMap;
-  content: { emoji?: unknown; feud?: unknown; verse?: unknown } | null;
+  content: { emoji?: unknown; feud?: unknown; verse?: unknown; bonus?: { questions?: unknown } } | null;
   wordLists: Record<string, unknown> | null;
   /** Raw settings/feudRankPoints (points by rank), used for answers saved without their own points. */
   rankPoints?: unknown;
@@ -116,7 +118,7 @@ export async function loadReadySnapshot(db: Db, eventId: string): Promise<ReadyS
       db.get<Record<string, { status?: unknown } | null>>(eventPath('games', eventId)),
       db.get<unknown>(eventPath('display', eventId)),
       db.get<PresenceMap>(eventPath('presence', eventId)),
-      db.get<{ emoji?: unknown; feud?: unknown; verse?: unknown }>(eventPath('content', eventId)),
+      db.get<NonNullable<ReadySnapshot['content']>>(eventPath('content', eventId)),
       db.get<Record<string, unknown>>(eventPath('wordLists', eventId)),
       db.get<unknown>(feudRankPointsPath(eventId)),
     ]);
@@ -432,6 +434,23 @@ export function checkVerse(snapshot: ReadySnapshot): ReadyCheck {
   };
 }
 
+/** 4d. Bonus round: enough questions, in case teams are tied. Never red, because the round may not be needed. */
+export function checkBonus(snapshot: ReadySnapshot): ReadyCheck {
+  const count = readyBonusQuestions(readBonusQuestions(snapshot.content?.bonus?.questions)).length;
+  const enough = count >= BONUS_MIN_QUESTIONS;
+  return {
+    id: 'bonus',
+    section: 'setup',
+    label: 'Bonus round',
+    level: enough ? 'green' : 'yellow',
+    message:
+      `${count} ${plural(count, 'bonus question')} ready` +
+      (enough ? ', in case teams are tied for a top 3 place.' : `. ${BONUS_MIN_QUESTIONS} or more are needed if teams are tied for a top 3 place.`),
+    fixTo: '/host/questions',
+    fixLabel: 'Question board',
+  };
+}
+
 /** True when the team has a leader (the linked leader, a passed leader, or a member marked leader). */
 function teamHasLeader(snapshot: ReadySnapshot, teamId: string): boolean {
   const team = snapshot.teams?.[teamId];
@@ -463,7 +482,10 @@ export function checkPackets(snapshot: ReadySnapshot): ReadyCheck {
     return typeof p !== 'number' || !Number.isInteger(p) || p < 1;
   });
   if (missing.length > 0) {
-    const names = missing.map((id) => snapshot.teams?.[id]?.name ?? id).join(', ');
+    const names = missing.map((id) => {
+      const t = snapshot.teams?.[id];
+      return t ? displayTeamName(t) : id;
+    }).join(', ');
     return {
       ...base,
       level: 'red',
@@ -766,6 +788,7 @@ export function evaluateReadyChecks(snapshot: ReadySnapshot, ctx: ReadyCheckCont
     checkEmoji(snapshot),
     checkFamilyFeud(snapshot),
     checkVerse(snapshot),
+    checkBonus(snapshot),
     checkNewPoints(snapshot),
     checkNewTimers(snapshot),
     checkComeback(snapshot),

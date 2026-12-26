@@ -50,6 +50,14 @@ function goodSnapshot(): ReadySnapshot {
     display: { boardHidden: false, boardTopN: 10, screen: 'automatic' },
     presence: null,
     content: {
+      bonus: {
+        questions: Array.from({ length: 20 }, (_, i) => ({
+          id: 'bq' + i,
+          question: 'Sample bonus question ' + i,
+          choices: { A: 'Sample A', B: 'Sample B', C: 'Sample C', D: 'Sample D' },
+          answer: 'A',
+        })),
+      },
       emoji: [
         {
           id: 'eq1',
@@ -351,9 +359,9 @@ describe('readyChecks (unit)', () => {
     expect(checkUnassignedGuests(snap).message).toContain('Not started');
 
     const checks = evaluateReadyChecks(snap, goodCtx());
-    expect(checks).toHaveLength(15);
+    expect(checks).toHaveLength(16);
     expect(checks.filter((c) => c.section === 'live').every((c) => c.level === 'neutral')).toBe(true);
-    expect(summarizeChecks(checks)).toEqual({ green: 11, yellow: 0, red: 0 });
+    expect(summarizeChecks(checks)).toEqual({ green: 12, yellow: 0, red: 0 });
   });
 
   it('4c. verse: green with 10 verses; yellow without suggestions, red when missing or not 10', () => {
@@ -489,9 +497,9 @@ describe('readyChecks (unit)', () => {
 
   it('T64. packet numbers: green when every team with a leader has one, red when one is missing', () => {
     const teams = {
-      t1: { color: 'blue', number: 1, teamNumber: 1, name: 'Team 1 Blue', code: 'AAAAAA', leaderGuestId: 'g1', createdAt: 1, packetNumber: 4 },
-      t2: { color: 'red', number: 1, teamNumber: 2, name: 'Team 2 Red', code: 'BBBBBB', leaderGuestId: 'g2', createdAt: 2, packetNumber: 9 },
-      t3: { color: 'green', number: 1, teamNumber: 3, name: 'Team 3 Green', code: 'CCCCCC', leaderGuestId: null, createdAt: 3 },
+      t1: { color: 'blue', number: 1, teamNumber: 1, name: 'Blue-1', code: 'AAAAAA', leaderGuestId: 'g1', createdAt: 1, packetNumber: 4 },
+      t2: { color: 'red', number: 1, teamNumber: 2, name: 'Red-2', code: 'BBBBBB', leaderGuestId: 'g2', createdAt: 2, packetNumber: 9 },
+      t3: { color: 'green', number: 1, teamNumber: 3, name: 'Green-3', code: 'CCCCCC', leaderGuestId: null, createdAt: 3 },
     };
     const guests = {
       g1: { fullName: 'Test Guest A', teamId: 't1', isLeader: true, checkedInAt: 1 },
@@ -502,7 +510,7 @@ describe('readyChecks (unit)', () => {
     expect(checkPackets(snap).level).toBe('green');
     const missing = checkPackets({ ...snap, teams: { ...teams, t2: { ...teams.t2, packetNumber: null } } } as unknown as ReadySnapshot);
     expect(missing.level).toBe('red');
-    expect(missing.message).toContain('Team 2 Red');
+    expect(missing.message).toContain('Red-2');
     // A team without a leader does not need a packet number.
     expect(checkPackets({ ...snap, teams: { ...teams, t3: { ...teams.t3, packetNumber: null } } } as unknown as ReadySnapshot).level).toBe('green');
     expect(checkPackets(goodSnapshot()).level).toBe('neutral');
@@ -584,8 +592,8 @@ describe('ReadyPage (/host/ready)', () => {
     expect(screen.getByTestId('ready-summary-red')).toHaveTextContent('0 issue');
     expect(screen.getByTestId('ready-summary-yellow')).toHaveTextContent('0 warning');
     expect(screen.getByTestId('ready-last-checked')).toHaveTextContent(/Last checked:/);
-    // Before check-in starts the "During the event" lines are neutral, so only the 11 setup checks count as OK.
-    expect(screen.getByTestId('ready-summary-green')).toHaveTextContent('11 OK');
+    // Before check-in starts the "During the event" lines are neutral, so only the 12 setup checks count as OK.
+    expect(screen.getByTestId('ready-summary-green')).toHaveTextContent('12 OK');
     for (const id of ['team-leaders', 'connected-leaders', 'unassigned-guests']) {
       const row = screen.getByTestId('ready-check-' + id);
       expect(row).toHaveAttribute('data-level', 'neutral');
@@ -756,7 +764,7 @@ describe('ReadyPage (/host/ready)', () => {
     await db.set(base + '/settings/speedBonus', [5, 2, 1]);
     await db.set(base + '/settings/comebackQuestions', true);
     await db.set(base + '/teams', {
-      t1: { color: 'blue', number: 1, teamNumber: 1, name: 'Team 1 Blue', code: 'AAAAAA', leaderGuestId: 'g1', createdAt: 1 },
+      t1: { color: 'blue', number: 1, teamNumber: 1, name: 'Blue-1', code: 'AAAAAA', leaderGuestId: 'g1', createdAt: 1 },
     });
     await db.set(base + '/guests', { g1: { fullName: 'Test Guest A', teamId: 't1', isLeader: true, checkedInAt: 1 } });
     await user.click(screen.getByRole('button', { name: 'Check again' }));

@@ -7,6 +7,9 @@ import { LoadingMessage } from '../../components/LoadingMessage';
 import GameArea from './GameArea';
 import NicknameCard from './NicknameCard';
 import TeamLabel from '../../components/TeamLabel';
+import { displayTeamName } from '../../lib/domain/teams';
+import { bonusGamePath, bonusOrderPath, isRankSecret } from '../bonus-host/bonusData';
+import { winnersPublicPath } from '../winners/winnersData';
 import { useNicknames } from '../../components/useNicknames';
 import PassLeadership from './PassLeadership';
 import { useTeamLeadershipState } from './useTeamLeadership';
@@ -72,6 +75,10 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
   const scoreLog = useDbValue<Record<string, ScoreEntry>>(db, base + '/scoreLog');
   const settings = useDbValue<Settings>(db, base + '/settings');
   const display = useDbValue<unknown>(db, base + '/display');
+  const tieOrder = useDbValue<unknown>(db, bonusOrderPath(eventId));
+  const bonusStatus = useDbValue<unknown>(db, bonusGamePath(eventId) + '/status');
+  const bonusPractice = useDbValue<unknown>(db, bonusGamePath(eventId) + '/practice');
+  const winnersStep = useDbValue<unknown>(db, winnersPublicPath(eventId) + '/step');
   const online = useOnline(db);
   const nicknames = useNicknames(db, eventId);
   const [gameOpen, setGameOpen] = useState(false);
@@ -131,12 +138,14 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
   }
 
   const members = teamMembers(guests.value as GuestMap, team, teamLeadership);
-  const standing = teamStanding(teams.value as TeamMap, scoreLog.value, team.id);
+  const standing = teamStanding(teams.value as TeamMap, scoreLog.value, team.id, tieOrder.value);
   const history = teamScoreHistory(scoreLog.value as ScoreLogMap, team.id, 10);
   const color = teamColor(settings.value?.teamColors, team.color);
-  const bannerBg = color?.hex ?? '#0f6b4f';
-  const bannerFg = readableTextColor(bannerBg);
-  const rankHidden = isBoardHidden(display.value);
+  const bannerStyle = color?.hex
+    ? { backgroundColor: color.hex, color: readableTextColor(color.hex) }
+    : undefined;
+  const rankHidden =
+    isBoardHidden(display.value) || isRankSecret(bonusStatus.value, bonusPractice.value, winnersStep.value);
 
   const canPlay = !leadershipState.isViewOnly && !leadershipState.showNameForm;
 
@@ -148,28 +157,66 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
     >
       <header
         className="team-banner"
-        style={{ backgroundColor: bannerBg, color: bannerFg }}
+        style={bannerStyle}
         data-testid="team-banner"
         data-color={team.color}
       >
-        <div className="team-banner-top">
-          <p className="team-banner-label">Your team</p>
-          {offlineBadge}
+        <div className="team-banner-main">
+          <div className="team-banner-info">
+            <div className="team-banner-top">
+              <p className="team-banner-label">Your team</p>
+              {offlineBadge}
+            </div>
+            <h1 className="team-name">
+              <TeamLabel team={team} nickname={nicknames.of(team.id)} on={nicknames.on} />
+            </h1>
+            <p className="team-color-name">
+              {[
+                // With a nickname the big name is only the nickname, so the short name "Red-1"
+                // shows once here, and the leader can tell staff which team they are (#200).
+                nicknames.on && nicknames.of(team.id)
+                  ? displayTeamName(team)
+                  : typeof team.teamNumber === 'number'
+                    ? 'Team number ' + team.teamNumber
+                    : null,
+                typeof team.packetNumber === 'number' ? 'Packet ' + team.packetNumber : null,
+                color?.name,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          </div>
+
+          {!leadershipState.showNameForm ? (
+            <div className="team-banner-stats">
+              {!rankHidden ? (
+                <div className="team-banner-stat">
+                  <span className="team-banner-stat-label">Rank</span>
+                  <span className="team-banner-stat-value" data-testid="team-rank" aria-live="polite">
+                    <strong>{standing.rank}</strong> <small>of {standing.teamCount}</small>
+                  </span>
+                </div>
+              ) : null}
+              <div className="team-banner-stat">
+                <span className="team-banner-stat-label">Points</span>
+                <span className="team-banner-stat-value" data-testid="team-score" aria-live="polite">
+                  <strong>{standing.total}</strong>
+                </span>
+              </div>
+            </div>
+          ) : null}
         </div>
-        <h1 className="team-name"><TeamLabel team={team} nickname={nicknames.of(team.id)} on={nicknames.on} /></h1>
-        <p className="team-color-name">
-          {[
-            typeof team.teamNumber === 'number' ? 'Team number ' + team.teamNumber : null,
-            typeof team.packetNumber === 'number' ? 'Packet ' + team.packetNumber : null,
-            color?.name,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
+
+        {!leadershipState.showNameForm && rankHidden ? (
+          <p className="team-rank-hidden" data-testid="team-rank-hidden" aria-live="polite">
+            {RANK_HIDDEN_MESSAGE}
+          </p>
+        ) : null}
+
         {canPlay && !tipDismissed ? (
           <aside className="team-tip" role="note" data-testid="leader-tip">
             <p>{LEADER_TIP_MESSAGE}</p>
-            <button type="button" className="btn-small" onClick={dismissTip}>
+            <button type="button" className="btn btn-small" onClick={dismissTip}>
               Got it
             </button>
           </aside>
@@ -184,43 +231,22 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
             <PassLeadership team={team} members={members} state={leadershipState} />
           ) : null}
 
-          <div className="team-stats">
-            <div className="team-stat">
-              <span className="team-stat-label">Score</span>
-              <span className="team-stat-value" data-testid="team-score" aria-live="polite">
-                {standing.total}
-              </span>
-            </div>
-            <div className="team-stat">
-              <span className="team-stat-label">Rank</span>
-              {rankHidden ? (
-                <span className="team-stat-value team-rank-hidden" data-testid="team-rank-hidden" aria-live="polite">
-                  {RANK_HIDDEN_MESSAGE}
-                </span>
-              ) : (
-                <span className="team-stat-value" data-testid="team-rank" aria-live="polite">
-                  {standing.rank} <small>of {standing.teamCount}</small>
-                </span>
-              )}
-            </div>
-          </div>
-
           {leadership.loaded || guests.loaded ? (
-          <section className="team-section team-members-section" aria-labelledby="team-members-title">
-            <h2 id="team-members-title">Team members</h2>
-            {members.length === 0 ? (
-              <p className="muted">No members yet.</p>
-            ) : (
-              <ul className="team-members">
-                {members.map((m) => (
-                  <li key={m.id}>
-                    <span className="team-member-name">{m.fullName}</span>
-                    {m.isLeader ? <span className="team-leader-tag">Leader</span> : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+            <section className="team-section team-members-section" aria-labelledby="team-members-title">
+              <h2 id="team-members-title">Team members</h2>
+              {members.length === 0 ? (
+                <p className="muted">No members yet.</p>
+              ) : (
+                <ul className="team-members">
+                  {members.map((m) => (
+                    <li key={m.id}>
+                      <span className="team-member-name">{m.fullName}</span>
+                      {m.isLeader ? <span className="team-leader-tag">Leader</span> : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           ) : null}
 
           {canPlay ? <PassLeadership team={team} members={members} state={leadershipState} /> : null}

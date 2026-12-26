@@ -1,5 +1,6 @@
 import { findBook, formatReference, parseReference, referenceExists, type BibleReference } from '../../lib/domain/bible';
 import { EMOJI_LEVELS, CHOICES, toList } from '../emoji-host/emojiData';
+import { BONUS_CHOICES } from '../../lib/domain/bonusRound';
 import { verseWords } from '../verse-panel/verseCheck';
 import type { VerseItem } from '../verse-panel/verseData';
 
@@ -225,4 +226,56 @@ export function checkStoredVerses(raw: unknown): string[] {
   const errors: string[] = [];
   const verses = toList<unknown>(raw).flatMap((v, i) => checkVerse(isObject(v) ? v : {}, 'Verse ' + (i + 1), errors) ?? []);
   return [...errors, ...repeatedVerseNumbers(verses)];
+}
+
+// ---------------------------------------------------------------------------
+// Bonus round (#208)
+// ---------------------------------------------------------------------------
+
+/** A question must be read in 2 or 3 seconds, so the bonus round is the only game with length limits. */
+export const BONUS_QUESTION_MAX = 90;
+export const BONUS_CHOICE_MAX = 30;
+
+/** Field rules of the bonus question editor. Duplicate ids are checked by the caller. */
+export function checkBonusQuestion(raw: unknown, label: string): string[] {
+  if (!isObject(raw)) return [label + ': must be an object.'];
+  const errors: string[] = [];
+  const id = emojiId(raw);
+  if (!id) errors.push(label + ': missing id.');
+  else if (!VALID_ID.test(id)) errors.push(label + ': id contains an invalid character.');
+
+  const question = typeof raw.question === 'string' ? raw.question.trim() : '';
+  if (!question) errors.push(label + ': the question is empty.');
+  else if (question.length > BONUS_QUESTION_MAX) {
+    errors.push(label + ': the question has ' + question.length + ' letters, at most ' + BONUS_QUESTION_MAX + ' fit.');
+  }
+
+  const choices = isObject(raw.choices) ? raw.choices : {};
+  const texts = BONUS_CHOICES.map((c) => (typeof choices[c] === 'string' ? (choices[c] as string).trim() : ''));
+  if (Object.keys(choices).length !== 4 || texts.some((t) => !t)) errors.push(label + ': needs four choices, A, B, C and D.');
+  else if (new Set(texts.map((t) => t.toLowerCase())).size < 4) errors.push(label + ': two choices are the same.');
+  texts.forEach((t, i) => {
+    if (t.length > BONUS_CHOICE_MAX) {
+      errors.push(label + ': choice ' + BONUS_CHOICES[i] + ' has ' + t.length + ' letters, at most ' + BONUS_CHOICE_MAX + ' fit.');
+    }
+  });
+
+  if (!(BONUS_CHOICES as readonly unknown[]).includes(raw.answer)) errors.push(label + ': answer must be one of A, B, C, D.');
+  return errors;
+}
+
+/** Checks a list of bonus questions, as imported or as a backup holds it. */
+export function checkStoredBonus(raw: unknown, where = 'Bonus round'): string[] {
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw) && !isObject(raw)) return [where + ': the questions are not a list.'];
+  const errors: string[] = [];
+  const seen = new Set<string>();
+  toList<unknown>(raw).forEach((q, i) => {
+    const id = emojiId(q);
+    const label = where + ' question ' + (i + 1) + (id ? ' ("' + id + '")' : '');
+    errors.push(...checkBonusQuestion(q, label));
+    if (id && seen.has(id)) errors.push(label + ': duplicate id "' + id + '".');
+    seen.add(id);
+  });
+  return errors;
 }

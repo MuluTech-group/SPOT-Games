@@ -191,7 +191,7 @@ describe('T50: never show empty event on error and retry sign-in', () => {
       trySignIn();
     });
     expect(screen.queryByTestId('data-error-banner')).not.toBeInTheDocument();
-    expect(screen.getByText('Blue 1')).toBeInTheDocument();
+    expect(screen.getAllByText('Blue 1').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Online').length).toBeGreaterThan(0);
   });
 
@@ -239,7 +239,7 @@ describe('T50: never show empty event on error and retry sign-in', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText('Blue 1')).toBeInTheDocument();
+    expect((await screen.findAllByText('Blue 1')).length).toBeGreaterThan(0);
 
     // Subscription is refused after data was loaded
     act(() => {
@@ -247,7 +247,7 @@ describe('T50: never show empty event on error and retry sign-in', () => {
     });
 
     // Old data remains on screen; never replaced with "No teams yet."
-    expect(screen.getByText('Blue 1')).toBeInTheDocument();
+    expect(screen.getAllByText('Blue 1').length).toBeGreaterThan(0);
     expect(screen.queryByText('No teams yet.')).not.toBeInTheDocument();
     const badge = screen.getByRole('status');
     expect(badge).toHaveAttribute('data-online', 'false');

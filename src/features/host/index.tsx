@@ -9,6 +9,7 @@ import type { ScoreEntry, Settings } from '../../lib/domain/types';
 import { useDbValue } from '../board/useBoard';
 import { ComebackSwitch } from '../family-feud-host/ComebackSwitch';
 import { useNow } from '../../lib/db/useNow';
+import type { Theme } from '../../lib/theme';
 import {
   GAMES,
   availableGameFolders,
@@ -26,6 +27,7 @@ import {
   setBoardHidden,
   setBoardTopN,
   setScreenMode,
+  setBigScreenTheme,
   setSideBoard,
   SCREEN_MODES,
   type ScreenMode,
@@ -39,9 +41,12 @@ import {
   type ScoreLogMap,
   type TeamMap,
 } from './hostData';
+import { BonusCard } from '../bonus-host/BonusCard';
+import { useBonusRunner } from '../bonus-host/bonusRunner';
 import { NightPlanCard } from './NightPlanCard';
 import { NicknameControls } from './NicknameControls';
 import TeamLabel from '../../components/TeamLabel';
+import { Icon } from '../../components/Icon';
 import { useNicknames } from '../../components/useNicknames';
 import { formatTeamLabel } from '../../lib/domain/nickname';
 import { AutoBackupSwitch } from '../event-tools/AutoBackupSwitch';
@@ -81,6 +86,7 @@ function HostContent({
   download?: (filename: string, text: string) => void;
 }) {
   const id = useId();
+  useBonusRunner(db, eventId);
   const teams = useDbValue<TeamMap>(db, eventPath('teams', eventId));
   const guests = useDbValue<GuestMap>(db, eventPath('guests', eventId));
   const leadership = useDbValue<LeadershipMap>(db, eventPath('leadership', eventId));
@@ -123,10 +129,12 @@ function HostContent({
 
   return (
     <section className="page host-page" data-testid="host-page">
-      <h1>Host</h1>
-      <p><Link to="/host/ready">Ready for tonight</Link></p>
-      <p><Link to="/host/questions">Question board</Link></p>
-      <p><Link to="/host/rehearsal">Rehearsal mode</Link></p>
+      <h1 className="host-title"><Icon name="microphone" size={28} /> Host</h1>
+      <nav className="host-quick-links" aria-label="Host pages">
+        <Link to="/host/ready"><Icon name="flag" size={18} /> Ready for tonight</Link>
+        <Link to="/host/questions"><Icon name="help" size={18} /> Question board</Link>
+        <Link to="/host/rehearsal"><Icon name="clapper" size={18} /> Rehearsal mode</Link>
+      </nav>
       {error ? (
         <p role="alert" className="host-error">
           {error}
@@ -138,7 +146,24 @@ function HostContent({
         </p>
       ) : null}
 
+      <BonusCard db={db} eventId={eventId} />
       <NightPlanCard db={db} eventId={eventId} />
+
+      <DisplayControls
+        db={db}
+        eventId={eventId}
+        hidden={display.boardHidden}
+        topN={display.boardTopN}
+        screen={display.screen}
+        sideBoard={display.sideBoard}
+        theme={display.theme}
+        disabled={!loaded}
+        onError={setError}
+        onStatus={setStatus}
+      />
+
+      <NicknameControls db={db} eventId={eventId} teams={teams.value} />
+
       <section className="host-section" aria-labelledby="host-comeback-title">
         <h2 id="host-comeback-title">Comeback questions</h2>
         <ComebackSwitch db={db} eventId={eventId} settings={settings.value} />
@@ -184,7 +209,7 @@ function HostContent({
                       style={r.colorHex ? { backgroundColor: r.colorHex } : undefined}
                       aria-hidden="true"
                     />
-                    <TeamLabel team={teams.value?.[r.id] ?? { name: r.name }} nickname={nicknames.of(r.id)} on={nicknames.on} staff />
+                    <TeamLabel team={teams.value?.[r.id] ?? { name: r.name }} nickname={nicknames.of(r.id)} on={nicknames.on} />
                     <span className="host-leader-page" data-testid="host-team-leader-page">
                       {isLeaderConnected(presence.value, r.id, now) ? (
                         <span className="host-leader-connected">Leader page connected</span>
@@ -207,21 +232,9 @@ function HostContent({
         </p>
       </section>
 
-      <p>
-        <Link to="/host/winners">Winners reveal</Link>
+      <p className="host-winners-link">
+        <Link to="/host/winners"><Icon name="crown" size={18} /> Winners reveal</Link>
       </p>
-
-      <DisplayControls
-        db={db}
-        eventId={eventId}
-        hidden={display.boardHidden}
-        topN={display.boardTopN}
-        screen={display.screen}
-        sideBoard={display.sideBoard}
-        disabled={!loaded}
-        onError={setError}
-        onStatus={setStatus}
-      />
 
       <GameControls db={db} eventId={eventId} gameFolders={gameFolders} disabled={!loaded} onError={setError} onStatus={setStatus} />
 
@@ -246,8 +259,6 @@ function HostContent({
         </button>
       </section>
 
-      <NicknameControls db={db} eventId={eventId} teams={teams.value} />
-
       <AutoBackupSwitch db={db} eventId={eventId} />
     </section>
   );
@@ -260,6 +271,7 @@ function DisplayControls({
   topN,
   screen,
   sideBoard,
+  theme,
   disabled,
   onError,
   onStatus,
@@ -270,6 +282,7 @@ function DisplayControls({
   topN: number;
   screen: ScreenMode;
   sideBoard: boolean;
+  theme: Theme;
   disabled: boolean;
   onError: (m: string | null) => void;
   onStatus: (m: string | null) => void;
@@ -320,6 +333,21 @@ function DisplayControls({
     try {
       await setSideBoard(db, eventId, enabled);
       onStatus(enabled ? 'Leaderboard beside the game: shown.' : 'Leaderboard beside the game: hidden.');
+    } catch (e) {
+      onError('Could not change the big screen: ' + errText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function chooseTheme(next: Theme) {
+    if (next === theme) return;
+    onError(null);
+    onStatus(null);
+    setBusy(true);
+    try {
+      await setBigScreenTheme(db, eventId, next);
+      onStatus('Big screen look: ' + (next === 'dark' ? 'Dark.' : 'Light.'));
     } catch (e) {
       onError('Could not change the big screen: ' + errText(e));
     } finally {
@@ -405,6 +433,22 @@ function DisplayControls({
           />
           Show leaderboard beside the game
         </label>
+        <div className="host-screen-theme" role="group" aria-label="Big screen look" data-testid="host-screen-theme">
+          <span className="host-screen-theme-label">Big screen look:</span>
+          {(['light', 'dark'] as const).map((t) => (
+            <label key={t} className="host-screen-option">
+              <input
+                type="radio"
+                name={id + '-screen-theme'}
+                value={t}
+                checked={theme === t}
+                disabled={busy || disabled}
+                onChange={() => void chooseTheme(t)}
+              />
+              {t === 'light' ? 'Light' : 'Dark'}
+            </label>
+          ))}
+        </div>
       </fieldset>
       <p className="muted">
         A board opened with ?top=N or ?hide=1 in its address uses those values instead.
@@ -556,7 +600,7 @@ function ScoreFeed({
   const [busy, setBusy] = useState(false);
 
   const teamName = (tid: string) =>
-    teams?.[tid] ? formatTeamLabel(teams[tid], feedNicknames.of(tid), { on: feedNicknames.on, staff: true }) : tid;
+    teams?.[tid] ? formatTeamLabel(teams[tid], feedNicknames.of(tid), { on: feedNicknames.on }) : tid;
 
   async function confirmUndo() {
     if (!pendingUndo) return;

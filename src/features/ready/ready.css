@@ -1,7 +1,15 @@
+/* Ready for tonight (T73 redesign). Tokens only: see src/styles/tokens.css. */
 .ready-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   min-width: 0;
+}
+
+.ready-page h1 {
+  margin: 0;
+  font-weight: 800;
+  letter-spacing: -0.02em;
 }
 
 .ready-back {
@@ -15,10 +23,11 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.75rem;
-  background: #fff;
-  border: 1px solid var(--color-ivory-dark);
-  border-radius: var(--radius);
+  padding: 0.9rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
 }
 
 .ready-toolbar-meta {
@@ -36,31 +45,33 @@
 .ready-pill {
   display: inline-flex;
   align-items: center;
-  padding: 0.15rem 0.55rem;
+  padding: 0.2rem 0.65rem;
   border-radius: 999px;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .ready-pill-green {
-  background: #e6f4ee;
-  color: var(--color-emerald-dark);
+  background: var(--green-bg);
+  color: var(--green-fg);
 }
 
 .ready-pill-yellow {
-  background: #fef6d8;
-  color: #7c5200;
+  background: var(--amber-bg);
+  color: var(--amber-fg);
 }
 
 .ready-pill-red {
-  background: #fde8ee;
-  color: var(--color-crimson);
+  background: var(--red-bg);
+  color: var(--red-fg);
 }
 
 .ready-last-checked {
   margin: 0;
   font-size: 0.85rem;
-  color: var(--color-muted);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .ready-refresh-btn {
@@ -77,8 +88,9 @@
 
 .ready-section h2 {
   margin: 0.25rem 0 0;
-  font-size: 1.05rem;
-  color: var(--color-emerald-dark);
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--text);
 }
 
 .ready-list {
@@ -92,31 +104,29 @@
 .ready-item {
   display: grid;
   gap: 0.45rem;
-  padding: 0.75rem 0.85rem;
-  background: #fff;
-  border: 1px solid var(--color-ivory-dark);
-  border-left-width: 5px;
-  border-radius: var(--radius);
+  padding: 0.85rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--line-control);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
   min-width: 0;
 }
 
 .ready-item-green {
-  border-left-color: var(--color-emerald);
+  border-left-color: var(--green-fg);
 }
 
 .ready-item-yellow {
-  border-left-color: var(--color-gold);
-  background: #fffdf5;
+  border-left-color: var(--amber-fg);
 }
 
 .ready-item-red {
-  border-left-color: var(--color-crimson);
-  background: #fff8fa;
+  border-left-color: var(--red-fg);
 }
 
 .ready-item-neutral {
-  border-left-color: #b8bec9;
-  background: #f6f7f9;
+  border-left-color: var(--grey-fg);
 }
 
 .ready-item-head {
@@ -131,46 +141,50 @@
 .ready-item-title {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.5rem;
   font-weight: 700;
   min-width: 0;
 }
 
+/* Badges say OK, Warning or Issue in words, and use green, amber or red as well. */
 .ready-badge {
   display: inline-flex;
   align-items: center;
-  padding: 0.1rem 0.45rem;
+  gap: 0.3rem;
+  padding: 0.15rem 0.6rem;
   border-radius: 999px;
+  border: 1px solid currentColor;
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.03em;
   flex-shrink: 0;
 }
 
 .ready-badge-green {
-  background: #e6f4ee;
-  color: var(--color-emerald-dark);
+  background: var(--green-bg);
+  color: var(--green-fg);
 }
 
 .ready-badge-yellow {
-  background: #fef6d8;
-  color: #7c5200;
+  background: var(--amber-bg);
+  color: var(--amber-fg);
 }
 
 .ready-badge-red {
-  background: #fde8ee;
-  color: var(--color-crimson);
+  background: var(--red-bg);
+  color: var(--red-fg);
 }
 
 .ready-badge-neutral {
-  background: #e8eaee;
-  color: #4b5563;
+  background: var(--grey-bg);
+  color: var(--grey-fg);
 }
 
 .ready-item-msg {
   margin: 0;
   font-size: 0.95rem;
+  color: var(--text-soft);
   overflow-wrap: anywhere;
 }
 
@@ -185,9 +199,10 @@
 .ready-fix-link {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
+  min-height: 44px;
   font-weight: 600;
   font-size: 0.9rem;
+  color: var(--link);
 }
 
 .ready-board-expect {
@@ -195,32 +210,32 @@
   align-items: center;
   gap: 0.35rem;
   font-size: 0.85rem;
-  color: var(--color-muted);
+  color: var(--text-muted);
 }
 
 .ready-toggle-btn {
-  min-height: 36px;
-  padding: 0.25rem 0.65rem;
-  border: 1px solid var(--color-ivory-dark);
+  min-height: 44px;
+  padding: 0.25rem 0.8rem;
+  border: 1px solid var(--line-control);
   border-radius: 999px;
-  background: var(--color-ivory);
-  color: var(--color-text);
+  background: var(--surface);
+  color: var(--text);
   font-size: 0.85rem;
   font-weight: 600;
   cursor: pointer;
 }
 
 .ready-toggle-btn[aria-pressed='true'] {
-  background: var(--color-emerald);
-  border-color: var(--color-emerald);
-  color: #fff;
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
 }
 
 .ready-error {
   margin: 0;
   padding: 0.65rem 0.85rem;
-  border-radius: var(--radius);
-  background: #fde8ee;
-  color: var(--color-crimson);
+  border-radius: var(--radius-control);
+  background: var(--red-bg);
+  color: var(--red-fg);
   font-weight: 600;
 }

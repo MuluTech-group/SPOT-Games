@@ -15,13 +15,13 @@ describe('T43 screen fit', () => {
   it('gives the leader tip and its button a dark text color and keeps "Got it" on one line', () => {
     const css = read('src/features/team-page/team-page.css');
     const tip = rule(css, '.team-tip');
-    expect(tip).toContain('color: var(--color-text)');
+    expect(tip).toContain('color: var(--text)');
     expect(tip).not.toContain('--color-ink');
     const btn = rule(css, '.team-tip button');
-    expect(btn).toContain('color: var(--color-text)');
+    expect(btn).toContain('color: var(--text)');
     expect(btn).toContain('white-space: nowrap');
     // The color variable used must exist.
-    expect(read('src/styles/index.css')).toContain('--color-text:');
+    expect(read('src/styles/tokens.css')).toContain('--text:');
   });
 
   it('sizes the emoji projector row by the emoji count and does not rely on nowrap', () => {

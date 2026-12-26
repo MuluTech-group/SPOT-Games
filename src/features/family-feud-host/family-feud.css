@@ -1,10 +1,10 @@
 /* Family Feud: host page, projector view and leader panel. Mobile first. */
 .feud-host .feud-card {
-  border: 1px solid #d9d2c0;
+  border: 1px solid var(--line);
   border-radius: 10px;
   padding: 12px;
   margin: 12px 0;
-  background: #fff;
+  background: var(--surface);
 }
 .feud-question {
   font-size: 1.25rem;
@@ -43,7 +43,7 @@
   min-height: 44px;
 }
 .feud-selected button {
-  border-color: #0b6b45;
+  border-color: var(--green-fg);
   font-weight: 600;
 }
 .feud-notmatched {
@@ -84,7 +84,7 @@
   font-size: 0.95rem;
 }
 .feud-row-hit {
-  color: #0b6b45;
+  color: var(--green-fg);
   font-weight: 600;
 }
 .feud-total {
@@ -107,7 +107,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  background: var(--color-ivory);
+  background: var(--bg);
 }
 body:has(.feud-screen) {
   overflow: hidden;
@@ -159,11 +159,11 @@ body:has(.feud-screen) {
   box-sizing: border-box;
   height: calc((100% - 4 * 1vh) / 5);
   margin: 0 0 1vh;
-  border: 2px solid #d9d2c0;
+  border: 2px solid var(--line);
   border-radius: 10px;
   padding: 0.5vh 1vw;
   padding: 0.5vh 1cqi;
-  background: #fff;
+  background: var(--surface);
   overflow-wrap: anywhere;
 }
 /* Keep a two-digit answer number (10) on one line. */
@@ -267,9 +267,9 @@ body:has(.feud-screen) {
 }
 
 .feud-all-answered {
-  background: #0b6b45 !important;
-  color: #fff !important;
-  border-color: #0b6b45 !important;
+  background: var(--green-fg) !important;
+  color: var(--surface) !important;
+  border-color: var(--green-fg) !important;
 }
 .feud-reveal-list {
   list-style: none;
@@ -285,13 +285,13 @@ body:has(.feud-screen) {
   justify-content: space-between;
   gap: 8px;
   padding: 8px 10px;
-  border: 1px solid #d9d2c0;
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: #faf8f3;
+  background: var(--surface-soft);
 }
 .feud-reveal-row-shown {
-  border-color: #0b6b45;
-  background: #e3f5ec;
+  border-color: var(--green-fg);
+  background: var(--green-bg);
 }
 .feud-reveal-row button {
   min-height: 40px;
@@ -299,7 +299,7 @@ body:has(.feud-screen) {
 }
 .feud-revealed-badge {
   font-weight: 700;
-  color: #0b6b45;
+  color: var(--green-fg);
 }
 .feud-panel-countdown {
   text-align: center;
@@ -347,7 +347,7 @@ body:has(.feud-screen) {
   /* T49 owner addition: points and team count at least 22px at 1280x720. */
   font-size: max(22px, 0.74em);
   font-weight: 700;
-  color: #0b6b45;
+  color: var(--green-fg);
   white-space: nowrap;
 }
 .feud-slot-hidden {
@@ -368,9 +368,9 @@ body:has(.feud-screen) {
 .feud-submit-confirm {
   margin-top: 8px;
   padding: 12px;
-  border: 2px solid #0b6b45;
+  border: 2px solid var(--green-fg);
   border-radius: 10px;
-  background: #fff;
+  background: var(--surface);
 }
 .feud-submit-confirm p {
   margin: 0;
@@ -484,4 +484,327 @@ body:has(.feud-screen) {
 }
 .feud-screen-board li[data-shown='true'] .feud-slot-meta {
   line-height: 1;
+}
+
+/* ===== T69 (#183): Family Feud on the big screen in the redesign look. Tokens only. ===== */
+.feud-screen.feud-screen {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+}
+.feud-screen h1 {
+  font-weight: 800;
+  color: var(--text);
+}
+.feud-screen-progress {
+  color: var(--text-soft);
+  font-weight: 600;
+}
+.feud-screen .feud-screen-question {
+  font-weight: 800;
+  color: var(--text);
+}
+.feud-screen-wait,
+.feud-screen-countdown {
+  color: var(--text);
+  font-weight: 800;
+}
+/* Question open: title on the left, the timer box on the right, the bar across under them. */
+.feud-screen[data-phase='open']:has(> .big-timer) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto auto auto minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: center;
+  column-gap: 2cqi;
+  text-align: left;
+}
+.feud-screen[data-phase='open']:has(> .big-timer) > .big-timer {
+  display: contents;
+}
+.feud-screen[data-phase='open']:has(> .big-timer) > * {
+  grid-column: 1 / -1;
+}
+.feud-screen[data-phase='open']:has(> .big-timer) > .game-points {
+  grid-row: 1;
+  justify-self: center;
+}
+.feud-screen[data-phase='open']:has(> .big-timer) > h1 {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: end;
+  margin: 0.4vh 0 0;
+  text-align: left;
+}
+.feud-screen[data-phase='open']:has(> .big-timer) > .feud-practice-label,
+.feud-screen[data-phase='open']:has(> .big-timer) > .feud-screen-progress {
+  grid-column: 1;
+  grid-row: 3;
+  justify-self: start;
+  margin: 0.2vh 0 0;
+}
+.feud-screen[data-phase='open']:has(> .big-timer) .big-timer-number {
+  grid-column: 2;
+  grid-row: 2 / span 2;
+  justify-self: end;
+}
+.feud-screen[data-phase='open']:has(> .big-timer) .big-timer-bar {
+  grid-column: 1 / -1;
+  grid-row: 4;
+  width: 100%;
+  margin-top: 1vh;
+}
+.feud-screen[data-phase='open']:has(> .big-timer) .big-timer-foot {
+  grid-column: 1 / -1;
+  grid-row: 5;
+  justify-self: end;
+}
+.feud-screen[data-phase='open']:has(> .big-timer) > .feud-screen-question {
+  grid-row: 6;
+  align-self: center;
+  justify-self: center;
+  text-align: center;
+}
+
+/* Answer cards: white cards with a number box. */
+.feud-screen-board li {
+  border: 2px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-card);
+  font-weight: 700;
+}
+.feud-screen-board li > strong {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.6em;
+  height: 1.6em;
+  padding: 0 0.2em;
+  border-radius: 0.4em;
+  background: var(--grey-bg);
+  color: var(--grey-fg);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+/* Closed answers: dashed outline, soft background and the dash, so they differ from revealed
+   answers by more than color. */
+.feud-screen-board li[data-shown='false'] {
+  border-style: dashed;
+  border-color: var(--line-control);
+  background: var(--surface-soft);
+  box-shadow: none;
+}
+.feud-screen-board li[data-shown='true'] {
+  border-style: solid;
+  border-color: var(--line);
+  background: var(--surface);
+  grid-template-rows: auto auto;
+  align-content: center;
+  align-content: safe center;
+  row-gap: 0.15em;
+}
+.feud-screen-board li[data-shown='true'] .feud-slot-text {
+  align-self: center;
+}
+.feud-screen-board li[data-shown='true'] > strong {
+  background: var(--blue-bg);
+  color: var(--blue-fg);
+}
+.feud-slot-hidden {
+  opacity: 1;
+  color: var(--text-muted);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+.feud-slot-meta {
+  color: var(--green-fg);
+}
+.feud-screen-fastest {
+  color: var(--text-soft);
+}
+.feud-results-stage-source {
+  color: var(--text-soft);
+  opacity: 1;
+}
+
+/* ===== T74 (#188): Family Feud host controls in the redesign look. Tokens only. Host page only (.feud-host). ===== */
+.feud-host h1,
+.feud-host h2,
+.feud-host h3 {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+.feud-host .feud-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  padding: 1rem 1.1rem 1.1rem;
+  margin: 1rem 0;
+}
+.feud-host .feud-card h2 {
+  margin-top: 0;
+  font-size: 1.15rem;
+}
+.feud-host [data-testid='feud-message'] {
+  margin: 0.75rem 0;
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-control);
+  background: var(--blue-bg);
+  color: var(--blue-fg);
+  font-weight: 600;
+}
+.feud-host [data-testid='feud-status'] {
+  display: inline-block;
+  padding: 0.05rem 0.6rem;
+  border-radius: 999px;
+  background: var(--grey-bg);
+  color: var(--grey-fg);
+  font-weight: 700;
+}
+.feud-host .feud-practice-label {
+  border-radius: 999px;
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+  font-weight: 700;
+}
+.feud-host .feud-question {
+  font-weight: 700;
+  color: var(--text);
+}
+.feud-host .feud-comeback {
+  margin: 0.5rem 0;
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-control);
+  background: var(--purple-bg);
+  color: var(--purple-fg);
+  font-weight: 600;
+}
+.feud-host [data-testid='feud-reveal-first'] {
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-control);
+  background: var(--red-bg);
+  color: var(--red-fg);
+  font-weight: 600;
+}
+
+/* Buttons: the main step button is the one primary button; every other button is quieter. */
+.feud-host button {
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0.5rem 0.95rem;
+}
+.feud-host button:disabled {
+  opacity: 0.55;
+}
+.feud-host .feud-buttons .feud-main-button {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+  font-weight: 700;
+  min-height: 52px;
+  font-size: 1.15rem;
+}
+.feud-host .feud-buttons .feud-main-button:disabled {
+  opacity: 0.5;
+}
+.feud-host .feud-buttons .feud-main-button.feud-all-answered {
+  background: var(--green-fg) !important;
+  border-color: var(--green-fg) !important;
+  color: var(--surface) !important;
+}
+@media (hover: hover) {
+  .feud-host button:hover:not(:disabled) {
+    border-color: var(--text);
+    background: var(--surface-soft);
+  }
+  .feud-host .feud-buttons .feud-main-button:hover:not(:disabled) {
+    background: var(--text-soft);
+    border-color: var(--text-soft);
+  }
+}
+
+/* Board answers on the host: soft rows, revealed rows green with the word "Revealed". */
+.feud-host .feud-reveal-list {
+  gap: 0.5rem;
+}
+.feud-host .feud-reveal-row {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  color: var(--text);
+  padding: 0.5rem 0.75rem;
+}
+.feud-host .feud-reveal-row-shown {
+  border-color: var(--green-fg);
+  background: var(--green-bg);
+}
+.feud-host .feud-reveal-row button {
+  min-height: 44px;
+  min-width: 88px;
+}
+.feud-host .feud-revealed-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0.1rem 0.7rem;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--green-fg);
+  font-weight: 700;
+}
+.feud-host .feud-notmatched-row {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+}
+.feud-host .feud-notmatched-row select {
+  min-height: 44px;
+  padding: 0.3rem 0.6rem;
+}
+.feud-host .feud-scores {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+.feud-host .feud-scores li {
+  padding: 0.4rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+.feud-host .feud-list {
+  gap: 0.5rem;
+}
+.feud-host .feud-list button {
+  border-radius: var(--radius-control);
+  padding: 0.55rem 0.9rem;
+}
+.feud-host .feud-selected button {
+  border-color: var(--primary);
+  outline: 2px solid var(--primary);
+  background: var(--surface-soft);
+  font-weight: 700;
+}
+
+/*
+ * Phones: the main button is full width on its own row, and the other buttons
+ * (practice, results toggle) stack under it, so it is never beside another button.
+ */
+@media (max-width: 599px) {
+  .feud-host .feud-buttons {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.6rem;
+  }
+  .feud-host .feud-buttons button {
+    width: 100%;
+  }
 }

@@ -354,8 +354,8 @@ describe('host pages', () => {
     await waitFor(() => expect(screen.getByTestId('verse-game-status')).toHaveTextContent('Open'));
     await act(async () => void (await submitVerse(db, 't2', answerOf(PSALM, { text: 'magna Integer vitae sed sapien vitae' }), EVENT)));
     await waitFor(() => expect(screen.getByTestId('verse-missing')).toHaveTextContent('Not submitted (3)'));
-    expect(screen.getByTestId('verse-missing')).not.toHaveTextContent('Team 2 Red');
-    expect(screen.getByTestId('verse-answer')).toHaveTextContent(/^Team 2 Red submitted$/);
+    expect(screen.getByTestId('verse-missing')).not.toHaveTextContent('Red-2');
+    expect(screen.getByTestId('verse-answer')).toHaveTextContent(/^Red-2 submitted$/);
 
     const rows = within(screen.getByTestId('verse-packets')).getAllByRole('row');
     expect(rows).toHaveLength(31);
@@ -391,7 +391,7 @@ describe('host pages', () => {
     await user.click(start);
     const check = await screen.findByTestId('emoji-start-check');
     expect(check).toHaveTextContent('1 team has not submitted the verse');
-    expect(within(check).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Team 2 Red']);
+    expect(within(check).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Red-2']);
     await user.click(within(check).getByRole('button', { name: 'Wait' }));
     expect(await db.get(base + '/games/verse/status')).toBe('open');
     expect(await db.get(base + '/games/emoji/status')).toBeNull();

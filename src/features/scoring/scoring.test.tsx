@@ -148,24 +148,24 @@ describe('score page', () => {
   it('adds points after confirmation, stores role, time and reason, and updates totals', async () => {
     const user = userEvent.setup();
     open('/score');
-    await addPoints(user, 'Team 3 Blue', 'emoji-hard');
-    expect(await screen.findByRole('dialog')).toHaveTextContent('Add 3 points to Team 3 Blue');
+    await addPoints(user, 'Blue-3', 'emoji-hard');
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Add 3 points to Blue-3');
     expect(Object.keys(await log())).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(async () => expect(Object.keys(await log())).toHaveLength(1));
     const [entry] = Object.values(await log());
-    expect(entry).toMatchObject({ teamId: await teamIdByName('Team 3 Blue'), points: 3, activityId: 'emoji-hard', byRole: 'staff', undone: false });
+    expect(entry).toMatchObject({ teamId: await teamIdByName('Blue-3'), points: 3, activityId: 'emoji-hard', byRole: 'staff', undone: false });
     // Firebase does not store null, so undoOf: null is not kept; a missing undoOf means the same.
     expect(entry.undoOf ?? null).toBeNull();
     expect(entry.at).toBeGreaterThan(0);
     expect(entry.reason).toBeTruthy();
-    expect(computeTotals(await log())[await teamIdByName('Team 3 Blue')]).toBe(3);
+    expect(computeTotals(await log())[await teamIdByName('Blue-3')]).toBe(3);
   });
 
   it('cancelling the confirmation writes nothing', async () => {
     const user = userEvent.setup();
     open('/score');
-    await addPoints(user, 'Team 3 Blue', 'emoji-hard');
+    await addPoints(user, 'Blue-3', 'emoji-hard');
     await user.click(await screen.findByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(Object.keys(await log())).toHaveLength(0);
@@ -174,7 +174,7 @@ describe('score page', () => {
   it('requires a reason for the manual adjustment and allows any number', async () => {
     const user = userEvent.setup();
     open('/score');
-    await addPoints(user, 'Team 1 Red', 'manual', '-4');
+    await addPoints(user, 'Red-1', 'manual', '-4');
     expect(await screen.findByRole('alert')).toHaveTextContent('reason is required');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await user.type(screen.getByLabelText(/^Reason/), 'Late penalty mix-up');
@@ -189,13 +189,13 @@ describe('score page', () => {
   it('undo restores the previous total, keeps both entries, and cannot be repeated', async () => {
     const user = userEvent.setup();
     open('/score');
-    const blue = await teamIdByName('Team 3 Blue');
-    await addPoints(user, 'Team 3 Blue', 'emoji-hard');
+    const blue = await teamIdByName('Blue-3');
+    await addPoints(user, 'Blue-3', 'emoji-hard');
     await user.click(await screen.findByRole('button', { name: 'Confirm' }));
     await waitFor(async () => expect(computeTotals(await log())[blue]).toBe(3));
 
-    await user.click(await screen.findByRole('button', { name: /^Undo 3 points for Team 3 Blue/ }));
-    expect(await screen.findByRole('dialog')).toHaveTextContent('Undo 3 points for Team 3 Blue?');
+    await user.click(await screen.findByRole('button', { name: /^Undo 3 points for Blue-3/ }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Undo 3 points for Blue-3?');
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(async () => expect(Object.keys(await log())).toHaveLength(2));
     const after = await log();
@@ -214,7 +214,7 @@ describe('score page', () => {
   it('changing an activity in settings changes the prefill, not past entries', async () => {
     const user = userEvent.setup();
     open('/score');
-    await addPoints(user, 'Team 3 Blue', 'emoji-hard');
+    await addPoints(user, 'Blue-3', 'emoji-hard');
     await user.click(await screen.findByRole('button', { name: 'Confirm' }));
     await waitFor(async () => expect(Object.keys(await log())).toHaveLength(1));
 

@@ -1,6 +1,7 @@
 import { GamePointsBoxes } from '../../components/GamePointsBoxes';
 import { NextGameLine } from './NextGameLine';
 import { useState } from 'react';
+import { useBigScreenTheme, useThemeManagedByApp } from '../../lib/theme';
 import { PinGate } from '../auth/PinGate';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
@@ -11,6 +12,9 @@ import { BoardView } from '../board';
 import { EmojiProjectorView } from '../emoji-host';
 import { FeudProjectorView } from '../family-feud-host';
 import { WinnersScreen } from '../winners';
+import { bonusGamePath } from '../bonus-host/bonusData';
+import { useBonusRunner } from '../bonus-host/bonusRunner';
+import { BonusRace } from './BonusRace';
 import {
   OFFLINE_BADGE_TEXT,
   normalizeScreenMode,
@@ -20,7 +24,6 @@ import {
 import { SideLeaderboard } from './SideLeaderboard';
 import { shouldShowSideBoard } from './sideBoardData';
 import { useDisplayWakeLock } from './useWakeLock';
-import { BigScreenBrandScope, BrandChrome } from '../../components/brand/ProjectorBrand';
 import { BrandLogo } from '../../components/brand/BrandLogo';
 import type { Settings } from '../../lib/domain/types';
 import './screen.css';
@@ -53,7 +56,7 @@ function WelcomeScreen({ db, eventId }: { db: Db; eventId: string }) {
   const eventName = typeof settings.value?.name === 'string' ? settings.value.name : '';
   return (
     <section className="screen-welcome" data-testid="screen-welcome">
-      <BrandLogo tone="dark" className="brand-logo-welcome" />
+      <BrandLogo tone="auto" className="brand-logo-welcome" />
       <h1 className="screen-welcome-title">SPOT Games</h1>
       {eventName ? (
         <p className="screen-welcome-event" data-testid="screen-welcome-event">
@@ -72,16 +75,22 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
   const feudEndsAt = useDbValue<unknown>(db, eventPath('games/family-feud/endsAt', eventId));
   const verse = useDbValue<unknown>(db, eventPath('games/verse/status', eventId));
   const winners = useDbValue<unknown>(db, eventPath('games/winners', eventId));
-  const display = useDbValue<{ sideBoard?: unknown }>(db, eventPath('display', eventId));
+  const bonus = useDbValue<unknown>(db, bonusGamePath(eventId));
+  // The big screen is always on, so the round goes on when the host's phone is locked.
+  useBonusRunner(db, eventId);
+  const display = useDbValue<{ sideBoard?: unknown; theme?: unknown }>(db, eventPath('display', eventId));
+  const managedByApp = useThemeManagedByApp();
+  useBigScreenTheme(db, eventId, !managedByApp);
   const online = useOnline(db);
   useDisplayWakeLock(true);
 
-  const loaded = mode.loaded && emoji.loaded && feud.loaded && verse.loaded && winners.loaded;
+  const loaded = mode.loaded && emoji.loaded && feud.loaded && verse.loaded && winners.loaded && bonus.loaded;
   const target = resolveScreenView(normalizeScreenMode(mode.value), {
     emojiStatus: emoji.value,
     feudStatus: feud.value,
     verseStatus: verse.value,
     winners: winners.value,
+    bonus: bonus.value,
   });
 
   // Keep the last view while the connection is down, so the screen stays readable.
@@ -96,6 +105,7 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
   const mainView = (
     <>
       {view === null ? <p className="screen-loading muted">Loading…</p> : null}
+      {view === 'bonus' ? <BonusRace db={db} eventId={eventId} /> : null}
       {view === 'emoji' ? <EmojiProjectorView db={db} eventId={eventId} /> : null}
       {view === 'family-feud' ? <FeudProjectorView db={db} eventId={eventId} /> : null}
       {view === 'verse' ? <VerseScreen db={db} eventId={eventId} /> : null}
@@ -119,7 +129,6 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
       data-online={online}
       data-side-board={showSideBoard}
     >
-      <BigScreenBrandScope>
         <div
           className={'screen-view' + (showSideBoard ? ' has-side-board' : '')}
           data-testid="screen-view"
@@ -142,10 +151,6 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
             mainView
           )}
         </div>
-      </BigScreenBrandScope>
-      {view !== null && view !== 'blank' ? (
-        <BrandChrome tone={view === 'winners' ? 'dark' : 'ivory'} />
-      ) : null}
       {!online ? (
         <p className="screen-offline" role="status" data-testid="screen-offline">
           {OFFLINE_BADGE_TEXT}

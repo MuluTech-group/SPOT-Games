@@ -30,8 +30,10 @@ const inputStyle: CSSProperties = {
   minHeight: 44,
   fontSize: 16, // 16px stops phones from zooming in on focus
   padding: '0.5rem 0.75rem',
-  border: '1px solid #c9c2b2',
-  borderRadius: 10,
+  border: '1px solid var(--line-control)',
+  borderRadius: 'var(--radius-control)',
+  background: 'var(--surface)',
+  color: 'var(--text)',
   boxSizing: 'border-box',
 };
 
@@ -39,9 +41,11 @@ const listStyle: CSSProperties = {
   listStyle: 'none',
   margin: '0.25rem 0 0',
   padding: 0,
-  border: '1px solid #c9c2b2',
-  borderRadius: 10,
-  background: '#fff',
+  border: '1px solid var(--line)',
+  borderRadius: 'var(--radius-control)',
+  background: 'var(--surface)',
+  color: 'var(--text)',
+  boxShadow: 'var(--shadow-card)',
   overflow: 'hidden',
 };
 
@@ -52,8 +56,9 @@ const optionStyle: CSSProperties = {
   minHeight: 44,
   padding: '0.5rem 0.75rem',
   border: 'none',
-  borderBottom: '1px solid #eee7d8',
+  borderBottom: '1px solid var(--line)',
   background: 'transparent',
+  color: 'var(--text)',
   fontSize: 16,
   textAlign: 'left',
   cursor: 'pointer',
@@ -145,7 +150,7 @@ export function SuggestInput({
               aria-selected={index === activeIndex}
               style={{
                 ...optionStyle,
-                background: index === activeIndex ? '#f1eadb' : 'transparent',
+                background: index === activeIndex ? 'var(--surface-soft)' : 'transparent',
                 borderBottom: index === suggestions.length - 1 ? 'none' : optionStyle.borderBottom,
               }}
               // Keep focus in the text box so the phone keyboard stays open.

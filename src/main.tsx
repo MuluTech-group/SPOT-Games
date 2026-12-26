@@ -4,6 +4,8 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { db, isDemoMode, EVENT_ID } from './lib/db';
 import { seedDemoEvent } from './lib/domain/seed';
+import '@fontsource-variable/plus-jakarta-sans';
+import './styles/tokens.css';
 import './styles/index.css';
 
 async function bootstrap() {

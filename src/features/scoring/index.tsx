@@ -105,7 +105,7 @@ function ScoreContent({ db, eventId }: { db: Db; eventId: string }) {
     setPending({
       kind: 'add',
       teamId,
-      teamName: formatTeamLabel(selectedTeam, nicknames.of(teamId), { on: nicknames.on, staff: true }),
+      teamName: formatTeamLabel(selectedTeam, nicknames.of(teamId), { on: nicknames.on }),
       activity,
       categoryId: found.category.id,
       points,
@@ -154,7 +154,7 @@ function ScoreContent({ db, eventId }: { db: Db; eventId: string }) {
     return entry.activityId;
   };
   const teamName = (tid: string) =>
-    teams[tid] ? formatTeamLabel(teams[tid], nicknames.of(tid), { on: nicknames.on, staff: true }) : tid;
+    teams[tid] ? formatTeamLabel(teams[tid], nicknames.of(tid), { on: nicknames.on }) : tid;
 
   return (
     <section className="page scoring-page">
@@ -186,7 +186,7 @@ function ScoreContent({ db, eventId }: { db: Db; eventId: string }) {
           placeholder="e.g. Blue or Red"
         />
         <p className="scoring-selected" data-testid="selected-team">
-          {selectedTeam ? 'Selected team: ' + formatTeamLabel(selectedTeam, nicknames.of(teamId ?? ''), { on: nicknames.on, staff: true }) : 'No team selected'}
+          {selectedTeam ? 'Selected team: ' + formatTeamLabel(selectedTeam, nicknames.of(teamId ?? ''), { on: nicknames.on }) : 'No team selected'}
         </p>
         <ul className="scoring-team-list" aria-label="Teams">
           {matches.map(({ id: tid, team }) => (
@@ -197,7 +197,7 @@ function ScoreContent({ db, eventId }: { db: Db; eventId: string }) {
                 aria-pressed={tid === teamId}
                 onClick={() => setTeamId(tid)}
               >
-                <TeamLabel team={team} nickname={nicknames.of(tid)} on={nicknames.on} staff />
+                <TeamLabel team={team} nickname={nicknames.of(tid)} on={nicknames.on} />
               </button>
             </li>
           ))}

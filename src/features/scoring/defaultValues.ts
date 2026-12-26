@@ -9,6 +9,8 @@ import {
   readSpeedBonus,
   type EarlyArrivalPoints,
 } from '../../lib/domain/bonusPoints';
+import { DEFAULT_BONUS_POINTS } from '../../lib/domain/bonusRound';
+import { readBonusPoints } from '../bonus-host/bonusData';
 import { DEFAULT_FEUD_RANK_POINTS, readRankPoints } from '../family-feud-host/feudData';
 import { normalizeScoring, normalizeTimers } from './scoringData';
 
@@ -19,6 +21,7 @@ export interface PointSettings {
   feudRankPoints?: unknown;
   speedBonus?: unknown;
   earlyArrival?: unknown;
+  bonusPoints?: unknown;
 }
 
 const EARLY_LABELS: Record<keyof EarlyArrivalPoints, string> = {
@@ -40,6 +43,9 @@ function flatten(settings: PointSettings): Map<string, string> {
   readSpeedBonus(settings.speedBonus).forEach((p, i) => out.set('Speed bonus place ' + (i + 1), p + ' points'));
   const early = readEarlyArrival(settings.earlyArrival);
   for (const key of Object.keys(EARLY_LABELS) as (keyof EarlyArrivalPoints)[]) out.set(EARLY_LABELS[key], String(early[key]));
+  const bonus = readBonusPoints(settings.bonusPoints);
+  out.set('Bonus round, right answer', bonus.right + ' points');
+  out.set('Bonus round, wrong answer', bonus.wrong + ' points off');
   return out;
 }
 
@@ -51,6 +57,7 @@ export function defaultPointSettings(): Required<PointSettings> {
     feudRankPoints: [...DEFAULT_FEUD_RANK_POINTS],
     speedBonus: [...DEFAULT_SPEED_BONUS],
     earlyArrival: { ...DEFAULT_EARLY_ARRIVAL },
+    bonusPoints: { ...DEFAULT_BONUS_POINTS },
   };
 }
 

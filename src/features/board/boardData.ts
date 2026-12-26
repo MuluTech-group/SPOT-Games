@@ -1,9 +1,9 @@
 import {
   computeColumnTotals,
-  rank,
   type RankedTeam,
   type ScoreEntries,
 } from '../../lib/domain/score';
+import { rankWithTieOrder, readTieOrder } from '../../lib/domain/bonusRound';
 import type { Team, TeamColor } from '../../lib/domain/types';
 
 /** Default number of teams shown on the board. */
@@ -11,31 +11,6 @@ export const DEFAULT_TOP = 10;
 
 /** Message shown in "hide ranking" mode. */
 export const HIDDEN_MESSAGE = 'Scores are hidden until the winners are announced';
-
-/** Church palette colors used by the full leaderboard columns (all >= 4.5:1 contrast). */
-export const BOARD_PALETTE = {
-  rankHeaderBg: '#0a4d39',
-  rankHeaderText: '#ffffff',
-  teamHeaderBg: '#0a4d39',
-  teamHeaderText: '#ffffff',
-  earlyArrivalHeaderBg: '#4b5563',
-  earlyArrivalHeaderText: '#ffffff',
-  verseHeaderBg: '#c9a227',
-  verseHeaderText: '#14281f',
-  emojiHeaderBg: '#0f6b4f',
-  emojiHeaderText: '#ffffff',
-  familyFeudHeaderBg: '#9f1239',
-  familyFeudHeaderText: '#ffffff',
-  totalHeaderBg: '#0a4d39',
-  totalHeaderText: '#ffffff',
-  otherHeaderBg: '#475569',
-  otherHeaderText: '#ffffff',
-  numberCellBg: '#ffffff',
-  numberCellText: '#10261d',
-  totalCellBg: '#fdf3d0',
-  totalCellText: '#10261d',
-  totalCellBorder: '#c9a227',
-} as const;
 
 /** A ranked team with its wristband color and per-game point columns. */
 export interface BoardRow extends RankedTeam {
@@ -56,6 +31,7 @@ export interface HiddenBoardRow {
   colorId: string;
   colorHex: string | null;
   colorName: string | null;
+  teamNumber?: number;
 }
 
 export interface BoardOptions {
@@ -88,13 +64,15 @@ export type TeamMap = Record<string, Team> | null | undefined;
 /**
  * Ranks all teams by total score (teams without entries count as 0) and fills
  * each game's column from the same score log entries so the columns always add up to total.
- * Ties share a rank and tied teams are ordered by team name (rank()).
+ * Ties share a rank, unless the bonus round decided them, and tied teams are ordered by team number.
  */
 export function buildBoardRows(
   teams: TeamMap,
   scoreLog: ScoreEntries,
   colors: readonly TeamColor[] | null | undefined,
   scoring?: { categories?: unknown } | null,
+  /** games/bonus/order: the order of tied teams from the bonus round (#212). */
+  tieOrder?: unknown,
 ): BoardRow[] {
   const byTeam = computeColumnTotals(scoreLog, scoring);
   const list = Object.entries(teams ?? {})
@@ -103,8 +81,10 @@ export function buildBoardRows(
       teamId: id,
       name: team.name ?? id,
       total: byTeam[id]?.total ?? 0,
+      teamNumber: team.teamNumber,
+      createdAt: team.createdAt,
     }));
-  return rank(list).map((row) => {
+  return rankWithTieOrder(list, readTieOrder(tieOrder)).map((row) => {
     const colorId = teams?.[row.teamId]?.color ?? '';
     const color = colors?.find((c) => c.id === colorId) ?? null;
     const cols = byTeam[row.teamId];
@@ -146,6 +126,7 @@ export function buildHiddenBoardRows(
       return {
         teamId: id,
         name: team.name ?? id,
+        teamNumber: team.teamNumber,
         colorId,
         colorHex: color?.hex ?? null,
         colorName: color?.name ?? null,
@@ -156,10 +137,28 @@ export function buildHiddenBoardRows(
       const orderB = colorOrder.has(b.colorId) ? colorOrder.get(b.colorId)! : Number.MAX_SAFE_INTEGER;
       if (orderA !== orderB) return orderA - orderB;
       if (a.colorId !== b.colorId) return a.colorId.localeCompare(b.colorId, undefined, { sensitivity: 'base' });
+      const byNumber = (a.teamNumber ?? 0) - (b.teamNumber ?? 0);
+      if (byNumber !== 0) return byNumber;
       const byName = a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
       if (byName !== 0) return byName;
       return a.teamId.localeCompare(b.teamId);
     });
+}
+
+/**
+ * Teams on places 1 to 3 among the shown rows (T68). Teams that share a place have the same rank.
+ */
+export function podiumRows<T extends { rank: number }>(rows: readonly T[]): T[] {
+  return rows.filter((row) => row.rank >= 1 && row.rank <= 3);
+}
+
+/**
+ * The three place cards show only when 1 to 3 teams are on places 1 to 3.
+ * With more than three teams on places 1 to 3 (ties), only the table shows.
+ */
+export function showPodiumCards(rows: readonly { rank: number }[]): boolean {
+  const count = podiumRows(rows).length;
+  return count >= 1 && count <= 3;
 }
 
 /** The first N rows of the ranking. */

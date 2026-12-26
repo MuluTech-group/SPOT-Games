@@ -94,6 +94,27 @@
               }
             }
           },
+          "bonus": {
+            "$roundId": {
+              "$teamId": {
+                ".read": "auth != null && !$eventId.contains('-archive-')",
+                "$question": {
+                  ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && !data.exists() && newData.hasChildren(['choice', 'at']) && root.child('events/' + $eventId + '/games/bonus/status').val() == 'running' && root.child('events/' + $eventId + '/games/bonus/roundId').val() == $roundId && root.child('events/' + $eventId + '/games/bonus/teamIds/' + $teamId).val() == true && $question.matches(/^[0-9]+$/) && root.child('events/' + $eventId + '/games/bonus/questions/' + $question).exists() && newData.child('choice').val().matches(/^[ABCD]$/) && newData.child('at').isNumber() && newData.child('at').val() >= root.child('events/' + $eventId + '/games/bonus/opensAt').val() && newData.child('at').val() <= root.child('events/' + $eventId + '/games/bonus/endsAt').val() && newData.child('at').val() <= now + 1000 && now <= root.child('events/' + $eventId + '/games/bonus/endsAt').val() + 5000)",
+                  "$other": {
+                    ".validate": "$other == 'choice' || $other == 'at'"
+                  }
+                }
+              }
+            }
+          },
+          "bonusReady": {
+            "$roundId": {
+              "$teamId": {
+                ".read": "auth != null && !$eventId.contains('-archive-')",
+                ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && !data.exists() && newData.isNumber() && root.child('events/' + $eventId + '/games/bonus/status').val() == 'offered' && root.child('events/' + $eventId + '/games/bonus/roundId').val() == $roundId && root.child('events/' + $eventId + '/games/bonus/teamIds/' + $teamId).val() == true)"
+              }
+            }
+          },
           "family-feud": {
             "$questionId": {
               "$teamId": {

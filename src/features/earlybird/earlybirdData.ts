@@ -59,6 +59,7 @@ export function buildEarlyArrivalView(
   const fullTeams: FullTeamRow[] = [];
   const notFullTeams: NotFullTeamRow[] = [];
   const seenTeamIds = new Set<string>();
+  const teamById = new Map(orderedTeams.map((t) => [t.id, t]));
 
   for (const team of orderedTeams) {
     seenTeamIds.add(team.id);
@@ -100,6 +101,13 @@ export function buildEarlyArrivalView(
     });
   }
 
-  fullTeams.sort((a, b) => a.place - b.place || a.filledAt - b.filledAt || a.teamName.localeCompare(b.teamName));
+  fullTeams.sort((a, b) => {
+    if (a.place !== b.place) return a.place - b.place;
+    if (a.filledAt !== b.filledAt) return a.filledAt - b.filledAt;
+    const ta = teamById.get(a.teamId);
+    const tb = teamById.get(b.teamId);
+    if (ta && tb) return compareTeams(ta, tb);
+    return a.teamName.localeCompare(b.teamName);
+  });
   return { fullTeams, notFullTeams };
 }

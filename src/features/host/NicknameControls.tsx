@@ -8,7 +8,7 @@ import {
   setNicknamesOn,
 } from '../../lib/domain/nickname';
 import type { Team } from '../../lib/domain/types';
-import { compareTeams } from '../../lib/domain/teams';
+import { compareTeams, displayTeamName } from '../../lib/domain/teams';
 
 function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -75,10 +75,10 @@ export function NicknameControls({
           const blocked = nicknames.blocked(id);
           return (
             <li key={id} data-testid="host-nickname-row" data-team={id}>
-              <TeamLabel team={team} nickname={nick} on={nicknames.on} staff />
+              <TeamLabel team={team} nickname={nick} on={nicknames.on} />
               {nick ? (
                 confirmId === id ? (
-                  <span className="host-nickname-confirm" role="group" aria-label={'Remove nickname of ' + team.name + '?'}>
+                  <span className="host-nickname-confirm" role="group" aria-label={'Remove nickname of ' + displayTeamName(team) + '?'}>
                     {' '}Remove nickname {nick}?{' '}
                     <button
                       type="button"
@@ -102,7 +102,7 @@ export function NicknameControls({
                     type="button"
                     className="btn-small"
                     disabled={busy}
-                    aria-label={'Remove nickname of ' + team.name}
+                    aria-label={'Remove nickname of ' + displayTeamName(team)}
                     onClick={() => setConfirmId(id)}
                   >
                     Remove nickname
@@ -115,7 +115,7 @@ export function NicknameControls({
                     type="button"
                     className="btn-small"
                     disabled={busy}
-                    aria-label={'Allow again for ' + team.name}
+                    aria-label={'Allow again for ' + displayTeamName(team)}
                     onClick={() => void run(() => allowNicknameAgain(db, id, eventId))}
                   >
                     Allow again

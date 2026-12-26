@@ -39,8 +39,8 @@ async function guestsOf(db: ReturnType<typeof createMemoryDb>): Promise<Record<s
 describe('nextTeamNumber', () => {
   it('counts across all colors', () => {
     expect(nextTeamNumber([])).toBe(1);
-    const blue = team({ teamNumber: 1, name: 'Team 1 Blue' });
-    const red = team({ color: 'red', teamNumber: 2, name: 'Team 2 Red' });
+    const blue = team({ teamNumber: 1, name: 'Blue-1' });
+    const red = team({ color: 'red', teamNumber: 2, name: 'Red-2' });
     expect(nextTeamNumber([blue, red])).toBe(3);
   });
 
@@ -59,8 +59,8 @@ describe('nextTeamNumber', () => {
   });
 
   it('sorts Team 2 before Team 10', () => {
-    const names = ['Team 10 Blue', 'Team 2 Red', 'Team 1 White'];
-    expect([...names].sort(compareTeamNames)).toEqual(['Team 1 White', 'Team 2 Red', 'Team 10 Blue']);
+    const names = ['Team 10', 'Team 2', 'Team 1'];
+    expect([...names].sort(compareTeamNames)).toEqual(['Team 1', 'Team 2', 'Team 10']);
     const teams = names.map((name) => team({ name, teamNumber: Number(name.split(' ')[1]) }));
     expect(teams.sort(compareTeams).map((t) => t.teamNumber)).toEqual([1, 2, 10]);
   });
@@ -73,21 +73,21 @@ describe('createTeam', () => {
     const b = await createTeam(db, BLUE, EVENT_ID);
     const r = await createTeam(db, RED, EVENT_ID);
     const c = await createTeam(db, BLUE, EVENT_ID);
-    expect([a, b, r, c].map((t) => t.team.name)).toEqual(['Team 1 Blue', 'Team 2 Blue', 'Team 3 Red', 'Team 4 Blue']);
+    expect([a, b, r, c].map((t) => t.team.name)).toEqual(['Blue-1', 'Blue-2', 'Red-3', 'Blue-4']);
     expect([a, b, r, c].map((t) => t.team.teamNumber)).toEqual([1, 2, 3, 4]);
     expect([a, b, r, c].map((t) => t.team.number)).toEqual([1, 2, 1, 3]);
     expect(a.team.color).toBe('blue');
     expect(a.team.leaderGuestId ?? null).toBeNull();
     const stored = await teamsOf(db);
     expect(Object.keys(stored)).toHaveLength(4);
-    expect(stored[b.teamId].name).toBe('Team 2 Blue');
+    expect(stored[b.teamId].name).toBe('Blue-2');
   });
 
   it('continues numbering after seeded teams', async () => {
     const db = createMemoryDb();
     await seedDemoEvent(db, { teams: 30 });
     const next = await createTeam(db, BLUE, EVENT_ID);
-    expect(next.team.name).toBe('Team 31 Blue');
+    expect(next.team.name).toBe('Blue-31');
     expect(next.team.number).toBe(6);
   });
 
@@ -274,7 +274,7 @@ describe('packets', () => {
     const b = await createTeam(db, RED, EVENT_ID);
     const results = await Promise.allSettled([setPacketNumber(db, a.teamId, 7), setPacketNumber(db, b.teamId, 7)]);
     expect(results.map((r) => r.status)).toEqual(['fulfilled', 'rejected']);
-    expect(String((results[1] as PromiseRejectedResult).reason)).toContain('Packet 7 is already with Team 1 Blue.');
+    expect(String((results[1] as PromiseRejectedResult).reason)).toContain('Packet 7 is already with Blue-1.');
     expect(Object.values(await teamsOf(db)).filter((t) => t.packetNumber === 7)).toHaveLength(1);
   });
 

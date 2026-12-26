@@ -92,7 +92,7 @@ export function doubledTeamIds(
   const totals = computeTotals(scoreLog ?? {});
   const list = Object.entries(teams ?? {})
     .filter(([, team]) => Boolean(team))
-    .map(([id, team]) => ({ teamId: id, name: team.name ?? id, total: totals[id] ?? 0 }));
+    .map(([id, team]) => ({ teamId: id, name: team.name ?? id, total: totals[id] ?? 0, teamNumber: team.teamNumber, createdAt: team.createdAt }));
   const ranked = rank(list);
   const teamIds = ranked
     .filter((row) => withGuests.has(row.teamId) && row.rank > guestTeamCount / 2)

@@ -4,9 +4,10 @@ import { useNicknames } from '../../components/useNicknames';
 import { formatTeamLabel } from '../../lib/domain/nickname';
 import { readComebackSnapshot } from './comeback';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ProjectorBrand } from '../../components/brand/ProjectorBrand';
 import { useSearchParams } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
+import { BonusCard } from '../bonus-host/BonusCard';
+import { useBonusRunner } from '../bonus-host/bonusRunner';
 import { NightPlanBackLink } from '../host/NightPlanBackLink';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
@@ -14,7 +15,7 @@ import { eventPath } from '../../lib/db/event';
 import { useNow } from '../../lib/db/useNow';
 import { BigTimer } from '../../components/BigTimer';
 import { answerPoints } from '../../lib/domain/feudMatch';
-import { compareTeamNames } from '../../lib/domain/teams';
+import { compareTeams } from '../../lib/domain/teams';
 import { readSpeedBonus } from '../../lib/domain/bonusPoints';
 import type { Team } from '../../lib/domain/types';
 import {
@@ -115,11 +116,12 @@ function revealedRoundTeams(
   if (hideScores) return [];
   return Object.entries(teams).flatMap(([teamId, t]) => {
     const points = resultTotal(subs[teamId]);
-    return points === null ? [] : [{ teamId, name: t?.name ?? teamId, points }];
+    return points === null ? [] : [{ teamId, name: t?.name ?? teamId, points, teamNumber: t?.teamNumber, createdAt: t?.createdAt }];
   });
 }
 
 function HostView({ db, eventId }: { db: Db; eventId: string }) {
+  useBonusRunner(db, eventId);
   const nicknames = useNicknames(db, eventId);
   const { rawState, state, list, current: realCurrent } = useGame(db, eventId);
   const rawGame = rawState as Record<string, unknown> | null;
@@ -262,6 +264,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
     <section className="page feud-host">
       <h1>Family Feud host</h1>
       <NightPlanBackLink db={db} eventId={eventId} currentPath="/host/family-feud" />
+      <BonusCard db={db} eventId={eventId} />
       <p className="host-projector-warning" data-testid="host-projector-warning">
         <strong>{HOST_PROJECTOR_WARNING}</strong>
       </p>
@@ -428,7 +431,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
           <ul className="feud-scores" data-testid="feud-scores">
             {liveScored.map((s) => (
               <li key={s.teamId}>
-                <strong>{teams[s.teamId] ? formatTeamLabel(teams[s.teamId], nicknames.of(s.teamId), { on: nicknames.on, staff: true }) : s.teamId}</strong>: {s.total} pt
+                <strong>{teams[s.teamId] ? formatTeamLabel(teams[s.teamId], nicknames.of(s.teamId), { on: nicknames.on }) : s.teamId}</strong>: {s.total} pt
                 {s.bonus > 0 ? ' +' + s.bonus + ' speed bonus' : ''}
               </li>
             ))}
@@ -532,15 +535,15 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
   const hideScores = scoresHidden(display);
   const roundTeams: RoundTeam[] = Object.entries(teams).flatMap(([teamId, t]) => {
     const points = resultTotal(subs[teamId]);
-    return points === null ? [] : [{ teamId, name: t?.name ?? teamId, points }];
+    return points === null ? [] : [{ teamId, name: t?.name ?? teamId, points, teamNumber: t?.teamNumber, createdAt: t?.createdAt }];
   });
   const best = revealed && !practice && !hideScores ? bestThisRound(roundTeams) : [];
   const fastest =
     revealed && !hideScores
       ? teamIds
-          .map((id) => ({ id, name: teams[id]?.name ?? id, bonus: subs[id]?.result?.bonus ?? 0 }))
+          .map((id) => ({ id, name: teams[id]?.name ?? id, bonus: subs[id]?.result?.bonus ?? 0, teamNumber: teams[id]?.teamNumber, createdAt: teams[id]?.createdAt }))
           .filter((t) => t.bonus > 0)
-          .sort((a, b) => b.bonus - a.bonus || compareTeamNames(a.name, b.name))
+          .sort((a, b) => b.bonus - a.bonus || compareTeams({ teamNumber: a.teamNumber, createdAt: a.createdAt, name: a.name } as Team, { teamNumber: b.teamNumber, createdAt: b.createdAt, name: b.name } as Team))
       : [];
   const resultsStage = revealed && !practice && rawGame?.resultsShown === true && Boolean(fact || source || best.length > 0);
   const questionText = current?.text || state.questionText;
@@ -637,7 +640,6 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
           ) : null}
         </>
       ) : null}
-      <ProjectorBrand />
     </section>
   );
 }

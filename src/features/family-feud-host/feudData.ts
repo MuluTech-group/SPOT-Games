@@ -1,7 +1,7 @@
 import { eventPath } from '../../lib/db/event';
-import { compareTeamNames } from '../../lib/domain/teams';
+import { compareTeams } from '../../lib/domain/teams';
 import { DEFAULT_POINTS } from '../../lib/domain/feudMatch';
-import type { TimerSettings } from '../../lib/domain/types';
+import type { Team, TimerSettings } from '../../lib/domain/types';
 
 /** Activity id of the speed bonus in the score log. */
 export const FEUD_SPEED_ACTIVITY_ID = 'family-feud-speed';
@@ -461,6 +461,9 @@ export interface RoundTeam {
   teamId: string;
   name: string;
   points: number;
+  /** Permanent team number, used to order tied teams (#200). */
+  teamNumber?: number;
+  createdAt?: number;
 }
 
 export interface BestTeam extends RoundTeam {
@@ -474,7 +477,12 @@ export interface BestTeam extends RoundTeam {
 export function bestThisRound(teams: readonly RoundTeam[]): BestTeam[] {
   const sorted = teams
     .filter((t) => t.points > 0)
-    .sort((a, b) => b.points - a.points || compareTeamNames(a.name, b.name) || a.teamId.localeCompare(b.teamId));
+    .sort((a, b) => b.points - a.points ||
+      compareTeams(
+        { teamNumber: a.teamNumber, createdAt: a.createdAt, name: a.name } as Team,
+        { teamNumber: b.teamNumber, createdAt: b.createdAt, name: b.name } as Team,
+      ) ||
+      a.teamId.localeCompare(b.teamId));
   const out: BestTeam[] = [];
   let lastPoints: number | undefined;
   let lastPlace = 0;

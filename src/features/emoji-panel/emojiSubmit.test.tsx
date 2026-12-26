@@ -151,7 +151,7 @@ describe('T57 speed bonus at the reveal', () => {
     await revealQuestion(db, EVENT);
     expect(await scores()).toEqual({});
     render(<MemoryRouter><EmojiProjectorView db={db} eventId={EVENT} /></MemoryRouter>);
-    expect(await screen.findByTestId('emoji-screen-fastest')).toHaveTextContent(/^Fastest: Team 1 Red$/);
+    expect(await screen.findByTestId('emoji-screen-fastest')).toHaveTextContent(/^Fastest: Red-1$/);
   });
 });
 
@@ -240,7 +240,7 @@ describe('T57 big screen', () => {
     expect(view).not.toHaveTextContent(/Team \d|Fastest/);
     await reveal();
     expect(await screen.findByTestId('emoji-screen-fastest')).toHaveTextContent(
-      'Fastest: Team 4 Black +3, Team 2 Yellow +2, Team 1 Red +1',
+      'Fastest: Black-4 +3, Yellow-2 +2, Red-1 +1',
     );
   });
 });

@@ -53,7 +53,7 @@ function renderBoard(db: ReturnType<typeof createMemoryDb>) {
 describe('TeamLabel', () => {
   it('renders the plain team name when there is no nickname', () => {
     const { container } = render(<TeamLabel team={{ name: 'Team 7 Blue', teamNumber: 7 }} />);
-    expect(container.textContent).toBe('Team 7 Blue');
+    expect(container.textContent).toBe('Blue-7');
     expect(container.querySelector('[data-testid="team-label"]')).toBeNull();
   });
 
@@ -61,7 +61,7 @@ describe('TeamLabel', () => {
     const { container } = render(
       <TeamLabel team={{ name: 'Team 7 Blue', teamNumber: 7 }} nickname="<b>Lions</b>" />,
     );
-    expect(container.textContent).toBe('Team 7 <b>Lions</b>');
+    expect(container.textContent).toBe('<b>Lions</b>');
     expect(container.querySelector('b')).toBeNull();
   });
 });
@@ -94,7 +94,7 @@ describe('team nicknames', () => {
     await act(async () => {
       await saveNickname(db, team.id, 'Lions', EVENT);
     });
-    const guestName = 'Team ' + team.teamNumber + ' Lions';
+    const guestName = 'Lions';
     expect(await screen.findByText(guestName)).toBeInTheDocument();
     await act(async () => {
       await removeNickname(db, team.id, EVENT);
@@ -108,7 +108,7 @@ describe('team nicknames', () => {
     const teams = await teamsOf(db);
     await saveNickname(db, teams[0].id, 'Lions', EVENT);
     renderBoard(db);
-    const guestName = 'Team ' + teams[0].teamNumber + ' Lions';
+    const guestName = 'Lions';
     expect(await screen.findByText(guestName)).toBeInTheDocument();
     await act(async () => {
       await setNicknamesOn(db, EVENT, false);
@@ -131,7 +131,7 @@ describe('team nicknames', () => {
     expect((bad[0] as PromiseRejectedResult).reason.message).toBe(NICKNAME_TAKEN_MESSAGE);
   });
 
-  it('shows staff the color name with the nickname, and host controls remove it', async () => {
+  it('shows only the nickname on the host list, and host controls remove it', async () => {
     const db = await seeded();
     const hash = await hashPin('2468');
     await db.update(base + '/settings', { staffPinHash: hash });
@@ -146,7 +146,8 @@ describe('team nicknames', () => {
     await screen.findAllByTestId('host-nickname-row');
     const rows = screen.getAllByTestId('host-nickname-row');
     const mine = rows.find((r) => r.getAttribute('data-team') === teams[0].id)!;
-    expect(mine).toHaveTextContent(teams[0].name + ' (Lions)');
+    expect(mine).toHaveTextContent('Lions');
+    expect(mine).not.toHaveTextContent('(Lions)');
     await userEvent.click(within(mine).getByRole('button', { name: 'Remove nickname of ' + teams[0].name }));
     await userEvent.click(within(mine).getByRole('button', { name: 'Yes, remove' }));
     expect(await within(mine).findByRole('button', { name: 'Allow again for ' + teams[0].name })).toBeInTheDocument();

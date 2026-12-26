@@ -10,6 +10,7 @@ import {
   type BoardDisplaySettings,
   type BoardRow,
 } from '../board/boardData';
+import { bonusOrderPath } from '../bonus-host/bonusData';
 import { useDbValue, useFlipReorder, usePrefersReducedMotion } from '../board/useBoard';
 import {
   SIDE_BOARD_HIGHLIGHT_MS,
@@ -22,9 +23,10 @@ import {
   nextPageIndex,
   pageCount,
   pageSlice,
-  readableTextOn,
 } from './sideBoardData';
 import { teamLabelParts } from '../../lib/domain/nickname';
+import { Icon } from '../../components/Icon';
+import { TeamColorSquare } from '../board/TeamColorSquare';
 import { useNicknames } from '../../components/useNicknames';
 import './side-board.css';
 
@@ -72,6 +74,7 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
   const teams = useDbValue<Record<string, Team>>(db, eventPath('teams', eventId));
   const scoreLog = useDbValue<Record<string, ScoreEntry>>(db, eventPath('scoreLog', eventId));
   const settings = useDbValue<Settings>(db, eventPath('settings', eventId));
+  const tieOrder = useDbValue<unknown>(db, bonusOrderPath(eventId));
   const reducedMotion = usePrefersReducedMotion();
   const nicknames = useNicknames(db, eventId);
   const listRef = useRef<HTMLOListElement | null>(null);
@@ -80,8 +83,8 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
   const loaded = teams.loaded && scoreLog.loaded;
 
   const rankedRows = useMemo(
-    () => buildBoardRows(teams.value, scoreLog.value, settings.value?.teamColors),
-    [teams.value, scoreLog.value, settings.value],
+    () => buildBoardRows(teams.value, scoreLog.value, settings.value?.teamColors, undefined, tieOrder.value),
+    [teams.value, scoreLog.value, settings.value, tieOrder.value],
   );
   const gameTotals = useMemo(
     () => (game ? computeGameTotals(scoreLog.value, game, settings.value?.scoring) : {}),
@@ -223,7 +226,6 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
             ]
               .filter(Boolean)
               .join(' ');
-            const bg = row.colorHex ?? undefined;
             return (
               <li
                 key={row.teamId}
@@ -236,16 +238,16 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
               >
                 {ranked ? (
                   <span className="side-board-rank" aria-label={'Rank ' + ranked.rank}>
-                    {ranked.rank}
+                    {ranked.rank >= 1 && ranked.rank <= 3 ? (
+                      <Icon name="crown" filled className={'side-board-crown side-board-crown-' + ranked.rank} />
+                    ) : (
+                      ranked.rank
+                    )}
                   </span>
                 ) : null}
-                <span
-                  className="side-board-team-cell"
-                  data-testid="side-board-team-cell"
-                  data-color={row.colorId}
-                  style={bg ? { backgroundColor: bg, color: readableTextOn(bg) } : undefined}
-                >
-                  <SideTeamName name={row.name} nickname={nicknames.of(row.teamId)} on={nicknames.on} />
+                <span className="side-board-team-cell" data-testid="side-board-team-cell" data-color={row.colorId}>
+                  <TeamColorSquare colorHex={row.colorHex} colorId={row.colorId} />
+                  <SideTeamName name={row.name} teamNumber={row.teamNumber} nickname={nicknames.of(row.teamId)} on={nicknames.on} />
                   {ranked && delta ? (
                     <span className="board-delta" data-testid="side-board-delta">
                       {formatDelta(delta)}
@@ -280,12 +282,22 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
 }
 
 /**
- * Team name in the side leaderboard (#148, #154). The number and color are in their own
- * span that never shrinks, so they are never cut with "...". A nickname (which replaces
- * the color on the big screen) is in a second span that may end with "...".
+ * Team name in the side leaderboard (#148, #154, #200). Guests see only the nickname when the
+ * team has one, otherwise the short name "Red-1". The short name is in its own span that never
+ * shrinks. A nickname is in a span that may end with "..." when it is long.
  */
-function SideTeamName({ name, nickname, on }: { name: string; nickname: string | null; on: boolean }) {
-  const parts = teamLabelParts({ name }, nickname, { on });
+function SideTeamName({
+  name,
+  teamNumber,
+  nickname,
+  on,
+}: {
+  name: string;
+  teamNumber?: number;
+  nickname: string | null;
+  on: boolean;
+}) {
+  const parts = teamLabelParts({ name, teamNumber }, nickname, { on });
   if (!parts.nickname) {
     return (
       <span className="board-team side-board-team">
@@ -293,11 +305,9 @@ function SideTeamName({ name, nickname, on }: { name: string; nickname: string |
       </span>
     );
   }
-  const prefix = /^Team \d+(?=\s|$)/.exec(name)?.[0] ?? '';
   return (
     <span className="board-team side-board-team">
-      {prefix ? <span className="side-board-team-base">{prefix}</span> : null}
-      <span className="side-board-team-nick">{(prefix ? ' ' : '') + parts.nickname}</span>
+      <span className="side-board-team-nick">{parts.base}</span>
     </span>
   );
 }

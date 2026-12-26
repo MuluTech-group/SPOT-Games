@@ -24,6 +24,7 @@ const EarlyBirdPage = lazyWithRetry(() => import('./features/earlybird'));
 const VerseHostPage = lazyWithRetry(() => import('./features/verse-host'));
 const QuestionBoardPage = lazyWithRetry(() => import('./features/questions'));
 const FamilyFeudHostPage = lazyWithRetry(() => import('./features/family-feud-host'));
+const BonusHostPage = lazyWithRetry(() => import('./features/bonus-host'));
 const RehearsalPage = lazyWithRetry(() => import('./features/rehearsal'));
 const ScreenPage = lazyWithRetry(() => import('./features/screen'));
 const ReadyPage = lazyWithRetry(() => import('./features/ready'));
@@ -48,6 +49,7 @@ export function AppRoutes() {
         <Route path="/host/winners" element={<WinnersHostPage />} />
         <Route path="/winners" element={<WinnersScreen />} />
         <Route path="/host/family-feud" element={<FamilyFeudHostPage />} />
+        <Route path="/host/bonus" element={<BonusHostPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/settings/event" element={<EventToolsPage />} />
         <Route path="/board" element={<BoardPage />} />

@@ -161,6 +161,7 @@ export async function startGame(
       practice: null,
       practiceReturnId: null,
       ...CLEARED_REVEAL,
+      endedAt: null,
     };
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not start the game.' };
@@ -817,6 +818,8 @@ export async function endGame(
       lockedAt: null,
       stepChangedAt: now,
       ...CLEARED_REVEAL,
+      // The bonus round looks for ties from here on (#209).
+      endedAt: isPractice(c) ? (c.endedAt ?? null) : now,
     };
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not end the game.' };

@@ -124,14 +124,15 @@ describe('CSV builders', () => {
 
 describe('host data helpers', () => {
   it('normalizes display settings and parses top N', () => {
-    expect(normalizeDisplay(null)).toEqual({ boardHidden: false, boardTopN: 10, screen: 'automatic', sideBoard: true });
-    expect(normalizeDisplay({ boardHidden: true, boardTopN: 5, sideBoard: false })).toEqual({
+    expect(normalizeDisplay(null)).toEqual({ boardHidden: false, boardTopN: 10, screen: 'automatic', sideBoard: true, theme: 'light' });
+    expect(normalizeDisplay({ boardHidden: true, boardTopN: 5, sideBoard: false, theme: 'dark' })).toEqual({
       boardHidden: true,
       boardTopN: 5,
       screen: 'automatic',
       sideBoard: false,
+      theme: 'dark',
     });
-    expect(normalizeDisplay({ boardTopN: 0 })).toEqual({ boardHidden: false, boardTopN: 10, screen: 'automatic', sideBoard: true });
+    expect(normalizeDisplay({ boardTopN: 0, theme: 'neon' })).toEqual({ boardHidden: false, boardTopN: 10, screen: 'automatic', sideBoard: true, theme: 'light' });
     expect(parseTopN('7')).toBe(7);
     expect(parseTopN('0')).toBeNull();
     expect(parseTopN('abc')).toBeNull();

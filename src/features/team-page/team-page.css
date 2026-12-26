@@ -1,6 +1,7 @@
+/* Team phone page (T71 redesign). Uses design tokens from tokens.css only. */
 .team-page {
   display: grid;
-  gap: 1rem;
+  gap: 0.875rem;
   max-width: 100%;
   overflow-wrap: anywhere;
 }
@@ -13,96 +14,134 @@
 }
 
 .team-banner {
-  border-radius: var(--radius);
-  padding: 1rem;
-  border: 1px solid rgba(0, 0, 0, 0.15);
+  background: var(--primary);
+  color: var(--on-primary);
+  border-radius: var(--radius-panel);
+  padding: 0.875rem 1.125rem;
+  box-shadow: inset 0 0 0 1px var(--chip-ring);
+}
+
+.team-banner-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.team-banner-info {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .team-banner-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 0.5rem;
   flex-wrap: wrap;
 }
 
-.team-banner-label,
-.team-color-name {
-  margin: 0;
-  font-size: 0.85rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  opacity: 0.9;
+.team-banner-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .team-page .team-name {
-  margin: 0.25rem 0;
+  margin: 0;
   color: inherit;
   border-left: 0;
   padding-left: 0;
-  font-size: 1.8rem;
-  line-height: 1.2;
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.team-color-name {
+  margin: 0.25rem 0 0;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  opacity: 0.92;
+}
+
+.team-banner-stats {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  flex: none;
+}
+
+.team-banner-stat {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+.team-banner-stat-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  opacity: 0.9;
+}
+
+.team-banner-stat-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.2rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.team-banner-stat-value strong {
+  font-size: 1.5625rem;
+  font-weight: 800;
+}
+
+.team-banner-stat-value small {
+  font-size: 0.75rem;
+  font-weight: 600;
+  opacity: 0.88;
+  white-space: nowrap;
+}
+
+.team-rank-hidden {
+  margin: 0.5rem 0 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  opacity: 0.95;
 }
 
 .team-offline-badge {
-  display: inline-block;
-  background: var(--color-crimson);
-  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  background: var(--red-bg);
+  color: var(--red-fg);
+  border: 1px solid var(--red-fg);
   font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  padding: 0.15rem 0.55rem;
+  padding: 0.15rem 0.6rem;
   border-radius: 999px;
-}
-
-.team-stats {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.75rem;
-}
-
-.team-stat {
-  background: #fff;
-  border: 1px solid var(--color-ivory-dark);
-  border-radius: var(--radius);
-  padding: 0.75rem;
-  display: grid;
-  gap: 0.15rem;
-  text-align: center;
-}
-
-.team-stat-label {
-  font-size: 0.8rem;
-  color: var(--color-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.team-stat-value {
-  font-size: 1.8rem;
-  font-weight: 700;
-  color: var(--color-emerald-dark);
-}
-
-.team-stat-value small {
-  font-size: 0.9rem;
-  font-weight: 500;
-  color: var(--color-muted);
+  margin-bottom: 0.25rem;
 }
 
 .team-section,
 .game-area {
-  background: #fff;
-  border: 1px solid var(--color-ivory-dark);
-  border-radius: var(--radius);
-  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  padding: 0.875rem 1rem;
 }
 
 .team-page h2 {
   margin: 0 0 0.5rem;
   font-size: 1.05rem;
-  color: var(--color-emerald-dark);
+  font-weight: 800;
+  color: var(--text);
 }
 
 .team-members,
@@ -111,7 +150,7 @@
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 0.35rem;
+  gap: 0.25rem;
 }
 
 .team-members li {
@@ -119,8 +158,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0.35rem 0;
-  border-bottom: 1px solid var(--color-ivory-dark);
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--line);
 }
 
 .team-members li:last-child {
@@ -129,12 +168,13 @@
 
 .team-leader-tag {
   flex: none;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
-  background: var(--color-gold);
-  color: #2b2206;
-  padding: 0.1rem 0.45rem;
+  letter-spacing: 0.03em;
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+  padding: 0.15rem 0.55rem;
   border-radius: 999px;
 }
 
@@ -143,8 +183,8 @@
   grid-template-columns: 3rem minmax(0, 1fr) auto;
   gap: 0.5rem;
   align-items: baseline;
-  padding: 0.3rem 0;
-  border-bottom: 1px solid var(--color-ivory-dark);
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--line);
 }
 
 .team-history li:last-child {
@@ -153,55 +193,91 @@
 
 .team-history-points {
   font-weight: 700;
-  color: var(--color-emerald-dark);
+  color: var(--green-fg);
+  font-variant-numeric: tabular-nums;
 }
 
 .team-history-points.is-negative {
-  color: var(--color-crimson);
+  color: var(--red-fg);
 }
 
 .team-history li.is-undone .team-history-activity {
   text-decoration: line-through;
-  color: var(--color-muted);
+  color: var(--text-muted);
 }
 
 .team-history-time {
-  font-size: 0.8rem;
-  color: var(--color-muted);
+  font-size: 0.8125rem;
+  color: var(--text-muted);
   white-space: nowrap;
+}
+
+.game-slot {
+  display: flex;
+  flex-direction: column;
 }
 
 .game-slot + .game-slot {
   margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.team-page .game-panel-offline {
+  order: 0;
+  margin: 0 0 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--red-fg);
+  border-left: 4px solid var(--red-fg);
+  border-radius: var(--radius-control);
+  background: var(--red-bg);
+  color: var(--red-fg);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.game-slot > .game-panel,
+.game-slot > .verse-panel {
+  order: 1;
+}
+
+.game-slot > .how-to-play {
+  order: 2;
+  margin: 0.75rem 0 0;
 }
 
 .game-panel h3 {
   margin: 0 0 0.25rem;
+  font-weight: 800;
+  color: var(--text);
 }
 
 .team-not-found-message {
   font-size: 1.1rem;
   font-weight: 600;
-  color: var(--color-crimson);
+  color: var(--red-fg);
 }
 
 @media (max-width: 380px) {
   .team-page {
-    gap: 0.75rem;
+    gap: 0.65rem;
   }
 
   .team-section,
-  .game-area,
+  .game-area {
+    padding: 0.75rem 0.875rem;
+  }
+
   .team-banner {
-    padding: 0.65rem 0.75rem;
+    padding: 0.75rem 0.95rem;
   }
 }
 
 /*
  * While a game is open the game area moves right after the team banner
- * (score and rank, then members and score history follow it). The DOM order
- * stays the same and only the visual order changes, so the game panels are not
- * remounted and typed text is kept.
+ * (members and score history follow it). The DOM order stays the same and
+ * only the visual order changes, so the game panels are not remounted and
+ * typed text is kept.
  */
 .team-page--game-first .team-banner {
   order: 1;
@@ -211,11 +287,12 @@
   order: 2;
 }
 
-.team-page--game-first .team-stats {
+.team-page--game-first .team-members-section {
   order: 3;
 }
 
-.team-page--game-first .team-members-section {
+.team-page--game-first .pass-leadership-section,
+.team-page--game-first .pass-leadership-trigger-wrap {
   order: 4;
 }
 
@@ -223,11 +300,8 @@
   order: 5;
 }
 
-.team-stat-value.team-rank-hidden {
-  font-size: 0.9rem;
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--color-muted);
+.team-page--game-first .team-nickname-card {
+  order: 6;
 }
 
 .team-tip {
@@ -235,14 +309,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  margin-top: 0.75rem;
+  margin-top: 0.65rem;
   padding: 0.55rem 0.75rem;
-  border-radius: 8px;
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  /* Dark text of its own: the banner sets white text on dark team colors, which
-     would make the tip unreadable on its light background. */
-  color: var(--color-text);
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
   font-size: 0.9rem;
 }
 
@@ -252,8 +324,9 @@
 
 .team-tip button {
   flex: none;
-  color: var(--color-text);
-  background: var(--color-surface);
+  color: var(--text);
+  background: var(--surface-soft);
+  border-color: var(--line-control);
   white-space: nowrap;
 }
 
@@ -285,19 +358,21 @@
   width: 100%;
   min-height: 44px;
   padding: 0.55rem 0.75rem;
-  font-size: 1rem;
-  border: 1px solid var(--color-border, #ccc);
-  border-radius: var(--radius);
+  font-size: 16px;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
 }
 
 .pass-leadership-error {
   margin: 0;
-  color: var(--color-crimson);
+  color: var(--red-fg);
   font-weight: 600;
 }
 
 .pass-leadership-passed {
-  border-left: 4px solid var(--color-gold);
+  border-left: 4px solid var(--amber-fg);
 }
 
 .pass-leadership-notice-text {
@@ -343,14 +418,16 @@
   gap: 0.65rem;
   min-height: 44px;
   padding: 0.55rem 0.75rem;
-  border: 1px solid var(--color-ivory-dark);
-  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
   cursor: pointer;
 }
 
 .pass-leadership-choice.is-selected {
-  border-color: var(--color-emerald-dark);
-  background: var(--color-ivory, #f9f7f2);
+  border-color: var(--primary);
+  background: var(--surface-soft);
   font-weight: 600;
 }
 
@@ -366,22 +443,16 @@
   gap: 0.5rem;
 }
 
-.team-page--game-first .pass-leadership-section,
-.team-page--game-first .pass-leadership-trigger-wrap {
-  order: 4;
-}
-
-/* While a game is open, everything above the answers is small, so that the
-   choices and the Submit button fit on a phone without scrolling. */
+/* While a game is open, keep everything above the answers compact so the
+   choices and the Submit button fit at 360x740 without scrolling. */
 .team-page--game-first {
-  gap: 0.6rem;
+  gap: 0.5rem;
 }
 
 .team-page--game-first .team-banner {
-  padding: 0.5rem 0.9rem;
+  padding: 0.6rem 0.9rem;
 }
 
-.team-page--game-first .team-banner-label,
 .team-page--game-first .game-area > h2 {
   position: absolute;
   width: 1px;
@@ -392,16 +463,20 @@
 }
 
 .team-page--game-first .team-name {
-  margin: 0;
-  font-size: 1.4rem;
+  font-size: 1.25rem;
 }
 
 .team-page--game-first .team-color-name {
-  font-size: 0.75rem;
+  margin-top: 0.15rem;
+  font-size: 0.85rem;
+}
+
+.team-page--game-first .team-banner-stat-value strong {
+  font-size: 1.375rem;
 }
 
 .team-page--game-first .game-area {
-  padding: 0.5rem 0.75rem;
+  padding: 0.65rem 0.75rem;
 }
 
 .team-nickname-card .team-nickname-row {
@@ -409,31 +484,35 @@
   gap: 0.5rem;
   align-items: center;
 }
+
 .team-nickname-card input[type='text'] {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 1rem;
-  padding: 0.5rem 0.6rem;
+  font-size: 16px;
+  padding: 0.5rem 0.65rem;
 }
-/* #159: the team page lets every child shrink (min-width: 0) and break words
-   anywhere, which squeezed the Save button until "Save" broke as "Sav" / "e".
-   Keep the button at its natural width with the label on one line. */
+
+/* #159: keep the Save button at its natural width with the label on one line. */
 .team-nickname-card .team-nickname-row .btn {
   flex: 0 0 auto;
   min-width: max-content;
   white-space: nowrap;
   overflow-wrap: normal;
 }
+
 .team-nickname-card .team-nickname-confirm {
   margin-top: 0.6rem;
-  padding: 0.6rem;
-  border: 1px solid #c9a227;
-  border-radius: 8px;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
 }
+
 .team-nickname-error {
-  color: #9f1239;
+  color: var(--red-fg);
   font-weight: 600;
 }
+
 .team-nickname-saved strong {
   overflow-wrap: anywhere;
 }

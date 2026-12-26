@@ -22,8 +22,8 @@ describe('seedDemoEvent', () => {
     expect(settings?.teamSize).toBe(10);
 
     const names = Object.values(teams!).map((t) => t.name);
-    expect(names).toContain('Team 3 Blue');
-    expect(names).toContain('Team 9 Blue');
+    expect(names).toContain('Blue-3');
+    expect(names).toContain('Blue-9');
     expect(new Set(names).size).toBe(30);
 
     const codes = Object.values(teams!).map((t) => t.code);

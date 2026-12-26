@@ -1,0 +1,154 @@
+/* Bonus round on the host pages (#209). Design tokens only. */
+.bonus-card,
+.bonus-host-card {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.bonus-card {
+  border-color: var(--amber-fg);
+  background: var(--amber-bg);
+}
+
+.bonus-card h2,
+.bonus-host-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+
+.bonus-card p,
+.bonus-host-card p {
+  margin: 0;
+}
+
+.bonus-host h1 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.bonus-ties,
+.bonus-tie-teams {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bonus-tie-teams {
+  gap: 0;
+}
+
+.bonus-tie-teams li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.bonus-ready {
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: var(--grey-bg);
+  color: var(--grey-fg);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.bonus-ready.is-ready {
+  background: var(--green-bg);
+  color: var(--green-fg);
+}
+
+.bonus-ready.is-offline {
+  background: var(--red-bg);
+  color: var(--red-fg);
+}
+
+.bonus-buttons,
+.bonus-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.bonus-confirm p {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+
+.bonus-main {
+  min-width: 10rem;
+  min-height: 52px;
+  font-size: 1.125rem;
+}
+
+.bonus-warning {
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--amber-fg);
+  border-radius: var(--radius-control);
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+}
+
+.bonus-host-timer {
+  font-size: 3.5rem;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.bonus-scores {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.bonus-scores th,
+.bonus-scores td {
+  padding: 0.45rem 0.3rem;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+
+.bonus-scores th:first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.bonus-host-card summary {
+  min-height: 44px;
+  align-content: center;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bonus-practice-teams {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.25rem 0.75rem;
+}
+
+.bonus-practice-teams label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}

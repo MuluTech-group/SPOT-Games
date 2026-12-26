@@ -1,4 +1,5 @@
-import { computeTotals, rank, type ScoreEntries } from '../../lib/domain/score';
+import { rankWithTieOrder, readTieOrder } from '../../lib/domain/bonusRound';
+import { computeTotals, type ScoreEntries, type TeamTotal } from '../../lib/domain/score';
 import { effectiveLeaderId } from '../../lib/domain/leadership';
 import type { Guest, ScoreEntry, Team, TeamColor, TeamLeadership } from '../../lib/domain/types';
 
@@ -48,17 +49,19 @@ export interface TeamStanding {
  * Total score and rank of a team among all teams. Teams without score entries
  * count as 0. Ties share a rank (uses rank() from src/lib/domain/score.ts).
  */
-export function teamStanding(teams: TeamMap, scoreLog: ScoreEntries, teamId: string): TeamStanding {
+export function teamStanding(teams: TeamMap, scoreLog: ScoreEntries, teamId: string, tieOrder?: unknown): TeamStanding {
   const totals = computeTotals(scoreLog);
-  const list = Object.entries(teams ?? {}).map(([id, team]) => ({
+  const list: TeamTotal[] = Object.entries(teams ?? {}).map(([id, team]) => ({
     teamId: id,
     name: team?.name ?? id,
     total: totals[id] ?? 0,
+    teamNumber: team?.teamNumber,
+    createdAt: team?.createdAt,
   }));
   if (!list.some((t) => t.teamId === teamId)) {
     list.push({ teamId, name: teamId, total: totals[teamId] ?? 0 });
   }
-  const ranked = rank(list);
+  const ranked = rankWithTieOrder(list, readTieOrder(tieOrder));
   const mine = ranked.find((t) => t.teamId === teamId)!;
   return { total: mine.total, rank: mine.rank, teamCount: ranked.length };
 }

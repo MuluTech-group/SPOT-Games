@@ -22,8 +22,8 @@ body:has(.screen-root) {
   height: calc(100vh - var(--app-top-offset));
   height: calc(100dvh - var(--app-top-offset));
   overflow: hidden;
-  background: var(--color-ivory);
-  color: var(--color-text);
+  background: var(--bg);
+  color: var(--text);
 }
 
 .screen-view {
@@ -85,7 +85,7 @@ body:has(.screen-root) {
   margin: 0;
   font-size: clamp(2rem, 9vw, 7rem);
   font-size: clamp(2rem, 9cqi, 7rem);
-  color: var(--color-emerald-dark);
+  color: var(--text);
 }
 .screen-verse-message {
   margin: 0;
@@ -96,7 +96,7 @@ body:has(.screen-root) {
 
 .screen-verse-count {
   margin: 2vh 0 0;
-  color: var(--color-crimson);
+  color: var(--blue-fg);
   font-size: clamp(1.2rem, 4vw, 3rem);
   font-weight: 700;
 }
@@ -105,10 +105,10 @@ body:has(.screen-root) {
 .screen-blank {
   width: 100%;
   height: 100%;
-  background: #000;
+  background: var(--bg);
 }
 .screen-page[data-view='blank'] {
-  background: #000;
+  background: var(--bg);
 }
 
 /* Small offline badge; the last view stays on screen. Clear of the bottom pattern band. */
@@ -120,8 +120,8 @@ body:has(.screen-root) {
   margin: 0;
   padding: 0.15rem 0.6rem;
   border-radius: 999px;
-  background: var(--color-crimson);
-  color: #fff;
+  background: var(--red-bg);
+  color: var(--red-fg);
   font-size: 0.8rem;
   font-weight: 700;
   opacity: 0.9;
@@ -139,4 +139,36 @@ body:has(.screen-root) {
   font-size: min(28vw, 42vh);
   font-weight: 900;
   line-height: 1;
+}
+
+/* ===== T69 (#183): verse, welcome and blank views use the redesign tokens. ===== */
+.screen-page {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+}
+.screen-verse-title {
+  color: var(--text);
+  font-weight: 800;
+}
+.screen-verse-message {
+  color: var(--text-soft);
+}
+.screen-verse-count {
+  display: inline-block;
+  padding: 0.2em 0.8em;
+  border-radius: 999px;
+  background: var(--blue-bg);
+  color: var(--blue-fg);
+}
+/* Blank: a plain, empty screen in the page background. */
+.screen-blank,
+.screen-page[data-view='blank'] {
+  background: var(--bg);
+}
+.screen-offline {
+  background: var(--red-bg);
+  color: var(--red-fg);
+  border: 1px solid var(--red-fg);
+  opacity: 1;
 }
