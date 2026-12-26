@@ -92,7 +92,8 @@ describe('T52 staff menu', () => {
     const big = within(nav).getByRole('link', { name: 'Big screen' });
     expect(big).toHaveAttribute('target', '_blank');
     const right = document.querySelector('.app-header-right')!;
-    expect(right.lastElementChild!.classList.contains('connection-badge')).toBe(true);
+    expect(right.lastElementChild!.classList.contains('app-theme-button')).toBe(true);
+    expect(right.lastElementChild!.previousElementSibling!.classList.contains('connection-badge')).toBe(true);
   });
 
   it.each([

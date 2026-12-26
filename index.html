@@ -3,7 +3,32 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#0f6b4f" />
+    <meta name="theme-color" content="#fbfaf8" data-light="#fbfaf8" data-dark="#12151a" />
+    <script>
+      (function () {
+        var p = location.pathname.replace(/\/+$/, '') || '/';
+        var big =
+          p === '/screen' ||
+          p === '/board' ||
+          p === '/winners' ||
+          new URLSearchParams(location.search).get('view') === 'screen';
+        var t = 'light';
+        if (!big) {
+          var s = null;
+          try {
+            s = localStorage.getItem('spot-theme');
+          } catch (e) {}
+          if (s === 'light' || s === 'dark') {
+            t = s;
+          } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+            t = 'dark';
+          }
+        }
+        document.documentElement.dataset.theme = t;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m && m.dataset[t]) m.setAttribute('content', m.dataset[t]);
+      })();
+    </script>
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>SPOT Games</title>

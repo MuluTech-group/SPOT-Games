@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, matchPath, useLocation, useSearchParams } from 'react-router-dom';
 import type { Db } from '../lib/db/types';
+import { usePersonalTheme } from '../lib/theme';
 import { staffHelpHref } from '../features/help/helpData';
 import { ConnectionBadge } from './ConnectionBadge';
 import { Icon, type IconName } from './Icon';
@@ -46,17 +47,19 @@ function barKind(pathname: string, screenView: boolean): BarKind {
 }
 
 /**
- * Fixed menu bar at the top of every page (T52, redesigned in T66): the SPOT logo, a thin divider
- * and "SPOT Games" on the left, which together are one link to /. Staff pages also get the staff
- * links with icons (in a "Menu" icon button below 800px) and the connection badge. Projector pages
- * get a slim bar with only the logo and the app name. The team page (/t/:code) gets the logo, the
- * app name and the badge, and no staff links; there the logo link goes to the top of the team page.
+ * Fixed menu bar at the top of every page (T52, redesigned in T66, dark mode toggle in T75):
+ * the SPOT logo, a thin divider and "SPOT Games" on the left, which together are one link to /.
+ * Staff pages also get the staff links with icons (in a "Menu" icon button below 800px), the
+ * connection badge and the theme toggle button. Projector pages get a slim bar with only the logo
+ * and the app name. The team page (/t/:code) gets the logo, the app name, the badge and the theme
+ * toggle button, and no staff links; there the logo link goes to the top of the team page.
  */
 export function AppHeader({ db }: { db: Pick<Db, 'subscribeConnection' | 'subscribeError'> }) {
   const { pathname } = useLocation();
   const [params] = useSearchParams();
   const search = params.toString();
   const kind = barKind(pathname, params.get('view') === 'screen');
+  const [theme, setTheme] = usePersonalTheme(kind !== 'projector');
   const [open, setOpen] = useState(false);
   const menuId = 'app-menu-' + useId().replace(/[^a-zA-Z0-9]/g, '');
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -99,6 +102,17 @@ export function AppHeader({ db }: { db: Pick<Db, 'subscribeConnection' | 'subscr
       <BrandLogo tone="auto" decorative className="brand-logo-header" />
       <span className="app-title">SPOT Games</span>
     </>
+  );
+
+  const themeButton = (
+    <button
+      type="button"
+      className="app-theme-button"
+      aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+      onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+    >
+      <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={21} />
+    </button>
   );
 
   return (
@@ -158,11 +172,13 @@ export function AppHeader({ db }: { db: Pick<Db, 'subscribeConnection' | 'subscr
               </ul>
             </nav>
             <ConnectionBadge db={db} />
+            {themeButton}
           </div>
         ) : null}
         {kind === 'team' ? (
           <div className="app-header-right">
             <ConnectionBadge db={db} />
+            {themeButton}
           </div>
         ) : null}
       </header>

@@ -1,6 +1,7 @@
 import { GamePointsBoxes } from '../../components/GamePointsBoxes';
 import { NextGameLine } from './NextGameLine';
 import { useState } from 'react';
+import { useBigScreenTheme, useThemeManagedByApp } from '../../lib/theme';
 import { PinGate } from '../auth/PinGate';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
@@ -71,7 +72,9 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
   const feudEndsAt = useDbValue<unknown>(db, eventPath('games/family-feud/endsAt', eventId));
   const verse = useDbValue<unknown>(db, eventPath('games/verse/status', eventId));
   const winners = useDbValue<unknown>(db, eventPath('games/winners', eventId));
-  const display = useDbValue<{ sideBoard?: unknown }>(db, eventPath('display', eventId));
+  const display = useDbValue<{ sideBoard?: unknown; theme?: unknown }>(db, eventPath('display', eventId));
+  const managedByApp = useThemeManagedByApp();
+  useBigScreenTheme(db, eventId, !managedByApp);
   const online = useOnline(db);
   useDisplayWakeLock(true);
 

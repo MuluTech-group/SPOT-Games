@@ -84,3 +84,52 @@
   --chip-ring: rgba(255, 255, 255, 0.45);
   --shadow-card: none;
 }
+
+/* Printing always uses the light theme (T75, #189). */
+@media print {
+  :root,
+  :root[data-theme='dark'] {
+    color-scheme: light;
+    --bg: #fbfaf8;
+    --surface: #ffffff;
+    --surface-soft: #eeedeb;
+    --text: #111418;
+    --text-soft: #3c424b;
+    --text-muted: #565c66;
+    --line: #e8e6e3;          /* card borders, table lines */
+    --line-control: #827d76;  /* inputs, checkboxes (3:1) */
+    --primary: #111418;       /* main button, timer box */
+    --on-primary: #ffffff;
+    --link: #1b5fc1;
+    --timer: #b3202c;         /* time left */
+    --track: #e8e6e3;
+    --row-top: #fff6e0;       /* top 3 rows */
+  
+    /* icon tiles, badges, number tiles: soft background + readable color on it */
+    --blue-bg: #e6f0fd;    --blue-fg: #1b5fc1;
+    --green-bg: #e6f5ea;   --green-fg: #125c2e;
+    --amber-bg: #fdf0d5;   --amber-fg: #8a5800;
+    --purple-bg: #efe9fd;  --purple-fg: #6a3fc9;
+    --red-bg: #fde8e8;     --red-fg: #b3202c;
+    --orange-bg: #feeade;  --orange-fg: #a8420a;
+    --grey-bg: #eceef1;    --grey-fg: #48505c;
+  
+    /* answer choices A to D: tile, letter box, letter */
+    --choice-a-bg: #dbe9fd; --choice-a: #1b5fc1; --on-choice-a: #ffffff;
+    --choice-b-bg: #d9f1e0; --choice-b: #1a7a3e; --on-choice-b: #ffffff;
+    --choice-c-bg: #fdebc2; --choice-c: #e0a100; --on-choice-c: #14171c;
+    --choice-d-bg: #e8dffd; --choice-d: #6a3fc9; --on-choice-d: #ffffff;
+  
+    /* places 1 to 3: card and crown */
+    --gold-bg: #ffe6a6;   --gold: #d99a00;
+    --silver-bg: #e3e7ed; --silver: #8b939f;
+    --bronze-bg: #fbd9c2; --bronze: #c8692b;
+  
+    --chip-ring: rgba(0, 0, 0, 0.2); /* outline of a team color, so White and Black stay visible */
+    --shadow-card: 0 1px 2px rgba(17, 20, 24, 0.06), 0 6px 20px rgba(17, 20, 24, 0.05);
+    --radius-card: 18px;
+    --radius-panel: 22px;
+    --radius-control: 14px;
+    --font: 'Plus Jakarta Sans Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+}

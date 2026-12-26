@@ -9,6 +9,7 @@ import type { ScoreEntry, Settings } from '../../lib/domain/types';
 import { useDbValue } from '../board/useBoard';
 import { ComebackSwitch } from '../family-feud-host/ComebackSwitch';
 import { useNow } from '../../lib/db/useNow';
+import type { Theme } from '../../lib/theme';
 import {
   GAMES,
   availableGameFolders,
@@ -26,6 +27,7 @@ import {
   setBoardHidden,
   setBoardTopN,
   setScreenMode,
+  setBigScreenTheme,
   setSideBoard,
   SCREEN_MODES,
   type ScreenMode,
@@ -150,6 +152,7 @@ function HostContent({
         topN={display.boardTopN}
         screen={display.screen}
         sideBoard={display.sideBoard}
+        theme={display.theme}
         disabled={!loaded}
         onError={setError}
         onStatus={setStatus}
@@ -264,6 +267,7 @@ function DisplayControls({
   topN,
   screen,
   sideBoard,
+  theme,
   disabled,
   onError,
   onStatus,
@@ -274,6 +278,7 @@ function DisplayControls({
   topN: number;
   screen: ScreenMode;
   sideBoard: boolean;
+  theme: Theme;
   disabled: boolean;
   onError: (m: string | null) => void;
   onStatus: (m: string | null) => void;
@@ -324,6 +329,21 @@ function DisplayControls({
     try {
       await setSideBoard(db, eventId, enabled);
       onStatus(enabled ? 'Leaderboard beside the game: shown.' : 'Leaderboard beside the game: hidden.');
+    } catch (e) {
+      onError('Could not change the big screen: ' + errText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function chooseTheme(next: Theme) {
+    if (next === theme) return;
+    onError(null);
+    onStatus(null);
+    setBusy(true);
+    try {
+      await setBigScreenTheme(db, eventId, next);
+      onStatus('Big screen look: ' + (next === 'dark' ? 'Dark.' : 'Light.'));
     } catch (e) {
       onError('Could not change the big screen: ' + errText(e));
     } finally {
@@ -409,6 +429,22 @@ function DisplayControls({
           />
           Show leaderboard beside the game
         </label>
+        <div className="host-screen-theme" role="group" aria-label="Big screen look" data-testid="host-screen-theme">
+          <span className="host-screen-theme-label">Big screen look:</span>
+          {(['light', 'dark'] as const).map((t) => (
+            <label key={t} className="host-screen-option">
+              <input
+                type="radio"
+                name={id + '-screen-theme'}
+                value={t}
+                checked={theme === t}
+                disabled={busy || disabled}
+                onChange={() => void chooseTheme(t)}
+              />
+              {t === 'light' ? 'Light' : 'Dark'}
+            </label>
+          ))}
+        </div>
       </fieldset>
       <p className="muted">
         A board opened with ?top=N or ?hide=1 in its address uses those values instead.
