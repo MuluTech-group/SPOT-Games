@@ -345,6 +345,15 @@ th {
   padding: 0.45rem 0.65rem;
 }
 
+.host-projector-warning {
+  padding: 0.5rem 0.75rem;
+  border-radius: 10px;
+  background: var(--amber-bg);
+  border: 1px solid var(--amber-fg);
+  color: var(--amber-fg);
+  margin: 0.5rem 0;
+}
+
 .verse-status {
   border-radius: 8px;
   padding: 0.5rem 0.75rem;
