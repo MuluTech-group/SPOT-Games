@@ -123,11 +123,11 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   const inFlightMutations = useRef(0);
   const mounted = useRef(true);
   const [earlySyncTick, setEarlySyncTick] = useState(0);
-  const latestEarlyState = useRef({ online, closed: closedRes.value != null, db, eventId });
+  const latestEarlyState = useRef({ online, closed: closedRes.value != null, db, eventId, nicknames: placeNicknames });
 
   useEffect(() => {
-    latestEarlyState.current = { online, closed: closedRes.value != null, db, eventId };
-  }, [online, closedRes.value, db, eventId]);
+    latestEarlyState.current = { online, closed: closedRes.value != null, db, eventId, nicknames: placeNicknames };
+  }, [online, closedRes.value, db, eventId, placeNicknames]);
 
   useEffect(() => {
     mounted.current = true;
@@ -186,7 +186,8 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
             latestEarlyState.current.db === db &&
             latestEarlyState.current.eventId === eventId
           ) {
-            setNotice(formatTeamFullMessage(displayTeamName(t), award) + '.');
+            const earlyNick = latestEarlyState.current.nicknames;
+            setNotice(formatTeamFullMessage(formatTeamLabel(t, earlyNick.of(t.id), { on: earlyNick.on }), award) + '.');
           }
         }
       } finally {
@@ -260,7 +261,10 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
     inFlightMutations.current += 1;
     try {
       let targetId = teamId;
-      let targetName = targetId ? displayTeamName(teamsById.get(targetId)) : '';
+      const targetTeam = targetId ? teamsById.get(targetId) : undefined;
+      let targetName = targetTeam
+        ? formatTeamLabel(targetTeam, placeNicknames.of(targetTeam.id), { on: placeNicknames.on })
+        : '';
       if (targetId === null) {
         if (!selectedColor) throw new Error('Choose a team color first.');
         const created = await createTeam(db, selectedColor, eventId);
@@ -460,7 +464,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
           <legend>Place on team</legend>
           <p className="checkin-suggestion" data-testid="suggestion">
             Suggested:{' '}
-            {suggested === NEW_TEAM ? 'new team' : labelFor(teamsById.get(suggested), counts, teamSize)}
+            {suggested === NEW_TEAM ? 'new team' : labelFor(teamsById.get(suggested), counts, teamSize, placeNicknames)}
           </p>
           <ul className="checkin-team-options">
             {teams.map((t) => {
@@ -556,9 +560,14 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   );
 }
 
-function labelFor(team: TeamWithId | undefined, counts: Record<string, number>, teamSize: number): string {
+function labelFor(
+  team: TeamWithId | undefined,
+  counts: Record<string, number>,
+  teamSize: number,
+  nicknames: { of: (teamId: string) => string | null; on: boolean },
+): string {
   if (!team) return 'new team';
-  return displayTeamName(team) + ' ' + (counts[team.id] ?? 0) + '/' + teamSize;
+  return formatTeamLabel(team, nicknames.of(team.id), { on: nicknames.on }) + ' ' + (counts[team.id] ?? 0) + '/' + teamSize;
 }
 
 function TeamQrPanel({
@@ -588,8 +597,9 @@ function TeamQrPanel({
   const link = teamLink(team.code);
   const color = colorOf(colors, team.color);
   const hasLeader = Boolean(effectiveLeaderId(team, leadership, guestsRaw));
+  const qrTeamLabel = formatTeamLabel(team, qrNicknames.of(team.id), { on: qrNicknames.on });
   return (
-    <section className="checkin-card checkin-qr" aria-label={'Team QR for ' + displayTeamName(team)} data-testid="qr-panel">
+    <section className="checkin-card checkin-qr" aria-label={'Team QR for ' + qrTeamLabel} data-testid="qr-panel">
       <h2>
         <TeamLabel team={team} nickname={qrNicknames.of(team.id)} on={qrNicknames.on} /> {count}/{teamSize}
       </h2>
@@ -608,7 +618,7 @@ function TeamQrPanel({
               <span className="checkin-swatch" style={{ backgroundColor: color.hex }} aria-hidden="true" /> Color: {color.name}
             </p>
           ) : null}
-          <QrCode value={link} size={220} label={'QR code for team ' + displayTeamName(team)} />
+          <QrCode value={link} size={220} label={'QR code for team ' + qrTeamLabel} />
           <p className="print-card-code">
             Code: <strong data-testid="team-code">{team.code}</strong>
           </p>
@@ -672,7 +682,7 @@ function TeamsOverview({
   async function retire(t: TeamWithId) {
     try {
       await retireTeam(db, t.id, eventId);
-      setRetireMessage(displayTeamName(t) + ' was retired.');
+      setRetireMessage(formatTeamLabel(t, overviewNicknames.of(t.id), { on: overviewNicknames.on }) + ' was retired.');
     } catch (err) {
       setRetireMessage(err instanceof Error ? err.message : String(err));
     } finally {
@@ -694,6 +704,7 @@ function TeamsOverview({
             const leader = members.find((g) => g.id === leaderId);
             const color = colorOf(colors, t.color);
             const count = counts[t.id] ?? 0;
+            const teamLabel = formatTeamLabel(t, overviewNicknames.of(t.id), { on: overviewNicknames.on });
             return (
               <li key={t.id} data-testid={'team-' + t.name}>
                 <div className="checkin-team-head">
@@ -708,13 +719,13 @@ function TeamsOverview({
                 ) : null}
                 {leaderId ? (
                   <button type="button" className="btn-small" onClick={() => onShowQr(t.id)}>
-                    Show QR for {displayTeamName(t)}
+                    Show QR for {teamLabel}
                   </button>
                 ) : null}
                 {retireBlockedReason(t.id, Object.fromEntries(guests.map((g) => [g.id, g])), scoreLog) === null ? (
                   confirmRetire === t.id ? (
-                    <span className="checkin-confirm" role="group" aria-label={'Retire ' + displayTeamName(t) + '?'}>
-                      Retire {displayTeamName(t)}?{' '}
+                    <span className="checkin-confirm" role="group" aria-label={'Retire ' + teamLabel + '?'}>
+                      Retire {teamLabel}?{' '}
                       <button type="button" className="btn-small btn-danger" onClick={() => retire(t)}>
                         Yes, retire
                       </button>{' '}
@@ -724,7 +735,7 @@ function TeamsOverview({
                     </span>
                   ) : (
                     <button type="button" className="btn-small btn-danger" onClick={() => setConfirmRetire(t.id)}>
-                      Retire empty team {displayTeamName(t)}
+                      Retire empty team {teamLabel}
                     </button>
                   )
                 ) : null}
@@ -843,7 +854,7 @@ function GuestList({
       setLastRemoved({ id: g.id, name: g.fullName });
       const team = teamsById.get(r.teamId);
       setMessage(
-        g.fullName + ' was removed.' + (r.wasLeader ? ' They were the leader of ' + (team ? displayTeamName(team) : 'their team') + ': a new leader is needed.' : ''),
+        g.fullName + ' was removed.' + (r.wasLeader ? ' They were the leader of ' + (team ? formatTeamLabel(team, guestNicknames.of(team.id), { on: guestNicknames.on }) : 'their team') + ': a new leader is needed.' : ''),
       );
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err));
@@ -864,7 +875,10 @@ function GuestList({
         r.wasLeader && r.teamId
           ? lastRemoved.name + ' was put back. Choose the leader again if needed.'
           : lastRemoved.name + ' was put back.';
-      const restoredTeam = r.teamId && teamsById.get(r.teamId) ? displayTeamName(teamsById.get(r.teamId)) : undefined;
+      const restoredTeamObj = r.teamId ? teamsById.get(r.teamId) : undefined;
+      const restoredTeam = restoredTeamObj
+        ? formatTeamLabel(restoredTeamObj, guestNicknames.of(restoredTeamObj.id), { on: guestNicknames.on })
+        : undefined;
       setMessage(
         r.earlyArrival && restoredTeam ? baseMsg + ' ' + formatTeamFullMessage(restoredTeam, r.earlyArrival) + '.' : baseMsg,
       );
@@ -882,7 +896,9 @@ function GuestList({
       const moved = await runMutation(() => moveGuest(db, g.id, target, eventId));
       if (moved.earlyArrival) {
         const targetTeam = teamsById.get(target);
-        const targetName = targetTeam ? displayTeamName(targetTeam) : 'Team';
+        const targetName = targetTeam
+          ? formatTeamLabel(targetTeam, guestNicknames.of(targetTeam.id), { on: guestNicknames.on })
+          : 'Team';
         setMessage(formatTeamFullMessage(targetName, moved.earlyArrival) + '.');
       }
     } catch (err) {
