@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -374,5 +375,26 @@ describe('winners Place / Name / Points table', () => {
     }
 
     expect(table.textContent).not.toMatch(/1st place|2nd place|3rd place|\bpt\b|·/i);
+  });
+});
+
+describe('winners narrow-screen names and confetti (#205 review)', () => {
+  const css = () => readFileSync('src/features/winners/winners.css', 'utf8');
+
+  it('wraps long names in full on narrow screens up to 600px, in the top 10 and the host preview', () => {
+    const text = css();
+    const narrow = text.slice(text.lastIndexOf('@media (max-width: 600px)'));
+    expect(narrow).toMatch(/\.winners-table-name-text\s*\{[^}]*white-space:\s*normal/);
+    expect(narrow).toMatch(/\.winners-table-name-text\s*\{[^}]*overflow-wrap:\s*anywhere/);
+    // Big screen keeps one line per name.
+    const base = text.slice(text.indexOf('.winners-table-name-text {'));
+    expect(base.slice(0, base.indexOf('}'))).toMatch(/white-space:\s*nowrap/);
+  });
+
+  it('keeps the confetti behind the title and the table', () => {
+    const text = css();
+    const confetti = text.slice(text.indexOf('.winners-confetti {'));
+    expect(confetti.slice(0, confetti.indexOf('}'))).toMatch(/z-index:\s*0/);
+    expect(text).toMatch(/\.winners-screen > :not\(\.winners-confetti\)\s*\{[^}]*z-index:\s*1/);
   });
 });

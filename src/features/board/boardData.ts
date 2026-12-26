@@ -12,31 +12,6 @@ export const DEFAULT_TOP = 10;
 /** Message shown in "hide ranking" mode. */
 export const HIDDEN_MESSAGE = 'Scores are hidden until the winners are announced';
 
-/** Church palette colors used by the full leaderboard columns (all >= 4.5:1 contrast). */
-export const BOARD_PALETTE = {
-  rankHeaderBg: '#0a4d39',
-  rankHeaderText: '#ffffff',
-  teamHeaderBg: '#0a4d39',
-  teamHeaderText: '#ffffff',
-  earlyArrivalHeaderBg: '#4b5563',
-  earlyArrivalHeaderText: '#ffffff',
-  verseHeaderBg: '#c9a227',
-  verseHeaderText: '#14281f',
-  emojiHeaderBg: '#0f6b4f',
-  emojiHeaderText: '#ffffff',
-  familyFeudHeaderBg: '#9f1239',
-  familyFeudHeaderText: '#ffffff',
-  totalHeaderBg: '#0a4d39',
-  totalHeaderText: '#ffffff',
-  otherHeaderBg: '#475569',
-  otherHeaderText: '#ffffff',
-  numberCellBg: '#ffffff',
-  numberCellText: '#10261d',
-  totalCellBg: '#fdf3d0',
-  totalCellText: '#10261d',
-  totalCellBorder: '#c9a227',
-} as const;
-
 /** A ranked team with its wristband color and per-game point columns. */
 export interface BoardRow extends RankedTeam {
   colorId: string;
@@ -166,6 +141,22 @@ export function buildHiddenBoardRows(
       if (byName !== 0) return byName;
       return a.teamId.localeCompare(b.teamId);
     });
+}
+
+/**
+ * Teams on places 1 to 3 among the shown rows (T68). Teams that share a place have the same rank.
+ */
+export function podiumRows<T extends { rank: number }>(rows: readonly T[]): T[] {
+  return rows.filter((row) => row.rank >= 1 && row.rank <= 3);
+}
+
+/**
+ * The three place cards show only when 1 to 3 teams are on places 1 to 3.
+ * With more than three teams on places 1 to 3 (ties), only the table shows.
+ */
+export function showPodiumCards(rows: readonly { rank: number }[]): boolean {
+  const count = podiumRows(rows).length;
+  return count >= 1 && count <= 3;
 }
 
 /** The first N rows of the ranking. */
