@@ -431,7 +431,7 @@ async function run() {
   await expectWrite('anon cannot save a nickname for a missing team', anon, e + '/nicknames/t404', nick, false);
   await expectWrite('anon cannot claim an index key for a missing team', anon, e + '/nicknameIndex/ghosts', 't404', false);
   await expectWrite('anon cannot save a nickname shorter than 2 characters', anon, e + '/nicknames/t3', { text: 'A', at: now }, false);
-  await adminSet(e + '/teams/t3', { name: 'Team 3 Green', code: 'CCCC' });
+  await adminSet(e + '/teams/t3', { name: 'Green-3', code: 'CCCC' });
   await expectWrite('anon cannot save a nickname shorter than 2 characters', anon, e + '/nicknames/t3', { text: 'A', at: now }, false);
   await expectWrite('anon cannot save a nickname longer than 20 characters', anon, e + '/nicknames/t3', { text: 'abcdefghijklmnopqrstuvwxyz'.repeat(4), at: now }, false);
   await expectWrite('anon cannot save a nickname without at', anon, e + '/nicknames/t3', { text: 'Owls' }, false);
@@ -458,8 +458,8 @@ async function run() {
   await expectWrite('anon cannot switch nicknames off', anon, e + '/settings/nicknamesOn', false, false);
 
   // Two teams claiming the same index key: the second claim is refused.
-  await adminSet(e + '/teams/t4', { name: 'Team 4 Red', code: 'DDDD' });
-  await adminSet(e + '/teams/t5', { name: 'Team 5 Red', code: 'EEEE' });
+  await adminSet(e + '/teams/t4', { name: 'Red-4', code: 'DDDD' });
+  await adminSet(e + '/teams/t5', { name: 'Red-5', code: 'EEEE' });
   await expectWrite('first team claims a free nickname index key', anon, e + '/nicknameIndex/wolves', 't4', true);
   await expectWrite('second team cannot claim the same nickname index key', anon, e + '/nicknameIndex/wolves', 't5', false);
 

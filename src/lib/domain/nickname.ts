@@ -1,6 +1,7 @@
 import type { Db } from '../db/types';
 import { EVENT_ID } from '../db/event';
 import type { Team, TeamColor } from './types';
+import { displayTeamName } from './teams';
 
 /** /events/{eventId}/nicknames/{teamId} */
 export interface NicknameRecord {
@@ -97,7 +98,7 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** True when the nickname looks like a team name: a color, "Blue-2", "Team 7", "Team 7 Blue", or an existing team name. */
+/** True when the nickname looks like a team name: a color, "Blue-2", "Team 7", an old saved name ("Team" + number + color), or an existing team name. */
 export function looksLikeTeamName(
   text: string,
   colors?: readonly Pick<TeamColor, 'name'>[] | null,
@@ -153,14 +154,8 @@ export function isNicknameBlocked(blocks: NicknameBlockMap, teamId: string): boo
   return blocks?.[teamId] === true;
 }
 
-function teamNumberPrefix(team: Pick<Team, 'name' | 'teamNumber'>): string | null {
-  if (typeof team.teamNumber === 'number' && team.teamNumber > 0) return 'Team ' + team.teamNumber;
-  const m = /^Team \d+(?=\s|$)/.exec(team.name ?? '');
-  return m ? m[0] : null;
-}
-
 export interface TeamLabelParts {
-  /** The team's own name, "Team 7 Blue". */
+  /** The team's own short name, "Blue-7". For guests with a nickname: the nickname. */
   base: string;
   /** The nickname shown, or null when there is none or nicknames are hidden. */
   nickname: string | null;
@@ -168,20 +163,21 @@ export interface TeamLabelParts {
 
 /**
  * What to show for a team.
- * Guests (leaderboard, big screen, winners, leader page): "Team 7 Lions", or "Team 7 Blue" without a nickname.
- * Staff (check-in, Score, Early arrival, Host): "Team 7 Blue (Lions)", or "Team 7 Blue" without a nickname.
+ * Guests (leaderboard, side leaderboard, fastest teams, winners, team phone): only the nickname, "Lions",
+ * or "Blue-7" without a nickname.
+ * Staff (check-in, Score, Early arrival, Host): "Blue-7 (Lions)", or "Blue-7" without a nickname.
+ * When nicknames are switched off or removed, everyone sees "Blue-7".
  */
 export function teamLabelParts(
   team: Pick<Team, 'name' | 'teamNumber'> | null | undefined,
   nickname: string | null | undefined,
   options: { on?: boolean; staff?: boolean } = {},
 ): TeamLabelParts {
-  const base = team?.name ?? '';
+  const base = displayTeamName(team);
   const nick = typeof nickname === 'string' ? nickname.trim() : '';
   if (!team || !nick || options.on === false) return { base, nickname: null };
   if (options.staff) return { base, nickname: nick };
-  const prefix = teamNumberPrefix(team);
-  return { base: prefix ? prefix + ' ' + nick : nick, nickname: nick };
+  return { base: nick, nickname: nick };
 }
 
 /** Plain-text label for a team (see {@link teamLabelParts}). */

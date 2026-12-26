@@ -7,7 +7,7 @@ export interface TeamLabelProps {
   nickname?: string | null;
   /** settings/nicknamesOn. Nicknames are hidden everywhere when false. */
   on?: boolean;
-  /** Staff lists show "Team 7 Blue (Lions)"; guests see "Team 7 Lions". */
+  /** Staff lists show "Blue-7 (Lions)"; guests see only the nickname, "Lions". */
   staff?: boolean;
   className?: string;
 }

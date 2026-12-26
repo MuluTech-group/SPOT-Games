@@ -7,6 +7,7 @@ import {
   SCAN_QR_PROMPT,
 } from '../../lib/domain/leadership';
 import QrCode from '../../components/QrCode';
+import { displayTeamName } from '../../lib/domain/teams';
 import { teamLink } from '../checkin/checkinData';
 import type { WithId } from './teamPageData';
 import type { TeamLeadershipState } from './useTeamLeadership';
@@ -132,7 +133,7 @@ export default function PassLeadership({ team, members, state }: PassLeadershipP
       >
         <h2 id={uid + '-qr-title'}>{SCAN_QR_PROMPT}</h2>
         <div className="pass-leadership-qr-wrap">
-          <QrCode value={link} size={200} label={'QR code for team ' + team.name} />
+          <QrCode value={link} size={200} label={'QR code for team ' + displayTeamName(team)} />
         </div>
         <p className="pass-leadership-link">
           <a href={link}>{link}</a>

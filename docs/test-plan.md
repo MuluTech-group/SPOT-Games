@@ -39,7 +39,7 @@ Numbered checklist the tester runs on the **target environment** before approvin
 Set team size to 10 on `/settings` for this section unless an item says otherwise.
 
 6. On `/checkin`, create a team in the color Blue, then create another team in Blue.
-   - Expected: both names have the next free team number, for example "Team 1 Blue" and "Team 2 Blue". A team in another color gets the number after that.
+   - Expected: both names have the next free team number, for example "Blue-1" and "Blue-2". A team in another color gets the number after that.
    - Result: PASS / FAIL
 6a. Check in a guest as "Team leader" and enter a packet number. Then choose a leader for a second team and enter the same packet number.
    - Expected: the first team shows "Packet N" on `/checkin` and on the leader's phone. The second is refused with "Packet N is already with Team ...". Skipping it shows "No packet", and it can be added later in the teams list.
@@ -318,7 +318,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 ## 21. Early arrival (`/earlybird`)
 
 68. Check in guests until a team reaches the team size from settings (10 by default), then open `/earlybird` (staff PIN). Also start Game 1 (Emoji) for real while another team has guests but is not full.
-    - Expected: Check-in shows a short message with the team's place and points (e.g. "Team 7 Blue is full: place 4, +5 points"). `/earlybird` shows a read-only list of full teams (place, team, time filled up, points) and teams not full yet. When Game 1 starts for real (not practice), teams with guests that never filled up get 1 point and early arrival closes. Every entry is in `/score` and can be undone (and an undone entry is not given again).
+    - Expected: Check-in shows a short message with the team's place and points (e.g. "Blue-7 is full: place 4, +5 points"). `/earlybird` shows a read-only list of full teams (place, team, time filled up, points) and teams not full yet. When Game 1 starts for real (not practice), teams with guests that never filled up get 1 point and early arrival closes. Every entry is in `/score` and can be undone (and an undone entry is not given again).
     - Result: PASS / FAIL
 
 ## 21b. Ready for tonight (`/host/ready`)
@@ -505,10 +505,10 @@ Use made-up nicknames only.
    - Expected: that phone cannot set or change the nickname.
    - Result: PASS / FAIL
 4. With a nickname saved, look at the leaderboard, the big screen and the winners screen.
-   - Expected: the team shows as "Team 7 Lions" on its wristband color. A team without a nickname still shows "Team 7 Blue", as before. Saving or removing a nickname updates these screens without a reload.
+   - Expected: the team shows as only its nickname, "Lions", on its wristband color. A team without a nickname shows "Blue-7". Saving or removing a nickname updates these screens without a reload.
    - Result: PASS / FAIL
 5. Look at check-in, Score, Early arrival and the Host team list.
-   - Expected: staff see "Team 7 Blue (Lions)". Searching on Score and check-in finds the nickname.
+   - Expected: staff see "Blue-7 (Lions)". Searching on Score and check-in finds the nickname, and also "Blue-7", "blue 7" and "7".
    - Result: PASS / FAIL
 6. On `/host`, turn the "Nicknames" switch off, then on.
    - Expected: it is on by default. When off, every page hides nicknames at once and teams look as before.

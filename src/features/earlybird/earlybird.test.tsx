@@ -39,9 +39,9 @@ beforeEach(async () => {
 describe('buildEarlyArrivalView', () => {
   it('orders full teams by place and lists teams not full yet by team name', () => {
     const teams: Record<string, Team> = {
-      t1: { number: 1, name: 'Team 1 Red', color: 'red', code: 'AAA111', leaderGuestId: null, createdAt: 1 },
-      t2: { number: 2, name: 'Team 2 Blue', color: 'blue', code: 'BBB222', leaderGuestId: null, createdAt: 2 },
-      t3: { number: 3, name: 'Team 3 Green', color: 'green', code: 'CCC333', leaderGuestId: null, createdAt: 3 },
+      t1: { number: 1, name: 'Red-1', color: 'red', code: 'AAA111', leaderGuestId: null, createdAt: 1 },
+      t2: { number: 2, name: 'Blue-2', color: 'blue', code: 'BBB222', leaderGuestId: null, createdAt: 2 },
+      t3: { number: 3, name: 'Green-3', color: 'green', code: 'CCC333', leaderGuestId: null, createdAt: 3 },
     };
     const guests: Record<string, Guest> = {
       g1: { fullName: 'A', teamId: 't1', isLeader: false, checkedInAt: 10 },
@@ -77,13 +77,13 @@ describe('buildEarlyArrivalView', () => {
 
     const view = buildEarlyArrivalView(teams, guests, log, 2);
     expect(view.fullTeams.map((r) => [r.place, r.teamName, r.points, r.undone])).toEqual([
-      [1, 'Team 2 Blue', 5, false],
-      [2, 'Team 1 Red', 5, true],
+      [1, 'Blue-2', 5, false],
+      [2, 'Red-1', 5, true],
     ]);
     expect(view.notFullTeams).toEqual([
       {
         teamId: 't3',
-        teamName: 'Team 3 Green',
+        teamName: 'Green-3',
         memberCount: 1,
         teamSize: 2,
         closingPoints: null,
@@ -121,14 +121,14 @@ describe('/earlybird read-only page', () => {
 
     const fullRows = within(tables[0]).getAllByRole('row');
     expect(fullRows[1]).toHaveTextContent('1');
-    expect(fullRows[1]).toHaveTextContent('Team 2 Blue');
+    expect(fullRows[1]).toHaveTextContent('Blue-2');
     expect(fullRows[1]).toHaveTextContent('+5');
     expect(fullRows[2]).toHaveTextContent('2');
-    expect(fullRows[2]).toHaveTextContent('Team 1 Red');
+    expect(fullRows[2]).toHaveTextContent('Red-1');
     expect(fullRows[2]).toHaveTextContent('Undone');
 
     const notFullRows = within(tables[1]).getAllByRole('row');
-    expect(notFullRows[1]).toHaveTextContent('Team 3 Green');
+    expect(notFullRows[1]).toHaveTextContent('Green-3');
     expect(notFullRows[1]).toHaveTextContent('1 / 2');
   });
 
@@ -140,7 +140,7 @@ describe('/earlybird read-only page', () => {
     render(<MemoryRouter initialEntries={['/earlybird']}><EarlyBirdPage db={db} eventId={EVENT_ID} /></MemoryRouter>);
     expect(await screen.findByText(/Early arrival closed when Game 1 started/)).toBeInTheDocument();
     const table = await screen.findByRole('table');
-    expect(within(table).getByText('Team 1 Red')).toBeInTheDocument();
+    expect(within(table).getByText('Red-1')).toBeInTheDocument();
     expect(within(table).getByText('+1')).toBeInTheDocument();
 
     // Verify scoreLog entry exists
@@ -151,6 +151,6 @@ describe('/earlybird read-only page', () => {
     expect(screen.queryByTestId('earlybird-offline')).not.toBeInTheDocument();
     act(() => db.setOnline(false));
     expect(screen.getByTestId('earlybird-offline')).toHaveTextContent(/Offline/i);
-    expect(within(table).getByText('Team 1 Red')).toBeInTheDocument();
+    expect(within(table).getByText('Red-1')).toBeInTheDocument();
   });
 });

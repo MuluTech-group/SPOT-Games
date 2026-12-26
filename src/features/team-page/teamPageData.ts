@@ -1,4 +1,4 @@
-import { computeTotals, rank, type ScoreEntries } from '../../lib/domain/score';
+import { computeTotals, rank, type ScoreEntries, type TeamTotal } from '../../lib/domain/score';
 import { effectiveLeaderId } from '../../lib/domain/leadership';
 import type { Guest, ScoreEntry, Team, TeamColor, TeamLeadership } from '../../lib/domain/types';
 
@@ -50,10 +50,12 @@ export interface TeamStanding {
  */
 export function teamStanding(teams: TeamMap, scoreLog: ScoreEntries, teamId: string): TeamStanding {
   const totals = computeTotals(scoreLog);
-  const list = Object.entries(teams ?? {}).map(([id, team]) => ({
+  const list: TeamTotal[] = Object.entries(teams ?? {}).map(([id, team]) => ({
     teamId: id,
     name: team?.name ?? id,
     total: totals[id] ?? 0,
+    teamNumber: team?.teamNumber,
+    createdAt: team?.createdAt,
   }));
   if (!list.some((t) => t.teamId === teamId)) {
     list.push({ teamId, name: teamId, total: totals[teamId] ?? 0 });

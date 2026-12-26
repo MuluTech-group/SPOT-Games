@@ -1,7 +1,7 @@
 import { USE_EMULATOR } from '../../lib/db/emulator';
 import { EVENT_ID } from '../../lib/db/event';
 import type { Guest, Settings, Team, TeamColor } from '../../lib/domain/types';
-import { compareTeams, type GuestWithId, type OpenTeam, type TeamWithId } from '../../lib/domain/teams';
+import { compareTeams, teamMatchesSearch, type GuestWithId, type OpenTeam, type TeamWithId } from '../../lib/domain/teams';
 
 export const MAX_GROUP_SIZE = 12;
 
@@ -75,12 +75,15 @@ export function searchGuests(
   query: string,
   /** Nickname of a team, so staff can find a team's guests by the team nickname too. */
   nicknameOfTeam?: (teamId: string) => string | null,
+  /** Teams by id, so staff can find a team's guests by the team name ("Red-1", "red 1") or number ("1"). */
+  teamOf?: (teamId: string) => Pick<Team, 'name' | 'teamNumber'> | null | undefined,
 ): GuestWithId[] {
   const q = normalizeName(query);
   if (!q) return [...guests];
   return guests.filter(
     (g) =>
       normalizeName(g.fullName ?? '').includes(q) ||
-      Boolean(g.teamId && normalizeName(nicknameOfTeam?.(g.teamId) ?? '').includes(q)),
+      Boolean(g.teamId && normalizeName(nicknameOfTeam?.(g.teamId) ?? '').includes(q)) ||
+      Boolean(g.teamId && teamOf && teamOf(g.teamId) && teamMatchesSearch(teamOf(g.teamId), query)),
   );
 }

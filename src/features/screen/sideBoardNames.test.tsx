@@ -70,11 +70,11 @@ describe('side leaderboard team names (#148, #154)', () => {
       await Promise.resolve();
     });
     const bases = [...document.querySelectorAll('.side-board-team-base')].map((e) => e.textContent);
-    expect(bases.sort()).toEqual(['Team 11 Green', 'Team 2 Yellow', 'Team 25 Red']);
+    expect(bases.sort()).toEqual(['Green-11', 'Red-25', 'Yellow-2']);
     expect(document.querySelectorAll('.side-board-team-nick')).toHaveLength(0);
   });
 
-  it('keeps "Team N" whole and puts a long nickname in a separate part that may end with "..."', async () => {
+  it('shows only the nickname for guests, in a part that may end with "..." when it is long', async () => {
     const db = createMemoryDb();
     await seed(db, { t0: 'Wonderful Nickname', t1: 'Another Long Nick 20' });
     renderScreen(db);
@@ -83,12 +83,11 @@ describe('side leaderboard team names (#148, #154)', () => {
     });
     const rows = screen.getAllByTestId('side-board-row');
     const byTeam = Object.fromEntries(rows.map((r) => [r.getAttribute('data-team'), r]));
-    expect(byTeam.t0.querySelector('.side-board-team-base')).toHaveTextContent('Team 25');
-    expect(byTeam.t0.querySelector('.side-board-team-nick')?.textContent).toBe(' Wonderful Nickname');
-    expect(byTeam.t1.querySelector('.side-board-team-base')).toHaveTextContent('Team 2');
-    expect(byTeam.t1.querySelector('.side-board-team-nick')?.textContent).toBe(' Another Long Nick 20');
-    // A team without a nickname still shows number and color together.
-    expect(byTeam.t2.querySelector('.side-board-team-base')).toHaveTextContent('Team 11 Green');
+    expect(byTeam.t0.querySelector('.side-board-team-nick')?.textContent).toBe('Wonderful Nickname');
+    expect(byTeam.t1.querySelector('.side-board-team-nick')?.textContent).toBe('Another Long Nick 20');
+    expect(byTeam.t0.querySelector('.side-board-team-base')).toBeNull();
+    // A team without a nickname shows the short name, number and color together.
+    expect(byTeam.t2.querySelector('.side-board-team-base')).toHaveTextContent('Green-11');
     expect(byTeam.t2.querySelector('.side-board-team-nick')).toBeNull();
   });
 

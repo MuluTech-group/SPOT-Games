@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
 import type { Db } from '../../lib/db/types';
-import { setPacketNumber, type TeamWithId } from '../../lib/domain/teams';
+import { displayTeamName, setPacketNumber, type TeamWithId } from '../../lib/domain/teams';
 
 export interface PacketEditorProps {
   db: Db;
@@ -56,7 +56,7 @@ export function PacketEditor({ db, eventId, team, startOpen = false, onDone }: P
         <button
           type="button"
           className="btn-small"
-          aria-label={(packet === null ? 'Add packet for ' : 'Change packet for ') + team.name}
+          aria-label={(packet === null ? 'Add packet for ' : 'Change packet for ') + displayTeamName(team)}
           onClick={() => {
             setDraft(packet === null ? '' : String(packet));
             setOpen(true);
@@ -69,8 +69,8 @@ export function PacketEditor({ db, eventId, team, startOpen = false, onDone }: P
   }
 
   return (
-    <form className="checkin-packet" onSubmit={onSubmit} aria-label={'Packet for ' + team.name} noValidate>
-      <label htmlFor={id + '-packet'}>Packet number for {team.name}</label>
+    <form className="checkin-packet" onSubmit={onSubmit} aria-label={'Packet for ' + displayTeamName(team)} noValidate>
+      <label htmlFor={id + '-packet'}>Packet number for {displayTeamName(team)}</label>
       <input
         id={id + '-packet'}
         type="text"

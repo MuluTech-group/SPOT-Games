@@ -13,7 +13,7 @@ import { eventPath } from '../../lib/db/event';
 import { useNow } from '../../lib/db/useNow';
 import { BigTimer } from '../../components/BigTimer';
 import { answerPoints } from '../../lib/domain/feudMatch';
-import { compareTeamNames } from '../../lib/domain/teams';
+import { compareTeams } from '../../lib/domain/teams';
 import { readSpeedBonus } from '../../lib/domain/bonusPoints';
 import type { Team } from '../../lib/domain/types';
 import {
@@ -114,7 +114,7 @@ function revealedRoundTeams(
   if (hideScores) return [];
   return Object.entries(teams).flatMap(([teamId, t]) => {
     const points = resultTotal(subs[teamId]);
-    return points === null ? [] : [{ teamId, name: t?.name ?? teamId, points }];
+    return points === null ? [] : [{ teamId, name: t?.name ?? teamId, points, teamNumber: t?.teamNumber, createdAt: t?.createdAt }];
   });
 }
 
@@ -531,15 +531,15 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
   const hideScores = scoresHidden(display);
   const roundTeams: RoundTeam[] = Object.entries(teams).flatMap(([teamId, t]) => {
     const points = resultTotal(subs[teamId]);
-    return points === null ? [] : [{ teamId, name: t?.name ?? teamId, points }];
+    return points === null ? [] : [{ teamId, name: t?.name ?? teamId, points, teamNumber: t?.teamNumber, createdAt: t?.createdAt }];
   });
   const best = revealed && !practice && !hideScores ? bestThisRound(roundTeams) : [];
   const fastest =
     revealed && !hideScores
       ? teamIds
-          .map((id) => ({ id, name: teams[id]?.name ?? id, bonus: subs[id]?.result?.bonus ?? 0 }))
+          .map((id) => ({ id, name: teams[id]?.name ?? id, bonus: subs[id]?.result?.bonus ?? 0, teamNumber: teams[id]?.teamNumber, createdAt: teams[id]?.createdAt }))
           .filter((t) => t.bonus > 0)
-          .sort((a, b) => b.bonus - a.bonus || compareTeamNames(a.name, b.name))
+          .sort((a, b) => b.bonus - a.bonus || compareTeams({ teamNumber: a.teamNumber, createdAt: a.createdAt, name: a.name } as Team, { teamNumber: b.teamNumber, createdAt: b.createdAt, name: b.name } as Team))
       : [];
   const resultsStage = revealed && !practice && rawGame?.resultsShown === true && Boolean(fact || source || best.length > 0);
   const questionText = current?.text || state.questionText;

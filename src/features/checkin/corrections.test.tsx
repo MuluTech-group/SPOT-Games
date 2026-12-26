@@ -258,10 +258,10 @@ describe('check-in corrections: review fixes', () => {
 
   it('does not reuse a retired team number or code when creating a new team of the same color', async () => {
     const b6 = await createTeam(db, blue, EVENT_ID);
-    expect(b6.team.name).toBe('Team 3 Blue');
+    expect(b6.team.name).toBe('Blue-3');
     await retireTeam(db, b6.teamId, EVENT_ID);
     const next = await createTeam(db, blue, EVENT_ID);
-    expect(next.team.name).toBe('Team 4 Blue');
+    expect(next.team.name).toBe('Blue-4');
     expect(next.team.number).toBe(4);
     expect(next.team.code).not.toBe(b6.team.code);
   });

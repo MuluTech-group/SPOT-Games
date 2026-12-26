@@ -53,7 +53,7 @@ function renderBoard(db: ReturnType<typeof createMemoryDb>) {
 describe('TeamLabel', () => {
   it('renders the plain team name when there is no nickname', () => {
     const { container } = render(<TeamLabel team={{ name: 'Team 7 Blue', teamNumber: 7 }} />);
-    expect(container.textContent).toBe('Team 7 Blue');
+    expect(container.textContent).toBe('Blue-7');
     expect(container.querySelector('[data-testid="team-label"]')).toBeNull();
   });
 
@@ -61,7 +61,7 @@ describe('TeamLabel', () => {
     const { container } = render(
       <TeamLabel team={{ name: 'Team 7 Blue', teamNumber: 7 }} nickname="<b>Lions</b>" />,
     );
-    expect(container.textContent).toBe('Team 7 <b>Lions</b>');
+    expect(container.textContent).toBe('<b>Lions</b>');
     expect(container.querySelector('b')).toBeNull();
   });
 });
@@ -94,7 +94,7 @@ describe('team nicknames', () => {
     await act(async () => {
       await saveNickname(db, team.id, 'Lions', EVENT);
     });
-    const guestName = 'Team ' + team.teamNumber + ' Lions';
+    const guestName = 'Lions';
     expect(await screen.findByText(guestName)).toBeInTheDocument();
     await act(async () => {
       await removeNickname(db, team.id, EVENT);
@@ -108,7 +108,7 @@ describe('team nicknames', () => {
     const teams = await teamsOf(db);
     await saveNickname(db, teams[0].id, 'Lions', EVENT);
     renderBoard(db);
-    const guestName = 'Team ' + teams[0].teamNumber + ' Lions';
+    const guestName = 'Lions';
     expect(await screen.findByText(guestName)).toBeInTheDocument();
     await act(async () => {
       await setNicknamesOn(db, EVENT, false);
