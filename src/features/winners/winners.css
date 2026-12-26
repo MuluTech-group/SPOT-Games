@@ -676,8 +676,15 @@ body:has(.winners-screen) {
 .winners-confetti {
   position: absolute;
   inset: 0;
+  z-index: 0;
   overflow: hidden;
   pointer-events: none;
+}
+
+/* Keep the confetti behind the title, the podium and the table. */
+.winners-screen > :not(.winners-confetti) {
+  position: relative;
+  z-index: 1;
 }
 
 .winners-confetti span {
@@ -745,5 +752,27 @@ body:has(.winners-screen) {
   }
   .winners-top10 .winners-col-points {
     width: 4.3rem;
+  }
+}
+
+/* Narrow screens: a long name goes onto a second line instead of being cut with "...". */
+@media (max-width: 600px) {
+  .winners-table-name-text {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* Wrapped names make the Top 10 taller; let the phone scroll instead of cutting rows off. */
+  .winners-screen[data-step='top10'] {
+    overflow-x: hidden;
+    overflow-y: auto;
+    justify-content: safe center;
+  }
+  .winners-screen[data-step='top10'] .winners-top10-wrap {
+    justify-content: safe center;
+  }
+  .winners-screen[data-step='top10'] .winners-top10-wrap,
+  .winners-screen[data-step='top10'] .winners-top10-table-wrap {
+    flex-shrink: 0;
   }
 }
