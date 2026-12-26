@@ -1,0 +1,172 @@
+/* Bonus round on a leader's phone (#210). Design tokens only. Fits 360x640 without scrolling. */
+.bonus-panel {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.bonus-panel p {
+  margin: 0;
+}
+
+.bonus-panel-practice {
+  justify-self: start;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.bonus-panel-card {
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  padding: 1rem;
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  text-align: center;
+}
+
+.bonus-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 1.2rem;
+  font-weight: 800;
+  text-wrap: balance;
+}
+
+.bonus-panel-text {
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.bonus-panel-big {
+  font-size: 3.5rem;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.bonus-panel-rules {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding-left: 1.25rem;
+  text-align: left;
+}
+
+.bonus-panel-main {
+  width: 100%;
+  min-height: 56px;
+  font-size: 1.125rem;
+}
+
+.bonus-panel-ready {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--green-fg);
+  font-weight: 700;
+}
+
+.bonus-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 700;
+  color: var(--text-soft);
+}
+
+.bonus-panel-timer {
+  min-width: 3.8ch;
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius-control);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.bonus-panel-question {
+  /* Room for three lines, so the buttons stay in the same place from question to question. */
+  min-height: 3.75em;
+  align-content: center;
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.bonus-panel-choices {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.bonus-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 56px;
+  padding: 0.45rem 0.75rem;
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line-control);
+  font: inherit;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  /* No zoom on a fast double tap. */
+  touch-action: manipulation;
+}
+
+.bonus-choice-letter {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+
+.bonus-choice-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bonus-choice[data-choice='A'] .bonus-choice-letter {
+  background: var(--choice-a);
+  color: var(--on-choice-a);
+}
+
+.bonus-choice[data-choice='B'] .bonus-choice-letter {
+  background: var(--choice-b);
+  color: var(--on-choice-b);
+}
+
+.bonus-choice[data-choice='C'] .bonus-choice-letter {
+  background: var(--choice-c);
+  color: var(--on-choice-c);
+}
+
+.bonus-choice[data-choice='D'] .bonus-choice-letter {
+  background: var(--choice-d);
+  color: var(--on-choice-d);
+}
+
+.bonus-choice.is-tapped {
+  background: var(--primary);
+  color: var(--on-primary);
+}

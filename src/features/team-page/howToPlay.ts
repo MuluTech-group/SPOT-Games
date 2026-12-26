@@ -30,6 +30,14 @@ export const HOW_TO_PLAY = {
       'Faster teams get bonus points.',
     ],
   },
+  bonus: {
+    title: 'How to Play the bonus round',
+    steps: [
+      'You have 60 seconds for as many questions as you can.',
+      'One tap answers and brings the next question. You can\'t go back.',
+      'Right gives 3 points, wrong takes 1 away.',
+    ],
+  },
   demo: {
     title: 'How to Play the demo game',
     steps: ['This game only tests the leader page.'],

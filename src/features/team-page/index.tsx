@@ -8,6 +8,8 @@ import GameArea from './GameArea';
 import NicknameCard from './NicknameCard';
 import TeamLabel from '../../components/TeamLabel';
 import { displayTeamName } from '../../lib/domain/teams';
+import { bonusGamePath, bonusOrderPath, isRankSecret } from '../bonus-host/bonusData';
+import { winnersPublicPath } from '../winners/winnersData';
 import { useNicknames } from '../../components/useNicknames';
 import PassLeadership from './PassLeadership';
 import { useTeamLeadershipState } from './useTeamLeadership';
@@ -73,6 +75,10 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
   const scoreLog = useDbValue<Record<string, ScoreEntry>>(db, base + '/scoreLog');
   const settings = useDbValue<Settings>(db, base + '/settings');
   const display = useDbValue<unknown>(db, base + '/display');
+  const tieOrder = useDbValue<unknown>(db, bonusOrderPath(eventId));
+  const bonusStatus = useDbValue<unknown>(db, bonusGamePath(eventId) + '/status');
+  const bonusPractice = useDbValue<unknown>(db, bonusGamePath(eventId) + '/practice');
+  const winnersStep = useDbValue<unknown>(db, winnersPublicPath(eventId) + '/step');
   const online = useOnline(db);
   const nicknames = useNicknames(db, eventId);
   const [gameOpen, setGameOpen] = useState(false);
@@ -132,13 +138,14 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
   }
 
   const members = teamMembers(guests.value as GuestMap, team, teamLeadership);
-  const standing = teamStanding(teams.value as TeamMap, scoreLog.value, team.id);
+  const standing = teamStanding(teams.value as TeamMap, scoreLog.value, team.id, tieOrder.value);
   const history = teamScoreHistory(scoreLog.value as ScoreLogMap, team.id, 10);
   const color = teamColor(settings.value?.teamColors, team.color);
   const bannerStyle = color?.hex
     ? { backgroundColor: color.hex, color: readableTextColor(color.hex) }
     : undefined;
-  const rankHidden = isBoardHidden(display.value);
+  const rankHidden =
+    isBoardHidden(display.value) || isRankSecret(bonusStatus.value, bonusPractice.value, winnersStep.value);
 
   const canPlay = !leadershipState.isViewOnly && !leadershipState.showNameForm;
 
