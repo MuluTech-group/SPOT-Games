@@ -18,6 +18,7 @@ import {
 } from './boardData';
 import { useDbValue, useFlipReorder, usePrefersReducedMotion } from './useBoard';
 import TeamLabel from '../../components/TeamLabel';
+import { bonusOrderPath } from '../bonus-host/bonusData';
 import { useNicknames } from '../../components/useNicknames';
 import { formatTeamLabel } from '../../lib/domain/nickname';
 import { TeamColorSquare } from './TeamColorSquare';
@@ -57,13 +58,14 @@ function BoardPage({ db = appDb, eventId = EVENT_ID }: BoardPageProps) {
   const teams = useDbValue<Record<string, Team>>(db, base + '/teams');
   const scoreLog = useDbValue<Record<string, ScoreEntry>>(db, base + '/scoreLog');
   const settings = useDbValue<Settings>(db, base + '/settings');
+  const tieOrder = useDbValue<unknown>(db, bonusOrderPath(eventId));
   const reducedMotion = usePrefersReducedMotion();
   const nicknames = useNicknames(db, eventId);
   const listRef = useRef<HTMLDivElement | null>(null);
 
   const rows = useMemo(
-    () => buildBoardRows(teams.value, scoreLog.value, settings.value?.teamColors, settings.value?.scoring),
-    [teams.value, scoreLog.value, settings.value],
+    () => buildBoardRows(teams.value, scoreLog.value, settings.value?.teamColors, settings.value?.scoring, tieOrder.value),
+    [teams.value, scoreLog.value, settings.value, tieOrder.value],
   );
   const shown = takeTop(rows, top);
   const showOther = hasOtherColumn(shown);

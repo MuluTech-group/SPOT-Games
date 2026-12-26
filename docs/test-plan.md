@@ -455,7 +455,8 @@ Every route in `src/routes.tsx` and the items that test it. When a route is adde
 | `/host/verse` | 34-36 |
 | `/host/emoji` | 29-33 |
 | `/host/questions` | 46-50, 70 |
-| `/host/winners` | 51-53 |
+| `/host/bonus` | Bonus round section |
+| `/host/winners` | 51-53, Bonus round section |
 | `/winners` | 51-53 |
 | `/host/family-feud` | 37-45, 71-75 |
 | `/settings` | 2, 3, 26 |
@@ -468,7 +469,7 @@ Every route in `src/routes.tsx` and the items that test it. When a route is adde
 ## 10b. Automated full night on the Firebase emulator (T39)
 
 29a. Run `npm run test:night` (needs Java 25 or newer and `npm ci`). It starts the Firebase Realtime Database and Auth emulators with `database.rules.json` and a `demo-` project id, then plays a whole night with the app's own functions and `firebaseDb`: 300 made-up guests checked in by 3 staff clients at once, 30 teams, 30 anonymous leader clients, 5 emoji questions, 3 Family Feud questions (10, 8 and 4 answers), the verse (one packet per team, locked by Game 1) and the winners. It also disconnects 5 leaders in the middle of a question, lets 2 host devices press the same button at the same moment, and sends one answer after the end.
-    - Expected: the run finishes in under 5 minutes and ends with "All checks passed": every guest is on one team, no two teams share a name or a code, each team's total equals the points it should have, no team is scored twice, late answers are not stored, and the winners match the totals. It prints how long check-in, scoring and reveal took. The workflow "Full night" runs the same script on every push to `dev` and on demand; it is not a required check. A bug it finds gets its own issue.
+    - Expected: the run finishes in under 5 minutes and ends with "All checks passed": every guest is on one team, no two teams share a name or a code, each team's total equals the points it should have, no team is scored twice, late answers are not stored, and the winners match the totals. After Family Feud it makes 2 teams share place 1 and 3 teams share place 3, plays the bonus round with late answers, and checks that the order inside each tie changes while every total and the score log stay the same. It prints how long check-in, scoring and reveal took. The workflow "Full night" runs the same script on every push to `dev` and on demand; it is not a required check. A bug it finds gets its own issue.
     - Result: PASS / FAIL
 
 
@@ -486,6 +487,7 @@ Run locally with `npm run test:e2e` (needs Java for the Firebase emulators and `
 | Phone offline, back, reload, keeps its answer | covered by e2e (`tests/e2e/offline.spec.ts`) |
 | Refused sign-in shows the error, then recovers | covered by e2e (`tests/e2e/refused-sign-in.spec.ts`) |
 | Pass leadership | covered by e2e (`tests/e2e/pass-leadership.spec.ts`) |
+| Bonus round: a tie after Family Feud, two phones play, the big screen moves, the winners page has the new order | covered by e2e (`tests/e2e/bonus.spec.ts`) |
 | Scores hidden, then winners revealed | covered by e2e (`tests/e2e/winners.spec.ts`) |
 | Every page: no browser errors, no sideways scrolling, projector overflow | covered by e2e (`tests/e2e/layout.spec.ts`) |
 
@@ -531,3 +533,44 @@ Use made-up nicknames only.
 2. Open `/screen`, `/board`, and `/winners` on a device set to dark mode, then switch "Big screen look" between Light and Dark on `/host`.
    - Expected: big-screen routes stay light by default regardless of device theme, switch immediately when the host changes "Big screen look", and keep White, Black, and Yellow team color squares clearly outlined and readable in both themes.
    - Result: PASS / FAIL
+
+## Bonus round (T79 to T83, #208 to #212)
+
+Use made-up questions only. Import at least 20 on `/host/questions`, tab "Bonus round". To make a tie, use `/score` to give two teams the same total for place 1.
+
+1. End Family Feud with two teams tied for place 1, 2 or 3. Look at `/host`, the phones of the tied teams and the phone of another team.
+   - Expected: `/host` shows the Bonus round card with the tied teams and the place. The tied phones say "Your team is tied for a top 3 place!" and never which place, and they show no rank until 1st place is revealed. The other phone says "Bonus round: watch the big screen!". With no tie, none of this appears.
+   - Result: PASS / FAIL
+2. Correct a score so the tie is gone, then make it again.
+   - Expected: the call goes away and comes back by itself.
+   - Result: PASS / FAIL
+3. Tap "Skip", then "Undo skip".
+   - Expected: after Skip the teams share the place as before. Undo calls them again.
+   - Result: PASS / FAIL
+4. Tap "Open bonus round", tap "We're ready" on both phones, then "Start".
+   - Expected: the big screen shows the teams and who is ready, a 5 second countdown, then a large 60 second countdown and the live race. It never shows a question, the tied place or a total.
+   - Result: PASS / FAIL
+5. Answer on both phones, some right and some wrong. Double tap once.
+   - Expected: one tap colors the button and brings the next question. A double tap does not answer the next question. The phone never says right or wrong. On the big screen the rows change order, with +3 in green and -1 in red. A score can go below 0.
+   - Result: PASS / FAIL
+6. Turn one phone offline in the middle of the round, answer 3 questions, and turn it back on. Reload the other phone.
+   - Expected: the offline answers count. The reloaded phone goes on at the first question it has not answered.
+   - Result: PASS / FAIL
+7. Wait for 0:00.
+   - Expected: phones say "Time!", the big screen shows "Time!" and keeps the rows for about 5 seconds, then the final order with right and wrong counts, never "1st place". Totals and the score log are the same as before the round.
+   - Result: PASS / FAIL
+8. On `/host/winners`, tap "Prepare".
+   - Expected: the tied teams have separate places in the order of the round, the points are the same, and "tie breaker" is beside them in the table, the reveal and the top 10. `/board`, the big screen and the team pages show the same places.
+   - Result: PASS / FAIL
+9. Make a tie, do not play or skip the round, and tap "Prepare".
+   - Expected: the page asks "Teams are tied. Play the bonus round?" with "Go to the bonus round" and "Share the place".
+   - Result: PASS / FAIL
+10. Play the round, then change the score of one of the teams.
+    - Expected: the winners page says that a score changed after the bonus round, and the places follow the totals.
+    - Result: PASS / FAIL
+11. On `/host/bonus`, run "Practice round" with any 2 teams.
+    - Expected: phones and the big screen say "Practice, no points". After "End practice" everything is as before.
+    - Result: PASS / FAIL
+12. Look at the phone question at 360x640 and at the race at 1280x720 and 1920x1080, in light and dark.
+    - Expected: nothing is cut off and nothing scrolls.
+    - Result: PASS / FAIL

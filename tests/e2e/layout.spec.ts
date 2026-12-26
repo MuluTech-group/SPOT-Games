@@ -159,6 +159,7 @@ const STAFF_PAGES = [
   '/host/emoji',
   '/host/questions',
   '/host/winners',
+  '/host/bonus',
   '/host/family-feud',
   '/settings',
   '/settings/event',

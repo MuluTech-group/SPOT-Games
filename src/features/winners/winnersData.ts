@@ -1,5 +1,6 @@
 import { eventPath } from '../../lib/db/event';
-import { computeTotals, rank } from '../../lib/domain/score';
+import { rankWithTieOrder, type TieOrder } from '../../lib/domain/bonusRound';
+import { computeTotals } from '../../lib/domain/score';
 import type { Guest, ScoreEntry, Team, TeamColor } from '../../lib/domain/types';
 
 export const WINNERS_GAME_ID = 'winners';
@@ -17,6 +18,8 @@ export interface WinnerTeam {
   points: number;
   rank: number;
   members: string[];
+  /** True when the bonus round decided the place (#212). */
+  tieBreak?: true;
 }
 
 /** /events/{eventId}/content/winners: frozen at Prepare, host side only. */
@@ -53,6 +56,8 @@ export function buildResults(
   guests: Record<string, Guest> | null | undefined,
   log: Record<string, ScoreEntry> | ScoreEntry[] | null | undefined,
   colors: readonly TeamColor[] | null | undefined,
+  /** The order of tied teams from the bonus round. */
+  order?: TieOrder | null,
 ): WinnerTeam[] {
   const totals = computeTotals(log ?? {});
   const list = Object.entries(teams ?? {}).map(([teamId, team]) => ({
@@ -64,7 +69,7 @@ export function buildResults(
   }));
   const guestList = Object.values(guests ?? {}).filter(Boolean);
   // Teams with no points are not winners: they never appear on the podium or in the top 10.
-  return rank(list.filter((t) => t.total > 0)).map((r) => {
+  return rankWithTieOrder(list.filter((t) => t.total > 0), order).map((r) => {
     const team = teams?.[r.teamId];
     const color = (colors ?? []).find((c) => c.id === team?.color);
     return {
@@ -78,6 +83,7 @@ export function buildResults(
         .filter((g) => g.teamId === r.teamId)
         .map((g) => g.fullName)
         .sort((a, b) => a.localeCompare(b)),
+      ...(r.tieBreak ? { tieBreak: true as const } : {}),
     };
   });
 }

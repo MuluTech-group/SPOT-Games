@@ -776,3 +776,11 @@ body:has(.winners-screen) {
     flex-shrink: 0;
   }
 }
+
+/* "tie breaker" beside a team whose place the bonus round decided (#212). */
+.winners-tie-break {
+  color: var(--text-soft);
+  font-size: 0.7em;
+  font-weight: 600;
+  white-space: nowrap;
+}

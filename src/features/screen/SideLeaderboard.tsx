@@ -10,6 +10,7 @@ import {
   type BoardDisplaySettings,
   type BoardRow,
 } from '../board/boardData';
+import { bonusOrderPath } from '../bonus-host/bonusData';
 import { useDbValue, useFlipReorder, usePrefersReducedMotion } from '../board/useBoard';
 import {
   SIDE_BOARD_HIGHLIGHT_MS,
@@ -73,6 +74,7 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
   const teams = useDbValue<Record<string, Team>>(db, eventPath('teams', eventId));
   const scoreLog = useDbValue<Record<string, ScoreEntry>>(db, eventPath('scoreLog', eventId));
   const settings = useDbValue<Settings>(db, eventPath('settings', eventId));
+  const tieOrder = useDbValue<unknown>(db, bonusOrderPath(eventId));
   const reducedMotion = usePrefersReducedMotion();
   const nicknames = useNicknames(db, eventId);
   const listRef = useRef<HTMLOListElement | null>(null);
@@ -81,8 +83,8 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
   const loaded = teams.loaded && scoreLog.loaded;
 
   const rankedRows = useMemo(
-    () => buildBoardRows(teams.value, scoreLog.value, settings.value?.teamColors),
-    [teams.value, scoreLog.value, settings.value],
+    () => buildBoardRows(teams.value, scoreLog.value, settings.value?.teamColors, undefined, tieOrder.value),
+    [teams.value, scoreLog.value, settings.value, tieOrder.value],
   );
   const gameTotals = useMemo(
     () => (game ? computeGameTotals(scoreLog.value, game, settings.value?.scoring) : {}),

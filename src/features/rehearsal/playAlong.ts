@@ -37,17 +37,36 @@ import {
   verseSubmissionsPath,
   type VerseItem,
 } from '../verse-panel/verseData';
+import {
+  BONUS_NAME,
+  bonusAnswersPath,
+  bonusGamePath,
+  bonusPhase,
+  bonusReadyPath,
+  bonusRoundPath,
+  readBonusRound,
+  readBonusState,
+} from '../bonus-host/bonusData';
+import { sendBonusAnswer, sendBonusReady } from '../bonus-host/bonusGame';
+import { BONUS_CHOICES, readBonusAnswers, type TeamBonusAnswers } from '../../lib/domain/bonusRound';
 import type { ScoreEntry } from '../../lib/domain/types';
 import { findPretendTeamIds, type GuestMap, type TeamMap } from './pretendTeams';
 import { isRehearsalAllowed, type RehearsalEnv } from './rehearsalGuard';
 
-export type GameKind = 'emoji' | 'feud' | 'verse';
+export type GameKind = 'emoji' | 'feud' | 'verse' | 'bonus';
 
 export const GAME_LABELS: Record<GameKind, string> = {
   emoji: 'Emoji',
   feud: 'Family Feud',
   verse: VERSE_GAME_NAME,
+  bonus: BONUS_NAME,
 };
+
+/** In the bonus round a pretend team answers one more question about this often, up to this many. */
+const BONUS_QUESTION_EVERY_MS = 3500;
+const BONUS_QUESTIONS_PLAYED = 15;
+/** How often a pretend team is right in the bonus round. */
+const BONUS_RIGHT_SHARE = 0.7;
 
 /** Shortest and longest random delay before a pretend team answers (well inside the game timers). */
 export const MIN_DELAY_MS = 1000;
@@ -69,6 +88,8 @@ interface GameView {
   questionId: string | null;
   /** Teams that already answered this round. */
   answered: Set<string>;
+  /** Added to the random delay (the bonus round has many questions, one after another). */
+  extraDelayMs?: number;
 }
 
 function pick<T>(list: readonly T[], random: () => number): T {
@@ -137,7 +158,7 @@ export function makeVerseAnswer(
 
 /**
  * Plays along for the pretend teams: while started, watches the live state of
- * the emoji, Family Feud and verse games and, for each open
+ * the emoji, Family Feud and verse games and the bonus round and, for each open
  * question/round, makes every pretend team answer once after a random delay,
  * the same way a leader phone does. Teams whose real leader page is connected
  * (presence within 90 s) are skipped. Writes nothing unless rehearsal is allowed.
@@ -181,6 +202,7 @@ export class PlayAlong {
       this.db.subscribe(emojiGamePath(e), () => void this.step()),
       this.db.subscribe(feudGamePath(e), () => void this.step()),
       this.db.subscribe(verseStatusPath(e), () => void this.step()),
+      this.db.subscribe(bonusGamePath(e), () => void this.step()),
       this.db.subscribe(eventPath('teams', e), () => void this.step()),
       this.db.subscribe(eventPath('guests', e), () => void this.step()),
     ];
@@ -198,10 +220,12 @@ export class PlayAlong {
 
   private async readGames(): Promise<GameView[]> {
     const e = this.eventId;
-    const [emojiRaw, feudRaw, verseStatus] = await Promise.all([
+    const [emojiRaw, feudRaw, verseStatus, bonusRaw, teams] = await Promise.all([
       this.db.get<Partial<EmojiGameState>>(emojiGamePath(e)),
       this.db.get<Partial<FeudGameState>>(feudGamePath(e)),
       this.db.get<unknown>(verseStatusPath(e)),
+      this.db.get<unknown>(bonusGamePath(e)),
+      this.db.get<TeamMap>(eventPath('teams', e)),
     ]);
     const views: GameView[] = [];
     const now = this.db.now();
@@ -232,6 +256,30 @@ export class PlayAlong {
     if (versePhaseOf(verseStatus) === 'open') {
       const answered = new Set(Object.keys(readSubmissions(await this.db.get<unknown>(verseSubmissionsPath(e)))));
       views.push({ kind: 'verse', roundKey: 'verse', questionId: null, answered });
+    }
+    const bonus = readBonusState(bonusRaw);
+    const bonusStep = bonusPhase(bonus, now);
+    if (bonus.roundId && (bonusStep === 'offered' || bonusStep === 'open')) {
+      const roundId = bonus.roundId;
+      // Teams outside the round have nothing to do.
+      const outside = Object.keys(teams ?? {}).filter((id) => !bonus.teamIds.includes(id));
+      if (bonusStep === 'offered') {
+        const ready = (await this.db.get<Record<string, number>>(bonusReadyPath(e, roundId))) ?? {};
+        const answered = new Set([...outside, ...Object.keys(ready)]);
+        views.push({ kind: 'bonus', roundKey: 'bonus-ready:' + roundId, questionId: null, answered });
+      } else {
+        const all = (await this.db.get<Record<string, TeamBonusAnswers>>(bonusAnswersPath(e, roundId))) ?? {};
+        for (let n = 0; n < Math.min(bonus.questions.length, BONUS_QUESTIONS_PLAYED); n++) {
+          const answered = new Set([...outside, ...Object.keys(all).filter((id) => readBonusAnswers(all[id]).has(n))]);
+          views.push({
+            kind: 'bonus',
+            roundKey: 'bonus:' + roundId + ':' + n,
+            questionId: String(n),
+            answered,
+            extraDelayMs: n * BONUS_QUESTION_EVERY_MS,
+          });
+        }
+      }
     }
     return views;
   }
@@ -273,7 +321,7 @@ export class PlayAlong {
           if (isLeaderConnected(presence, teamId, now)) continue;
           let dueAt = this.scheduled.get(key);
           if (dueAt === undefined) {
-            dueAt = now + this.minDelay + this.random() * Math.max(0, this.maxDelay - this.minDelay);
+            dueAt = now + (view.extraDelayMs ?? 0) + this.minDelay + this.random() * Math.max(0, this.maxDelay - this.minDelay);
             this.scheduled.set(key, dueAt);
           }
           if (now >= dueAt) due.push({ key, view, teamId });
@@ -320,6 +368,18 @@ export class PlayAlong {
         const verses = readVerses(await this.db.get<unknown>(verseContentPath(e)));
         const packet = await this.db.get<number>(eventPath('teams/' + teamId + '/packetNumber', e));
         await submitVerse(this.db, teamId, makeVerseAnswer(verseForPacket(packet, verses), this.random), e);
+      } else if (view.kind === 'bonus') {
+        const state = readBonusState(await this.db.get<unknown>(bonusGamePath(e)));
+        if (!state.roundId) return;
+        if (view.questionId === null) {
+          await sendBonusReady(this.db, e, state.roundId, teamId);
+          return;
+        }
+        const n = Number(view.questionId);
+        const right = readBonusRound(await this.db.get<unknown>(bonusRoundPath(e, state.roundId)))?.key[n];
+        const choice = right && this.random() < BONUS_RIGHT_SHARE ? right : pick(BONUS_CHOICES, this.random);
+        const round = { roundId: state.roundId, endsAt: state.endsAt ?? 0 };
+        await sendBonusAnswer(this.db, e, round, teamId, n, { choice, at: this.db.now() });
       }
     } catch {
       // Leave it to the host or a real leader; never loop on a failing write.
@@ -351,7 +411,7 @@ type ScoreLog = Record<string, ScoreEntry> | null | undefined;
 /** Live lines for each game: how many pretend teams answered, and how long scoring took. */
 export async function readGameLines(db: Db, eventId: string): Promise<GameStatusLine[]> {
   const e = eventId;
-  const [teams, guests, log, emojiRaw, feudRaw, verseStatus, verseSubs] = await Promise.all([
+  const [teams, guests, log, emojiRaw, feudRaw, verseStatus, verseSubs, bonusRaw] = await Promise.all([
     db.get<TeamMap>(eventPath('teams', e)),
     db.get<GuestMap>(eventPath('guests', e)),
     db.get<ScoreLog>(eventPath('scoreLog', e)),
@@ -359,6 +419,7 @@ export async function readGameLines(db: Db, eventId: string): Promise<GameStatus
     db.get<Partial<FeudGameState>>(feudGamePath(e)),
     db.get<unknown>(verseStatusPath(e)),
     db.get<unknown>(verseSubmissionsPath(e)),
+    db.get<unknown>(bonusGamePath(e)),
   ]);
   const pretend = findPretendTeamIds(teams, guests);
   const total = pretend.length;
@@ -418,6 +479,21 @@ export async function readGameLines(db: Db, eventId: string): Promise<GameStatus
       total,
       phase: versePhase,
       scoringText: versePhase === 'locked' ? 'Scored when Game 1 started' : null,
+    });
+  }
+
+  const bonus = readBonusState(bonusRaw);
+  if (bonus.roundId && bonus.status !== 'skipped') {
+    const playing = pretend.filter((t) => bonus.teamIds.includes(t));
+    const path = bonus.status === 'offered' ? bonusReadyPath(e, bonus.roundId) : bonusAnswersPath(e, bonus.roundId);
+    const sent = (await db.get<Record<string, unknown>>(path)) ?? {};
+    lines.push({
+      kind: 'bonus',
+      label: GAME_LABELS.bonus,
+      answered: playing.filter((t) => sent[t] != null).length,
+      total: playing.length,
+      phase: bonusPhase(bonus, db.now()),
+      scoringText: bonus.status === 'done' ? 'Result saved' : null,
     });
   }
   return lines;

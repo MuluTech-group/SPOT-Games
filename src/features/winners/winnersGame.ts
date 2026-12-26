@@ -1,5 +1,7 @@
 import type { Db } from '../../lib/db/types';
 import { eventPath } from '../../lib/db/event';
+import { readTieOrder } from '../../lib/domain/bonusRound';
+import { bonusOrderPath } from '../bonus-host/bonusData';
 import type { Guest, ScoreEntry, Settings, Team } from '../../lib/domain/types';
 import {
   buildResults,
@@ -21,13 +23,14 @@ export interface ActionResult {
 }
 
 export async function readLiveResults(db: Db, eventId: string) {
-  const [teams, guests, log, settings] = await Promise.all([
+  const [teams, guests, log, settings, order] = await Promise.all([
     db.get<Record<string, Team>>(eventPath('teams', eventId)),
     db.get<Record<string, Guest>>(eventPath('guests', eventId)),
     db.get<Record<string, ScoreEntry>>(eventPath('scoreLog', eventId)),
     db.get<Settings>(eventPath('settings', eventId)),
+    db.get<unknown>(bonusOrderPath(eventId)),
   ]);
-  return buildResults(teams, guests, log, settings?.teamColors);
+  return buildResults(teams, guests, log, settings?.teamColors, readTieOrder(order));
 }
 
 async function readFrozen(db: Db, eventId: string): Promise<FrozenResults | null> {
