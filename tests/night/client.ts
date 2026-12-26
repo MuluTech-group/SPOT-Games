@@ -13,6 +13,9 @@ import * as feud from '../../src/features/family-feud-host/feudGame';
 import { feudSubmissionPath } from '../../src/features/family-feud-host/feudData';
 import * as verse from '../../src/features/verse-panel/verseData';
 import * as winners from '../../src/features/winners/winnersGame';
+import { sendBonusAnswer, sendBonusReady, startBonusRound } from '../../src/features/bonus-host/bonusGame';
+import { startBonusRunner } from '../../src/features/bonus-host/bonusRunner';
+import type { BonusChoice } from '../../src/lib/domain/bonusRound';
 import { writePresence } from '../../src/features/team-page/leaderPresence';
 
 export interface ClientOptions {
@@ -25,6 +28,19 @@ let eventId = 'nye-2026';
 
 type Args = Record<string, unknown>;
 const s = (a: Args, k: string) => String(a[k]);
+
+let offlineTap: Promise<string> = Promise.resolve('none');
+
+/** One tap now on the phone of a team in the bonus round. */
+async function bonusTap(a: Args): Promise<string> {
+  const round = { roundId: s(a, 'roundId'), endsAt: Number(a.endsAt) };
+  const answer = { choice: s(a, 'choice') as BonusChoice, at: db.now() };
+  try {
+    return await sendBonusAnswer(db, eventId, round, s(a, 'teamId'), Number(a.question), answer);
+  } catch (e) {
+    return 'refused: ' + (e as Error).message;
+  }
+}
 
 const handlers: Record<string, (a: Args) => Promise<unknown>> = {
   async init(a) {
@@ -157,6 +173,30 @@ const handlers: Record<string, (a: Args) => Promise<unknown>> = {
   },
   async verseOverrule(a) {
     return verse.overruleVerse(db, s(a, 'teamId'), a.correct === true, eventId);
+  },
+  // Bonus round
+  /** What every host page and the big screen do while they are open. */
+  async bonusRunner() {
+    startBonusRunner(db, eventId);
+    return true;
+  },
+  async bonusReady(a) {
+    await sendBonusReady(db, eventId, s(a, 'roundId'), s(a, 'teamId'));
+    return true;
+  },
+  async bonusStart() {
+    return startBonusRound(db, eventId);
+  },
+  async bonusAnswer(a) {
+    return bonusTap(a);
+  },
+  /** A tap without a connection: it arrives later. This device handles one command at a time, so it must not wait here. */
+  async bonusTapOffline(a) {
+    offlineTap = bonusTap(a);
+    return true;
+  },
+  async bonusOfflineResult() {
+    return offlineTap;
   },
   // Winners
   async winnersPrepare() {

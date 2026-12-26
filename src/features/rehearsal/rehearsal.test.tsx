@@ -29,6 +29,7 @@ import HostPage from '../host';
 import RehearsalPage from './index';
 import { isRehearsalAllowed } from './rehearsalGuard';
 import { addPretendTeams, findPretendTeamIds, PRETEND_NAME_PREFIX } from './pretendTeams';
+import { fakeBonusQuestions } from '../bonus-host/bonusTestKit';
 import { PlayAlong, makeFeudBoxes } from './playAlong';
 
 // addGuest/setLeader write under the configured event id, so tests use it.
@@ -300,4 +301,41 @@ describe('feud boxes', () => {
     expect(boxes.some((b) => b.startsWith('Test wrong') || b === 'Test nonsense' || b === 'Fake kiwi')).toBe(true);
     expect(boxes.some((b) => b && !answers.includes(b) && b.toLowerCase().includes('fake') && b !== 'Fake kiwi')).toBe(true);
   });
+});
+
+describe('bonus round', () => {
+  it('tied pretend teams get ready and answer several questions; other teams do nothing', async () => {
+    await addPretendTeams(db, EVENT, 3, { env: DEV });
+    const [first, second, third] = await pretendIds();
+    await db.set(base + '/content/bonus/questions', fakeBonusQuestions());
+    await db.set(base + '/games/bonus', { status: 'offered', roundId: 'r0', teamIds: { [first]: true, [second]: true } });
+    const player = new PlayAlong(db, EVENT, { env: DEV, minDelayMs: 0, maxDelayMs: 20, tickMs: 20 });
+    player.start();
+    try {
+      await waitFor(async () => {
+        expect(Object.keys((await db.get(base + '/submissions/bonusReady/r0')) ?? {}).sort()).toEqual([first, second].sort());
+      });
+      const now = Date.now();
+      await db.set(base + '/content/bonus/rounds/r1', { key: fakeBonusQuestions().map((q) => q.answer), points: { right: 3, wrong: 1 } });
+      await db.set(base + '/games/bonus', {
+        status: 'running',
+        roundId: 'r1',
+        teamIds: { [first]: true, [second]: true },
+        opensAt: now,
+        endsAt: now + 60000,
+        questions: fakeBonusQuestions().map(({ question, choices }) => ({ question, choices })),
+      });
+      await waitFor(
+        async () => {
+          const answers = (await db.get<Record<string, object>>(base + '/submissions/bonus/r1')) ?? {};
+          expect(Object.keys(answers[first] ?? {}).length).toBeGreaterThanOrEqual(2);
+          expect(Object.keys(answers[second] ?? {}).length).toBeGreaterThanOrEqual(2);
+          expect(answers[third]).toBeUndefined();
+        },
+        { timeout: 6000 },
+      );
+    } finally {
+      player.stop();
+    }
+  }, 10_000);
 });

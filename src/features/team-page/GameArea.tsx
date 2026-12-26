@@ -27,6 +27,10 @@ export interface GamePanelEntry {
   WhenClosed?: ComponentType<GamePanelProps>;
   /** The steps shown when the leader taps "How to Play". */
   howToPlay: HowToPlaySteps;
+  /** When the panel shows, from the game's stored status. Defaults to isGameOpen. */
+  isOpen?: (status: unknown) => boolean;
+  /** True when the panel shows the steps itself, where they fit. */
+  ownHowToPlay?: boolean;
 }
 
 export interface GameAreaProps {
@@ -52,13 +56,13 @@ function GameSlot({ entry, team, eventId, db, online, onOpenChange }: {
 
   useEffect(() => {
     const unsubscribe = db.subscribe<unknown>(gameStatusPath(eventId, entry.id), (status) =>
-      setOpen(isGameOpen(status)),
+      setOpen((entry.isOpen ?? isGameOpen)(status)),
     );
     return () => {
       unsubscribe();
       onOpenChange(entry.id, false);
     };
-  }, [db, eventId, entry.id, onOpenChange]);
+  }, [db, eventId, entry, onOpenChange]);
 
   useEffect(() => {
     onOpenChange(entry.id, open);
@@ -78,7 +82,7 @@ function GameSlot({ entry, team, eventId, db, online, onOpenChange }: {
           {GAME_PANEL_OFFLINE_MESSAGE}
         </p>
       ) : null}
-      <HowToPlay title={entry.howToPlay.title} steps={entry.howToPlay.steps} />
+      {entry.ownHowToPlay ? null : <HowToPlay title={entry.howToPlay.title} steps={entry.howToPlay.steps} />}
       <ErrorBoundary>
         <Panel team={team} eventId={eventId} />
       </ErrorBoundary>

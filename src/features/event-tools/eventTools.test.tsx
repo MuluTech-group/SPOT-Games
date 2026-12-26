@@ -77,6 +77,22 @@ describe('start fresh', () => {
     expect(await db.get(base + '/submissions')).toBeNull();
   });
 
+  it('archives the rounds of the bonus round, clears them, and keeps its questions', async () => {
+    const rounds = { r1: { key: ['A', 'B'], points: { right: 3, wrong: 1 } } };
+    const questions = [{ id: 'fake', question: 'Made up?', choices: { A: '1', B: '2', C: '3', D: '4' }, answer: 'A' }];
+    await db.set(base + '/content/bonus', { questions, rounds });
+    await db.set(base + '/games/bonus', { status: 'done', roundId: 'r1' });
+    await db.set(base + '/submissions/bonus/r1/team-01/0', { choice: 'A', at: 1 });
+    const r = await startFresh(db, EVENT, 9500);
+    const archive = 'events/' + r.archiveEventId;
+    expect(await db.get(base + '/content/bonus')).toEqual({ questions });
+    expect(await db.get(base + '/games/bonus')).toBeNull();
+    expect(await db.get(base + '/submissions/bonus')).toBeNull();
+    expect(await db.get(archive + '/content/bonus/rounds')).toEqual(rounds);
+    expect(await db.get(archive + '/games/bonus/roundId')).toBe('r1');
+    expect(await db.get(archive + '/submissions/bonus')).not.toBeNull();
+  });
+
   it('a failed write leaves the data unchanged', async () => {
     const before = await db.get(base);
     const failing: Db = {

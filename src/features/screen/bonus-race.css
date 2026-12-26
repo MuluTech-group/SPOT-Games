@@ -1,0 +1,191 @@
+/* Live race of the bonus round on /screen (#211). Design tokens only, plus the team colors. */
+.bonus-race {
+  --slide: transform 0.3s ease-out;
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 2.5vh;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 3vh 4vw;
+}
+
+.bonus-race-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2vw;
+  min-height: 18vh;
+}
+
+.bonus-race-head h1 {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  margin: 0;
+  font-size: 7vh;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.bonus-race-head h1 .icon {
+  width: 0.9em;
+  height: 0.9em;
+  color: var(--gold);
+}
+
+.bonus-race-head p {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 3.2vh;
+  font-weight: 600;
+}
+
+.bonus-race-head .bonus-race-timer {
+  min-width: 2ch;
+  padding: 0 0.2em;
+  border-radius: var(--radius-panel);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 17vh;
+  font-weight: 800;
+  line-height: 1.05;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.bonus-race-head .bonus-race-timer[data-last='true'] {
+  background: var(--red-bg);
+  color: var(--timer);
+}
+
+/* Every row stays in its place in the page and slides by its position, so quick changes end right. */
+.bonus-race-rows {
+  --gap: 1vh;
+  --height: min(12vh, calc((100cqh - (var(--rows) - 1) * var(--gap)) / var(--rows)));
+  position: relative;
+  container-type: size;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bonus-race-row {
+  --height: min(12vh, calc((100cqh - (var(--rows) - 1) * var(--gap)) / var(--rows)));
+  --space: 2vw;
+  --width: calc((100cqw - (var(--columns) - 1) * var(--space)) / var(--columns));
+  position: absolute;
+  top: 0;
+  left: 0;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 1.2vw;
+  box-sizing: border-box;
+  width: var(--width);
+  height: var(--height);
+  padding: 0 1.5vw;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: min(var(--radius-card), 2vh);
+  background: var(--surface);
+  color: var(--text);
+  font-size: calc(var(--height) * var(--text-size, 0.5));
+  font-weight: 700;
+  transform: translate(
+    calc(var(--column) * (var(--width) + var(--space))),
+    calc(var(--row) * (var(--height) + var(--gap)))
+  );
+  transition: var(--slide);
+}
+
+.bonus-race[data-reduced-motion='true'] .bonus-race-row,
+.bonus-race[data-reduced-motion='true'] .bonus-race-bar {
+  transition: none;
+}
+
+/* Room for the notes beside a long name before the start and at the end. */
+.bonus-race[data-phase='offered'],
+.bonus-race[data-phase='done'] {
+  --text-size: 0.4;
+}
+
+/* Many teams: the rows are low, so the text takes more of them. */
+.bonus-race[data-many='true'] {
+  --text-size: 0.62;
+}
+
+/* The bar is a strip under the name, so text never sits on a team color. */
+.bonus-race-bar {
+  position: absolute;
+  z-index: -1;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 14%;
+  background: var(--team);
+  box-shadow: inset 0 0 0 1px var(--chip-ring);
+  transform: scaleX(var(--bar));
+  transform-origin: left;
+  transition: var(--slide);
+}
+
+.bonus-race-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bonus-race-note {
+  flex: none;
+  color: var(--text-soft);
+  font-size: 0.6em;
+  font-weight: 600;
+}
+
+.bonus-race-score {
+  flex: none;
+  min-width: 2.2ch;
+  font-size: 1.25em;
+  font-weight: 800;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.bonus-race-change {
+  flex: none;
+  padding: 0 0.4em;
+  border-radius: 999px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.bonus-race-row.is-up {
+  background: var(--green-bg);
+}
+
+.is-up .bonus-race-change {
+  background: var(--green-fg);
+  color: var(--green-bg);
+}
+
+.bonus-race-row.is-down {
+  background: var(--red-bg);
+}
+
+.is-down .bonus-race-change {
+  background: var(--red-fg);
+  color: var(--red-bg);
+}
+
+.bonus-race-quiet {
+  position: absolute;
+  bottom: 0.5vh;
+  left: 50%;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 2vh;
+  transform: translateX(-50%);
+}

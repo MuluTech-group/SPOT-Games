@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
 import { Icon } from '../../components/Icon';
 import TeamLabel from '../../components/TeamLabel';
 import { useNicknames } from '../../components/useNicknames';
 import { formatTeamLabel } from '../../lib/domain/nickname';
+import { bonusGamePath, bonusOrderPath, readBonusState } from '../bonus-host/bonusData';
+import { openBonusRound } from '../bonus-host/bonusGame';
+import { useBonusRunner } from '../bonus-host/bonusRunner';
 import { NightPlanBackLink } from '../host/NightPlanBackLink';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
+import { isTieOrderStale, openTies, readTieOrder } from '../../lib/domain/bonusRound';
 import type { Guest, ScoreEntry, Settings, Team } from '../../lib/domain/types';
 import {
   buildResults,
@@ -33,6 +37,9 @@ interface PageProps {
   eventId?: string;
 }
 
+/** Beside a team whose place was decided by the bonus round (#212). */
+const TIE_BREAK_NOTE = 'tie breaker';
+
 const CONFETTI_COLORS = [
   'var(--gold)',
   'var(--choice-a)',
@@ -52,7 +59,8 @@ function useLiveResults(db: Db, eventId: string): WinnerTeam[] {
   const guests = useValue<Record<string, Guest>>(db, eventPath('guests', eventId));
   const log = useValue<Record<string, ScoreEntry>>(db, eventPath('scoreLog', eventId));
   const settings = useValue<Settings>(db, eventPath('settings', eventId));
-  return buildResults(teams, guests, log, settings?.teamColors);
+  const order = useValue<unknown>(db, bonusOrderPath(eventId));
+  return buildResults(teams, guests, log, settings?.teamColors, readTieOrder(order));
 }
 
 function WinnersTable({
@@ -112,6 +120,7 @@ function WinnersTable({
                   />
                   <span className="winners-table-name-text">
                     <TeamLabel team={t} nickname={nicknames.of(t.teamId)} on={nicknames.on} />
+                    {t.tieBreak ? <small className="winners-tie-break"> {TIE_BREAK_NOTE}</small> : null}
                   </span>
                 </span>
               </td>
@@ -143,6 +152,26 @@ export function WinnersHost({ db = appDb, eventId = EVENT_ID }: PageProps) {
   const started = step !== 'idle' && frozen !== null;
   const changed = started && resultsChanged(frozen, live);
   const preview = (started && frozen ? frozen.teams : live).filter((t) => t.rank <= 3);
+
+  useBonusRunner(db, eventId);
+  const navigate = useNavigate();
+  const [asking, setAsking] = useState(false);
+  const bonus = readBonusState(useValue<unknown>(db, bonusGamePath(eventId)));
+  const totals = live.map((t) => ({ teamId: t.teamId, name: t.name, total: t.points }));
+  // A skip is a decision to share the place, so only an open tie is asked about.
+  const tieOpen =
+    (bonus.status === 'offered' || bonus.status === 'done') && !bonus.practice && openTies(totals, bonus.order).length > 0;
+  const bonusRunning = bonus.status === 'running' && !bonus.practice;
+
+  const doPrepare = () => {
+    setAsking(false);
+    run(prepare(db, eventId));
+  };
+  const onPrepare = () => {
+    if (bonusRunning) setMessage('The bonus round is running. Wait for its result.');
+    else if (tieOpen) setAsking(true);
+    else doPrepare();
+  };
 
   const run = (p: Promise<{ message: string }>) => {
     p.then((r) => setMessage(r.message)).catch(() => setMessage('Could not save. Check the connection and try again.'));
@@ -201,8 +230,33 @@ export function WinnersHost({ db = appDb, eventId = EVENT_ID }: PageProps) {
           <p className="winners-changed-text">
             Scores changed after Prepare. The ceremony still uses the frozen results.
           </p>
-          <button type="button" className="btn" onClick={() => run(prepare(db, eventId))}>
+          <button type="button" className="btn" onClick={onPrepare}>
             Prepare again
+          </button>
+        </div>
+      ) : null}
+
+      {isTieOrderStale(totals, bonus.order) ? (
+        <p role="status" className="winners-changed" data-testid="winners-bonus-stale">
+          A score changed after the bonus round. Its order no longer counts for teams that are not tied any more.
+        </p>
+      ) : null}
+
+      {asking ? (
+        <div role="alert" className="winners-changed" data-testid="winners-tie-question">
+          <p className="winners-changed-text">Teams are tied. Play the bonus round?</p>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              if (bonus.status === 'offered') void openBonusRound(db, eventId).catch(() => undefined);
+              navigate('/host/bonus');
+            }}
+          >
+            Go to the bonus round
+          </button>
+          <button type="button" className="btn" onClick={doPrepare}>
+            Share the place
           </button>
         </div>
       ) : null}
@@ -210,7 +264,7 @@ export function WinnersHost({ db = appDb, eventId = EVENT_ID }: PageProps) {
       <section className="winners-card winners-controls-card" aria-label="Ceremony controls">
         <div className="winners-buttons">
           {!started ? (
-            <button type="button" className="btn btn-primary winners-main" onClick={() => run(prepare(db, eventId))}>
+            <button type="button" className="btn btn-primary winners-main" onClick={onPrepare}>
               Prepare
             </button>
           ) : (
@@ -293,7 +347,10 @@ function PlaceBlock({
                 <TeamLabel team={t} nickname={nicknames.of(t.teamId)} on={nicknames.on} />
               </span>
             </p>
-            <p className="winners-team-points">{t.points} points</p>
+            <p className="winners-team-points">
+              {t.points} points
+              {t.tieBreak ? <small className="winners-tie-break"> · {TIE_BREAK_NOTE}</small> : null}
+            </p>
             {t.members.length ? (
               <p className="winners-team-members" title={t.members.join(', ')}>
                 {t.members.join(', ')}

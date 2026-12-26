@@ -1,4 +1,4 @@
-import { useState, type ComponentType, type ReactNode } from 'react';
+import { useState, type ComponentType } from 'react';
 import { Link } from 'react-router-dom';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, isDemoMode } from '../../lib/db';
@@ -51,9 +51,11 @@ import {
   readEmojiList,
   saveEmojiQuestion,
   setEmojiReady,
-  type Result,
 } from './questionsData';
+import { BonusTab } from './BonusTab';
+import { ImportExport, RowActions } from './boardPieces';
 import { FeudTab } from './FeudTab';
+import { useMessages } from './useMessages';
 import './questions.css';
 
 export interface QuestionBoardPageProps {
@@ -77,6 +79,7 @@ const QUESTION_TABS: readonly TabDef[] = [
   { id: 'emoji', label: 'Emoji', Component: EmojiTab },
   { id: 'verse', label: VERSE_GAME_NAME, Component: VerseTab },
   { id: 'feud', label: 'Family Feud', Component: FeudTab },
+  { id: 'bonus', label: 'Bonus round', Component: BonusTab },
 ];
 
 /** Question board (/host/questions), behind the staff PIN. */
@@ -117,192 +120,6 @@ function QuestionBoard({ db, eventId }: TabProps) {
       <div role="tabpanel" id={'qb-panel-' + tab.id} aria-labelledby={'qb-tab-' + tab.id} className="qb-panel">
         <Active db={db} eventId={eventId} />
       </div>
-    </section>
-  );
-}
-
-
-// ---------------------------------------------------------------------------
-// Shared pieces
-// ---------------------------------------------------------------------------
-
-function useMessages() {
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  async function run(action: () => Promise<Result>): Promise<boolean> {
-    setMessage(null);
-    setError(null);
-    try {
-      const r = await action();
-      if (r.ok) setMessage(r.message);
-      else setError(r.error);
-      return r.ok;
-    } catch {
-      setError('Could not save. Check the connection and try again.');
-      return false;
-    }
-  }
-  const view = (
-    <>
-      {error ? (
-        <p role="alert" className="qb-error">
-          {error}
-        </p>
-      ) : null}
-      {message ? (
-        <p role="status" className="qb-status">
-          {message}
-        </p>
-      ) : null}
-    </>
-  );
-  return { run, view, setError, setMessage };
-}
-
-interface RowActionsProps {
-  label: string;
-  index: number;
-  count: number;
-  ready: boolean;
-  live: boolean;
-  onEdit: () => void;
-  onDuplicate: () => void;
-  onDelete: () => void;
-  onMove: (delta: number) => void;
-  onReady: (ready: boolean) => void;
-}
-
-function RowActions({ label, index, count, ready, live, onEdit, onDuplicate, onDelete, onMove, onReady }: RowActionsProps) {
-  const [confirming, setConfirming] = useState(false);
-  return (
-    <div className="qb-row-actions">
-      <label className="qb-ready">
-        <input
-          type="checkbox"
-          role="switch"
-          checked={ready}
-          disabled={live}
-          aria-label={'Ready: ' + label}
-          onChange={(e) => onReady(e.target.checked)}
-        />
-        Ready
-      </label>
-      <button type="button" className="btn" aria-label={'Move up: ' + label} disabled={index === 0} onClick={() => onMove(-1)}>
-        ↑ Up
-      </button>
-      <button
-        type="button"
-        className="btn"
-        aria-label={'Move down: ' + label}
-        disabled={index === count - 1}
-        onClick={() => onMove(1)}
-      >
-        ↓ Down
-      </button>
-      <button type="button" className="btn" aria-label={'Edit: ' + label} disabled={live} onClick={onEdit}>
-        Edit
-      </button>
-      <button type="button" className="btn" aria-label={'Duplicate: ' + label} onClick={onDuplicate}>
-        Duplicate
-      </button>
-      {confirming ? (
-        <span className="qb-confirm" role="group" aria-label={'Confirm delete: ' + label}>
-          <button
-            type="button"
-            className="btn qb-danger"
-            disabled={live}
-            onClick={() => {
-              setConfirming(false);
-              onDelete();
-            }}
-          >
-            Confirm delete
-          </button>
-          <button type="button" className="btn" onClick={() => setConfirming(false)}>
-            Cancel
-          </button>
-        </span>
-      ) : (
-        <button type="button" className="btn qb-danger" aria-label={'Delete: ' + label} disabled={live} onClick={() => setConfirming(true)}>
-          Delete
-        </button>
-      )}
-    </div>
-  );
-}
-
-function ImportExport({
-  name,
-  text,
-  exported,
-  errors,
-  onText,
-  onCheck,
-  onImport,
-  canImport,
-  preview,
-}: {
-  name: string;
-  text: string;
-  exported: string;
-  errors: string[];
-  onText: (t: string) => void;
-  onCheck: () => void;
-  onImport: () => void;
-  canImport: boolean;
-  preview: ReactNode;
-}) {
-  const [showExport, setShowExport] = useState(false);
-  const [copied, setCopied] = useState(false);
-  return (
-    <section className="qb-card" aria-labelledby={'qb-io-' + name}>
-      <h3 id={'qb-io-' + name}>Import and export</h3>
-      <label htmlFor={'qb-import-' + name}>Paste JSON to import (replaces the list)</label>
-      <textarea
-        id={'qb-import-' + name}
-        rows={6}
-        value={text}
-        onChange={(e) => onText(e.target.value)}
-        spellCheck={false}
-      />
-      <div className="qb-buttons">
-        <button type="button" className="btn" disabled={!text.trim()} onClick={onCheck}>
-          Check
-        </button>
-        <button type="button" className="btn btn-primary" disabled={!canImport} onClick={onImport}>
-          Import
-        </button>
-        <button type="button" className="btn" onClick={() => setShowExport((v) => !v)}>
-          {showExport ? 'Hide export' : 'Export'}
-        </button>
-      </div>
-      {errors.length > 0 ? (
-        <ul role="alert" className="qb-error">
-          {errors.map((e) => (
-            <li key={e}>{e}</li>
-          ))}
-        </ul>
-      ) : null}
-      {preview}
-      {showExport ? (
-        <div className="qb-export">
-          <label htmlFor={'qb-export-' + name}>Exported JSON</label>
-          <textarea id={'qb-export-' + name} rows={6} readOnly value={exported} spellCheck={false} />
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              navigator.clipboard?.writeText(exported).then(
-                () => setCopied(true),
-                () => setCopied(false),
-              );
-            }}
-          >
-            Copy
-          </button>
-          {copied ? <span role="status">Copied.</span> : null}
-        </div>
-      ) : null}
     </section>
   );
 }

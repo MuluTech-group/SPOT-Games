@@ -1,9 +1,9 @@
 import {
   computeColumnTotals,
-  rank,
   type RankedTeam,
   type ScoreEntries,
 } from '../../lib/domain/score';
+import { rankWithTieOrder, readTieOrder } from '../../lib/domain/bonusRound';
 import type { Team, TeamColor } from '../../lib/domain/types';
 
 /** Default number of teams shown on the board. */
@@ -64,13 +64,15 @@ export type TeamMap = Record<string, Team> | null | undefined;
 /**
  * Ranks all teams by total score (teams without entries count as 0) and fills
  * each game's column from the same score log entries so the columns always add up to total.
- * Ties share a rank and tied teams are ordered by team name (rank()).
+ * Ties share a rank, unless the bonus round decided them, and tied teams are ordered by team number.
  */
 export function buildBoardRows(
   teams: TeamMap,
   scoreLog: ScoreEntries,
   colors: readonly TeamColor[] | null | undefined,
   scoring?: { categories?: unknown } | null,
+  /** games/bonus/order: the order of tied teams from the bonus round (#212). */
+  tieOrder?: unknown,
 ): BoardRow[] {
   const byTeam = computeColumnTotals(scoreLog, scoring);
   const list = Object.entries(teams ?? {})
@@ -82,7 +84,7 @@ export function buildBoardRows(
       teamNumber: team.teamNumber,
       createdAt: team.createdAt,
     }));
-  return rank(list).map((row) => {
+  return rankWithTieOrder(list, readTieOrder(tieOrder)).map((row) => {
     const colorId = teams?.[row.teamId]?.color ?? '';
     const color = colors?.find((c) => c.id === colorId) ?? null;
     const cols = byTeam[row.teamId];

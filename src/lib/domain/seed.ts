@@ -72,6 +72,7 @@ export function defaultSettings(): Settings {
         { id: 'emoji', name: 'Emoji puzzle', seconds: 30 },
         { id: 'emoji-extreme', name: 'Emoji puzzle extreme', seconds: 60 },
         { id: 'family-feud', name: 'Family Feud', seconds: 90 },
+        { id: 'bonus', name: 'Bonus round', seconds: 60 },
       ],
     },
   };

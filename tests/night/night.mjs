@@ -8,7 +8,8 @@
  *   30 teams created by two check-in devices at the same time, packets drawn at random,
  *   early arrival by the order teams fill up, with two teams that never fill up,
  *   Unscramble the verse with correct, wrong, edited and missing answers, the practice question,
- *   15 emoji questions (one extreme), 10 Family Feud questions with Comeback on, then the winners.
+ *   15 emoji questions (one extreme), 10 Family Feud questions with Comeback on, then a tie of 2 teams
+ *   for place 1 and of 3 teams for place 3, the bonus round that breaks both, and the winners.
  * Trouble included: leaders disconnect in the middle of a question and come back, 2 host devices
  * press the same button at the same moment, and leaders send an answer after the end.
  * The expected points of every team, column by column, are worked out in this file from the
@@ -305,6 +306,7 @@ function fakeSettings() {
         { id: 'emoji', name: 'Emoji puzzle', seconds: 30 },
         { id: 'emoji-extreme', name: 'Emoji puzzle extreme', seconds: 60 },
         { id: 'family-feud', name: 'Family Feud', seconds: 90 },
+        { id: 'bonus', name: 'Bonus round', seconds: BONUS_SECONDS },
       ],
     },
     feudRankPoints: [...RANK_POINTS],
@@ -338,6 +340,15 @@ const FEUD = [10, 8, 6, 4, 9, 7, 5, 10, 8, 6].map((n, qi) => ({
   offBoard: [],
 }));
 const COMEBACK_LAST = 3;
+
+// 20 fake bonus questions. The round is shorter than the real 60 seconds, to keep this run short.
+const BONUS_SECONDS = 12;
+const BONUS = Array.from({ length: 20 }, (_, i) => ({
+  id: 'night-bonus-' + (i + 1),
+  question: 'Fake bonus question ' + (i + 1),
+  choices: { A: 'Fake A', B: 'Fake B', C: 'Fake C', D: 'Fake D' },
+  answer: CHOICES[i % 4],
+}));
 
 // 10 fake verses. The packets go around the list, so packet 11 has verse 1 again.
 const VERSES = Array.from({ length: 10 }, (_, i) => ({
@@ -979,6 +990,100 @@ async function runNight(ports) {
 
     notes.push('30-team reveal latencies (ms): ' + revealLatencies.map((x) => x.game + ':' + x.qid + '=' + x.ms + 'ms').join(', '));
 
+    // ---- bonus round: 2 teams tied for place 1 and 3 teams tied for place 3
+    const tBonus = Date.now();
+    await admin.call('set', { path: ev('content/bonus/questions'), value: BONUS });
+    // Both hosts score the round at the same time, as two open host pages do.
+    for (const h of hosts) await h.call('bonusRunner');
+    const byTotal = [...teamIds].sort((a, b) => expected[b].total - expected[a].total);
+    const tiedFirst = byTotal.slice(0, 2);
+    const tiedThird = byTotal.slice(2, 5);
+    const topTotal = expected[byTotal[0]].total;
+    for (const [ids, total] of [
+      [tiedFirst, topTotal + 10],
+      [tiedThird, topTotal + 5],
+    ]) {
+      for (const id of ids) {
+        const points = total - expected[id].total;
+        const value = { teamId: id, points, categoryId: 'manual', activityId: 'manual', reason: 'Night test tie', at: await admin.call('now'), byRole: 'scorer', undone: false, undoOf: null };
+        await admin.call('set', { path: ev('scoreLog/night-tie-' + id), value });
+        add(id, 'other', points);
+      }
+    }
+    const tied = [...tiedFirst, ...tiedThird];
+    const bonusGame = async () => (await adminGet(ports.dbPort, ev('games/bonus'))) ?? {};
+    async function waitForBonus(what, done, ms) {
+      const until = Date.now() + ms;
+      for (;;) {
+        const game = await bonusGame();
+        if (done(game)) return game;
+        if (Date.now() > until) throw new Error('Bonus round: ' + what + ' did not happen: ' + JSON.stringify({ ...game, questions: undefined }));
+        await sleep(100);
+      }
+    }
+    const sameIds = (game) => Object.keys(game.teamIds ?? {}).sort().join() === [...tied].sort().join();
+    const offered = await waitForBonus('calling the tied teams', (g) => g.status === 'offered' && sameIds(g), 5000);
+    const leaderOf = (id) => leaders[teamIds.indexOf(id)];
+    for (const id of tied) {
+      await leaderOf(id).call('watch', { path: ev('games/bonus') });
+      await leaderOf(id).call('bonusReady', { roundId: offered.roundId, teamId: id });
+    }
+    const logBeforeBonus = JSON.stringify(await adminGet(ports.dbPort, ev('scoreLog')));
+
+    const starts = await Promise.all(hosts.map((h) => h.call('bonusStart')));
+    if (starts.filter((x) => x.ok).length !== 1) failures.push('Two hosts started the bonus round ' + starts.filter((x) => x.ok).length + ' times.');
+    const { roundId, opensAt, endsAt } = await bonusGame();
+    const answerOf = (n, right) => (right ? BONUS[n].answer : CHOICES[(CHOICES.indexOf(BONUS[n].answer) + 1) % 4]);
+    const tap = (id, n, right, cmd = 'bonusAnswer') => leaderOf(id).call(cmd, { roundId, endsAt, teamId: id, question: n, choice: answerOf(n, right) });
+    if (!String(await tap(tied[0], 0, true)).startsWith('refused')) failures.push('A phone could answer a bonus question before the round opened.');
+    for (const path of ['content/bonus', 'content/bonus/rounds/' + roundId, 'submissions/bonus/' + roundId]) {
+      if (await leaders[0].call('get', { path: ev(path) }).then(() => true, () => false)) failures.push('A phone could read ' + path + '.');
+    }
+    const serverNow = () => admin.call('now');
+    await sleep(Math.max(0, opensAt - (await serverNow())) + 150);
+
+    // 1 is a right answer, 0 a wrong one. Place 1: 4 against 9, and both send answers late. Place 3:
+    // two teams with 6 points, where the earlier last right answer wins, and one team below 0.
+    const plan = { [tied[0]]: [1, 1, 0], [tied[1]]: [1, 1], [tied[2]]: [0, 0], [tied[3]]: [1, 1], [tied[4]]: [1] };
+    await Promise.all(
+      tied.map(async (id) => {
+        for (const [n, right] of plan[id].entries()) await tap(id, n, right === 1);
+      }),
+    );
+    if ((await tap(tied[0], 0, false)) !== 'exists') failures.push('A second answer to a bonus question was not refused.');
+    const outsider = byTotal[5];
+    if (!String(await tap(outsider, 0, true)).startsWith('refused')) failures.push('A team outside the bonus round could answer.');
+    await sleep(1200);
+    const liveScores = (await bonusGame()).scores?.teams ?? {};
+    if (liveScores[tied[0]]?.score !== 5 || liveScores[tied[2]]?.score !== -2) failures.push('The live scores of the bonus round are wrong: ' + JSON.stringify(liveScores));
+
+    // Three phones lose the connection, tap in time, and come back after 0:00.
+    const lateTeams = [tied[0], tied[1], tied[4]];
+    for (const id of lateTeams) await leaderOf(id).call('goOffline');
+    await sleep(Math.max(0, endsAt - 2000 - (await serverNow())));
+    await tap(tied[0], 3, false, 'bonusTapOffline');
+    await tap(tied[1], 2, true, 'bonusTapOffline');
+    await tap(tied[4], 1, true, 'bonusTapOffline');
+    await sleep(Math.max(0, endsAt + 1000 - (await serverNow())));
+    if ((await tap(tied[3], 2, true)) !== 'late') failures.push('A bonus answer tapped after 0:00 was accepted.');
+    for (const id of lateTeams) await leaderOf(id).call('goOnline');
+    const lateResults = await Promise.all(lateTeams.map((id) => leaderOf(id).call('bonusOfflineResult')));
+    if (lateResults.some((x) => x !== 'saved')) failures.push('Bonus answers tapped in time that arrived late were not saved: ' + lateResults.join(','));
+
+    const bonusDone = await waitForBonus('the result', (g) => g.status === 'done', 12_000);
+    const wanted = { [tied[0]]: [2, 2, 4], [tied[1]]: [3, 0, 9], [tied[2]]: [0, 2, -2], [tied[3]]: [2, 0, 6], [tied[4]]: [2, 0, 6] };
+    for (const id of tied) {
+      const x = bonusDone.scores?.teams?.[id];
+      if ([x?.right ?? 0, x?.wrong ?? 0, x?.score ?? 0].join() !== wanted[id].join()) {
+        failures.push('Team ' + names[id] + ' has bonus result ' + JSON.stringify(x) + ', expected ' + wanted[id].join('/') + '.');
+      }
+    }
+    // Place inside each tie: the team that reached 6 points earlier is ahead of the one with a late last answer.
+    const bonusPlace = { [tied[1]]: 1, [tied[0]]: 2, [tied[3]]: 3, [tied[4]]: 4, [tied[2]]: 5 };
+    if (JSON.stringify(await adminGet(ports.dbPort, ev('scoreLog'))) !== logBeforeBonus) failures.push('The bonus round changed the score log.');
+    notes.push('Bonus round: 2 teams tied for place 1 and 3 for place 3, 2 hosts scoring, 3 answers sent after 0:00 counted, score log unchanged.');
+    timings.bonus = Date.now() - tBonus;
+
     // ---- winners
     const tReveal = Date.now();
     const prep = await hostA.call('winnersPrepare');
@@ -1091,6 +1196,9 @@ async function runNight(ports) {
       lastTotal = t.total;
       lastRank = t.rank;
     });
+    // The bonus round decided the 5 tied teams. Nobody else moves.
+    for (const t of live) t.rank = bonusPlace[t.id] ?? t.rank;
+    live.sort((a, b) => a.rank - b.rank || a.teamNumber - b.teamNumber || a.id.localeCompare(b.id));
     const frozenTeams = frozen && frozen.teams ? (Array.isArray(frozen.teams) ? frozen.teams.filter(Boolean) : Object.values(frozen.teams)) : [];
     if (frozenTeams.length !== live.length) failures.push('Winners list has ' + frozenTeams.length + ' teams, expected totals give ' + live.length + '.');
     live.forEach((t, i) => {
@@ -1124,6 +1232,7 @@ async function main() {
     log('Night summary (' + result.teamCount + ' teams, ' + result.guestCount + ' guests)');
     log('  check-in: ' + secs(result.timings.checkin ?? 0));
     log('  games:    ' + secs(result.timings.scoring ?? 0));
+    log('  bonus:    ' + secs(result.timings.bonus ?? 0));
     log('  winners:  ' + secs(result.timings.reveal ?? 0));
     log('  total:    ' + secs(Date.now() - started));
     for (const n of result.notes) log('  note: ' + n);
@@ -1133,7 +1242,7 @@ async function main() {
       for (const f of result.failures) log('  - ' + f);
       return 1;
     }
-    log('All checks passed: 30 teams from two check-in devices, random packets, early arrival places, verses, practice, 15 emoji questions, 10 Family Feud questions with Comeback, every column and total as worked out in the test, no team scored twice, winners match.');
+    log('All checks passed: 30 teams from two check-in devices, random packets, early arrival places, verses, practice, 15 emoji questions, 10 Family Feud questions with Comeback, a bonus round for two ties, every column and total as worked out in the test, no team scored twice, winners match.');
     return 0;
   } catch (e) {
     console.error('Night run error: ' + (e && e.stack ? e.stack : e));

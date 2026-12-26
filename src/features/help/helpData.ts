@@ -51,8 +51,8 @@ export const GUIDES: readonly Guide[] = [
         text: 'Between games, the leaderboard (/board and /screen) shows each team\'s points by game (Early arrival, Unscramble the verse, Emoji, Family Feud, and Total). On the Host page, tap "Hide scores on board" to keep all columns and ranks secret (tap "Show scores on board" to show them again).',
       },
       {
-        lead: 'Reveal winners:',
-        text: 'Open "Winners reveal", tap "Prepare", then tap the main reveal button step by step ("Back" steps back, "End" finishes).',
+        lead: 'Bonus round and winners:',
+        text: 'When you end Family Feud and teams share place 1, 2 or 3, those teams are called to the bonus round by themselves, on their phones and on the "Bonus round" card of this page. Only staff can see which place is tied, so do not say it out loud. Tap "Open bonus round" to show the teams on the big screen, wait until they are ready, then tap "Start": 5 seconds of countdown, then 60 seconds. Each right answer gives 3, each wrong one takes 1, and everyone starts at 0. The round runs and scores by itself. The bonus score is never added to a team\'s points: it only decides the order of the teams that were tied. Tap "Skip" to let them share the place ("Undo skip" brings it back until the winners are prepared). With no tie, nothing happens. You can try it before the event with "Practice round" on the bonus round page (/host/bonus). To reveal the winners, open "Winners reveal", tap "Prepare", then tap the main reveal button step by step ("Back" steps back, "End" finishes). If teams are still tied when you tap "Prepare", the page asks if you want to play the bonus round or share the place. "tie breaker" beside a team means the bonus round decided its place.',
       },
       {
         lead: 'Keep a backup:',
@@ -75,7 +75,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Answers save automatically:',
-        text: 'Tap your choice and "Submit" before the timer ends. Family Feud boxes save automatically as you type; tap "Submit answers" when your team is done, because the first three teams with a right answer get bonus points. You can\'t change your answers after that. For Unscramble the verse, pick the book, chapter and verse, type the words in order and tap "Submit"; you can edit it until Game 1 starts.',
+        text: 'Tap your choice and "Submit" before the timer ends. Family Feud boxes save automatically as you type; tap "Submit answers" when your team is done, because the first three teams with a right answer get bonus points. You can\'t change your answers after that. For Unscramble the verse, pick the book, chapter and verse, type the words in order and tap "Submit"; you can edit it until Game 1 starts. Bonus round: if your team is tied for a top 3 place after Family Feud, your phone calls you to a bonus round. Tap "We\'re ready" and wait for the start. You get 60 seconds: one tap answers and brings the next question, and you can\'t go back. A right answer gives 3, a wrong one takes 1. Your score is on the big screen, not on your phone, until the end.',
       },
       {
         lead: 'Pass leadership:',
@@ -105,6 +105,10 @@ export const TROUBLESHOOTING: readonly { problem: string; fix: string }[] = [
   {
     problem: "Leader's phone died",
     fix: 'On Check-in, tap "Show QR for <team>" and scan it on another phone; the team score and saved answers stay intact.',
+  },
+  {
+    problem: 'A phone went offline in the bonus round',
+    fix: 'Keep the page open. Answers are saved on the phone with the time of the tap and are sent when the connection returns, up to 5 seconds after 0:00. If something went wrong for everyone, tap "Stop the round" or "Run again" on the bonus round page (/host/bonus).',
   },
   {
     problem: 'A game is stuck',

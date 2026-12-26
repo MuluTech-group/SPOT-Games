@@ -85,6 +85,12 @@ export async function startFresh(db: Db, eventId: string, now: number = db.now()
     if (value !== undefined && value !== null) updates[archiveId + '/' + key] = value;
     updates[eventId + '/' + key] = null;
   }
+  // The bonus questions stay. The rounds played with them (answers and tied places) belong to the old event (#208).
+  const rounds = (event.content as { bonus?: { rounds?: unknown } } | undefined)?.bonus?.rounds;
+  if (rounds !== undefined && rounds !== null) {
+    updates[archiveId + '/content/bonus/rounds'] = rounds;
+    updates[eventId + '/content/bonus/rounds'] = null;
+  }
   updates[archiveId + '/archivedAt'] = timestamp;
   if (settings !== undefined) updates[archiveId + '/settings'] = settings;
   if (settings?.nightPlan !== undefined && settings?.nightPlan !== null) {

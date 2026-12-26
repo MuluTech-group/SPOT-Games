@@ -50,6 +50,14 @@ function goodSnapshot(): ReadySnapshot {
     display: { boardHidden: false, boardTopN: 10, screen: 'automatic' },
     presence: null,
     content: {
+      bonus: {
+        questions: Array.from({ length: 20 }, (_, i) => ({
+          id: 'bq' + i,
+          question: 'Sample bonus question ' + i,
+          choices: { A: 'Sample A', B: 'Sample B', C: 'Sample C', D: 'Sample D' },
+          answer: 'A',
+        })),
+      },
       emoji: [
         {
           id: 'eq1',
@@ -351,9 +359,9 @@ describe('readyChecks (unit)', () => {
     expect(checkUnassignedGuests(snap).message).toContain('Not started');
 
     const checks = evaluateReadyChecks(snap, goodCtx());
-    expect(checks).toHaveLength(15);
+    expect(checks).toHaveLength(16);
     expect(checks.filter((c) => c.section === 'live').every((c) => c.level === 'neutral')).toBe(true);
-    expect(summarizeChecks(checks)).toEqual({ green: 11, yellow: 0, red: 0 });
+    expect(summarizeChecks(checks)).toEqual({ green: 12, yellow: 0, red: 0 });
   });
 
   it('4c. verse: green with 10 verses; yellow without suggestions, red when missing or not 10', () => {
@@ -584,8 +592,8 @@ describe('ReadyPage (/host/ready)', () => {
     expect(screen.getByTestId('ready-summary-red')).toHaveTextContent('0 issue');
     expect(screen.getByTestId('ready-summary-yellow')).toHaveTextContent('0 warning');
     expect(screen.getByTestId('ready-last-checked')).toHaveTextContent(/Last checked:/);
-    // Before check-in starts the "During the event" lines are neutral, so only the 11 setup checks count as OK.
-    expect(screen.getByTestId('ready-summary-green')).toHaveTextContent('11 OK');
+    // Before check-in starts the "During the event" lines are neutral, so only the 12 setup checks count as OK.
+    expect(screen.getByTestId('ready-summary-green')).toHaveTextContent('12 OK');
     for (const id of ['team-leaders', 'connected-leaders', 'unassigned-guests']) {
       const row = screen.getByTestId('ready-check-' + id);
       expect(row).toHaveAttribute('data-level', 'neutral');

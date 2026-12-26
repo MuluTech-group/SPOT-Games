@@ -41,6 +41,8 @@ import {
   type ScoreLogMap,
   type TeamMap,
 } from './hostData';
+import { BonusCard } from '../bonus-host/BonusCard';
+import { useBonusRunner } from '../bonus-host/bonusRunner';
 import { NightPlanCard } from './NightPlanCard';
 import { NicknameControls } from './NicknameControls';
 import TeamLabel from '../../components/TeamLabel';
@@ -84,6 +86,7 @@ function HostContent({
   download?: (filename: string, text: string) => void;
 }) {
   const id = useId();
+  useBonusRunner(db, eventId);
   const teams = useDbValue<TeamMap>(db, eventPath('teams', eventId));
   const guests = useDbValue<GuestMap>(db, eventPath('guests', eventId));
   const leadership = useDbValue<LeadershipMap>(db, eventPath('leadership', eventId));
@@ -143,6 +146,7 @@ function HostContent({
         </p>
       ) : null}
 
+      <BonusCard db={db} eventId={eventId} />
       <NightPlanCard db={db} eventId={eventId} />
 
       <DisplayControls

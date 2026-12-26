@@ -35,8 +35,10 @@ async function openGames(panels: readonly GamePanelEntry[]) {
 describe('How to Play', () => {
   it('every game has its own bar, closed at first, that opens and closes by tap', async () => {
     const user = userEvent.setup();
-    await openGames(gamePanels.map((p) => ({ ...p, Panel: TypingPanel })));
-    for (const p of gamePanels) {
+    // The bonus round shows its rules on its own card, before it starts.
+    const panels = gamePanels.filter((p) => !p.ownHowToPlay);
+    await openGames(panels.map((p) => ({ ...p, Panel: TypingPanel })));
+    for (const p of panels) {
       const bar = screen.getByRole('button', { name: p.howToPlay.title });
       expect(bar).toHaveAttribute('aria-expanded', 'false');
       expect(screen.getByText(p.howToPlay.steps[0])).not.toBeVisible();
