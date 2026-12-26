@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { Icon } from '../../components/Icon';
 import type { Db } from '../../lib/db/types';
 import { useDbValue } from '../board/useBoard';
 import {
@@ -119,7 +120,7 @@ export function NightPlanCard({ db, eventId }: NightPlanCardProps) {
   return (
     <section className="host-section night-plan-card" aria-labelledby={id + '-title'} data-testid="night-plan">
       <div className="night-plan-header">
-        <h2 id={id + '-title'}>Night plan</h2>
+        <h2 id={id + '-title'}><Icon name="clock" size={20} /> Night plan</h2>
         <button
           type="button"
           className="btn"
