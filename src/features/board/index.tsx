@@ -7,8 +7,11 @@ import { Icon } from '../../components/Icon';
 import type { ScoreEntry, Settings, Team } from '../../lib/domain/types';
 import {
   HIDDEN_MESSAGE,
+  NO_PLACE,
   buildBoardRows,
   hasOtherColumn,
+  hasPoints,
+  isPodium,
   podiumRows,
   resolveBoardOptions,
   showPodiumCards,
@@ -177,7 +180,13 @@ function BoardPage({ db = appDb, eventId = EVENT_ID }: BoardPageProps) {
                       style={{ ['--board-rows' as string]: Math.max(group.length, 1) }}
                     >
                       {group.map((row) => (
-                        <BoardTableRow key={row.teamId} row={row} showOther={showOther} nicknames={nicknames} />
+                        <BoardTableRow
+                          key={row.teamId}
+                          row={row}
+                          placed={hasPoints(rows)}
+                          showOther={showOther}
+                          nicknames={nicknames}
+                        />
                       ))}
                     </ol>
                   </div>
@@ -215,8 +224,19 @@ function HeaderCell({
   );
 }
 
-function BoardTableRow({ row, showOther, nicknames }: { row: BoardRow; showOther: boolean; nicknames: Nicknames }) {
-  const top3 = row.rank >= 1 && row.rank <= 3;
+function BoardTableRow({
+  row,
+  placed,
+  showOther,
+  nicknames,
+}: {
+  row: BoardRow;
+  /** False while no team has points: there are no places yet. */
+  placed: boolean;
+  showOther: boolean;
+  nicknames: Nicknames;
+}) {
+  const top3 = isPodium(row);
   return (
     <li
       role="row"
@@ -226,8 +246,8 @@ function BoardTableRow({ row, showOther, nicknames }: { row: BoardRow; showOther
       data-team={row.teamId}
       data-rank={row.rank}
     >
-      <span className="board-cell board-rank" role="cell" aria-label={'Rank ' + row.rank}>
-        {top3 ? <Icon name="crown" filled className={'board-crown board-crown-' + row.rank} /> : row.rank}
+      <span className="board-cell board-rank" role="cell" aria-label={placed ? 'Rank ' + row.rank : 'No rank yet'}>
+        {top3 ? <Icon name="crown" filled className={'board-crown board-crown-' + row.rank} /> : placed ? row.rank : NO_PLACE}
       </span>
       <span
         className="board-cell board-team"
