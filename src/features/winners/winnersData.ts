@@ -41,6 +41,13 @@ export interface WinnersPublicState {
   places: { place: number; teams: WinnerTeam[] }[];
   /** Full top 10, only once the top 10 step is reached. */
   top10: WinnerTeam[] | null;
+  /** Kept after End when 1st place was revealed, so ranks are not secret any more (#220). */
+  announced?: true;
+}
+
+/** True from the moment 1st place is revealed, also after End. "Back" to 2nd place makes it false again. */
+export function winnersAnnounced(raw: { step?: unknown; announced?: unknown } | null | undefined): boolean {
+  return raw?.step === 'first' || raw?.step === 'top10' || raw?.announced === true;
 }
 
 export function toList<T>(value: unknown): T[] {
