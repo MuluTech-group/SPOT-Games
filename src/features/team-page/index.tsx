@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
@@ -107,6 +107,15 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
   useLeaderPresence(db, eventId, activeLeaderTeamId);
   useScreenWakeLock(activeLeaderTeamId !== null && gameOpen);
 
+  // T94: when a game opens, the banner is fully below the top bar and the game right under it, also
+  // on a phone that was scrolled. Never while the leader is typing, for example a nickname.
+  const bannerRef = useRef<HTMLElement | null>(null);
+  const gameFirst = activeLeaderTeamId !== null && gameOpen;
+  useEffect(() => {
+    if (!gameFirst || document.activeElement?.matches('input, textarea, select')) return;
+    bannerRef.current?.scrollIntoView?.({ block: 'start' });
+  }, [gameFirst]);
+
   const offlineBadge = online ? null : (
     <span className="team-offline-badge" role="status" data-testid="offline-badge">
       offline
@@ -155,6 +164,7 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
       data-view-only={leadershipState.isViewOnly ? 'true' : 'false'}
     >
       <header
+        ref={bannerRef}
         className="team-banner"
         style={bannerStyle}
         data-testid="team-banner"
