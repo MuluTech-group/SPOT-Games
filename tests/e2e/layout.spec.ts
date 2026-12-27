@@ -571,3 +571,47 @@ for (const theme of THEMES) {
     );
   }
 }
+
+test('the leaderboard on a phone shows place, team and total of 30 teams without sideways scrolling', async ({
+  browser,
+  eventId,
+}) => {
+  const teams = await seedLongTeams(eventId, 30);
+  for (const [i, t] of teams.entries()) await dbPut(ev(eventId, 'nicknames/' + t.id), { text: 'WWWWWWWWWW WWWWWW ' + String(i + 1).padStart(2, '0'), at: 1 });
+  // Three teams on places 1 to 3, large totals, and points outside the games ("Other").
+  await dbPut(
+    ev(eventId, 'scoreLog'),
+    Object.fromEntries(
+      teams.map((t, i) => [
+        'seed-' + t.id,
+        { teamId: t.id, points: 1300 - i, activityId: i % 2 ? 'manual' : 'emoji-easy', reason: 'Fake e2e score', at: 5000 + i },
+      ]),
+    ),
+  );
+  await dbPut(ev(eventId, 'display/boardTopN'), 30);
+  const page = await openDevice(browser, eventId, '/board', { width: 390, height: 844 });
+  await expect(page.getByTestId('board-row')).toHaveCount(30);
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    const found = await page.evaluate(() => {
+      const out: string[] = [];
+      const d = document.documentElement;
+      if (d.scrollWidth > d.clientWidth) out.push('the page scrolls sideways');
+      const table = document.querySelector('.board-table-scroll')!;
+      if (table.scrollWidth > table.clientWidth) out.push('the table scrolls sideways');
+      for (const row of document.querySelectorAll('[data-testid="board-row"]')) {
+        const total = row.querySelector<HTMLElement>('[data-testid="board-points"]')!;
+        const name = row.querySelector<HTMLElement>('.board-team-name')!;
+        const t = total.getBoundingClientRect();
+        if (t.width === 0 || t.right > innerWidth || total.scrollWidth > total.clientWidth) out.push('total outside: ' + total.textContent);
+        if (name.getBoundingClientRect().width < 80) out.push('no room for the name');
+        if (name.getBoundingClientRect().right > t.left) out.push('the name is over the total');
+      }
+      const cards = [...document.querySelectorAll('[data-testid="board-place-card"]')].map((c) => c.getBoundingClientRect());
+      if (cards.length !== 3 || cards.some((c) => c.top !== cards[0].top || c.right > innerWidth)) out.push('the three cards are not in one row');
+      for (const t of document.querySelectorAll('[data-testid="board-place-total"]')) if (t.scrollWidth > t.clientWidth) out.push('a card total is cut off');
+      return out;
+    });
+    expect(found, 'at ' + width + ' px').toEqual([]);
+  }
+});
