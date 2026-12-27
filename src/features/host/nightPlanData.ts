@@ -297,10 +297,15 @@ export function currentOrNextStep(steps: ReadonlyArray<NightPlanStep>): NightPla
   return steps.find((s) => s.status === 'now') ?? steps.find((s) => s.status === 'not-started') ?? null;
 }
 
+/** The bonus round is not a step of the default plan. It is played right after Family Feud. */
+const BONUS_PATH = '/host/bonus';
+const FAMILY_FEUD_PATH = '/host/family-feud';
+
 /** Returns the next step after the given page path (for the back link on host game pages). */
 export function nextStepAfter(steps: ReadonlyArray<NightPlanStep>, currentPath?: string): NightPlanStep | null {
   if (currentPath) {
-    const idx = steps.findIndex((s) => s.path === currentPath);
+    let idx = steps.findIndex((s) => s.path === currentPath);
+    if (idx < 0 && currentPath === BONUS_PATH) idx = steps.findIndex((s) => s.path === FAMILY_FEUD_PATH);
     if (idx >= 0) {
       for (let i = idx + 1; i < steps.length; i++) {
         if (steps[i].status !== 'done') return steps[i];

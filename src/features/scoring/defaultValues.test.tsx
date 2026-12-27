@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import ScoreSettingsPage from './settings';
-import { defaultChanges, defaultPointSettings, loadDefaultPoints } from './defaultValues';
+import { defaultChanges, defaultPointSettings, loadDefaultPoints, missingDefaults, type PointSettings } from './defaultValues';
 import { createMemoryDb } from '../../lib/db/memoryDb';
 import type { Db } from '../../lib/db/types';
 import { defaultSettings, seedDemoEvent } from '../../lib/domain/seed';
@@ -136,6 +136,13 @@ describe('T54 loading the defaults into an event with old values', () => {
     expect(await screen.findByText('Default points and timers loaded.')).toBeInTheDocument();
     expectNewValues(await settings());
     expect((await settings()).staffPinHash).toBe(hash);
+  });
+
+  it('offers to save the defaults when they are missing, also when no number changes (#219)', async () => {
+    expect(missingDefaults(defaultSettings())).toEqual([]);
+    const stored = { name: 'Our event', teamSize: 7 };
+    expect(defaultChanges(stored as PointSettings)).toEqual([]);
+    expect(missingDefaults(stored as PointSettings)).toHaveLength(2);
   });
 
   it('the page saves the speed bonus and early arrival, and refuses a broken number', async () => {

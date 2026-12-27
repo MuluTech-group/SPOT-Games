@@ -93,6 +93,38 @@ describe('game first while a game is open', () => {
   });
 });
 
+describe('T94: a game opens on a phone that was scrolled', () => {
+  afterEach(() => {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+  const openVerse = (db: Db) => act(async () => void (await db.set(base + '/games/verse/status', 'open')));
+
+  it('brings the team banner under the top bar, once', async () => {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    const db = await seededDb();
+    renderPage(db, 'AAAAAA');
+    const banner = await screen.findByTestId('team-banner');
+    expect(scrolled).toEqual([]);
+    await openVerse(db);
+    expect(scrolled).toEqual([banner]);
+    await act(async () => void (await db.set(base + '/games/emoji/status', 'open')));
+    expect(scrolled).toEqual([banner]);
+  });
+
+  it('does not move the page while the leader is typing', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const db = await seededDb();
+    renderPage(db, 'AAAAAA');
+    (await screen.findByLabelText(/^Nickname/)).focus();
+    await openVerse(db);
+    expect(scroll).not.toHaveBeenCalled();
+  });
+});
+
 describe('rank follows the board', () => {
   it('treats boardHidden like the board does', () => {
     expect(isBoardHidden(null)).toBe(false);
@@ -103,6 +135,7 @@ describe('rank follows the board', () => {
 
   it('hides the rank while scores are hidden on the board and shows it again after', async () => {
     const db = await seededDb();
+    await db.set(base + '/scoreLog', { s1: { teamId: 'b', points: 3, activityId: 'emoji-easy', reason: 'Fake', at: 1 } });
     renderPage(db, 'AAAAAA');
     await screen.findByTestId('team-rank');
     await act(async () => {
@@ -116,6 +149,16 @@ describe('rank follows the board', () => {
     });
     expect(screen.getByTestId('team-rank')).toHaveTextContent('of 2');
     expect(screen.queryByTestId('team-rank-hidden')).not.toBeInTheDocument();
+  });
+
+  it('shows "-" for the rank while no team has points', async () => {
+    const db = await seededDb();
+    renderPage(db, 'AAAAAA');
+    expect((await screen.findByTestId('team-rank')).textContent).toBe('-');
+    await act(async () => {
+      await db.set(base + '/scoreLog', { s1: { teamId: 'b', points: 3, activityId: 'emoji-easy', reason: 'Fake', at: 1 } });
+    });
+    expect(screen.getByTestId('team-rank')).toHaveTextContent('2 of 2');
   });
 });
 

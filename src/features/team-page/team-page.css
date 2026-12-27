@@ -14,6 +14,8 @@
 }
 
 .team-banner {
+  /* html already leaves the height of the top bar and 8px free (scroll-padding-top). */
+  scroll-margin-top: 0.5rem;
   background: var(--primary);
   color: var(--on-primary);
   border-radius: var(--radius-panel);
