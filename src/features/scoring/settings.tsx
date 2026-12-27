@@ -23,7 +23,7 @@ import {
 import { DEFAULT_FEUD_RANK_POINTS, feudRankPointsPath, readRankPoints } from '../family-feud-host/feudData';
 import { eventPath } from '../../lib/db/event';
 import { readEarlyArrival, readSpeedBonus } from '../../lib/domain/bonusPoints';
-import { defaultChanges, loadDefaultPoints, type PointSettings } from './defaultValues';
+import { defaultChanges, loadDefaultPoints, missingDefaults, type PointSettings } from './defaultValues';
 import './scoring.css';
 
 interface PageProps {
@@ -401,7 +401,8 @@ function DefaultPointsSection({ db, eventId }: { db: Db; eventId: string }) {
     setMessage(null);
     setError(null);
     try {
-      const lines = defaultChanges(await db.get<PointSettings>(eventPath('settings', eventId)));
+      const stored = await db.get<PointSettings>(eventPath('settings', eventId));
+      const lines = [...missingDefaults(stored), ...defaultChanges(stored)];
       if (lines.length === 0) setMessage('This event already has the default points and timers.');
       setChanges(lines.length === 0 ? null : lines);
     } catch (e) {

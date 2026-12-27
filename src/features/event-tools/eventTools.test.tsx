@@ -5,15 +5,22 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { createMemoryDb } from '../../lib/db/memoryDb';
 import type { Db } from '../../lib/db/types';
 import { seedDemoEvent, DEFAULT_TEAM_COLORS } from '../../lib/domain/seed';
-import { createTeam } from '../../lib/domain/teams';
+import { addGuest, createTeam, earlyArrivalIsClosed } from '../../lib/domain/teams';
+import { startGame } from '../emoji-host/emojiGame';
+import { FAKE_EMOJI_QUESTIONS } from '../emoji-host/emojiData';
 import { hashPin, markUnlocked } from '../auth/pin';
 import type { Team } from '../../lib/domain/types';
 import TeamPage from '../team-page';
-import { ARCHIVE_KEYS, startFresh } from './eventToolsData';
+import rules from '../../../database.rules.json';
+import { createBackup, restoreBackup } from './backup';
+import { ARCHIVE_KEYS, KEPT_KEYS, startFresh } from './eventToolsData';
 import EventToolsPage from './index';
 
 const EVENT = 'event-tools-test';
 const base = 'events/' + EVENT;
+
+/** The text of every source file, to find the event paths the app uses. */
+const sources = import.meta.glob<string>('/src/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true });
 
 let db: Db;
 
@@ -32,6 +39,7 @@ beforeEach(async () => {
   await db.set(base + '/removedGuests', { 'guest-x': { fullName: 'Demo Removed' } });
   await db.set(base + '/removedTeams', { 'team-x': { name: 'Blue-9' } });
   await db.set(base + '/display', { boardHidden: true });
+  await db.set(base + '/earlyArrival', { closedAt: 1, done: true });
   await db.set(base + '/content', { emoji: [{ id: 'fake-1' }] });
   await db.set(base + '/wordLists', { demo: { label: 'Demo', words: ['fake'] } });
   await unlock();
@@ -166,5 +174,64 @@ describe('event tools page', () => {
     sessionStorage.clear();
     renderPage();
     expect(await screen.findByLabelText('PIN')).toBeInTheDocument();
+  });
+});
+
+describe('start fresh after a played event (#218)', () => {
+  async function fillTeam() {
+    const { teamId } = await createTeam(db, DEFAULT_TEAM_COLORS[0], EVENT);
+    let last: Awaited<ReturnType<typeof addGuest>> | null = null;
+    for (let i = 1; i <= 10; i++) last = await addGuest(db, 'Demo Person ' + i, teamId, EVENT);
+    return last;
+  }
+
+  beforeEach(async () => {
+    await db.set(base, null);
+    await seedDemoEvent(db, { teams: 6, eventId: EVENT });
+    await db.set(base + '/content/emoji', FAKE_EMOJI_QUESTIONS);
+    expect((await startGame(db, EVENT)).ok).toBe(true);
+    await waitFor(async () => expect(await earlyArrivalIsClosed(db, EVENT)).toBe(true));
+    expect(await db.get(base + '/earlyArrival/closedAt')).not.toBeNull();
+  });
+
+  it('opens early arrival again: the first full team gets place 1 and 5 points', async () => {
+    expect((await fillTeam())?.earlyArrival).toBeUndefined();
+    const before = await db.get(base + '/earlyArrival');
+    const r = await startFresh(db, EVENT, 11_000);
+    expect(await db.get(base + '/earlyArrival')).toBeNull();
+    expect(await db.get('events/' + r.archiveEventId + '/earlyArrival')).toEqual(before);
+    expect((await fillTeam())?.earlyArrival).toMatchObject({ place: 1, points: 5 });
+  });
+
+  it('archives and clears the frozen winners, and a backup brings both back', async () => {
+    const winners = { preparedAt: 1, teams: [{ teamId: 'team-01', total: 5 }] };
+    await db.set(base + '/content/winners', winners);
+    const early = await db.get(base + '/earlyArrival');
+    const backup = await createBackup(db, EVENT, 12_000);
+    const r = await startFresh(db, EVENT, 12_000);
+    expect(await db.get('events/' + r.archiveEventId + '/content/winners')).toEqual(winners);
+    expect(await db.get(base + '/content')).toEqual({ emoji: FAKE_EMOJI_QUESTIONS });
+
+    await restoreBackup(db, EVENT, backup, 13_000);
+    expect(await db.get(base + '/content/winners')).toEqual(winners);
+    expect(await db.get(base + '/earlyArrival')).toEqual(early);
+  });
+
+  it('knows every top-level part of an event: cleared, or on the written list of parts that stay', async () => {
+    const known: string[] = [...ARCHIVE_KEYS, ...KEPT_KEYS];
+    expect(new Set(known).size).toBe(known.length);
+
+    const played = Object.keys((await db.get<Record<string, unknown>>(base)) ?? {});
+    const inRules = Object.keys(rules.rules.events.$eventId).filter((k) => !k.startsWith('.'));
+    // Every path the app builds: eventPath('x/...'), eventBase(id) + '/x' and `events/${eventId}/x`.
+    const inCode = Object.entries(sources)
+      .filter(([file]) => !file.includes('.test.'))
+      .flatMap(([, text]) => [
+        ...text.matchAll(/eventPath\(\s*['"`]([A-Za-z]+)|eventBase\(\w*\) \+ '\/([A-Za-z]+)|events\/\$\{\w+\}\/([A-Za-z]+)/g),
+      ])
+      .map((m) => m[1] ?? m[2] ?? m[3]);
+    expect(inCode).toContain('earlyArrival');
+    const unknown = [...new Set([...played, ...inRules, ...inCode])].filter((k) => !known.includes(k));
+    expect(unknown).toEqual([]);
   });
 });
