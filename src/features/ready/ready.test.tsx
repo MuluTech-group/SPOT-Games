@@ -289,7 +289,26 @@ describe('readyChecks (unit)', () => {
       },
     });
     expect(missingBoardAnswer.level).toBe('red');
-    expect(missingBoardAnswer.message).toContain('1 board answer missing from word lists');
+    expect(missingBoardAnswer.message).toContain('1 board answer missing from word lists (question 1)');
+  });
+
+  it('4b. T92: a word that counts as the answer is enough, and a missing answer names the question', () => {
+    const question = (order: number, answer: string, aliases: string[], ready = true) => ({
+      text: 'Sample Q' + order, order, ready, multiplier: 1, wordList: 'days', answers: [{ text: answer, aliases, points: 10 }], offBoard: [],
+    });
+    const check = (feud: Record<string, unknown>) =>
+      checkFamilyFeud({
+        ...goodSnapshot(),
+        content: { feud },
+        wordLists: { days: { label: 'Days', words: ['Fakeday', 'Testday'] } },
+      });
+    const good = question(1, 'Fakeday (Testday)', ['fakeday', 'testday']);
+    expect(check({ q1: good }).level).toBe('green');
+
+    const bad = check({ q1: good, q2: question(2, 'Not ready', [], false), q3: question(3, 'Moonrise', []), q4: question(4, 'Harbour', []) });
+    expect(bad.level).toBe('red');
+    expect(bad.message).toContain('2 board answers missing from word lists (questions 3, 4)');
+    expect(bad.message).not.toMatch(/Moonrise|Harbour/);
   });
 
   it('4b. family feud after #86: a 10-answer question saved without points is green; an answer edited to 0 points is reported', () => {
