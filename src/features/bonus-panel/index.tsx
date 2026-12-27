@@ -1,21 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { db as appDb } from '../../lib/db';
+import { eventPath } from '../../lib/db/event';
 import type { Db } from '../../lib/db/types';
 import { useNow } from '../../lib/db/useNow';
 import { BONUS_CHOICES, type BonusChoice } from '../../lib/domain/bonusRound';
+import type { TimerSettings } from '../../lib/domain/types';
 import {
   PRACTICE_LABEL,
   bonusGamePath,
   bonusPhase,
+  bonusPointsPath,
   bonusReadyPath,
   bonusSecondsLeft,
+  bonusTimerSeconds,
+  readBonusPoints,
   readBonusState,
   type BonusState,
 } from '../bonus-host/bonusData';
 import { sendBonusReady } from '../bonus-host/bonusGame';
 import type { GamePanelProps } from '../team-page/GameArea';
-import { HOW_TO_PLAY } from '../team-page/howToPlay';
+import { bonusSteps } from '../team-page/howToPlay';
 import { useDbValue } from '../team-page/useDbValue';
 import { useBonusAnswers } from './useBonusAnswers';
 import './bonus-panel.css';
@@ -94,17 +99,22 @@ function InRound(props: InRoundProps) {
 function Offered({ db, eventId, teamId, roundId, state }: InRoundProps) {
   const ready = useDbValue<number>(db, bonusReadyPath(eventId, roundId) + '/' + teamId);
   const [failed, setFailed] = useState(false);
+  const timers = useDbValue<Partial<TimerSettings>>(db, eventPath('settings/timers', eventId));
+  const points = useDbValue<unknown>(db, bonusPointsPath(eventId));
+  const steps = bonusSteps(bonusTimerSeconds(timers.value), readBonusPoints(points.value));
   return (
     <div className="bonus-panel-card" data-testid="bonus-panel-offered">
       <p className="bonus-panel-title">
         <Icon name="bolt" size={22} /> {state.practice ? 'Practice for the bonus round' : 'Your team is tied for a top 3 place!'}
       </p>
       <p>You are in the bonus round.</p>
-      <ol className="bonus-panel-rules">
-        {HOW_TO_PLAY.bonus.steps.map((step) => (
-          <li key={step}>{step}</li>
-        ))}
-      </ol>
+      {timers.loaded && points.loaded ? (
+        <ol className="bonus-panel-rules">
+          {steps.map((step) => (
+            <li key={step}>{step}</li>
+          ))}
+        </ol>
+      ) : null}
       {ready.value ? (
         <p role="status" className="bonus-panel-ready">
           <Icon name="check" size={20} /> You are ready. Wait for the start.

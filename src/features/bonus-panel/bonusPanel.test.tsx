@@ -57,6 +57,20 @@ describe('BonusPanel', () => {
     expect(screen.getByText(/You are ready/)).toBeInTheDocument();
   });
 
+  it('the rules use the saved timer and points (T91)', async () => {
+    const steps = () => screen.getAllByRole('listitem').map((li) => li.textContent);
+    await open('team-1');
+    expect(steps()[0]).toBe('You have 60 seconds for as many questions as you can.');
+    expect(steps()[2]).toBe('Right gives 3 points, wrong takes 1 away.');
+    await act(async () => {
+      await db.set(eventPath('settings/timers', EVENT), { timers: [{ id: 'bonus', label: 'Bonus round', seconds: 12 }] });
+      await db.set(eventPath('settings/bonusPoints', EVENT), { right: 1, wrong: 0 });
+    });
+    await wait(50);
+    expect(steps()[0]).toBe('You have 12 seconds for as many questions as you can.');
+    expect(steps()[2]).toBe('Right gives 1 point, wrong takes nothing away.');
+  });
+
   it('a team without a tie only sees "watch the big screen", before and during the round', async () => {
     await open('team-3');
     expect(screen.getByText('Bonus round: watch the big screen!')).toBeInTheDocument();

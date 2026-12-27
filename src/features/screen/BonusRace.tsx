@@ -7,7 +7,7 @@ import { eventPath } from '../../lib/db/event';
 import { useNow } from '../../lib/db/useNow';
 import { finalRaceOrder, raceOrder, type BonusScore } from '../../lib/domain/bonusRound';
 import { compareTeams } from '../../lib/domain/teams';
-import type { Team, TeamColor } from '../../lib/domain/types';
+import type { Team, TeamColor, TimerSettings } from '../../lib/domain/types';
 import {
   BONUS_NAME,
   PRACTICE_LABEL,
@@ -15,6 +15,7 @@ import {
   bonusPhase,
   bonusReadyPath,
   bonusSecondsLeft,
+  bonusTimerSeconds,
   readBonusState,
   type BonusPhase,
 } from '../bonus-host/bonusData';
@@ -54,6 +55,7 @@ export function BonusRace({ db, eventId }: { db: Db; eventId: string }) {
   const teams = useDbValue<Record<string, Team>>(db, eventPath('teams', eventId)).value;
   const colors = useDbValue<TeamColor[]>(db, eventPath('settings/teamColors', eventId)).value;
   const ready = useDbValue<Record<string, number>>(db, bonusReadyPath(eventId, state.roundId ?? '_none')).value;
+  const timers = useDbValue<Partial<TimerSettings>>(db, eventPath('settings/timers', eventId));
   const nicknames = useNicknames(db, eventId);
   const reducedMotion = usePrefersReducedMotion();
   const now = useNow(db, 100);
@@ -119,6 +121,11 @@ export function BonusRace({ db, eventId }: { db: Db; eventId: string }) {
   const best = Math.max(15, ...teamIds.map((id) => scoreOf(race.scores, id)));
   const seconds = bonusSecondsLeft(phase === 'countdown' ? state.opensAt : state.endsAt, now);
 
+  const length = bonusTimerSeconds(timers.value);
+  // The length shows once the saved timer is loaded, so the text never shows a wrong number.
+  const offeredText =
+    (timers.loaded ? length + (length === 1 ? ' second, ' : ' seconds, ') : '') + 'one tap per question, all teams start at 0';
+
   return (
     <section
       className="bonus-race"
@@ -134,7 +141,7 @@ export function BonusRace({ db, eventId }: { db: Db; eventId: string }) {
             <Icon name="bolt" size={40} filled /> {BONUS_NAME}
           </h1>
           <p>
-            {phase === 'offered' ? '60 seconds, one tap per question, all teams start at 0' : null}
+            {phase === 'offered' ? offeredText : null}
             {phase === 'countdown' ? 'Get ready!' : null}
             {phase === 'open' ? 'Go! The questions are on the phones' : null}
             {phase === 'locked' ? 'Counting the last answers…' : null}
