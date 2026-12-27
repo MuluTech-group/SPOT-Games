@@ -93,6 +93,38 @@ describe('game first while a game is open', () => {
   });
 });
 
+describe('T94: a game opens on a phone that was scrolled', () => {
+  afterEach(() => {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+  const openVerse = (db: Db) => act(async () => void (await db.set(base + '/games/verse/status', 'open')));
+
+  it('brings the team banner under the top bar, once', async () => {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    const db = await seededDb();
+    renderPage(db, 'AAAAAA');
+    const banner = await screen.findByTestId('team-banner');
+    expect(scrolled).toEqual([]);
+    await openVerse(db);
+    expect(scrolled).toEqual([banner]);
+    await act(async () => void (await db.set(base + '/games/emoji/status', 'open')));
+    expect(scrolled).toEqual([banner]);
+  });
+
+  it('does not move the page while the leader is typing', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const db = await seededDb();
+    renderPage(db, 'AAAAAA');
+    (await screen.findByLabelText(/^Nickname/)).focus();
+    await openVerse(db);
+    expect(scroll).not.toHaveBeenCalled();
+  });
+});
+
 describe('rank follows the board', () => {
   it('treats boardHidden like the board does', () => {
     expect(isBoardHidden(null)).toBe(false);
