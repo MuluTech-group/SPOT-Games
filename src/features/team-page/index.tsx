@@ -213,7 +213,8 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
           </p>
         ) : null}
 
-        {canPlay && !tipDismissed ? (
+        {/* T96: not during a game, where its height pushes Submit off a small phone. */}
+        {canPlay && !tipDismissed && !gameOpen ? (
           <aside className="team-tip" role="note" data-testid="leader-tip">
             <p>{LEADER_TIP_MESSAGE}</p>
             <button type="button" className="btn btn-small" onClick={dismissTip}>
