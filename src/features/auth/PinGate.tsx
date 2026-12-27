@@ -11,7 +11,7 @@ import {
   markUnlocked,
   verifyPin,
 } from './pin';
-import { settingsPath, useSettings } from './settingsStore';
+import { ensureEventSettings, settingsPath, useSettings } from './settingsStore';
 import type { Settings } from '../../lib/domain/types';
 import {
   MIN_STAFF_PASSWORD_LENGTH,
@@ -79,6 +79,15 @@ export function PinGate({ title, children, db = appDb, eventId = EVENT_ID }: Pin
   useEffect(() => {
     if (staffMode && staffSignedIn) void removeStoredPinHash();
   }, [staffMode, staffSignedIn]);
+
+  // Every staff page fills in missing event settings, so a new event works from any page (#219).
+  // Without staff mode, useSettings above already does it.
+  useEffect(() => {
+    if (!staffMode || !staffSignedIn) return;
+    ensureEventSettings(db, eventId).catch(() => {
+      // Not fatal: the next staff page tries again.
+    });
+  }, [staffMode, staffSignedIn, db, eventId]);
 
   if (staffMode) {
     if (staffSignedIn) {
