@@ -1,4 +1,5 @@
 import { test, expect, openDevice, staffSignIn, seedTeams, dbPut, dbGet, ev } from './helpers';
+import { longTimers, pressUntil } from './part2-helpers';
 
 type ScoreEntry = { teamId: string; points: number; activityId?: string; undone?: boolean };
 
@@ -112,3 +113,42 @@ test('emoji: start, countdown, shown, answers, Submit, lock, reveal, points, nex
   await expect(screen.locator('body')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+for (const [width, height] of [
+  [360, 740],
+  [390, 780],
+]) {
+  test('layout: a game that opens never leaves the team name under the top bar, at ' + width + 'x' + height, async ({ browser, eventId }) => {
+    const errors: string[] = [];
+    const [team] = await seedTeams(eventId, 1);
+    await longTimers(eventId);
+    await dbPut(ev(eventId, 'content/emoji'), EMOJI);
+    // Enough members to make the page longer than the phone.
+    for (let i = 2; i <= 10; i++) {
+      await dbPut(ev(eventId, 'guests/guest-' + i), { fullName: 'Fake Member ' + i, teamId: team.id, isLeader: false, createdAt: 1000 + i });
+    }
+    const host = await openDevice(browser, eventId, '/host/emoji', { errors });
+    await staffSignIn(host);
+    const phone = await openDevice(browser, eventId, '/t/' + team.code, { width, height, errors });
+    await expect(phone.getByText('Fake Member 10')).toBeAttached();
+
+    // The team name is half under the top bar when the game opens.
+    await phone.evaluate(() => window.scrollTo(0, 40));
+    await host.getByTestId('emoji-main-button').click();
+    await expect(phone.locator('.team-page')).toHaveAttribute('data-game-open', 'true');
+    await pressUntil(host, 'emoji-main-button', 'emoji-status', 'open');
+    const submit = phone.locator('.emoji-submit');
+    await expect(submit).toBeVisible();
+    const box = await phone.evaluate(() => {
+      const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+      return { bar: rect('.app-top').bottom, banner: rect('.team-banner').top, name: rect('.team-name').top };
+    });
+    expect(box.banner, JSON.stringify(box)).toBeGreaterThanOrEqual(box.bar);
+    expect(box.name, JSON.stringify(box)).toBeGreaterThanOrEqual(box.bar);
+    // The four choices and Submit fit without scrolling.
+    const end = (await submit.boundingBox())!;
+    expect(end.y + end.height).toBeLessThanOrEqual(height);
+    await phone.screenshot({ path: test.info().outputPath('phone.png') });
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+}

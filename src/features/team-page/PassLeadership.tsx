@@ -81,7 +81,7 @@ export default function PassLeadership({ team, members, state }: PassLeadershipP
           ) : null}
           <button
             type="submit"
-            className="btn-primary pass-leadership-btn"
+            className="btn btn-primary pass-leadership-btn"
             disabled={busy}
             data-testid="leadership-claim-submit"
           >
@@ -145,7 +145,7 @@ export default function PassLeadership({ team, members, state }: PassLeadershipP
         ) : null}
         <button
           type="button"
-          className="pass-leadership-btn"
+          className="btn pass-leadership-btn"
           onClick={onCancel}
           disabled={busy}
           data-testid="leadership-cancel-btn"
@@ -210,7 +210,7 @@ export default function PassLeadership({ team, members, state }: PassLeadershipP
         <div className="pass-leadership-actions">
           <button
             type="button"
-            className="btn-primary pass-leadership-btn"
+            className="btn btn-primary pass-leadership-btn"
             onClick={onConfirm}
             disabled={!selectedId || busy}
             data-testid="leadership-confirm-btn"
@@ -219,7 +219,7 @@ export default function PassLeadership({ team, members, state }: PassLeadershipP
           </button>
           <button
             type="button"
-            className="pass-leadership-btn"
+            className="btn pass-leadership-btn"
             onClick={() => {
               setPicking(false);
               setSelectedId('');
@@ -239,7 +239,7 @@ export default function PassLeadership({ team, members, state }: PassLeadershipP
     <div className="pass-leadership-trigger-wrap">
       <button
         type="button"
-        className="pass-leadership-btn"
+        className="btn pass-leadership-btn"
         onClick={() => {
           setPicking(true);
           setSelectedId('');

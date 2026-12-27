@@ -478,6 +478,50 @@ async function emojiFitProblems(page: Page, width: number, height: number) {
   );
 }
 
+/** T93: where the emojis and each choice are, to compare the steps of one question. */
+const emojiPlaces = (page: Page) =>
+  page.evaluate(() =>
+    ['[data-testid="emoji-screen-emojis"]', '.emoji-screen-options li']
+      .flatMap((selector) => Array.from(document.querySelectorAll(selector)))
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        return [r.left, r.top, r.right, r.bottom].map(Math.round).join(',');
+      })
+      .join(' | '),
+  );
+
+/** T93: the text of the side leaderboard is at least 12px from the card edges and between the two number columns. */
+async function sideBoardGapProblems(page: Page) {
+  return page.evaluate(() => {
+    const MIN = 12;
+    const out: string[] = [];
+    const textBox = (el: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getBoundingClientRect();
+    };
+    const card = document.querySelector('[data-testid="side-board"]')?.getBoundingClientRect();
+    if (!card) return ['side leaderboard is missing'];
+    const texts = document.querySelectorAll(
+      '.side-board-title, .side-board-rank, .side-board-col-team, .side-board-col-game, .side-board-col-total, .side-board-pager',
+    );
+    for (const el of texts) {
+      const r = textBox(el);
+      if (r.width === 0) continue;
+      const gap = Math.min(r.left - card.left, card.right - r.right, r.top - card.top, card.bottom - r.bottom);
+      if (gap < MIN) out.push('side leaderboard "' + el.textContent + '" is ' + gap.toFixed(1) + 'px from the card edge');
+    }
+    const rows = document.querySelectorAll('[data-testid="side-board-row"]');
+    if (rows.length !== 15) out.push('side leaderboard shows ' + rows.length + ' teams, not 15');
+    for (const row of [...rows, document.querySelector('.side-board-cols-head')!]) {
+      const gap =
+        textBox(row.querySelector('.side-board-col-total')!).left - textBox(row.querySelector('.side-board-col-game')!).right;
+      if (gap < MIN) out.push('side leaderboard points are ' + gap.toFixed(1) + 'px apart: ' + row.textContent);
+    }
+    return out;
+  });
+}
+
 async function openProjector(browser: Browser, eventId: string, path: string, width: number, height: number, errors: string[]) {
   const page = await openDevice(browser, eventId, path, { width, height });
   watchErrors(page, errors, path + ' ' + width + 'x' + height);
@@ -524,10 +568,22 @@ for (const theme of THEMES) {
         await check(winners, '/winners idle (' + theme + ')');
         await check(screen, '/screen leaderboard (' + theme + ')');
 
+        let firstPlaces: string | undefined;
         const emojiFit = async (where: string) => {
           await settled(screen);
           for (const f of await emojiFitProblems(screen, size.width, size.height)) problems.push(where + ': ' + f);
+          for (const f of await sideBoardGapProblems(screen)) problems.push(where + ': ' + f);
+          const bottom = await screen
+            .locator('.emoji-screen-options')
+            .evaluate((el) => Math.round(el.getBoundingClientRect().bottom));
+          if (bottom <= size.height * 0.8) problems.push(where + ': the choices end at ' + bottom + 'px, the lower part is empty');
+          const places = await emojiPlaces(screen);
+          firstPlaces ??= places;
+          if (places !== firstPlaces) problems.push(where + ': the emojis or choices moved: ' + firstPlaces + ' to ' + places);
         };
+
+        // One total of four digits, the widest number in the side leaderboard.
+        await dbPut(ev(eventId, 'scoreLog/big'), { teamId: 'team-1', points: 1300, activityId: 'verse', at: 9000 });
 
         // Emoji: 6 emojis, 4 choices of 130 characters.
         const emojiStatus = emojiHost.getByTestId('emoji-status');
@@ -571,3 +627,47 @@ for (const theme of THEMES) {
     );
   }
 }
+
+test('the leaderboard on a phone shows place, team and total of 30 teams without sideways scrolling', async ({
+  browser,
+  eventId,
+}) => {
+  const teams = await seedLongTeams(eventId, 30);
+  for (const [i, t] of teams.entries()) await dbPut(ev(eventId, 'nicknames/' + t.id), { text: 'WWWWWWWWWW WWWWWW ' + String(i + 1).padStart(2, '0'), at: 1 });
+  // Three teams on places 1 to 3, large totals, and points outside the games ("Other").
+  await dbPut(
+    ev(eventId, 'scoreLog'),
+    Object.fromEntries(
+      teams.map((t, i) => [
+        'seed-' + t.id,
+        { teamId: t.id, points: 1300 - i, activityId: i % 2 ? 'manual' : 'emoji-easy', reason: 'Fake e2e score', at: 5000 + i },
+      ]),
+    ),
+  );
+  await dbPut(ev(eventId, 'display/boardTopN'), 30);
+  const page = await openDevice(browser, eventId, '/board', { width: 390, height: 844 });
+  await expect(page.getByTestId('board-row')).toHaveCount(30);
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    const found = await page.evaluate(() => {
+      const out: string[] = [];
+      const d = document.documentElement;
+      if (d.scrollWidth > d.clientWidth) out.push('the page scrolls sideways');
+      const table = document.querySelector('.board-table-scroll')!;
+      if (table.scrollWidth > table.clientWidth) out.push('the table scrolls sideways');
+      for (const row of document.querySelectorAll('[data-testid="board-row"]')) {
+        const total = row.querySelector<HTMLElement>('[data-testid="board-points"]')!;
+        const name = row.querySelector<HTMLElement>('.board-team-name')!;
+        const t = total.getBoundingClientRect();
+        if (t.width === 0 || t.right > innerWidth || total.scrollWidth > total.clientWidth) out.push('total outside: ' + total.textContent);
+        if (name.getBoundingClientRect().width < 80) out.push('no room for the name');
+        if (name.getBoundingClientRect().right > t.left) out.push('the name is over the total');
+      }
+      const cards = [...document.querySelectorAll('[data-testid="board-place-card"]')].map((c) => c.getBoundingClientRect());
+      if (cards.length !== 3 || cards.some((c) => c.top !== cards[0].top || c.right > innerWidth)) out.push('the three cards are not in one row');
+      for (const t of document.querySelectorAll('[data-testid="board-place-total"]')) if (t.scrollWidth > t.clientWidth) out.push('a card total is cut off');
+      return out;
+    });
+    expect(found, 'at ' + width + ' px').toEqual([]);
+  }
+});
