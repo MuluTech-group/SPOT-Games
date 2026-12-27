@@ -322,7 +322,10 @@ export function checkEmoji(snapshot: ReadySnapshot): ReadyCheck {
 /** How many board answers no word of the list counts as, by the matcher of the live game. */
 function countAnswersNotInList(q: FeudQuestion, words: readonly string[]): number {
   const found = new Set<number>();
-  for (const word of words) {
+  // Exact words first: they nearly always settle it, and the matcher is slow on lists of hundreds of words.
+  const exact = new Set(q.answers.flatMap((a) => [a.text, ...a.aliases]).map((t) => t.trim().toLowerCase()));
+  const isExact = (word: string) => exact.has(word.trim().toLowerCase());
+  for (const word of [...words.filter(isExact), ...words.filter((w) => !isExact(w))]) {
     if (found.size === q.answers.length) break;
     const index = matchOne(word, q);
     if (index !== null) found.add(index);
