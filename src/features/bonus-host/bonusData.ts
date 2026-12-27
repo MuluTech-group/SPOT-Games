@@ -133,12 +133,11 @@ export function isBonusOnPhones(status: unknown): boolean {
 }
 
 /**
- * From the call until 1st place is revealed, a phone must not show its rank: with a tie for place
- * 1, 2 or 3 the rank would give the winners away. Practice changes nothing.
+ * From the call until 1st place is revealed, phones and the big screen must not show ranks: with a
+ * tie for place 1, 2 or 3 they would give the winners away. Practice changes nothing.
  */
-export function isRankSecret(status: unknown, practice: unknown, winnersStep: unknown): boolean {
-  const revealed = winnersStep === 'first' || winnersStep === 'top10';
-  return isBonusOnPhones(status) && practice !== true && !revealed;
+export function isRankSecret(status: unknown, practice: unknown, announced: boolean): boolean {
+  return isBonusOnPhones(status) && practice !== true && !announced;
 }
 
 export function bonusSecondsLeft(until: number | null, now: number): number {
