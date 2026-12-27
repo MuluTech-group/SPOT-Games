@@ -14,6 +14,7 @@ import {
   type BoardRow,
 } from '../board/boardData';
 import { bonusOrderPath } from '../bonus-host/bonusData';
+import { useRankSecret } from '../bonus-host/useRankSecret';
 import { useDbValue, useFlipReorder, usePrefersReducedMotion } from '../board/useBoard';
 import {
   SIDE_BOARD_HIGHLIGHT_MS,
@@ -82,8 +83,10 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
   const nicknames = useNicknames(db, eventId);
   const listRef = useRef<HTMLOListElement | null>(null);
 
-  const hidden = isHiddenFlag(display.value?.boardHidden);
-  const loaded = teams.loaded && scoreLog.loaded;
+  // The same rule as the leaderboard: no ranks and no points while the bonus round decides a tie (#221).
+  const rankSecret = useRankSecret(db, eventId);
+  const hidden = isHiddenFlag(display.value?.boardHidden) || rankSecret.secret;
+  const loaded = teams.loaded && scoreLog.loaded && rankSecret.loaded;
 
   const rankedRows = useMemo(
     () => buildBoardRows(teams.value, scoreLog.value, settings.value?.teamColors, undefined, tieOrder.value),

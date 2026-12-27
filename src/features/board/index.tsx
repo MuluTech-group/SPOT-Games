@@ -22,6 +22,7 @@ import {
 import { useDbValue, useFlipReorder, usePrefersReducedMotion } from './useBoard';
 import TeamLabel from '../../components/TeamLabel';
 import { bonusOrderPath } from '../bonus-host/bonusData';
+import { useRankSecret } from '../bonus-host/useRankSecret';
 import { useNicknames } from '../../components/useNicknames';
 import { formatTeamLabel } from '../../lib/domain/nickname';
 import { TeamColorSquare } from './TeamColorSquare';
@@ -57,7 +58,11 @@ function BoardPage({ db = appDb, eventId = EVENT_ID }: BoardPageProps) {
   const { search } = useLocation();
   const base = 'events/' + eventId;
   const display = useDbValue<BoardDisplaySettings>(db, base + '/display');
-  const { top, hidden } = useMemo(() => resolveBoardOptions(search, display.value), [search, display.value]);
+  const options = useMemo(() => resolveBoardOptions(search, display.value), [search, display.value]);
+  const { top } = options;
+  // Teams called to the bonus round: the ranks and the tie are secret, also with ?hide=0 (T88).
+  const rankSecret = useRankSecret(db, eventId);
+  const hidden = options.hidden || rankSecret.secret;
   const teams = useDbValue<Record<string, Team>>(db, base + '/teams');
   const scoreLog = useDbValue<Record<string, ScoreEntry>>(db, base + '/scoreLog');
   const settings = useDbValue<Settings>(db, base + '/settings');
@@ -70,13 +75,13 @@ function BoardPage({ db = appDb, eventId = EVENT_ID }: BoardPageProps) {
     () => buildBoardRows(teams.value, scoreLog.value, settings.value?.teamColors, settings.value?.scoring, tieOrder.value),
     [teams.value, scoreLog.value, settings.value, tieOrder.value],
   );
-  const shown = takeTop(rows, top);
+  const loaded = teams.loaded && rankSecret.loaded;
+  const shown = loaded ? takeTop(rows, top) : [];
   const showOther = hasOtherColumn(shown);
   const orderKey = shown.map((r) => r.teamId + ':' + r.rank).join('|') + '#' + (showOther ? 'o' : 'n');
   useFlipReorder(listRef, orderKey, !reducedMotion);
 
   const eventName = settings.value?.name ?? '';
-  const loaded = teams.loaded;
   const cards = showPodiumCards(shown);
   const podium = cards ? podiumRows(shown) : [];
   const twoCards = shown.length >= TWO_CARD_MIN_ROWS;

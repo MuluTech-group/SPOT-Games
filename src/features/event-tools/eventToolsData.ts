@@ -16,7 +16,14 @@ export const ARCHIVE_KEYS = [
   'nicknames',
   'nicknameBlocks',
   'nicknameIndex',
+  'earlyArrival',
 ] as const;
+
+/**
+ * Parts of the event that Start fresh keeps. Every top-level key of an event is on this list or on
+ * ARCHIVE_KEYS (a test checks it), so a new key can not be forgotten (#218).
+ */
+export const KEPT_KEYS = ['settings', 'content', 'wordLists', 'archives'] as const;
 
 export interface ArchiveCounts {
   teams: number;
@@ -68,7 +75,8 @@ export interface ResetResult {
 /**
  * Start fresh: copies the archived parts of the event to a new archive event and
  * clears them from the live event, in ONE multi-path update, so either everything
- * happens or nothing does. settings, content, wordLists and the archives index stay.
+ * happens or nothing does. settings, wordLists, the archives index and content (the questions) stay,
+ * except the played bonus rounds and the frozen winners inside content.
  */
 export async function startFresh(db: Db, eventId: string, now: number = db.now()): Promise<ResetResult> {
   const event = (await db.get<Record<string, unknown>>(eventRoot(eventId))) ?? {};
@@ -86,10 +94,16 @@ export async function startFresh(db: Db, eventId: string, now: number = db.now()
     updates[eventId + '/' + key] = null;
   }
   // The bonus questions stay. The rounds played with them (answers and tied places) belong to the old event (#208).
-  const rounds = (event.content as { bonus?: { rounds?: unknown } } | undefined)?.bonus?.rounds;
+  const content = event.content as { bonus?: { rounds?: unknown }; winners?: unknown } | undefined;
+  const rounds = content?.bonus?.rounds;
   if (rounds !== undefined && rounds !== null) {
     updates[archiveId + '/content/bonus/rounds'] = rounds;
     updates[eventId + '/content/bonus/rounds'] = null;
+  }
+  // The frozen final results belong to the old event too (#218).
+  if (content?.winners !== undefined && content.winners !== null) {
+    updates[archiveId + '/content/winners'] = content.winners;
+    updates[eventId + '/content/winners'] = null;
   }
   updates[archiveId + '/archivedAt'] = timestamp;
   if (settings !== undefined) updates[archiveId + '/settings'] = settings;
