@@ -42,6 +42,17 @@ afterEach(() => {
 });
 
 describe('BonusRace', () => {
+  it('names the saved length of the round while the teams are called (T91)', async () => {
+    cleanup();
+    db = createMemoryDb();
+    await seedTie(db, EVENT, [9, 9, 5]);
+    await db.set('events/' + EVENT + '/settings/timers', { timers: [{ id: 'bonus', label: 'Bonus round', seconds: 12 }] });
+    await syncBonusOffer(db, EVENT);
+    render(<BonusRace db={db} eventId={EVENT} />);
+    await wait(50);
+    expect(screen.getByText('12 seconds, one tap per question, all teams start at 0')).toBeInTheDocument();
+  });
+
   it('starts at 0, then sorts by score; equal scores keep their order, and a score can go below 0', async () => {
     expect(rows()).toEqual(['1:0', '2:0', '3:0', '4:0', '5:0']);
     await live({ 'team-4': score(1, 0), 'team-1': score(0, 1) });
