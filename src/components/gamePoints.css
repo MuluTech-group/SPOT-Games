@@ -123,40 +123,43 @@
 .screen-verse:has(> .game-points) {
   padding-top: calc(clamp(10px, 2.2vh, 24px) + 1vh) !important;
 }
-/* Step 5 adds the answer line: make the boxes and the gaps a little smaller so it stays above the bottom band. */
-.emoji-screen[data-phase='revealed'] > .game-points {
-  margin-top: 0;
-}
-.emoji-screen[data-phase='revealed'] > .game-points .game-points-value {
-  font-size: 1.35em;
-}
-.emoji-screen[data-phase='revealed']:has(> .game-points) .emoji-screen-emojis {
-  margin-top: 0.2vh;
-  margin-bottom: 0.2vh;
-}
-.emoji-screen[data-phase='revealed']:has(> .game-points) h1 {
-  margin-top: 0;
-  margin-bottom: 0.2vh;
-}
-/* Revealed emoji with long choices at 1280x720: the boxes must stay below the top band and the answer above the bottom band. */
-.emoji-screen[data-phase='revealed']:has(> .game-points) .emoji-screen-emojis {
-  font-size: min(7vh, calc(90vw / (var(--emoji-count) * 1.35))) !important;
-  font-size: min(7vh, calc(90cqi / (var(--emoji-count) * 1.35))) !important;
-}
-.emoji-screen[data-phase='revealed']:has(> .game-points) .emoji-screen-options {
-  margin-top: 0.3vh;
-}
-.emoji-screen[data-phase='revealed']:has(> .game-points) .emoji-screen-answer {
-  margin-top: 0.3vh;
-}
+/* Narrow screens only: from 900px on, the question has a fixed grid with room for the answer line (T93, emoji-host.css). */
+@media (max-width: 899.98px) {
+  /* Step 5 adds the answer line: make the boxes and the gaps a little smaller so it stays above the bottom band. */
+  .emoji-screen[data-phase='revealed'] > .game-points {
+    margin-top: 0;
+  }
+  .emoji-screen[data-phase='revealed'] > .game-points .game-points-value {
+    font-size: 1.35em;
+  }
+  .emoji-screen[data-phase='revealed']:has(> .game-points) .emoji-screen-emojis {
+    margin-top: 0.2vh;
+    margin-bottom: 0.2vh;
+  }
+  .emoji-screen[data-phase='revealed']:has(> .game-points) h1 {
+    margin-top: 0;
+    margin-bottom: 0.2vh;
+  }
+  /* Revealed emoji with long choices at 1280x720: the boxes must stay below the top band and the answer above the bottom band. */
+  .emoji-screen[data-phase='revealed']:has(> .game-points) .emoji-screen-emojis {
+    font-size: min(7vh, calc(90vw / (var(--emoji-count) * 1.35))) !important;
+    font-size: min(7vh, calc(90cqi / (var(--emoji-count) * 1.35))) !important;
+  }
+  .emoji-screen[data-phase='revealed']:has(> .game-points) .emoji-screen-options {
+    margin-top: 0.3vh;
+  }
+  .emoji-screen[data-phase='revealed']:has(> .game-points) .emoji-screen-answer {
+    margin-top: 0.3vh;
+  }
 
-.emoji-screen[data-phase='revealed']:has(> .game-points) .emoji-screen-options li {
-  padding-top: 0.2vh !important;
-  padding-bottom: 0.2vh !important;
-}
-.emoji-screen[data-phase='revealed']:has(> .game-points) .emoji-screen-answer {
-  font-size: min(2.6vw, 3.6vh) !important;
-  font-size: min(3.4cqi, 3.6vh) !important;
+  .emoji-screen[data-phase='revealed']:has(> .game-points) .emoji-screen-options li {
+    padding-top: 0.2vh !important;
+    padding-bottom: 0.2vh !important;
+  }
+  .emoji-screen[data-phase='revealed']:has(> .game-points) .emoji-screen-answer {
+    font-size: min(2.6vw, 3.6vh) !important;
+    font-size: min(3.4cqi, 3.6vh) !important;
+  }
 }
 
 /* T69 (#183): two soft tiles, blue and amber, on the big screen and on team phones. */
