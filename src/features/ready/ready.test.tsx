@@ -15,6 +15,7 @@ import {
   checkEventClean,
   checkFamilyFeud,
   evaluateReadyChecks,
+  loadReadySnapshot,
   summarizeChecks,
   checkGamesClosed,
   checkSettings,
@@ -192,6 +193,20 @@ describe('readyChecks (unit)', () => {
     expect(dirty.message).toContain('1 team');
     expect(dirty.message).toContain('1 score');
     expect(dirty.message).toContain('2 answers');
+  });
+
+  it('2b. clean event: reports early arrival that is still closed after an old reset (#218)', () => {
+    const check = checkEventClean({ ...goodSnapshot(), earlyArrival: { closedAt: 1, done: true } });
+    expect(check.level).toBe('yellow');
+    expect(check.message).toContain('early arrival already closed');
+    expect(check.fixTo).toBe('/settings/event');
+  });
+
+  it('2c. the snapshot reads the early arrival record (#218)', async () => {
+    const db = createMemoryDb();
+    expect(checkEventClean(await loadReadySnapshot(db, EVENT)).level).toBe('green');
+    await db.set(base + '/earlyArrival', { closedAt: 1 });
+    expect(checkEventClean(await loadReadySnapshot(db, EVENT)).level).toBe('yellow');
   });
 
   it('3. settings: green when colors, team size and timers are set; red when any is missing', () => {

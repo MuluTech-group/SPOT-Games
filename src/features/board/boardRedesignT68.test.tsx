@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { createMemoryDb } from '../../lib/db/memoryDb';
 import type { ScoreEntry, Team } from '../../lib/domain/types';
 import { DEFAULT_TEAM_COLORS } from '../../lib/domain/seed';
+import { SideLeaderboard } from '../screen/SideLeaderboard';
 import BoardPage from './index';
 import { podiumRows, showPodiumCards } from './boardData';
 
@@ -153,7 +154,7 @@ describe('T68 full leaderboard: place cards and ties', () => {
   });
 
   it('showPodiumCards follows the tie rule', () => {
-    const ranks = (...r: number[]) => r.map((rank) => ({ rank }));
+    const ranks = (...r: number[]) => r.map((rank) => ({ rank, total: 5 }));
     expect(showPodiumCards(ranks(1, 2, 3, 4))).toBe(true);
     expect(showPodiumCards(ranks(1, 1, 3, 4))).toBe(true);
     expect(showPodiumCards(ranks(1, 2, 2, 4))).toBe(true);
@@ -287,5 +288,32 @@ describe('T68 side leaderboard', () => {
     expect(side.querySelector('.side-board-rank, .is-podium, [data-rank]')).toBeNull();
     expect(within(side).queryAllByTestId('board-points')).toHaveLength(0);
     expect(within(side).queryAllByTestId('side-board-game-points')).toHaveLength(0);
+  });
+});
+
+describe('T90 no crowns without points', () => {
+  const rowsOf = (testId: string, rankClass: string) =>
+    screen.getAllByTestId(testId).map((r) => ({
+      place: r.querySelector(rankClass)?.textContent || 'crown',
+      highlighted: r.classList.contains('is-podium'),
+    }));
+  const plain = (place: string) => ({ place, highlighted: false });
+  const crowned = { place: 'crown', highlighted: true };
+
+  it.each([
+    ['10 teams with 0 points: "-" and no crown', Array<number>(10).fill(0), Array.from({ length: 10 }, () => plain('-')), 0],
+    ['2 teams with points and 3 without: 2 crowns', [8, 0, 5, 0, 0], [crowned, crowned, plain('3'), plain('3'), plain('3')], 2],
+    ['a team below 0 gets no crown', [-2, -4], [plain('-'), plain('-')], 0],
+  ])('%s', async (_, totals, expected, cardCount) => {
+    const db = await dbWithTotals(totals);
+    const board = renderBoard(db);
+    await screen.findAllByTestId('board-row');
+    await waitFor(() => expect(rowsOf('board-row', '.board-rank')).toEqual(expected));
+    expect(cards()).toHaveLength(cardCount);
+    board.unmount();
+
+    render(<SideLeaderboard db={db} eventId={EVENT} game="emoji" />);
+    await screen.findAllByTestId('side-board-row');
+    expect(rowsOf('side-board-row', '.side-board-rank')).toEqual(expected);
   });
 });

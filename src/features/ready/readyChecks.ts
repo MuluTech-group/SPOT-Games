@@ -2,7 +2,7 @@ import type { Db } from '../../lib/db/types';
 import { eventPath } from '../../lib/db/event';
 import { effectiveLeaderId, type LeadershipMap } from '../../lib/domain/leadership';
 import type { Settings, TeamColor, TimerSetting } from '../../lib/domain/types';
-import { displayTeamName } from '../../lib/domain/teams';
+import { displayTeamName, earlyArrivalPath } from '../../lib/domain/teams';
 import { toArray } from '../auth/settingsStore';
 import { CHOICES } from '../emoji-host/emojiData';
 import { feudRankPointsPath, readRankPoints, readStoredQuestions } from '../family-feud-host/feudData';
@@ -52,6 +52,8 @@ export interface ReadySnapshot {
   presence: PresenceMap;
   content: { emoji?: unknown; feud?: unknown; verse?: unknown; bonus?: { questions?: unknown } } | null;
   wordLists: Record<string, unknown> | null;
+  /** Raw earlyArrival record. Once it is saved, no team gets early arrival points any more. */
+  earlyArrival?: unknown;
   /** Raw settings/feudRankPoints (points by rank), used for answers saved without their own points. */
   rankPoints?: unknown;
 }
@@ -107,6 +109,7 @@ export async function loadReadySnapshot(db: Db, eventId: string): Promise<ReadyS
     content,
     wordLists,
     rankPoints,
+    earlyArrival,
   ] =
     await Promise.all([
       db.get<Partial<Settings>>(eventPath('settings', eventId)),
@@ -121,6 +124,7 @@ export async function loadReadySnapshot(db: Db, eventId: string): Promise<ReadyS
       db.get<NonNullable<ReadySnapshot['content']>>(eventPath('content', eventId)),
       db.get<Record<string, unknown>>(eventPath('wordLists', eventId)),
       db.get<unknown>(feudRankPointsPath(eventId)),
+      db.get<unknown>(earlyArrivalPath(eventId)),
     ]);
 
   return {
@@ -136,6 +140,7 @@ export async function loadReadySnapshot(db: Db, eventId: string): Promise<ReadyS
     content,
     wordLists,
     rankPoints,
+    earlyArrival,
   };
 }
 
@@ -188,7 +193,7 @@ export function checkConnection(snapshot: ReadySnapshot, ctx: ReadyCheckContext)
   };
 }
 
-/** 2. Event is clean: no guests, teams, scores or answers left from a test. */
+/** 2. Event is clean: no guests, teams, scores or answers left from a test, and early arrival is not closed. */
 export function checkEventClean(snapshot: ReadySnapshot): ReadyCheck {
   const guests = countNonNullEntries(snapshot.guests);
   const teams = countNonNullEntries(snapshot.teams);
@@ -200,6 +205,7 @@ export function checkEventClean(snapshot: ReadySnapshot): ReadyCheck {
   if (teams > 0) parts.push(`${teams} ${plural(teams, 'team')}`);
   if (scores > 0) parts.push(`${scores} ${plural(scores, 'score')}`);
   if (answers > 0) parts.push(`${answers} ${plural(answers, 'answer')}`);
+  if (snapshot.earlyArrival != null) parts.push('early arrival already closed');
 
   if (parts.length === 0) {
     return {

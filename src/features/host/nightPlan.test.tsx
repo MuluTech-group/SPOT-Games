@@ -15,6 +15,7 @@ import {
   addNightPlanStep,
   doneNightPlanStep,
   moveNightPlanStep,
+  nextStepAfter,
   nightPlanPath,
   normalizeNightPlan,
   removeNightPlanStep,
@@ -435,5 +436,20 @@ describe('Night plan changes from two hosts (transactions)', () => {
       'Unscramble the verse',
       'Winners',
     ]);
+  });
+});
+
+describe('T91: next step on the bonus round page', () => {
+  const next = (steps: NightPlanStep[]) => nextStepAfter(steps, '/host/bonus')?.name;
+  const plan = () => normalizeNightPlan(null);
+
+  it('is the step after Family Feud when the bonus round is not in the plan', () => {
+    expect(next(plan())).toBe('Winners');
+    expect(next(plan().map((s) => ({ ...s, status: s.id === 'emoji' ? 'now' : 'not-started' })))).toBe('Winners');
+  });
+
+  it('is the step after the bonus round when it is in the plan', () => {
+    const steps = addNightPlanStep(plan(), { name: 'Bonus round', path: '/host/bonus' }, 'bonus');
+    expect(next(addNightPlanStep(steps, { name: 'Closing song' }, 'song'))).toBe('Closing song');
   });
 });
