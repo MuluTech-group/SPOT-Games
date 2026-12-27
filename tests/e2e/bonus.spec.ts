@@ -70,6 +70,9 @@ test('bonus round: a tie after Family Feud, two phones play, the big screen move
   await expect(phones[1].getByTestId('bonus-panel-offered')).toBeVisible();
   await expect(phones[2].getByText('Bonus round: watch the big screen!')).toBeVisible();
   await expect(phones[0].getByTestId('team-rank')).toHaveCount(0);
+  // The big screen does not give the tie away either (#221).
+  await expect(screen.getByTestId('board-hidden')).toBeVisible();
+  await expect(screen.getByTestId('board-row')).toHaveCount(0);
   await phones[0].getByRole('button', { name: "We're ready" }).click();
 
   await host.goto('/host/bonus?event=' + eventId);
@@ -117,6 +120,25 @@ test('bonus round: a tie after Family Feud, two phones play, the big screen move
     [teams[0].id, 2, 77],
     [teams[2].id, 3, 55],
   ]);
+
+  // Phones show the rank from 1st place on, also after End and a reload (#220).
+  const nextStep = async (label: RegExp) => {
+    await host.getByTestId('winners-next').click();
+    await expect(host.getByTestId('winners-step')).toContainText(label);
+  };
+  await nextStep(/3rd place/);
+  await nextStep(/2nd place/);
+  await expect(phones[0].getByTestId('team-rank-hidden')).toBeVisible();
+  await nextStep(/1st place/);
+  await expect(phones[0].getByTestId('team-rank')).toHaveText('2 of 3');
+  await expect(phones[1].getByTestId('team-rank')).toHaveText('1 of 3');
+  await nextStep(/top 10/i);
+  await host.getByRole('button', { name: 'End', exact: true }).click();
+  await expect(host.getByTestId('winners-step')).toContainText('Not started');
+  await expect(screen.getByTestId('board-row')).toHaveCount(3);
+  await expect(screen.getByTestId('bonus-race')).toHaveCount(0);
+  await phones[0].reload();
+  await expect(phones[0].getByTestId('team-rank')).toHaveText('2 of 3');
   expect(errors).toEqual([]);
 });
 

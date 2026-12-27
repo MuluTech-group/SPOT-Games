@@ -75,6 +75,17 @@ export function defaultChanges(current: PointSettings | null | undefined): strin
   return lines;
 }
 
+/**
+ * One line per part that is not saved at all. The games then play with the defaults, so
+ * defaultChanges finds no difference, but /host/ready still reports the part as missing.
+ */
+export function missingDefaults(current: PointSettings | null | undefined): string[] {
+  const lines: string[] = [];
+  if (current?.scoring?.categories == null) lines.push('Points: not saved yet, the defaults will be saved');
+  if (current?.timers?.timers == null) lines.push('Timers: not saved yet, the defaults will be saved');
+  return lines;
+}
+
 /** Replaces points and timers only. PIN, colors, name and team size are not written. */
 export async function loadDefaultPoints(db: Db, eventId: string): Promise<void> {
   await db.update(eventPath('settings', eventId), { ...defaultPointSettings() });

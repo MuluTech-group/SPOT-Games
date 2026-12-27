@@ -13,7 +13,7 @@ import {
 } from '../../lib/domain/bonusRound';
 import type { ScoreEntry, Team, TimerSettings } from '../../lib/domain/types';
 import { feudGamePath } from '../family-feud-host/feudData';
-import { normalizePublic, winnersPublicPath } from '../winners/winnersData';
+import { normalizePublic, winnersAnnounced, winnersPublicPath, type WinnersPublicState } from '../winners/winnersData';
 import {
   BONUS_COUNTDOWN_MS,
   BONUS_GRACE_MS,
@@ -127,6 +127,17 @@ async function winnersStarted(db: Db, eventId: string): Promise<boolean> {
   return normalizePublic(await db.get(winnersPublicPath(eventId))).step !== 'idle';
 }
 
+/** True while the winners are prepared or shown, and after End when 1st place was revealed. */
+async function winnersStartedOrKnown(db: Db, eventId: string): Promise<boolean> {
+  const raw = await db.get<Partial<WinnersPublicState>>(winnersPublicPath(eventId));
+  return normalizePublic(raw).step !== 'idle' || winnersAnnounced(raw);
+}
+
+/** The host calls teams again after the ceremony ended, so the places are secret again. */
+async function forgetAnnouncement(db: Db, eventId: string): Promise<void> {
+  await db.set<null>(winnersPublicPath(eventId) + '/announced', null);
+}
+
 /** An offer: the tied teams are called on their phones. */
 function offer(raw: RawGame, teamIds: string[], now: number, order: TieOrder): RawGame {
   return {
@@ -147,7 +158,7 @@ function offer(raw: RawGame, teamIds: string[], now: number, order: TieOrder): R
 export async function syncBonusOffer(db: Db, eventId: string, now: number = db.now()): Promise<void> {
   const state = readBonusState(await db.get(bonusGamePath(eventId)));
   if (state.practice || (state.status !== 'closed' && state.status !== 'offered')) return;
-  const possible = (await feudEnded(db, eventId)) && !(await winnersStarted(db, eventId));
+  const possible = (await feudEnded(db, eventId)) && !(await winnersStartedOrKnown(db, eventId));
   const ids = possible ? idsOf(openTies(await readTotals(db, eventId), state.order)) : [];
   const same = (s: BonusState) => [...s.teamIds].sort().join() === ids.join();
   if (state.status === 'closed' ? ids.length === 0 : same(state)) return;
@@ -188,6 +199,7 @@ export async function undoSkip(db: Db, eventId: string, now: number = db.now()):
   if (await winnersStarted(db, eventId)) {
     return { ok: false, message: 'The winners are already prepared, so the skip stays.' };
   }
+  await forgetAnnouncement(db, eventId);
   const ok = await changeGame(db, eventId, now, undefined, (s, raw) =>
     s.status === 'skipped' ? { ...raw, status: 'offered', stepChangedAt: now } : null,
   );
@@ -269,6 +281,7 @@ export async function runBonusAgain(db: Db, eventId: string, now: number = db.no
   if (await winnersStarted(db, eventId)) return { ok: false, message: 'End the winners first.' };
   const ids = idsOf(openTies(await readTotals(db, eventId), null));
   if (ids.length === 0) return { ok: false, message: 'No teams are tied for place 1 to 3.' };
+  await forgetAnnouncement(db, eventId);
   const ok = await changeGame(db, eventId, now, undefined, (s, raw) =>
     s.status === 'done' && !s.practice ? { ...offer({ ...raw, stepChangedAt: now }, ids, now, {}), onScreen: true } : null,
   );
@@ -280,6 +293,7 @@ export async function callNewTie(db: Db, eventId: string, now: number = db.now()
   const state = readBonusState(await db.get(bonusGamePath(eventId)));
   const ids = idsOf(openTies(await readTotals(db, eventId), state.order));
   if (ids.length === 0) return { ok: false, message: 'No new tie.' };
+  await forgetAnnouncement(db, eventId);
   const ok = await changeGame(db, eventId, now, undefined, (s, raw) =>
     s.status === 'done' && !s.practice ? offer({ ...raw, stepChangedAt: now }, ids, now, s.order) : null,
   );

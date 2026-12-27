@@ -96,7 +96,7 @@ describe('#198 game points boxes render', () => {
     await seedDemoEvent(db, { teams: 3, eventId: EVENT });
   });
 
-  it.each(['phone', 'screen'] as const)('renders both boxes and the note on the %s', async (place) => {
+  it.each(['phone', 'screen'] as const)('renders both boxes on the %s, without a speed bonus line for the verse (T91)', async (place) => {
     await openVerse(db, EVENT);
     render(<GamePointsBoxes db={db} eventId={EVENT} gameId="verse" place={place} />);
     const points = await screen.findByTestId('game-points');
@@ -104,7 +104,13 @@ describe('#198 game points boxes render', () => {
     expect(points.querySelectorAll('.game-points-box')).toHaveLength(2);
     expect(screen.getByTestId('game-points-in-game')).toHaveTextContent('Points in this game10');
     expect(screen.getByTestId('game-points-still')).toHaveTextContent('Still to win10');
-    expect(screen.getByTestId('game-points-note')).toHaveTextContent('plus speed bonuses');
+    expect(screen.queryByTestId('game-points-note')).toBeNull();
+  });
+
+  it.each(['emoji', 'family-feud'] as const)('keeps the speed bonus line for %s', async (gameId) => {
+    await db.set(base + '/games/' + gameId + '/points', { inGame: 20, stillToWin: 20 });
+    render(<GamePointsBoxes db={db} eventId={EVENT} gameId={gameId} place="phone" />);
+    expect(await screen.findByTestId('game-points-note')).toHaveTextContent('plus speed bonuses');
   });
 
   it('renders the boxes on a team phone verse panel', async () => {

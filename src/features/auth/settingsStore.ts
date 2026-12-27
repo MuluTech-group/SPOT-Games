@@ -39,22 +39,31 @@ export function normalizeSettings(raw: Partial<Settings> | null): Settings {
   };
 }
 
+/** The parts an event needs that are missing in a stored settings record, with their default values. */
+export function missingSettings(stored: Partial<Settings>): Partial<Settings> {
+  const base = defaultSettings();
+  const missing: Partial<Settings> = {};
+  if (stored.teamColors == null) missing.teamColors = base.teamColors;
+  if (stored.teamSize == null) missing.teamSize = base.teamSize;
+  // Same test as normalizeScoring and normalizeTimers: without its list the app plays with the defaults.
+  if (stored.scoring?.categories == null) missing.scoring = { ...stored.scoring, ...base.scoring };
+  if (stored.timers?.timers == null) missing.timers = { ...stored.timers, ...base.timers };
+  return missing;
+}
+
 /**
- * Makes sure the event settings exist (first run): creates them with the six
- * default colors when missing, and adds the default colors when the record
- * exists without a teamColors list. Never overwrites existing values.
+ * Makes sure the event settings are complete: creates them when there are none, and adds the
+ * default colors, team size, points and timers that are missing. Never overwrites a stored value.
+ * Only staff pages call this: the database rules refuse the write for phones.
  */
 export async function ensureEventSettings(db: Db, eventId: string = EVENT_ID): Promise<void> {
+  // Staff pages call this on every open, so a complete event is only read, not written.
+  const stored = await db.get<Partial<Settings>>(settingsPath(eventId));
+  if (stored != null && Object.keys(missingSettings(stored)).length === 0) return;
   await db.runTransaction<Partial<Settings>>(settingsPath(eventId), (current) => {
-    if (current == null) {
-      const fresh = defaultSettings();
-      fresh.name = 'SPOT Games';
-      return fresh;
-    }
-    if (current.teamColors === undefined || current.teamColors === null) {
-      return { ...current, teamColors: DEFAULT_TEAM_COLORS.map((c) => ({ ...c })) };
-    }
-    return undefined;
+    if (current == null) return { ...defaultSettings(), name: 'SPOT Games' };
+    const missing = missingSettings(current);
+    return Object.keys(missing).length === 0 ? undefined : { ...current, ...missing };
   });
 }
 
