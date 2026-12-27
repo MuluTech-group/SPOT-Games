@@ -145,18 +145,30 @@ export function buildHiddenBoardRows(
     });
 }
 
+/** True when the team gets a crown and a highlight: place 1 to 3, with points (T90). */
+export function isPodium(row: { rank: number; total: number }): boolean {
+  return row.rank >= 1 && row.rank <= 3 && row.total > 0;
+}
+
+/** Before any team has points, everybody shares place 1, so the place shows as "-". */
+export const NO_PLACE = '-';
+
+export function hasPoints(rows: readonly { total: number }[]): boolean {
+  return rows.some((row) => row.total > 0);
+}
+
 /**
  * Teams on places 1 to 3 among the shown rows (T68). Teams that share a place have the same rank.
  */
-export function podiumRows<T extends { rank: number }>(rows: readonly T[]): T[] {
-  return rows.filter((row) => row.rank >= 1 && row.rank <= 3);
+export function podiumRows<T extends { rank: number; total: number }>(rows: readonly T[]): T[] {
+  return rows.filter(isPodium);
 }
 
 /**
  * The three place cards show only when 1 to 3 teams are on places 1 to 3.
  * With more than three teams on places 1 to 3 (ties), only the table shows.
  */
-export function showPodiumCards(rows: readonly { rank: number }[]): boolean {
+export function showPodiumCards(rows: readonly { rank: number; total: number }[]): boolean {
   const count = podiumRows(rows).length;
   return count >= 1 && count <= 3;
 }

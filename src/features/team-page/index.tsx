@@ -193,7 +193,13 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
                 <div className="team-banner-stat">
                   <span className="team-banner-stat-label">Rank</span>
                   <span className="team-banner-stat-value" data-testid="team-rank" aria-live="polite">
-                    <strong>{standing.rank}</strong> <small>of {standing.teamCount}</small>
+                    {standing.rank === null ? (
+                      <strong aria-label="No rank yet">-</strong>
+                    ) : (
+                      <>
+                        <strong>{standing.rank}</strong> <small>of {standing.teamCount}</small>
+                      </>
+                    )}
                   </span>
                 </div>
               ) : null}
