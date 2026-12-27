@@ -32,10 +32,10 @@ body:has(.screen-root) {
   overflow: hidden;
 }
 
-/* Split layout during games (T49): ~72% game on the left, ~28% leaderboard on the right. */
+/* Split layout during games (T49): ~70% game on the left, ~30% leaderboard on the right. */
 .screen-view.has-side-board {
   display: grid;
-  grid-template-columns: minmax(0, 72fr) minmax(0, 28fr);
+  grid-template-columns: minmax(0, 70fr) minmax(0, 30fr);
 }
 
 .screen-game-area {

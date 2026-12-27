@@ -135,6 +135,7 @@ describe('rank follows the board', () => {
 
   it('hides the rank while scores are hidden on the board and shows it again after', async () => {
     const db = await seededDb();
+    await db.set(base + '/scoreLog', { s1: { teamId: 'b', points: 3, activityId: 'emoji-easy', reason: 'Fake', at: 1 } });
     renderPage(db, 'AAAAAA');
     await screen.findByTestId('team-rank');
     await act(async () => {
@@ -148,6 +149,16 @@ describe('rank follows the board', () => {
     });
     expect(screen.getByTestId('team-rank')).toHaveTextContent('of 2');
     expect(screen.queryByTestId('team-rank-hidden')).not.toBeInTheDocument();
+  });
+
+  it('shows "-" for the rank while no team has points', async () => {
+    const db = await seededDb();
+    renderPage(db, 'AAAAAA');
+    expect((await screen.findByTestId('team-rank')).textContent).toBe('-');
+    await act(async () => {
+      await db.set(base + '/scoreLog', { s1: { teamId: 'b', points: 3, activityId: 'emoji-easy', reason: 'Fake', at: 1 } });
+    });
+    expect(screen.getByTestId('team-rank')).toHaveTextContent('2 of 2');
   });
 });
 

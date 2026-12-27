@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
+import { ensureEventSettings } from '../auth/settingsStore';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID, isDemoMode as appIsDemoMode } from '../../lib/db';
 import {
@@ -28,6 +29,12 @@ const LEVEL_LABEL: Record<CheckLevel, string> = {
   red: 'Issue',
   neutral: 'Not started',
 };
+
+/** Fills in missing event settings first, so a new event does not show red lines that are already being fixed. */
+async function loadChecked(db: Db, eventId: string): Promise<ReadySnapshot> {
+  await ensureEventSettings(db, eventId).catch(() => undefined);
+  return loadReadySnapshot(db, eventId);
+}
 
 /** Host "Ready for tonight" check page (/host/ready), behind the staff PIN. */
 export default function Page({
@@ -79,7 +86,7 @@ function ReadyContent({
     setChecking(true);
     setError(null);
     try {
-      const next = await loadReadySnapshot(db, eventId);
+      const next = await loadChecked(db, eventId);
       setSnapshot(next);
       setCheckedAt(db.now());
     } catch (e) {
@@ -91,7 +98,7 @@ function ReadyContent({
 
   useEffect(() => {
     let active = true;
-    loadReadySnapshot(db, eventId)
+    loadChecked(db, eventId)
       .then((next) => {
         if (!active) return;
         setSnapshot(next);
