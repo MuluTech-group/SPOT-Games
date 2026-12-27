@@ -7,8 +7,11 @@ import { Icon } from '../../components/Icon';
 import type { ScoreEntry, Settings, Team } from '../../lib/domain/types';
 import {
   HIDDEN_MESSAGE,
+  NO_PLACE,
   buildBoardRows,
   hasOtherColumn,
+  hasPoints,
+  isPodium,
   podiumRows,
   resolveBoardOptions,
   showPodiumCards,
@@ -19,6 +22,7 @@ import {
 import { useDbValue, useFlipReorder, usePrefersReducedMotion } from './useBoard';
 import TeamLabel from '../../components/TeamLabel';
 import { bonusOrderPath } from '../bonus-host/bonusData';
+import { useRankSecret } from '../bonus-host/useRankSecret';
 import { useNicknames } from '../../components/useNicknames';
 import { formatTeamLabel } from '../../lib/domain/nickname';
 import { TeamColorSquare } from './TeamColorSquare';
@@ -54,7 +58,11 @@ function BoardPage({ db = appDb, eventId = EVENT_ID }: BoardPageProps) {
   const { search } = useLocation();
   const base = 'events/' + eventId;
   const display = useDbValue<BoardDisplaySettings>(db, base + '/display');
-  const { top, hidden } = useMemo(() => resolveBoardOptions(search, display.value), [search, display.value]);
+  const options = useMemo(() => resolveBoardOptions(search, display.value), [search, display.value]);
+  const { top } = options;
+  // Teams called to the bonus round: the ranks and the tie are secret, also with ?hide=0 (T88).
+  const rankSecret = useRankSecret(db, eventId);
+  const hidden = options.hidden || rankSecret.secret;
   const teams = useDbValue<Record<string, Team>>(db, base + '/teams');
   const scoreLog = useDbValue<Record<string, ScoreEntry>>(db, base + '/scoreLog');
   const settings = useDbValue<Settings>(db, base + '/settings');
@@ -67,13 +75,13 @@ function BoardPage({ db = appDb, eventId = EVENT_ID }: BoardPageProps) {
     () => buildBoardRows(teams.value, scoreLog.value, settings.value?.teamColors, settings.value?.scoring, tieOrder.value),
     [teams.value, scoreLog.value, settings.value, tieOrder.value],
   );
-  const shown = takeTop(rows, top);
+  const loaded = teams.loaded && rankSecret.loaded;
+  const shown = loaded ? takeTop(rows, top) : [];
   const showOther = hasOtherColumn(shown);
   const orderKey = shown.map((r) => r.teamId + ':' + r.rank).join('|') + '#' + (showOther ? 'o' : 'n');
   useFlipReorder(listRef, orderKey, !reducedMotion);
 
   const eventName = settings.value?.name ?? '';
-  const loaded = teams.loaded;
   const cards = showPodiumCards(shown);
   const podium = cards ? podiumRows(shown) : [];
   const twoCards = shown.length >= TWO_CARD_MIN_ROWS;
@@ -172,7 +180,13 @@ function BoardPage({ db = appDb, eventId = EVENT_ID }: BoardPageProps) {
                       style={{ ['--board-rows' as string]: Math.max(group.length, 1) }}
                     >
                       {group.map((row) => (
-                        <BoardTableRow key={row.teamId} row={row} showOther={showOther} nicknames={nicknames} />
+                        <BoardTableRow
+                          key={row.teamId}
+                          row={row}
+                          placed={hasPoints(rows)}
+                          showOther={showOther}
+                          nicknames={nicknames}
+                        />
                       ))}
                     </ol>
                   </div>
@@ -210,8 +224,19 @@ function HeaderCell({
   );
 }
 
-function BoardTableRow({ row, showOther, nicknames }: { row: BoardRow; showOther: boolean; nicknames: Nicknames }) {
-  const top3 = row.rank >= 1 && row.rank <= 3;
+function BoardTableRow({
+  row,
+  placed,
+  showOther,
+  nicknames,
+}: {
+  row: BoardRow;
+  /** False while no team has points: there are no places yet. */
+  placed: boolean;
+  showOther: boolean;
+  nicknames: Nicknames;
+}) {
+  const top3 = isPodium(row);
   return (
     <li
       role="row"
@@ -221,8 +246,8 @@ function BoardTableRow({ row, showOther, nicknames }: { row: BoardRow; showOther
       data-team={row.teamId}
       data-rank={row.rank}
     >
-      <span className="board-cell board-rank" role="cell" aria-label={'Rank ' + row.rank}>
-        {top3 ? <Icon name="crown" filled className={'board-crown board-crown-' + row.rank} /> : row.rank}
+      <span className="board-cell board-rank" role="cell" aria-label={placed ? 'Rank ' + row.rank : 'No rank yet'}>
+        {top3 ? <Icon name="crown" filled className={'board-crown board-crown-' + row.rank} /> : placed ? row.rank : NO_PLACE}
       </span>
       <span
         className="board-cell board-team"

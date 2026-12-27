@@ -1,7 +1,7 @@
 import type { Db } from '../db/types';
 import { eventPath } from '../db/event';
 import type { ScoreEntry, ScoringSettings } from './types';
-import { scoreLogPath } from './score';
+import { gameOfActivity, scoreLogPath } from './score';
 import { answerPoints } from './feudMatch';
 import {
   hasQuestionEntries,
@@ -170,31 +170,51 @@ export interface NextGame {
   total: number;
 }
 
+/** The games with at least one score log entry that counts, matched like the leaderboard columns. */
+export function gamesWithScores(log: Log | null | undefined, scoring?: { categories?: unknown } | null): PointsGameId[] {
+  const found = new Set<string>();
+  for (const entry of Object.values(log ?? {})) {
+    if (!entry || entry.undone || entry.undoOf) continue;
+    found.add(gameOfActivity(entry.activityId, scoring));
+  }
+  return (Object.keys(POINTS_GAME_NAMES) as PointsGameId[]).filter((id) => found.has(id));
+}
+
 /**
- * Between games: the next game that is not finished yet, with its total for one team.
- * A game is finished when the verse is locked, or when an emoji or Family Feud game
- * ended (its stored "Still to win" is 0 and it is closed).
+ * Between games: the next game of the night plan, with its total for one team.
+ * - A game is finished when the verse is locked, or when an emoji or Family Feud game ended (it is
+ *   closed and its stored "Still to win" is 0). An event from before the stored points counts a
+ *   closed game with scores as finished.
+ * - "Next" never goes back (#217): games before the last started one were skipped by the host.
+ * - A game that was started and closed early stays next, until a later game starts.
  */
 export async function findNextGame(db: Db, eventId: string): Promise<NextGame | null> {
-  const [plan, verseStatus, emoji, feud] = await Promise.all([
+  const [plan, scoring, log, verse, emoji, feud] = await Promise.all([
     db.get<unknown>(eventPath('settings/nightPlan', eventId)),
-    db.get<unknown>(eventPath('games/verse/status', eventId)),
+    db.get<ScoringSettings>(eventPath('settings/scoring', eventId)),
+    db.get<Log>(scoreLogPath(eventId)),
+    db.get<Record<string, unknown>>(eventPath('games/verse', eventId)),
     db.get<Record<string, unknown>>(eventPath('games/emoji', eventId)),
     db.get<Record<string, unknown>>(eventPath('games/family-feud', eventId)),
   ]);
-  const endedGame = (raw: Record<string, unknown> | null, practice: boolean, phase: string) => {
+  const scored = gamesWithScores(log, scoring);
+  const progress = (id: PointsGameId, raw: Record<string, unknown> | null, phase: string, practice: boolean) => {
     const points = readGamePoints(raw?.points);
-    return !practice && phase === 'closed' && points !== null && points.stillToWin === 0;
+    const closed = phase === 'closed' && !practice;
+    const ended = id === 'verse' ? phase === 'locked' : closed && points !== null && points.stillToWin === 0;
+    const finished = ended || (closed && points === null && scored.includes(id));
+    // The points of emoji and Family Feud are first stored when the game starts for real.
+    const begun = id !== 'verse' && points !== null;
+    return { finished, started: finished || begun || scored.includes(id) || (phase !== 'closed' && !practice) };
   };
-  const finished: Record<PointsGameId, boolean> = {
-    verse: versePhaseOf(verseStatus) === 'locked',
-    emoji: endedGame(emoji, isEmojiPractice(emoji), emojiPhaseOf(emoji?.status)),
-    'family-feud': endedGame(feud, isFeudPractice(feud), feudPhaseOf(feud?.status)),
+  const games: Record<PointsGameId, { finished: boolean; started: boolean }> = {
+    verse: progress('verse', verse, versePhaseOf(verse?.status), false),
+    emoji: progress('emoji', emoji, emojiPhaseOf(emoji?.status), isEmojiPractice(emoji)),
+    'family-feud': progress('family-feud', feud, feudPhaseOf(feud?.status), isFeudPractice(feud)),
   };
-  for (const id of gameOrder(plan)) {
-    if (finished[id]) continue;
-    const total = (await computeGamePoints(db, eventId, id)).inGame;
-    return { id, name: POINTS_GAME_NAMES[id], total };
-  }
-  return null;
+  const order = gameOrder(plan);
+  const lastStarted = order.reduce((last, id, i) => (games[id].started ? i : last), 0);
+  const id = order.slice(lastStarted).find((g) => !games[g].finished);
+  if (!id) return null;
+  return { id, name: POINTS_GAME_NAMES[id], total: (await computeGamePoints(db, eventId, id)).inGame };
 }

@@ -489,3 +489,48 @@
   /* Room for the font's full height, so the layout check does not see the name cut vertically. */
   line-height: 1.35;
 }
+
+/* Phones (/board only): place, team and total fit without sideways scrolling, and the points per
+   game are left out (T89). The three place cards share one row. */
+@media (max-width: 600px) {
+  .app-main > .board-page {
+    --board-grid-cols: 2.25rem minmax(0, 1fr) 4.5rem;
+  }
+
+  .app-main > .board-page .board-table.has-other {
+    --board-grid-cols: 2.25rem minmax(0, 1fr) 4.5rem;
+  }
+
+  .app-main > .board-page .board-table,
+  .app-main > .board-page .board-table.has-two-cards {
+    min-width: 0;
+  }
+
+  .app-main > .board-page .board-num,
+  .app-main > .board-page .board-th-early,
+  .app-main > .board-page .board-th-verse,
+  .app-main > .board-page .board-th-emoji,
+  .app-main > .board-page .board-th-feud,
+  .app-main > .board-page .board-th-other {
+    display: none;
+  }
+
+  .app-main > .board-page .board-podium {
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+  }
+
+  .app-main > .board-page .board-place-card {
+    flex: 1 1 0;
+    padding: 0.6rem;
+  }
+
+  .app-main > .board-page .board-place-total {
+    font-size: clamp(1.4rem, 8vw, 2.25rem);
+  }
+
+  /* "Yellow-12" fits in full. */
+  .app-main > .board-page .board-place-name {
+    font-size: 0.85rem;
+  }
+}

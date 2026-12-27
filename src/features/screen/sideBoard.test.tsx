@@ -356,7 +356,7 @@ describe('SideLeaderboard on /screen (T49)', () => {
     expect(emojiCss).toContain('cqi');
     expect(feudCss).toContain('container-type: inline-size');
     expect(feudCss).toContain('cqi');
-    expect(screenCss).toContain('grid-template-columns: minmax(0, 72fr) minmax(0, 28fr)');
+    expect(screenCss).toContain('grid-template-columns: minmax(0, 70fr) minmax(0, 30fr)');
     expect(screenCss).toContain('container-type: inline-size');
     expect(sideCss).toContain('grid-template-rows: repeat(15, minmax(0, 1fr))');
     expect(sideCss).toContain('overflow: hidden');

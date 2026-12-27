@@ -41,7 +41,8 @@ export function teamMembers(
 
 export interface TeamStanding {
   total: number;
-  rank: number;
+  /** Null while no team has points: there are no places yet (#223). */
+  rank: number | null;
   teamCount: number;
 }
 
@@ -63,7 +64,7 @@ export function teamStanding(teams: TeamMap, scoreLog: ScoreEntries, teamId: str
   }
   const ranked = rankWithTieOrder(list, readTieOrder(tieOrder));
   const mine = ranked.find((t) => t.teamId === teamId)!;
-  return { total: mine.total, rank: mine.rank, teamCount: ranked.length };
+  return { total: mine.total, rank: ranked.some((t) => t.total > 0) ? mine.rank : null, teamCount: ranked.length };
 }
 
 /** Latest score log entries of one team, newest first (at most limit). */

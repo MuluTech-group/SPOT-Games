@@ -235,7 +235,7 @@
 /* #148, #154: the number and color of every team stay fully visible, also while the
    "+points" badge shows. The badge sits on the right of the team cell without taking
    width from the name, the side padding and gaps are smaller, and the two points
-   columns are only as wide as their headers need. The panel stays about 28% wide. */
+   columns are only as wide as their headers need. The panel is about 30% wide (T93). */
 .side-board .side-board-row,
 .side-board .side-board-cols {
   grid-template-columns: 1.1em minmax(0, 1fr) clamp(52px, 6.4vh, 72px) clamp(52px, 6.4vh, 72px);
@@ -359,4 +359,36 @@
   border-radius: 0.25em;
   background: var(--surface-soft);
   box-shadow: inset 0 0 0 1.5px var(--chip-ring);
+}
+
+/* T93: the text stays at least 12px away from the edges of the card, and the game points stay at
+   least 12px away from the total, also with 4 digits. */
+.side-board {
+  padding: clamp(15px, 1.8vh, 20px) clamp(12px, 1vw, 20px) clamp(13px, 1.5vh, 18px);
+}
+
+.side-board .side-board-col-total {
+  padding-left: 12px;
+}
+
+.side-board .side-board-row,
+.side-board .side-board-cols {
+  grid-template-columns: 1.1em minmax(0, 1fr) clamp(40px, 5.8vh, 66px) clamp(67px, 8.8vh, 96px);
+}
+
+.side-board .side-board-row:has(.board-delta) {
+  grid-template-columns: 0 minmax(0, 1fr) clamp(40px, 5.8vh, 66px) clamp(67px, 8.8vh, 96px);
+}
+
+.side-board .side-board-cols-head {
+  grid-template-columns: 1.1em minmax(0, 1fr) max-content minmax(max-content, clamp(67px, 8.8vh, 96px));
+  column-gap: 1px;
+  padding-left: 1px;
+  padding-right: 1px;
+}
+
+.side-board .side-board-cols.is-score-hidden,
+.side-board .side-board-cols-head.is-score-hidden,
+.side-board .side-board-row.is-score-hidden {
+  grid-template-columns: minmax(0, 1fr);
 }

@@ -2,11 +2,11 @@ import type { Db } from '../../lib/db/types';
 import { eventPath } from '../../lib/db/event';
 import { effectiveLeaderId, type LeadershipMap } from '../../lib/domain/leadership';
 import type { Settings, TeamColor, TimerSetting } from '../../lib/domain/types';
-import { displayTeamName } from '../../lib/domain/teams';
+import { displayTeamName, earlyArrivalPath } from '../../lib/domain/teams';
 import { toArray } from '../auth/settingsStore';
 import { CHOICES } from '../emoji-host/emojiData';
 import { feudRankPointsPath, readRankPoints, readStoredQuestions } from '../family-feud-host/feudData';
-import { answerPoints } from '../../lib/domain/feudMatch';
+import { answerPoints, matchOne, type FeudQuestion } from '../../lib/domain/feudMatch';
 import { readWordLists } from '../questions/feudBoardData';
 import { defaultChanges } from '../scoring/defaultValues';
 import { readComebackEnabled } from '../family-feud-host/comeback';
@@ -52,6 +52,8 @@ export interface ReadySnapshot {
   presence: PresenceMap;
   content: { emoji?: unknown; feud?: unknown; verse?: unknown; bonus?: { questions?: unknown } } | null;
   wordLists: Record<string, unknown> | null;
+  /** Raw earlyArrival record. Once it is saved, no team gets early arrival points any more. */
+  earlyArrival?: unknown;
   /** Raw settings/feudRankPoints (points by rank), used for answers saved without their own points. */
   rankPoints?: unknown;
 }
@@ -107,6 +109,7 @@ export async function loadReadySnapshot(db: Db, eventId: string): Promise<ReadyS
     content,
     wordLists,
     rankPoints,
+    earlyArrival,
   ] =
     await Promise.all([
       db.get<Partial<Settings>>(eventPath('settings', eventId)),
@@ -121,6 +124,7 @@ export async function loadReadySnapshot(db: Db, eventId: string): Promise<ReadyS
       db.get<NonNullable<ReadySnapshot['content']>>(eventPath('content', eventId)),
       db.get<Record<string, unknown>>(eventPath('wordLists', eventId)),
       db.get<unknown>(feudRankPointsPath(eventId)),
+      db.get<unknown>(earlyArrivalPath(eventId)),
     ]);
 
   return {
@@ -136,6 +140,7 @@ export async function loadReadySnapshot(db: Db, eventId: string): Promise<ReadyS
     content,
     wordLists,
     rankPoints,
+    earlyArrival,
   };
 }
 
@@ -188,7 +193,7 @@ export function checkConnection(snapshot: ReadySnapshot, ctx: ReadyCheckContext)
   };
 }
 
-/** 2. Event is clean: no guests, teams, scores or answers left from a test. */
+/** 2. Event is clean: no guests, teams, scores or answers left from a test, and early arrival is not closed. */
 export function checkEventClean(snapshot: ReadySnapshot): ReadyCheck {
   const guests = countNonNullEntries(snapshot.guests);
   const teams = countNonNullEntries(snapshot.teams);
@@ -200,6 +205,7 @@ export function checkEventClean(snapshot: ReadySnapshot): ReadyCheck {
   if (teams > 0) parts.push(`${teams} ${plural(teams, 'team')}`);
   if (scores > 0) parts.push(`${scores} ${plural(scores, 'score')}`);
   if (answers > 0) parts.push(`${answers} ${plural(answers, 'answer')}`);
+  if (snapshot.earlyArrival != null) parts.push('early arrival already closed');
 
   if (parts.length === 0) {
     return {
@@ -319,6 +325,20 @@ export function checkEmoji(snapshot: ReadySnapshot): ReadyCheck {
   };
 }
 
+/** How many board answers no word of the list counts as, by the matcher of the live game. */
+function countAnswersNotInList(q: FeudQuestion, words: readonly string[]): number {
+  const found = new Set<number>();
+  // Exact words first: they nearly always settle it, and the matcher is slow on lists of hundreds of words.
+  const exact = new Set(q.answers.flatMap((a) => [a.text, ...a.aliases]).map((t) => t.trim().toLowerCase()));
+  const isExact = (word: string) => exact.has(word.trim().toLowerCase());
+  for (const word of [...words.filter(isExact), ...words.filter((w) => !isExact(w))]) {
+    if (found.size === q.answers.length) break;
+    const index = matchOne(word, q);
+    if (index !== null) found.add(index);
+  }
+  return q.answers.length - found.size;
+}
+
 /** 4b. Family Feud: ready questions, every answer has points, word lists exist and contain every board answer. */
 export function checkFamilyFeud(snapshot: ReadySnapshot): ReadyCheck {
   const all = readStoredQuestions(snapshot.content?.feud);
@@ -342,6 +362,8 @@ export function checkFamilyFeud(snapshot: ReadySnapshot): ReadyCheck {
   let missingPoints = 0;
   let missingWordLists = 0;
   let missingFromWordList = 0;
+  /** Numbers as on the question board, which also lists the questions that are not ready. */
+  const missingIn: number[] = [];
 
   for (const q of ready) {
     if (q.answers.length === 0) {
@@ -360,11 +382,10 @@ export function checkFamilyFeud(snapshot: ReadySnapshot): ReadyCheck {
       if (!list) {
         missingWordLists += 1;
       } else {
-        const words = new Set(list.words.map((w) => w.trim().toLowerCase()));
-        for (const a of q.answers) {
-          if (!words.has(a.text.trim().toLowerCase())) {
-            missingFromWordList += 1;
-          }
+        const missing = countAnswersNotInList(q, list.words);
+        if (missing > 0) {
+          missingFromWordList += missing;
+          missingIn.push(all.indexOf(q) + 1);
         }
       }
     }
@@ -375,7 +396,9 @@ export function checkFamilyFeud(snapshot: ReadySnapshot): ReadyCheck {
   if (missingPoints > 0) issues.push(`${missingPoints} ${plural(missingPoints, 'answer')} without points`);
   if (missingWordLists > 0) issues.push(`${missingWordLists} missing word ${plural(missingWordLists, 'list')}`);
   if (missingFromWordList > 0) {
-    issues.push(`${missingFromWordList} board ${plural(missingFromWordList, 'answer')} missing from word lists`);
+    issues.push(
+      `${missingFromWordList} board ${plural(missingFromWordList, 'answer')} missing from word lists (${plural(missingIn.length, 'question')} ${missingIn.join(', ')})`,
+    );
   }
 
   if (issues.length > 0) {
