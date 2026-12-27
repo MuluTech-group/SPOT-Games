@@ -6,7 +6,7 @@ import { displayTeamName, earlyArrivalPath } from '../../lib/domain/teams';
 import { toArray } from '../auth/settingsStore';
 import { CHOICES } from '../emoji-host/emojiData';
 import { feudRankPointsPath, readRankPoints, readStoredQuestions } from '../family-feud-host/feudData';
-import { answerPoints } from '../../lib/domain/feudMatch';
+import { answerPoints, matchOne, type FeudQuestion } from '../../lib/domain/feudMatch';
 import { readWordLists } from '../questions/feudBoardData';
 import { defaultChanges } from '../scoring/defaultValues';
 import { readComebackEnabled } from '../family-feud-host/comeback';
@@ -325,6 +325,20 @@ export function checkEmoji(snapshot: ReadySnapshot): ReadyCheck {
   };
 }
 
+/** How many board answers no word of the list counts as, by the matcher of the live game. */
+function countAnswersNotInList(q: FeudQuestion, words: readonly string[]): number {
+  const found = new Set<number>();
+  // Exact words first: they nearly always settle it, and the matcher is slow on lists of hundreds of words.
+  const exact = new Set(q.answers.flatMap((a) => [a.text, ...a.aliases]).map((t) => t.trim().toLowerCase()));
+  const isExact = (word: string) => exact.has(word.trim().toLowerCase());
+  for (const word of [...words.filter(isExact), ...words.filter((w) => !isExact(w))]) {
+    if (found.size === q.answers.length) break;
+    const index = matchOne(word, q);
+    if (index !== null) found.add(index);
+  }
+  return q.answers.length - found.size;
+}
+
 /** 4b. Family Feud: ready questions, every answer has points, word lists exist and contain every board answer. */
 export function checkFamilyFeud(snapshot: ReadySnapshot): ReadyCheck {
   const all = readStoredQuestions(snapshot.content?.feud);
@@ -348,6 +362,8 @@ export function checkFamilyFeud(snapshot: ReadySnapshot): ReadyCheck {
   let missingPoints = 0;
   let missingWordLists = 0;
   let missingFromWordList = 0;
+  /** Numbers as on the question board, which also lists the questions that are not ready. */
+  const missingIn: number[] = [];
 
   for (const q of ready) {
     if (q.answers.length === 0) {
@@ -366,11 +382,10 @@ export function checkFamilyFeud(snapshot: ReadySnapshot): ReadyCheck {
       if (!list) {
         missingWordLists += 1;
       } else {
-        const words = new Set(list.words.map((w) => w.trim().toLowerCase()));
-        for (const a of q.answers) {
-          if (!words.has(a.text.trim().toLowerCase())) {
-            missingFromWordList += 1;
-          }
+        const missing = countAnswersNotInList(q, list.words);
+        if (missing > 0) {
+          missingFromWordList += missing;
+          missingIn.push(all.indexOf(q) + 1);
         }
       }
     }
@@ -381,7 +396,9 @@ export function checkFamilyFeud(snapshot: ReadySnapshot): ReadyCheck {
   if (missingPoints > 0) issues.push(`${missingPoints} ${plural(missingPoints, 'answer')} without points`);
   if (missingWordLists > 0) issues.push(`${missingWordLists} missing word ${plural(missingWordLists, 'list')}`);
   if (missingFromWordList > 0) {
-    issues.push(`${missingFromWordList} board ${plural(missingFromWordList, 'answer')} missing from word lists`);
+    issues.push(
+      `${missingFromWordList} board ${plural(missingFromWordList, 'answer')} missing from word lists (${plural(missingIn.length, 'question')} ${missingIn.join(', ')})`,
+    );
   }
 
   if (issues.length > 0) {
