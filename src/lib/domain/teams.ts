@@ -567,7 +567,7 @@ export function retireBlockedReason(
 ): string | null {
   const members = Object.values(guests ?? {}).filter((g) => g != null && g.teamId === teamId).length;
   if (members > 0) return 'This team still has members.';
-  // Its first member gave it early arrival points. They go away with the team, so a team made by mistake can be retired.
+  // Its first member gave it early arrival points. They are undone with the team, so a team made by mistake can be retired.
   const scores = Object.entries(scoreLog ?? {}).some(
     ([id, e]) => e != null && e.teamId === teamId && id !== earlyArrivalEntryId(teamId),
   );
@@ -589,14 +589,18 @@ export async function retireTeam(
   const team = await db.get<Team>(base + '/teams/' + teamId);
   if (!team) throw new Error('Team ' + teamId + ' not found');
   const guests = (await db.get<GuestMap>(base + '/guests')) ?? {};
-  const scoreLog = await db.get<Record<string, { teamId?: string }>>(base + '/scoreLog');
+  const scoreLog = await db.get<Record<string, ScoreEntry>>(base + '/scoreLog');
   const blocked = retireBlockedReason(teamId, guests, scoreLog);
   if (blocked) throw new Error(blocked);
   const removed: RemovedTeam = { ...team, removedAt: now };
+  // The early arrival entry stays, undone: it gives no points, but its place is never given again.
+  const early = scoreLog?.[earlyArrivalEntryId(teamId)];
+  const setEarlyUndone = (undone: boolean) =>
+    early ? { ['scoreLog/' + earlyArrivalEntryId(teamId) + '/undone']: undone } : {};
   await db.update(base, {
     ['teams/' + teamId]: null,
     ['removedTeams/' + teamId]: removed,
-    ['scoreLog/' + earlyArrivalEntryId(teamId)]: null,
+    ...setEarlyUndone(true),
   });
   // Write first, then check again (see addGuest): a guest added, moved or put
   // back onto the team at the same moment is seen here, and the team is put back.
@@ -605,7 +609,7 @@ export async function retireTeam(
     await db.update(base, {
       ['teams/' + teamId]: team,
       ['removedTeams/' + teamId]: null,
-      ['scoreLog/' + earlyArrivalEntryId(teamId)]: scoreLog?.[earlyArrivalEntryId(teamId)] ?? null,
+      ...setEarlyUndone(early?.undone === true),
     });
     throw new Error('This team still has members.');
   }
