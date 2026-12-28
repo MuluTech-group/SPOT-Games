@@ -8,7 +8,7 @@ import App from '../../App';
 import ScreenPage from '../screen';
 import { prepare, showNext } from '../winners/winnersGame';
 
-// Owner decision, Dec 23, 3:57 PM (part 1): Saint Paul only on the landing page (/). Fake data only.
+// Owner decisions: Saint Paul only on the landing page (/) (Dec 23), and in the bar of the big screen (Dec 28, #267). Fake data only.
 const EVENT = 'saint-test';
 const base = 'events/' + EVENT;
 
@@ -49,7 +49,7 @@ function renderApp(path: string) {
   );
 }
 
-describe('Saint Paul only on the landing page', () => {
+describe('Saint Paul only on the landing page and in the bar of the big screen', () => {
   beforeEach(() => {
     sessionStorage.clear();
   });
@@ -60,7 +60,13 @@ describe('Saint Paul only on the landing page', () => {
     expect(document.querySelector('.saint-paul-home')).not.toBeNull();
   });
 
-  it.each(ROUTES.filter((p) => p !== '/'))('is on no other route: %s', async (path) => {
+  it('is in the bar of /screen, and only there', async () => {
+    renderApp('/screen');
+    await waitFor(() => expect(document.querySelector('.app-topbar .saint-paul-bust')).not.toBeNull());
+    expect(document.querySelectorAll('.saint-paul')).toHaveLength(1);
+  });
+
+  it.each(ROUTES.filter((p) => p !== '/' && p !== '/screen'))('is on no other route: %s', async (path) => {
     renderApp(path);
     await waitFor(() => expect(document.querySelector('.app-main')).not.toBeNull());
     await new Promise((r) => setTimeout(r, 80));
@@ -68,7 +74,7 @@ describe('Saint Paul only on the landing page', () => {
   });
 
   it.each(['welcome', 'leaderboard', 'verse', 'winners', 'emoji', 'family-feud', 'blank'])(
-    'is on no big screen view of /screen (%s), with scores hidden and winners at the Top 10',
+    'is in no view of /screen below the bar (%s), with scores hidden and winners at the Top 10',
     async (mode) => {
       const db = createMemoryDb();
       await seedDemoEvent(db, { teams: 6, eventId: EVENT });
