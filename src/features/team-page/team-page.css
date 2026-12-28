@@ -502,12 +502,36 @@
   overflow-wrap: normal;
 }
 
-.team-nickname-card .team-nickname-confirm {
-  margin-top: 0.6rem;
-  padding: 0.75rem;
+.team-nickname-confirm {
+  box-sizing: border-box;
+  width: min(24rem, calc(100vw - 2rem));
+  margin: auto;
+  padding: 1.25rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
-  background: var(--surface-soft);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.team-nickname-confirm::backdrop {
+  background: color-mix(in srgb, var(--text) 45%, transparent);
+}
+
+.team-nickname-confirm p {
+  margin: 0 0 1rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.team-nickname-confirm-actions {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.team-nickname-unsaved,
+.team-nickname-off {
+  font-weight: 600;
 }
 
 .team-nickname-error {
