@@ -40,7 +40,7 @@ export const GUIDES: readonly Guide[] = [
     steps: [
       {
         lead: 'Follow the night plan:',
-        text: 'Start on the Host page to check what is next, control the big screen (including "Big screen look: Light / Dark", which stays light until you switch it), and jump into each game. Use the sun/moon button in the top bar to switch staff pages between light and dark; printed guides always print in light. Starting Game 1 (Emoji) for real (not practice) gives 1 point to teams with guests that never filled up and closes early arrival (/earlybird is read-only).',
+        text: 'Start on the Host page to check what is next, control the big screen (including "Big screen look: Light / Dark", which stays light until you switch it), and jump into each game. Use the sun/moon button in the top bar to switch staff pages between light and dark; printed guides always print in light. Starting Game 1 (Emoji) for real (not practice) closes early arrival (/earlybird is read-only): a team whose first member checks in after that gets no early arrival points.',
       },
       {
         lead: 'Run each game step by step:',

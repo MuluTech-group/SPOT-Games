@@ -172,8 +172,20 @@ describe('early arrival points for the first member (#249)', () => {
     const wrong = await addGuest(db, 'Moved Guest', t1, EVENT_ID);
     expect((await moveGuest(db, wrong.guestId, t2, EVENT_ID)).earlyArrival?.place).toBe(2);
     await retireTeam(db, t1, EVENT_ID);
-    expect((await getLog())[earlyArrivalEntryId(t1)]).toBeUndefined();
+    // The entry stays as a record of the place, but gives no points.
+    expect((await getLog())[earlyArrivalEntryId(t1)]).toMatchObject({ undone: true, reason: 'Early arrival: place 1' });
     expect((await addGuest(db, 'Third Guest', t3, EVENT_ID)).earlyArrival?.place).toBe(3);
+  });
+
+  it('does not give the latest place again when that team is retired', async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 11; i++) ids.push((await createTeam(db, RED, EVENT_ID)).teamId);
+    let last = '';
+    for (let i = 0; i < 10; i++) last = (await addGuest(db, 'Test Guest ' + i, ids[i], EVENT_ID)).guestId;
+    await removeGuest(db, last, EVENT_ID);
+    await retireTeam(db, ids[9], EVENT_ID);
+    expect((await addGuest(db, 'Test Guest 11', ids[10], EVENT_ID)).earlyArrival).toMatchObject({ place: 11, points: 3 });
+    expect(computeTotals(await getLog())[ids[9]] ?? 0).toBe(0);
   });
 
   it('practice does not close it, Game 1 does, and a later first member gets nothing', async () => {
