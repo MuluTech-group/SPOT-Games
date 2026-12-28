@@ -125,7 +125,7 @@ describe('T20 shared clock', () => {
   it('verse submission time uses the shared clock', async () => {
     await db.set(base + '/games/verse/status', 'open');
     setPhoneClock(SERVER, TWO_MIN); // fast phone
-    const r = await submitVerse(db, teamIds[0], { book: 'Ruth', chapter: 1, verse: 1, text: 'fake verse text' }, EVENT);
+    const r = await submitVerse(db, teamIds[0], { book: 'Ruth', chapter: 1, verse: 1 }, EVENT);
     expect(r.ok).toBe(true);
     const subs = readSubmissions(await db.get<unknown>(base + '/submissions/verse'));
     expect(Object.values(subs).map((s) => s.at)).toEqual([SERVER]);

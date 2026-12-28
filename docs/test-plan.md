@@ -176,8 +176,8 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 34. Import at least 2 verses on the question board (tab "Unscramble the verse"). On `/host/verse` check the packet table, tap "Print this table", then tap "Open the verse".
     - Expected: The packets go around the list in order. The print is one page with only the table. A team without a packet number sees "Ask check-in to add your packet number."
     - Result: PASS / FAIL
-35. On a leader phone type "Ps" in Book, pick a chapter and a verse, type the words and press Submit. Change a word, reload the page, and press Submit again.
-    - Expected: Chapter and Verse offer only numbers that exist. Suggestions finish only the word being typed. The change survives the reload. The page says "Saved. You can still edit until Game 1 starts." and never says right or wrong.
+35. On a leader phone type "Ps" in Book, pick a chapter and a verse and press Submit. Pick another verse, reload the page, and press Submit again.
+    - Expected: Chapter and Verse offer only numbers that exist. There is no box to type the verse: the page says "Your answer for the unscrambled verse is" with the book, chapter and verse. The change survives the reload. The page says "Saved. You can still edit until Game 1 starts." and never says right or wrong.
     - Result: PASS / FAIL
 36. Leave one team without an answer and one with a wrong answer. Start the emoji game.
     - Expected: The host first sees which teams have not submitted, with "Wait" and "Start anyway". After "Start anyway" the verse disappears from the phones and the team pages show the result: 10 points for correct, 2 for submitted but wrong, 0 for nothing. The practice question does not lock the verse.

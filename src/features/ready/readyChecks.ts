@@ -23,7 +23,7 @@ import {
 } from '../host/hostData';
 import { readEmojiList } from '../questions/questionsData';
 import { BONUS_MIN_QUESTIONS, readBonusQuestions, readyBonusQuestions } from '../bonus-host/bonusData';
-import { VERSE_GAME_NAME, VERSE_WORD_LIST_ID, readSubmissions, readVerses } from '../verse-panel/verseData';
+import { VERSE_GAME_NAME, readSubmissions, readVerses } from '../verse-panel/verseData';
 
 /** 'neutral' means the check does not apply yet (for example, the event has not started). */
 export type CheckLevel = 'green' | 'yellow' | 'red' | 'neutral';
@@ -427,10 +427,9 @@ export function checkFamilyFeud(snapshot: ReadySnapshot): ReadyCheck {
 /** How many verses the night uses: one for each group of packets (packets go around the list). */
 export const EXPECTED_VERSE_COUNT = 10;
 
-/** 4c. Verse: 10 verses are saved, and there are words to suggest. */
+/** 4c. Verse: 10 verses are saved. */
 export function checkVerse(snapshot: ReadySnapshot): ReadyCheck {
   const count = readVerses(snapshot.content?.verse).length;
-  const hasWords = snapshot.wordLists?.[VERSE_WORD_LIST_ID] != null;
   const base = {
     id: 'verse',
     section: 'setup' as const,
@@ -448,13 +447,7 @@ export function checkVerse(snapshot: ReadySnapshot): ReadyCheck {
           : `${count} ${plural(count, 'verse')} saved, but the night needs ${EXPECTED_VERSE_COUNT} verses.`,
     };
   }
-  return {
-    ...base,
-    level: hasWords ? 'green' : 'yellow',
-    message:
-      `${count} verses saved` +
-      (hasWords ? ', with a word list for suggestions.' : ', but there is no word list, so phones suggest nothing.'),
-  };
+  return { ...base, level: 'green', message: `${count} verses saved.` };
 }
 
 /** 4d. Bonus round: enough questions, in case teams are tied. Never red, because the round may not be needed. */
