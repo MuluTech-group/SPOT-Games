@@ -42,11 +42,7 @@ export const GUIDES: readonly Guide[] = [
     steps: [
       {
         lead: 'Follow the night plan:',
-        text: 'Start on the Host page to check what is next, control the big screen (including "Big screen look: Light / Dark", which stays light until you switch it), and jump into each game. Use the sun/moon button in the top bar to switch staff pages between light and dark; printed guides always print in light. Starting Game 1 (Emoji) for real (not practice) gives 1 point to teams with guests that never filled up and closes early arrival (/earlybird is read-only).',
-      },
-      {
-        lead: 'Family Feud answer time:',
-        text: 'Each Family Feud question gives the teams ' + DEFAULT_FEUD_TIMER_SECONDS + ' seconds by default. You can change the time on the scoring settings (/score/settings). "Load the new default points and timers" there puts it back to ' + DEFAULT_FEUD_TIMER_SECONDS + ' seconds. The ready check (/host/ready) shows the time and warns when it is more than 300 seconds.',
+        text: 'Start on the Host page to check what is next, control the big screen (including "Big screen look: Light / Dark", which stays light until you switch it), and jump into each game. Use the sun/moon button in the top bar to switch staff pages between light and dark; printed guides always print in light. Starting Game 1 (Emoji) for real (not practice) gives 1 point to teams with guests that never filled up and closes early arrival (/earlybird is read-only).' + ' Family Feud gives the teams ' + DEFAULT_FEUD_TIMER_SECONDS + ' seconds for each question by default. Change the time on the scoring settings (/score/settings), or use "Load the new default points and timers" there to put it back to ' + DEFAULT_FEUD_TIMER_SECONDS + ' seconds. The ready check (/host/ready) shows the time and warns when it is more than 300 seconds.',
       },
       {
         lead: 'Run each game step by step:',
