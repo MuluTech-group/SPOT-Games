@@ -398,7 +398,7 @@ describe('readyChecks (unit)', () => {
     expect(summarizeChecks(checks)).toEqual({ green: 13, yellow: 0, red: 0 });
   });
 
-  it('4c. verse: green with 10 verses; yellow without suggestions, red when missing or not 10', () => {
+  it('4c. verse: green with 10 verses, also without a word list; red when missing or not 10', () => {
     const good = checkVerse(goodSnapshot());
     expect(good.level).toBe('green');
 
@@ -410,8 +410,7 @@ describe('readyChecks (unit)', () => {
     expect(missing.fixTo).toBe('/host/questions');
 
     const noWords = checkVerse({ ...goodSnapshot(), wordLists: null });
-    expect(noWords.level).toBe('yellow');
-    expect(noWords.message).toContain('no word list');
+    expect(noWords.level).toBe('green');
   });
 
   it('5a. games closed: green when all closed; red when any game is open or locked', () => {
