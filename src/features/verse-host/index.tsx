@@ -5,17 +5,17 @@ import { Link } from 'react-router-dom';
 import type { Db } from '../../lib/db/types';
 import { db as appDb } from '../../lib/db';
 import { EVENT_ID, eventPath } from '../../lib/db/event';
-import { formatReference, sameReference } from '../../lib/domain/bible';
+import { formatReference } from '../../lib/domain/bible';
 import { compareTeams, readPacketCount } from '../../lib/domain/teams';
 import type { ScoreEntry, Team } from '../../lib/domain/types';
 import { PinGate } from '../auth/PinGate';
 import { NightPlanBackLink } from '../host/NightPlanBackLink';
 import { useDbValue } from '../team-page/useDbValue';
-import { compareVerse } from '../verse-panel/verseCheck';
 import {
   VERSE_CORRECT_ACTIVITY_ID,
   VERSE_GAME_NAME,
   closeVerse,
+  isVerseCorrect,
   lockVerse,
   openVerse,
   overruleVerse,
@@ -238,8 +238,7 @@ function AnswerRow({
       </li>
     );
   }
-  const comparison = verse ? compareVerse(submission.text, verse.text) : null;
-  const referenceRight = verse !== null && [verse, ...verse.alsoAccept].some((ref) => sameReference(ref, submission));
+  const referenceRight = isVerseCorrect(submission, verse);
   const correct = entry?.activityId === VERSE_CORRECT_ACTIVITY_ID;
   return (
     <li className="verse-answer" data-testid="verse-answer">
@@ -257,17 +256,7 @@ function AnswerRow({
           {referenceRight ? 'Reference is right' : 'Reference is wrong' + (verse ? ', it is ' + formatReference(verse) : '')}
         </span>
       </p>
-      <p>
-        {comparison
-          ? comparison.words.map((w, i) => (
-              <span key={i}>{w.state === 'ok' ? w.raw : <mark data-word-state={w.state}>{w.raw}</mark>} </span>
-            ))
-          : submission.text}
-      </p>
-      <p className="muted">
-        {comparison ? comparison.label : 'This team has no packet number, so there is no verse to compare with.'}
-        {comparison && comparison.missing.length > 0 ? '. Missing: ' + comparison.missing.join(', ') : ''}
-      </p>
+      {verse ? null : <p className="muted">This team has no packet number, so there is no verse to compare with.</p>}
       <button type="button" className="btn" disabled={busy} onClick={() => onDecide(!correct)}>
         {correct ? 'Mark as wrong' : 'Mark as correct'}
       </button>

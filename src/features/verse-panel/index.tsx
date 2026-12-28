@@ -4,13 +4,10 @@ import type { Db } from '../../lib/db/types';
 import { db as appDb } from '../../lib/db';
 import { SuggestInput } from '../../components/SuggestInput';
 import { BIBLE_BOOK_NAMES, findBook, formatReference } from '../../lib/domain/bible';
-import { useWordList } from '../../lib/domain/wordLists';
 import type { GamePanelProps } from '../team-page/GameArea';
 import { useDbValue } from '../team-page/useDbValue';
-import { WordSuggestBox } from './WordSuggestBox';
 import {
   VERSE_GAME_NAME,
-  VERSE_WORD_LIST_ID,
   loadVerseDraft,
   readSubmission,
   saveVerseDraft,
@@ -28,16 +25,16 @@ export interface VersePanelProps extends GamePanelProps {
   db?: Db;
 }
 
-const EMPTY_DRAFT: VerseDraft = { book: '', chapter: 0, verse: 0, text: '' };
+const EMPTY_DRAFT: VerseDraft = { book: '', chapter: 0, verse: 0 };
 
 function draftOf(submission: VerseSubmission | null): VerseDraft {
   if (!submission) return EMPTY_DRAFT;
-  const { book, chapter, verse, text } = submission;
-  return { book, chapter, verse, text };
+  const { book, chapter, verse } = submission;
+  return { book, chapter, verse };
 }
 
 function sameDraft(a: VerseDraft, b: VerseDraft): boolean {
-  return a.book === b.book && a.chapter === b.chapter && a.verse === b.verse && a.text.trim() === b.text.trim();
+  return a.book === b.book && a.chapter === b.chapter && a.verse === b.verse;
 }
 
 function numbersTo(max: number): number[] {
@@ -83,7 +80,6 @@ function VerseForm({
   submission: VerseSubmission | null;
 }) {
   const id = useId();
-  const { words } = useWordList(db, eventId, VERSE_WORD_LIST_ID);
   /** What was changed on this phone and not submitted yet. */
   const [draft, setDraft] = useState<VerseDraft | null>(() => loadVerseDraft(teamId, eventId));
   const [error, setError] = useState<string | null>(null);
@@ -178,8 +174,16 @@ function VerseForm({
           </select>
         </div>
       </div>
-      <label htmlFor={id + '-text'}>The verse, in the right order</label>
-      <WordSuggestBox id={id + '-text'} value={form.text} onChange={(text) => change({ text })} words={words} />
+      <p className="verse-your-answer" aria-live="polite" data-testid="verse-your-answer">
+        {book && form.chapter > 0 && form.verse > 0 ? (
+          <>
+            Your answer for the unscrambled verse is{' '}
+            <strong>{formatReference({ ...form, book: book.name })}</strong>
+          </>
+        ) : (
+          'Choose the book, chapter and verse. Your answer shows here.'
+        )}
+      </p>
       {error ? (
         <p role="alert" className="verse-error">
           {error}
