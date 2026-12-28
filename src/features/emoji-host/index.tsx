@@ -406,6 +406,14 @@ function longChoices(options: EmojiQuestion['options'] | undefined): boolean {
   return CHOICES.some((c) => (options[c] ?? '').trim().length > LONG_CHOICE_CHARS);
 }
 
+/** T93: up to this many letters in every choice, the choices get the largest text. */
+const SHORT_CHOICE_CHARS = 24;
+
+function choiceSize(options: EmojiQuestion['options'] | undefined): 'short' | 'medium' | 'long' {
+  if (longChoices(options)) return 'long';
+  return CHOICES.every((c) => (options?.[c] ?? '').trim().length <= SHORT_CHOICE_CHARS) ? 'short' : 'medium';
+}
+
 /** Displays an emoji puzzle on one line up to 8 emojis, or two balanced lines when longer. */
 function EmojiRow({ emojis }: { emojis: string }) {
   const { rows, count } = layoutEmojis(emojis);
@@ -461,7 +469,11 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
     !practice && currentIndex >= 0 ? `Question ${currentIndex + 1} of ${list.length}` : null;
 
   return (
-    <section className="emoji-screen" data-testid="emoji-screen" data-phase={phase}>
+    <section
+      className={'emoji-screen' + (showQuestion && current ? ' emoji-screen-question' : '')}
+      data-testid="emoji-screen"
+      data-phase={phase}
+    >
       <GamePointsBoxes db={db} eventId={eventId} gameId="emoji" place="screen" />
       <h1>Emoji Bible Puzzles</h1>
       {practice && phase !== 'closed' ? (
@@ -498,6 +510,7 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
               (longChoices(current.options) ? ' emoji-screen-options-long' : '')
             }
             data-long-choices={longChoices(current.options) ? 'true' : undefined}
+            data-choice-size={choiceSize(current.options)}
           >
             {CHOICES.map((c) => (
               <li key={c} className={revealed && current.answer === c ? 'emoji-correct' : revealed ? 'emoji-dim' : ''}>

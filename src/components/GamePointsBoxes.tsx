@@ -13,6 +13,9 @@ export interface GamePointsBoxesProps {
 
 export const PLUS_SPEED_BONUSES = 'plus speed bonuses';
 
+/** The verse has no speed bonus, so the line is only for these games. */
+const GAMES_WITH_SPEED_BONUS: readonly PointsGameId[] = ['emoji', 'family-feud'];
+
 /**
  * T61: "Points in this game" and "Still to win" at the top of a game, on the big
  * screen and on team phones. Shows only the two numbers the host wrote to
@@ -34,9 +37,11 @@ export function GamePointsBoxes({ db, eventId, gameId, place }: GamePointsBoxesP
           <strong className="game-points-value">{points.stillToWin}</strong>
         </div>
       </div>
-      <p className="game-points-note" data-testid="game-points-note">
-        {PLUS_SPEED_BONUSES}
-      </p>
+      {GAMES_WITH_SPEED_BONUS.includes(gameId) ? (
+        <p className="game-points-note" data-testid="game-points-note">
+          {PLUS_SPEED_BONUSES}
+        </p>
+      ) : null}
     </div>
   );
 }

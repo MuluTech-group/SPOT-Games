@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryDb } from '../../lib/db/memoryDb';
 import type { Db } from '../../lib/db/types';
 import { seedDemoEvent } from '../../lib/domain/seed';
@@ -30,6 +30,7 @@ import { EmojiProjectorView } from '../emoji-host';
 import EmojiPanel from '../emoji-panel';
 import { GamePointsBoxes } from '../../components/GamePointsBoxes';
 import { findNextGame } from '../../lib/domain/gamePoints';
+import { NextGameLine } from './NextGameLine';
 import type { Team } from '../../lib/domain/types';
 
 const EVENT = 'points-t61-test';
@@ -231,5 +232,70 @@ describe('T61 next game between games', () => {
     await revealEmoji(db, EVENT, LATER);
     await endEmoji(db, EVENT, LATER);
     expect(await findNextGame(db, EVENT)).toEqual({ id: 'family-feud', name: 'Family Feud', total: 252 });
+  });
+
+  // #217: "Next" never goes back to a game that was skipped.
+  const FEUD = { id: 'family-feud', name: 'Family Feud', total: 252 };
+  const ended = { status: 'closed', points: { inGame: 10, stillToWin: 0 } };
+  const score = (activityId: string, more = {}) => ({ teamId: 'team-01', points: 3, activityId, reason: 'Fake', at: 1, ...more });
+
+  it('skips a verse that was never opened, or that the host closed again', async () => {
+    await db.set(base + '/games/emoji', ended);
+    expect(await findNextGame(db, EVENT)).toEqual(FEUD);
+    await openVerse(db, EVENT);
+    await closeVerse(db, EVENT);
+    expect(await findNextGame(db, EVENT)).toEqual(FEUD);
+    await db.set(base + '/games/family-feud', ended);
+    expect(await findNextGame(db, EVENT)).toBeNull();
+  });
+
+  it('an old event with scores but no stored points counts those games as played', async () => {
+    await db.set(base + '/scoreLog', { a: score('emoji-easy') });
+    expect(await findNextGame(db, EVENT)).toEqual(FEUD);
+    await db.set(base + '/scoreLog/b', score('family-feud'));
+    expect(await findNextGame(db, EVENT)).toBeNull();
+    // Undone and manual scores do not count.
+    await db.set(base + '/scoreLog', { a: score('emoji-easy', { undone: true }), b: score('manual') });
+    expect((await findNextGame(db, EVENT))?.id).toBe('verse');
+  });
+
+  it('a game closed early stays next, until a later game was started', async () => {
+    // The verse was never opened, and the emoji game was closed before any points were given.
+    await db.set(base + '/games/emoji', { status: 'closed', points: { inGame: 10, stillToWin: 5 } });
+    expect((await findNextGame(db, EVENT))?.id).toBe('emoji');
+    await db.set(base + '/scoreLog', { a: score('emoji-easy') });
+    expect((await findNextGame(db, EVENT))?.id).toBe('emoji');
+    await db.set(base + '/scoreLog/b', score('family-feud'));
+    expect(await findNextGame(db, EVENT)).toBeNull();
+  });
+
+  it('practice does not count as started, and another night plan order works', async () => {
+    await startFeudPractice(db, EVENT);
+    expect((await findNextGame(db, EVENT))?.id).toBe('verse');
+    await endFeudPractice(db, EVENT);
+    expect((await findNextGame(db, EVENT))?.id).toBe('verse');
+
+    await db.set(base + '/settings/nightPlan', [
+      { id: 'family-feud', name: 'Family Feud', path: '/host/family-feud' },
+      { id: 'verse', name: 'Verse', path: '/host/verse' },
+      { id: 'emoji', name: 'Emoji', path: '/host/emoji' },
+    ]);
+    expect((await findNextGame(db, EVENT))?.id).toBe('family-feud');
+    await db.set(base + '/games/verse/status', 'locked');
+    expect((await findNextGame(db, EVENT))?.id).toBe('emoji');
+  });
+
+  it('the line shows only when there are teams, and follows the scores', async () => {
+    const teams = await db.get(base + '/teams');
+    await db.set(base + '/teams', null);
+    render(<NextGameLine db={db} eventId={EVENT} />);
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
+    expect(screen.queryByTestId('screen-next-game')).not.toBeInTheDocument();
+    await act(async () => void (await db.set(base + '/teams', teams)));
+    expect(await screen.findByTestId('screen-next-game')).toHaveTextContent('Next: Unscramble the verse, up to 10 points');
+    await act(async () => void (await db.set(base + '/scoreLog', { a: score('emoji-easy') })));
+    await waitFor(() => expect(screen.getByTestId('screen-next-game')).toHaveTextContent('Next: Family Feud'));
+    await act(async () => void (await db.set(base + '/scoreLog/b', score('family-feud'))));
+    await waitFor(() => expect(screen.queryByTestId('screen-next-game')).not.toBeInTheDocument());
   });
 });

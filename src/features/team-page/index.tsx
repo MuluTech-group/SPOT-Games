@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
@@ -8,8 +8,8 @@ import GameArea from './GameArea';
 import NicknameCard from './NicknameCard';
 import TeamLabel from '../../components/TeamLabel';
 import { displayTeamName } from '../../lib/domain/teams';
-import { bonusGamePath, bonusOrderPath, isRankSecret } from '../bonus-host/bonusData';
-import { winnersPublicPath } from '../winners/winnersData';
+import { bonusOrderPath } from '../bonus-host/bonusData';
+import { useRankSecret } from '../bonus-host/useRankSecret';
 import { useNicknames } from '../../components/useNicknames';
 import PassLeadership from './PassLeadership';
 import { useTeamLeadershipState } from './useTeamLeadership';
@@ -76,9 +76,7 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
   const settings = useDbValue<Settings>(db, base + '/settings');
   const display = useDbValue<unknown>(db, base + '/display');
   const tieOrder = useDbValue<unknown>(db, bonusOrderPath(eventId));
-  const bonusStatus = useDbValue<unknown>(db, bonusGamePath(eventId) + '/status');
-  const bonusPractice = useDbValue<unknown>(db, bonusGamePath(eventId) + '/practice');
-  const winnersStep = useDbValue<unknown>(db, winnersPublicPath(eventId) + '/step');
+  const rankSecret = useRankSecret(db, eventId);
   const online = useOnline(db);
   const nicknames = useNicknames(db, eventId);
   const [gameOpen, setGameOpen] = useState(false);
@@ -108,6 +106,15 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
       : null;
   useLeaderPresence(db, eventId, activeLeaderTeamId);
   useScreenWakeLock(activeLeaderTeamId !== null && gameOpen);
+
+  // T94: when a game opens, the banner is fully below the top bar and the game right under it, also
+  // on a phone that was scrolled. Never while the leader is typing, for example a nickname.
+  const bannerRef = useRef<HTMLElement | null>(null);
+  const gameFirst = activeLeaderTeamId !== null && gameOpen;
+  useEffect(() => {
+    if (!gameFirst || document.activeElement?.matches('input, textarea, select')) return;
+    bannerRef.current?.scrollIntoView?.({ block: 'start' });
+  }, [gameFirst]);
 
   const offlineBadge = online ? null : (
     <span className="team-offline-badge" role="status" data-testid="offline-badge">
@@ -144,8 +151,9 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
   const bannerStyle = color?.hex
     ? { backgroundColor: color.hex, color: readableTextColor(color.hex) }
     : undefined;
-  const rankHidden =
-    isBoardHidden(display.value) || isRankSecret(bonusStatus.value, bonusPractice.value, winnersStep.value);
+  // "Prepare" hides the board until "End", but phones show the rank as soon as 1st place is revealed (#220).
+  const rankLoaded = display.loaded && rankSecret.loaded;
+  const rankHidden = rankSecret.secret || (isBoardHidden(display.value) && !rankSecret.announced);
 
   const canPlay = !leadershipState.isViewOnly && !leadershipState.showNameForm;
 
@@ -156,6 +164,7 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
       data-view-only={leadershipState.isViewOnly ? 'true' : 'false'}
     >
       <header
+        ref={bannerRef}
         className="team-banner"
         style={bannerStyle}
         data-testid="team-banner"
@@ -189,11 +198,17 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
 
           {!leadershipState.showNameForm ? (
             <div className="team-banner-stats">
-              {!rankHidden ? (
+              {rankLoaded && !rankHidden ? (
                 <div className="team-banner-stat">
                   <span className="team-banner-stat-label">Rank</span>
                   <span className="team-banner-stat-value" data-testid="team-rank" aria-live="polite">
-                    <strong>{standing.rank}</strong> <small>of {standing.teamCount}</small>
+                    {standing.rank === null ? (
+                      <strong aria-label="No rank yet">-</strong>
+                    ) : (
+                      <>
+                        <strong>{standing.rank}</strong> <small>of {standing.teamCount}</small>
+                      </>
+                    )}
                   </span>
                 </div>
               ) : null}
@@ -207,13 +222,14 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
           ) : null}
         </div>
 
-        {!leadershipState.showNameForm && rankHidden ? (
+        {!leadershipState.showNameForm && rankLoaded && rankHidden ? (
           <p className="team-rank-hidden" data-testid="team-rank-hidden" aria-live="polite">
             {RANK_HIDDEN_MESSAGE}
           </p>
         ) : null}
 
-        {canPlay && !tipDismissed ? (
+        {/* T96: not during a game, where its height pushes Submit off a small phone. */}
+        {canPlay && !tipDismissed && !gameOpen ? (
           <aside className="team-tip" role="note" data-testid="leader-tip">
             <p>{LEADER_TIP_MESSAGE}</p>
             <button type="button" className="btn btn-small" onClick={dismissTip}>

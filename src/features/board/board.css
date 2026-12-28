@@ -24,7 +24,8 @@
 }
 
 .board-page {
-  --board-grid-cols: minmax(2.2rem, 0.5fr) minmax(0, 3.4fr) repeat(4, minmax(0, 0.95fr)) minmax(0, 0.9fr);
+  /* T95: the shares follow the widest text of each column: "Unscramble", and totals of four digits. */
+  --board-grid-cols: minmax(1.8rem, 5.6fr) minmax(0, 40fr) minmax(0, 9fr) minmax(0, 13fr) minmax(0, 8.8fr) minmax(0, 9.4fr) minmax(0, 11fr);
 
   display: flex;
   flex-direction: column;
@@ -198,10 +199,12 @@
 }
 
 .board-table.has-other {
-  --board-grid-cols: minmax(2rem, 0.5fr) minmax(0, 3.2fr) repeat(4, minmax(0, 0.9fr)) minmax(0, 0.85fr) minmax(0, 0.8fr);
+  --board-grid-cols: minmax(1.8rem, 5.2fr) minmax(0, 35fr) minmax(0, 8.8fr) minmax(0, 13fr) minmax(0, 8.4fr) minmax(0, 9fr) minmax(0, 10.8fr) minmax(0, 9.8fr);
 }
 
 .board-table-card {
+  /* T95: the text below is sized by the width of the card too (cqi), so columns never touch. */
+  container-type: inline-size;
   min-width: 0;
   overflow: hidden;
   min-height: 0;
@@ -224,6 +227,7 @@
   display: grid;
   grid-template-columns: var(--board-grid-cols);
   gap: 0.4vw;
+  gap: 1.4cqi;
   align-items: end;
 }
 
@@ -232,10 +236,11 @@
   align-items: flex-end;
   justify-content: center;
   text-align: center;
-  padding: 0.3vh 0.3vw 0.6vh;
+  padding: 0.3vh 0 0.6vh;
   color: var(--text-muted);
   font-weight: 600;
   font-size: clamp(0.75rem, 1.8vh, 1.4rem);
+  font-size: clamp(0.625rem, min(1.8vh, 2cqi), 1.4rem);
   line-height: 1.1;
 }
 
@@ -259,6 +264,7 @@
   display: grid;
   grid-template-columns: var(--board-grid-cols);
   gap: 0.4vw;
+  gap: 1.4cqi;
   align-items: center;
   min-height: 0;
   border-radius: calc(var(--radius-card) * 0.6);
@@ -285,7 +291,7 @@
   justify-content: center;
   min-width: 0;
   min-height: 0;
-  padding: 0 0.3vw;
+  padding: 0;
   font-weight: 600;
   line-height: 1.05;
   color: var(--text);
@@ -305,19 +311,22 @@
 .board-team {
   justify-content: flex-start;
   gap: 0.55em;
-  padding: 0 0.6vw;
+  padding: 0 0 0 0.6vw;
   font-size: clamp(1rem, 2.6vh, 2.1rem);
+  font-size: clamp(0.875rem, min(2.6vh, 2.8cqi), 2.1rem);
   font-weight: 700;
   overflow: hidden;
 }
 
 .board-team .team-color-square {
-  width: 1.35em;
-  height: 1.35em;
+  width: 1.2em;
+  height: 1.2em;
 }
 
 .board-team-name {
   display: block;
+  /* Room for the font's full height: the "g" of "Orange-1" was cut. */
+  line-height: 1.35;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -328,12 +337,14 @@
   color: var(--text-soft);
   font-variant-numeric: tabular-nums;
   font-size: clamp(1.1rem, 2.9vh, 2.4rem);
+  font-size: clamp(0.875rem, min(2.9vh, 3.4cqi), 2.4rem);
 }
 
 .board-points {
   font-variant-numeric: tabular-nums;
   font-weight: 800;
   font-size: clamp(1.15rem, 3.1vh, 2.55rem);
+  font-size: clamp(0.9rem, min(3.1vh, 3.7cqi), 2.55rem);
 }
 
 .board-loading,
@@ -477,4 +488,49 @@
   white-space: nowrap;
   /* Room for the font's full height, so the layout check does not see the name cut vertically. */
   line-height: 1.35;
+}
+
+/* Phones (/board only): place, team and total fit without sideways scrolling, and the points per
+   game are left out (T89). The three place cards share one row. */
+@media (max-width: 600px) {
+  .app-main > .board-page {
+    --board-grid-cols: 2.25rem minmax(0, 1fr) 4.5rem;
+  }
+
+  .app-main > .board-page .board-table.has-other {
+    --board-grid-cols: 2.25rem minmax(0, 1fr) 4.5rem;
+  }
+
+  .app-main > .board-page .board-table,
+  .app-main > .board-page .board-table.has-two-cards {
+    min-width: 0;
+  }
+
+  .app-main > .board-page .board-num,
+  .app-main > .board-page .board-th-early,
+  .app-main > .board-page .board-th-verse,
+  .app-main > .board-page .board-th-emoji,
+  .app-main > .board-page .board-th-feud,
+  .app-main > .board-page .board-th-other {
+    display: none;
+  }
+
+  .app-main > .board-page .board-podium {
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+  }
+
+  .app-main > .board-page .board-place-card {
+    flex: 1 1 0;
+    padding: 0.6rem;
+  }
+
+  .app-main > .board-page .board-place-total {
+    font-size: clamp(1.4rem, 8vw, 2.25rem);
+  }
+
+  /* "Yellow-12" fits in full. */
+  .app-main > .board-page .board-place-name {
+    font-size: 0.85rem;
+  }
 }

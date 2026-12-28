@@ -133,13 +133,13 @@ describe('calling the tied teams', () => {
 
 describe('isRankSecret', () => {
   it('hides the rank on phones from the call until 1st place is revealed', () => {
-    expect(isRankSecret('offered', null, null)).toBe(true);
-    expect(isRankSecret('running', null, 'idle')).toBe(true);
-    expect(isRankSecret('done', null, 'second')).toBe(true);
-    expect(isRankSecret('done', null, 'first')).toBe(false);
-    expect(isRankSecret('running', true, null)).toBe(false);
-    expect(isRankSecret('skipped', null, null)).toBe(false);
-    expect(isRankSecret(null, null, null)).toBe(false);
+    expect(isRankSecret('offered', null, false)).toBe(true);
+    expect(isRankSecret('running', null, false)).toBe(true);
+    expect(isRankSecret('done', null, false)).toBe(true);
+    expect(isRankSecret('done', null, true)).toBe(false);
+    expect(isRankSecret('running', true, false)).toBe(false);
+    expect(isRankSecret('skipped', null, false)).toBe(false);
+    expect(isRankSecret(null, null, false)).toBe(false);
   });
 });
 

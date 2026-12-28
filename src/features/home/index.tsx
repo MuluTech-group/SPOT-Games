@@ -6,6 +6,11 @@ import { eventPath } from '../../lib/db/event';
 import { useDbValue } from '../board/useBoard';
 import { SaintPaulIcon } from '../../components/brand/BrandLogo';
 import { Icon, type IconName } from '../../components/Icon';
+import HomeNumbers from './HomeNumbers';
+import HomeLeaderboard from './HomeLeaderboard';
+import ShareScreenLink from './ShareScreenLink';
+import { useHomeScores } from './useHomeScores';
+import './home-extras.css';
 
 export interface HomePageProps {
   db?: Db;
@@ -57,10 +62,11 @@ function HomeCard({ item }: { item: HomeCardItem }) {
   );
 }
 
-/** Home page: welcome area with Saint Paul icon, Games and Staff card grids, Big screen and Winners cards. */
+/** Home page: welcome area with Saint Paul icon and numbers, small leaderboard, Games and Staff card grids, Big screen and Winners cards. */
 export default function HomePage({ db = appDb, eventId = EVENT_ID }: HomePageProps) {
   const settings = useDbValue<Settings>(db, eventPath('settings', eventId));
   const eventName = typeof settings.value?.name === 'string' ? settings.value.name.trim() : '';
+  const scores = useHomeScores(db, eventId, settings.value);
 
   return (
     <section className="page home-page">
@@ -74,29 +80,35 @@ export default function HomePage({ db = appDb, eventId = EVENT_ID }: HomePagePro
           ) : null}
         </div>
         <SaintPaulIcon className="saint-paul-home" />
+        <HomeNumbers db={db} eventId={eventId} settings={settings.value} scores={scores} />
       </div>
 
-      <section className="home-group" aria-labelledby="home-games-title">
-        <h2 id="home-games-title" className="home-group-title">Games</h2>
-        <nav aria-label="Games">
-          <ul className="home-grid">
-            {GAME_CARDS.map((item) => (
-              <HomeCard key={item.to} item={item} />
-            ))}
-          </ul>
-        </nav>
-      </section>
+      <div className="home-main">
+        <div className="home-groups">
+          <section className="home-group" aria-labelledby="home-games-title">
+            <h2 id="home-games-title" className="home-group-title">Games</h2>
+            <nav aria-label="Games">
+              <ul className="home-grid">
+                {GAME_CARDS.map((item) => (
+                  <HomeCard key={item.to} item={item} />
+                ))}
+              </ul>
+            </nav>
+          </section>
 
-      <section className="home-group" aria-labelledby="home-staff-title">
-        <h2 id="home-staff-title" className="home-group-title">Staff</h2>
-        <nav aria-label="Staff pages">
-          <ul className="home-grid">
-            {STAFF_CARDS.map((item) => (
-              <HomeCard key={item.to} item={item} />
-            ))}
-          </ul>
-        </nav>
-      </section>
+          <section className="home-group" aria-labelledby="home-staff-title">
+            <h2 id="home-staff-title" className="home-group-title">Staff</h2>
+            <nav aria-label="Staff pages">
+              <ul className="home-grid">
+                {STAFF_CARDS.map((item) => (
+                  <HomeCard key={item.to} item={item} />
+                ))}
+              </ul>
+            </nav>
+          </section>
+        </div>
+        <HomeLeaderboard db={db} eventId={eventId} scores={scores} />
+      </div>
 
       <div className="home-bottom">
         <section className="home-panel home-screen-card" aria-labelledby="home-screen-title">
@@ -117,6 +129,7 @@ export default function HomePage({ db = appDb, eventId = EVENT_ID }: HomePagePro
             <Link to="/board" className="btn home-board-btn">
               Leaderboard
             </Link>
+            <ShareScreenLink />
           </nav>
         </section>
 

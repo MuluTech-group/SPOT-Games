@@ -1,7 +1,7 @@
 import type { Db } from '../../lib/db/types';
 import { eventPath } from '../../lib/db/event';
 import { readTieOrder } from '../../lib/domain/bonusRound';
-import { bonusOrderPath } from '../bonus-host/bonusData';
+import { bonusGamePath, bonusOrderPath } from '../bonus-host/bonusData';
 import type { Guest, ScoreEntry, Settings, Team } from '../../lib/domain/types';
 import {
   buildResults,
@@ -11,9 +11,11 @@ import {
   normalizePublic,
   previousStep,
   publicStateFor,
+  winnersAnnounced,
   winnersFrozenPath,
   winnersPublicPath,
   type FrozenResults,
+  type WinnersPublicState,
   type WinnersStep,
 } from './winnersData';
 
@@ -87,10 +89,22 @@ export async function goBack(db: Db, eventId: string): Promise<ActionResult> {
   return { ok: true, message: 'Went back one step.' };
 }
 
-/** End: returns to normal and shows the board scores again (unless they were hidden before Prepare). */
+/**
+ * End: returns to normal and shows the board scores again. Once 1st place was revealed, the winners
+ * are known: ranks stay visible, and the big screen goes to the leaderboard, not back to the result
+ * of the bonus round. Before that, the board goes back to what it was before Prepare.
+ */
 export async function endCeremony(db: Db, eventId: string): Promise<ActionResult> {
-  const frozen = await readFrozen(db, eventId);
-  await db.set(winnersPublicPath(eventId), { step: 'idle', places: [], top10: null });
-  await db.update(displayPath(eventId), { boardHidden: frozen?.previousBoardHidden ?? false });
+  const [frozen, pub, bonus] = await Promise.all([
+    readFrozen(db, eventId),
+    db.get<Partial<WinnersPublicState>>(winnersPublicPath(eventId)),
+    db.get<unknown>(bonusGamePath(eventId)),
+  ]);
+  const announced = winnersAnnounced(pub);
+  await db.update(eventPath('', eventId), {
+    'games/winners': { step: 'idle', places: [], top10: null, ...(announced ? { announced: true } : {}) },
+    'display/boardHidden': announced ? false : (frozen?.previousBoardHidden ?? false),
+    ...(announced && bonus !== null ? { 'games/bonus/onScreen': false } : {}),
+  });
   return { ok: true, message: 'Ceremony ended.' };
 }

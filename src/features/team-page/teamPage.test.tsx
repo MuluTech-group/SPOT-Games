@@ -99,8 +99,8 @@ describe('rank computation', () => {
     expect(teamStanding(teams, log, 'a')).toMatchObject({ total: 2, rank: 2 });
   });
 
-  it('ranks all teams first when nobody has scored', () => {
-    expect(teamStanding(teams, null, 'a')).toEqual({ total: 0, rank: 1, teamCount: 4 });
+  it('gives no rank when nobody has scored', () => {
+    expect(teamStanding(teams, null, 'a')).toEqual({ total: 0, rank: null, teamCount: 4 });
   });
 });
 

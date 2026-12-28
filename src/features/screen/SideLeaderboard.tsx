@@ -5,12 +5,16 @@ import type { ScoreEntry, Settings, Team } from '../../lib/domain/types';
 import { SCREEN_GAME_HEADERS, computeGameTotals, type ScreenGame } from '../../lib/domain/score';
 import {
   HIDDEN_MESSAGE,
+  NO_PLACE,
   buildBoardRows,
   buildHiddenBoardRows,
+  hasPoints,
+  isPodium,
   type BoardDisplaySettings,
   type BoardRow,
 } from '../board/boardData';
 import { bonusOrderPath } from '../bonus-host/bonusData';
+import { useRankSecret } from '../bonus-host/useRankSecret';
 import { useDbValue, useFlipReorder, usePrefersReducedMotion } from '../board/useBoard';
 import {
   SIDE_BOARD_HIGHLIGHT_MS,
@@ -79,8 +83,10 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
   const nicknames = useNicknames(db, eventId);
   const listRef = useRef<HTMLOListElement | null>(null);
 
-  const hidden = isHiddenFlag(display.value?.boardHidden);
-  const loaded = teams.loaded && scoreLog.loaded;
+  // The same rule as the leaderboard: no ranks and no points while the bonus round decides a tie (#221).
+  const rankSecret = useRankSecret(db, eventId);
+  const hidden = isHiddenFlag(display.value?.boardHidden) || rankSecret.secret;
+  const loaded = teams.loaded && scoreLog.loaded && rankSecret.loaded;
 
   const rankedRows = useMemo(
     () => buildBoardRows(teams.value, scoreLog.value, settings.value?.teamColors, undefined, tieOrder.value),
@@ -170,6 +176,7 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
     visibleRows.map((r) => r.teamId + ':' + ('rank' in r ? r.rank : '')).join('|') + '#p' + safePage;
   useFlipReorder(listRef, orderKey, !reducedMotion && !hidden);
 
+  const placed = hasPoints(rankedRows);
   const gameHeader = game ? SCREEN_GAME_HEADERS[game] : 'Game';
 
   return (
@@ -220,7 +227,7 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
             const classes = [
               'side-board-row',
               'side-board-cols',
-              ranked && ranked.rank <= 3 ? 'is-podium' : '',
+              ranked && isPodium(ranked) ? 'is-podium' : '',
               delta ? 'is-changed' : '',
               hidden ? 'is-score-hidden' : '',
             ]
@@ -237,11 +244,13 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
                 data-changed={delta ? 'true' : undefined}
               >
                 {ranked ? (
-                  <span className="side-board-rank" aria-label={'Rank ' + ranked.rank}>
-                    {ranked.rank >= 1 && ranked.rank <= 3 ? (
+                  <span className="side-board-rank" aria-label={placed ? 'Rank ' + ranked.rank : 'No rank yet'}>
+                    {isPodium(ranked) ? (
                       <Icon name="crown" filled className={'side-board-crown side-board-crown-' + ranked.rank} />
-                    ) : (
+                    ) : placed ? (
                       ranked.rank
+                    ) : (
+                      NO_PLACE
                     )}
                   </span>
                 ) : null}
