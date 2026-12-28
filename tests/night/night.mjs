@@ -589,8 +589,8 @@ async function runNight(ports) {
     // ---- verse: open early in the evening, one packet per team
     const verseOf = (i) => VERSES[(packetOf[teamIds[i]] - 1) % VERSES.length];
     const verseAnswer = (i, wrong) => {
-      const { book, chapter, verse, text } = verseOf(i);
-      return { book, chapter, verse, text: wrong ? 'fake wrong words for this team' : text };
+      const { book, chapter, verse } = verseOf(i);
+      return { book, chapter, verse: wrong ? verse + 10 : verse };
     };
     // correct, wrong, edited (wrong then correct), edited (correct then wrong), missing
     const verseKind = (i) => ['correct', 'wrong', 'edited-right', 'edited-wrong', 'missing'][i % 5];
@@ -601,7 +601,7 @@ async function runNight(ports) {
       return NEW_POINTS.verseCorrect;
     };
     const verseMine = ev('submissions/verse/' + teamIds[0]);
-    const storedVerse = { ...verseAnswer(0, false), at: await admin.call('now') };
+    const storedVerse = { ...verseAnswer(0, false), text: 'Fake reference', at: await admin.call('now') };
     if (await allowed(leaders[0], verseMine, storedVerse)) failures.push('A phone could answer the verse before it opened.');
     await hostA.call('verseOpen');
     for (const [ok, what, value] of [

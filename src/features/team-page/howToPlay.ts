@@ -22,8 +22,8 @@ export const HOW_TO_PLAY = {
   verse: {
     title: 'How to Play Unscramble the Verse',
     steps: [
-      'Open your packet and put the words in order.',
-      'Pick the book, chapter and verse, then type the words in order.',
+      'Open your packet, put the words in order and read the verse.',
+      'Find where it is in the Bible, then pick the book, chapter and verse.',
       'Press Submit. You can edit it until Game 1 starts.',
     ],
   },
