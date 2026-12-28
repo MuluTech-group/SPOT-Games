@@ -1,11 +1,10 @@
 import { syncGamePoints } from '../../lib/domain/gamePoints';
 import type { Db } from '../../lib/db/types';
 import { EVENT_ID, eventPath } from '../../lib/db/event';
-import { findBook, referenceExists, sameReference, type BibleReference } from '../../lib/domain/bible';
+import { findBook, formatReference, referenceExists, sameReference, type BibleReference } from '../../lib/domain/bible';
 import { scoreLogPath } from '../../lib/domain/score';
 import { compareTeams } from '../../lib/domain/teams';
 import type { ScoreEntry, ScoringSettings, Team } from '../../lib/domain/types';
-import { textMatches } from './verseCheck';
 
 /** Game id of "Unscramble the verse" (used in gamePanels.ts and games/verse). */
 export const VERSE_GAME_ID = 'verse';
@@ -15,7 +14,7 @@ const GAMES_CATEGORY_ID = 'games';
 export const VERSE_CORRECT_ACTIVITY_ID = 'verse-correct';
 export const VERSE_TRIED_ACTIVITY_ID = 'verse-tried';
 
-/** Id of the word list with common Bible words, for suggestions while typing. */
+/** Id of the Bible words that an import file for the verses may hold. */
 export const VERSE_WORD_LIST_ID = 'verse';
 
 /** One verse of the night, entered by staff at runtime. */
@@ -42,9 +41,11 @@ export const FAKE_VERSES: readonly VerseItem[] = [
   },
 ];
 
-/** /events/{eventId}/submissions/verse/{teamId}: the team's one answer. A new Submit replaces it. */
+/**
+ * /events/{eventId}/submissions/verse/{teamId}: the team's one answer, the reference it found.
+ * A new Submit replaces it.
+ */
 export interface VerseSubmission extends BibleReference {
-  text: string;
   at: number;
 }
 
@@ -69,10 +70,6 @@ export function verseSubmissionsPath(eventId: string = EVENT_ID): string {
 }
 export function verseSubmissionPath(teamId: string, eventId: string = EVENT_ID): string {
   return verseSubmissionsPath(eventId) + '/' + teamId;
-}
-/** settings.verseReferenceRequired: missing means true. */
-export function verseReferenceRequiredPath(eventId: string = EVENT_ID): string {
-  return eventPath('settings/verseReferenceRequired', eventId);
 }
 
 // ---------------------------------------------------------------------------
@@ -139,8 +136,8 @@ export function versePhaseOf(raw: unknown): VersePhase {
 export function readSubmission(raw: unknown): VerseSubmission | null {
   if (!raw || typeof raw !== 'object') return null;
   const s = raw as Partial<VerseSubmission>;
-  if (typeof s.book !== 'string' || typeof s.text !== 'string') return null;
-  return { book: s.book, chapter: Number(s.chapter), verse: Number(s.verse), text: s.text, at: Number(s.at) || 0 };
+  if (typeof s.book !== 'string') return null;
+  return { book: s.book, chapter: Number(s.chapter), verse: Number(s.verse), at: Number(s.at) || 0 };
 }
 
 export function readSubmissions(raw: unknown): VerseSubmissions {
@@ -161,12 +158,10 @@ export type SubmitResult = { ok: true } | { ok: false; error: string };
 export async function submitVerse(
   db: Db,
   teamId: string,
-  answer: BibleReference & { text: string },
+  answer: BibleReference,
   eventId: string = EVENT_ID,
 ): Promise<SubmitResult> {
-  const text = answer.text.trim();
   if (!referenceExists(answer)) return { ok: false, error: 'Choose the book, chapter and verse.' };
-  if (!text) return { ok: false, error: 'Type the verse.' };
   const refusal = async (): Promise<string | null> => {
     const phase = versePhaseOf(await db.get<unknown>(verseStatusPath(eventId)));
     return phase === 'open' ? null : phase === 'locked' ? VERSE_LOCKED_MESSAGE : VERSE_NOT_OPEN_MESSAGE;
@@ -174,11 +169,12 @@ export async function submitVerse(
   const early = await refusal();
   if (early) return { ok: false, error: early };
   try {
-    await db.set<VerseSubmission>(verseSubmissionPath(teamId, eventId), {
+    await db.set<VerseSubmission & { text: string }>(verseSubmissionPath(teamId, eventId), {
       book: answer.book,
       chapter: answer.chapter,
       verse: answer.verse,
-      text,
+      // The database rules ask for a text. Teams only answer with the reference, so it is that.
+      text: formatReference(answer),
       at: db.now(),
     });
     return { ok: true };
@@ -219,14 +215,9 @@ export function versePoints(scoring: Partial<ScoringSettings> | null | undefined
   };
 }
 
-/** True when the words are right, and the reference too when that is required. */
-export function isVerseCorrect(
-  submission: VerseSubmission,
-  verse: VerseItem | null,
-  referenceRequired: boolean,
-): boolean {
-  if (!verse || !textMatches(submission.text, verse.text)) return false;
-  return !referenceRequired || [verse, ...verse.alsoAccept].some((ref) => sameReference(ref, submission));
+/** True when the team found the book, chapter and verse of its packet. */
+export function isVerseCorrect(submission: BibleReference, verse: VerseItem | null): boolean {
+  return verse !== null && [verse, ...verse.alsoAccept].some((ref) => sameReference(ref, submission));
 }
 
 /** Fixed score entry id, so a team can never get its verse points twice. */
@@ -271,12 +262,11 @@ export async function closeVerse(db: Db, eventId: string = EVENT_ID): Promise<Ac
  * team. Running it again, also from a second device, gives the same result.
  */
 export async function scoreVerse(db: Db, eventId: string = EVENT_ID): Promise<ActionResult> {
-  const [content, rawSubmissions, teams, scoring, required, overrules] = await Promise.all([
+  const [content, rawSubmissions, teams, scoring, overrules] = await Promise.all([
     db.get<unknown>(verseContentPath(eventId)),
     db.get<unknown>(verseSubmissionsPath(eventId)),
     db.get<Record<string, Team>>(eventPath('teams', eventId)),
     db.get<ScoringSettings>(eventPath('settings/scoring', eventId)),
-    db.get<unknown>(verseReferenceRequiredPath(eventId)),
     db.get<VerseOverrules>(verseGamePath(eventId) + '/overrules'),
   ]);
   const verses = readVerses(content);
@@ -290,7 +280,7 @@ export async function scoreVerse(db: Db, eventId: string = EVENT_ID): Promise<Ac
   let right = 0;
   for (const [teamId, submission] of submissions) {
     const verse = verseForPacket(teams?.[teamId].packetNumber, verses);
-    const correct = overrules?.[teamId] ?? isVerseCorrect(submission, verse, required !== false);
+    const correct = overrules?.[teamId] ?? isVerseCorrect(submission, verse);
     if (correct) right += 1;
     entries[verseEntryId(teamId)] = {
       teamId,
@@ -356,7 +346,6 @@ export interface VerseDraft {
   book: string;
   chapter: number;
   verse: number;
-  text: string;
 }
 
 /** Storage key for one team's answer that was not submitted yet. */
@@ -367,12 +356,11 @@ export function verseDraftKey(teamId: string, eventId: string = EVENT_ID): strin
 export function loadVerseDraft(teamId: string, eventId: string = EVENT_ID): VerseDraft | null {
   try {
     const d = JSON.parse(localStorage.getItem(verseDraftKey(teamId, eventId)) ?? 'null') as Partial<VerseDraft> | null;
-    if (!d) return null;
+    if (!d || typeof d.book !== 'string' || !d.book) return null;
     return {
-      book: typeof d.book === 'string' ? d.book : '',
+      book: d.book,
       chapter: Number(d.chapter) || 0,
       verse: Number(d.verse) || 0,
-      text: typeof d.text === 'string' ? d.text : '',
     };
   } catch {
     return null;
@@ -383,7 +371,7 @@ export function loadVerseDraft(teamId: string, eventId: string = EVENT_ID): Vers
 export function saveVerseDraft(teamId: string, draft: VerseDraft | null, eventId: string = EVENT_ID): void {
   try {
     const key = verseDraftKey(teamId, eventId);
-    if (draft && (draft.book || draft.text)) localStorage.setItem(key, JSON.stringify(draft));
+    if (draft?.book) localStorage.setItem(key, JSON.stringify(draft));
     else localStorage.removeItem(key);
   } catch {
     // Storage full or blocked: the form still works, it only forgets on reload.

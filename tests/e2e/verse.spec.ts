@@ -41,17 +41,17 @@ test('scrambled verse: open, submit with book, chapter and verse, locked and sco
   await host.getByRole('button', { name: 'Open the verse', exact: true }).click();
   await expect(status).toHaveText('Open. It locks by itself when Game 1 starts.');
 
-  const fillVerse = async (phone: (typeof phones)[number], verse: number, text: string) => {
+  const fillVerse = async (phone: (typeof phones)[number], verse: number) => {
     await phone.getByLabel('Book', { exact: true }).fill('Ruth');
     await phone.getByLabel('Book', { exact: true }).blur();
     await phone.getByLabel('Chapter', { exact: true }).selectOption('1');
     await phone.getByLabel('Verse', { exact: true }).selectOption(String(verse));
-    await phone.getByLabel('The verse, in the right order', { exact: true }).fill(text);
+    await expect(phone.getByTestId('verse-your-answer')).toContainText('Ruth 1:' + verse);
     await phone.getByRole('button', { name: 'Submit', exact: true }).click();
     await expect(phone.getByTestId('verse-status')).toHaveText('Saved. You can still edit until Game 1 starts.');
   };
-  await fillVerse(phones[0], 1, VERSES[0].text); // Team 1: right words and right reference.
-  await fillVerse(phones[1], 2, 'fake wrong words for the e2e test only'); // Team 2: submitted, but wrong.
+  await fillVerse(phones[0], 1); // Team 1: the right reference.
+  await fillVerse(phones[1], 9); // Team 2: submitted, but wrong.
 
   const stored = async () => Object.keys((await dbGet<Record<string, unknown>>(ev(eventId, 'submissions/verse'))) ?? {}).sort();
   await expect.poll(stored).toEqual([teams[0].id, teams[1].id].sort());
