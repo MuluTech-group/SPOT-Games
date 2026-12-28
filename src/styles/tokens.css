@@ -27,6 +27,7 @@
   --red-bg: #fde8e8;     --red-fg: #b3202c;
   --orange-bg: #feeade;  --orange-fg: #a8420a;
   --grey-bg: #eceef1;    --grey-fg: #48505c;
+  --teal-bg: #dcf4f1;    --teal-fg: #0b6661;
 
   /* answer choices A to D: tile, letter box, letter */
   --choice-a-bg: #dbe9fd; --choice-a: #1b5fc1; --on-choice-a: #ffffff;
@@ -71,6 +72,7 @@
   --red-bg: #3f2126;     --red-fg: #ff9a9f;
   --orange-bg: #40281c;  --orange-fg: #ffb085;
   --grey-bg: #2a2f38;    --grey-fg: #c3c9d2;
+  --teal-bg: #153633;    --teal-fg: #7fe0d6;
 
   --choice-a-bg: #1b3458;
   --choice-b-bg: #17402e;
@@ -113,6 +115,7 @@
     --red-bg: #fde8e8;     --red-fg: #b3202c;
     --orange-bg: #feeade;  --orange-fg: #a8420a;
     --grey-bg: #eceef1;    --grey-fg: #48505c;
+  --teal-bg: #dcf4f1;    --teal-fg: #0b6661;
   
     /* answer choices A to D: tile, letter box, letter */
     --choice-a-bg: #dbe9fd; --choice-a: #1b5fc1; --on-choice-a: #ffffff;
