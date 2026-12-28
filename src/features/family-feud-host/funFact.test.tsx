@@ -445,7 +445,7 @@ describe('T48 Reveal all the rest (restored regression)', () => {
     await waitFor(() => expect(screen.getByTestId('feud-main-button')).toBeEnabled(), { timeout: 3000 });
     await user.click(screen.getByTestId('feud-main-button'));
     await waitFor(async () => expect((await publicState()).questionId).toBe(Q2));
-    expect((await publicState()).status).toEqual({ status: 'shown', state: 'open' });
+    expect((await publicState()).status).toBe('open');
     expect((await db.get<Record<string, ScoreEntry>>(base + '/scoreLog')) ?? {}).toEqual(log);
     view.unmount();
   });
