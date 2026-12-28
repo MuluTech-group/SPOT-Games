@@ -5,7 +5,7 @@ import type { Settings, TeamColor, TimerSetting } from '../../lib/domain/types';
 import { displayTeamName, earlyArrivalPath } from '../../lib/domain/teams';
 import { toArray } from '../auth/settingsStore';
 import { CHOICES } from '../emoji-host/emojiData';
-import { feudRankPointsPath, readRankPoints, readStoredQuestions } from '../family-feud-host/feudData';
+import { feudRankPointsPath, feudTimerSeconds, readRankPoints, readStoredQuestions } from '../family-feud-host/feudData';
 import { answerPoints, matchOne, type FeudQuestion } from '../../lib/domain/feudMatch';
 import { readWordLists } from '../questions/feudBoardData';
 import { defaultChanges } from '../scoring/defaultValues';
@@ -576,6 +576,26 @@ export function checkNewTimers(snapshot: ReadySnapshot): ReadyCheck {
   return { ...base, level: 'green', message: 'Emoji runs 30 seconds, and extreme emoji 60 seconds.' };
 }
 
+/** Family Feud answer time. The host may type another value; only a time over 300 seconds is a warning. */
+export function checkFeudTimer(snapshot: ReadySnapshot): ReadyCheck {
+  const seconds = feudTimerSeconds(snapshot.settings?.timers);
+  const base = {
+    id: 'feud-timer',
+    section: 'setup' as const,
+    label: 'Family Feud time',
+    fixTo: '/score/settings',
+    fixLabel: 'Scoring settings',
+  };
+  if (seconds > 300) {
+    return {
+      ...base,
+      level: 'yellow',
+      message: 'Family Feud runs ' + seconds + ' seconds, which is more than 300 seconds. Change it on the scoring settings, or use "Load the new default points and timers".',
+    };
+  }
+  return { ...base, level: 'green', message: 'Family Feud runs ' + seconds + ' seconds.' };
+}
+
 /** Whether Comeback questions are on or off. Either choice is fine on the night, so both are shown as OK. */
 export function checkComeback(snapshot: ReadySnapshot): ReadyCheck {
   const on = readComebackEnabled(snapshot.settings);
@@ -807,6 +827,7 @@ export function evaluateReadyChecks(snapshot: ReadySnapshot, ctx: ReadyCheckCont
     checkBonus(snapshot),
     checkNewPoints(snapshot),
     checkNewTimers(snapshot),
+    checkFeudTimer(snapshot),
     checkComeback(snapshot),
     checkGamesClosed(snapshot),
     checkBoardState(snapshot, ctx.expectedBoard),
