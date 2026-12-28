@@ -24,7 +24,7 @@ const EMOJI = [
   },
 ];
 
-test('emoji: start, countdown, shown, answers, Submit, lock, reveal, points, next question', async ({ browser, eventId }) => {
+test('emoji: start, countdown, answers open by themselves, Submit, lock, reveal, points, next question', async ({ browser, eventId }) => {
   const errors: string[] = [];
   const teams = await seedTeams(eventId, 2);
   await dbPut(ev(eventId, 'content/emoji'), EMOJI);
@@ -39,9 +39,9 @@ test('emoji: start, countdown, shown, answers, Submit, lock, reveal, points, nex
   const main = host.getByTestId('emoji-main-button');
   await expect(host.getByTestId('emoji-status')).toHaveText('closed');
   await main.click(); // Start game -> countdown
-  await expect(host.getByTestId('emoji-status')).toHaveText('shown', { timeout: 20_000 });
-  await main.click(); // Start answers
-  await expect(host.getByTestId('emoji-status')).toHaveText('open');
+  // #247: after the countdown the first question opens by itself, and a phone can answer.
+  await expect(host.getByTestId('emoji-status')).toHaveText('open', { timeout: 20_000 });
+  await expect(phones[0].getByRole('button', { name: /^B Fake option B1/ })).toBeEnabled();
 
   // A tap only saves the choice. It counts for the speed bonus only after Submit.
   await phones[0].getByRole('button', { name: /^B Fake option B1/ }).click();
@@ -102,14 +102,18 @@ test('emoji: start, countdown, shown, answers, Submit, lock, reveal, points, nex
   await expect(board.locator(`[data-testid="board-row"][data-team="${teams[1].id}"]`).getByTestId('board-points')).toHaveText('1');
 
   await expect(main).toHaveText('Next question');
-  await main.click(); // Next question -> shown. The host ignores a press within 700 ms of the last one.
-  try {
-    await expect(host.getByTestId('emoji-status')).toHaveText('shown', { timeout: 2000 });
-  } catch {
-    await main.click();
-  }
-  await expect(host.getByTestId('emoji-status')).toHaveText('shown', { timeout: 20_000 });
+  // #247: one press of Next question opens question 2 at once, on the big screen and on every phone.
+  await main.click();
+  await expect(host.getByTestId('emoji-status')).toHaveText('open', { timeout: 20_000 });
   await expect(host.getByText('Question 2 of 2')).toBeVisible();
+  await expect(host.getByTestId('emoji-main-button')).toHaveText('End time early');
+  for (const phone of phones) {
+    await expect(phone.getByTestId('emoji-panel-emojis')).toBeVisible();
+    await expect(phone.getByTestId('emoji-panel-look')).toHaveCount(0);
+  }
+  const q2 = await dbGet<{ opensAt: number; endsAt: number; currentQuestionId: string }>(ev(eventId, 'games/emoji'));
+  expect(q2.currentQuestionId).toBe('e2e-emoji-2');
+  expect(q2.endsAt - q2.opensAt).toBe(6_000); // the e2e emoji timer is 6 seconds
   await expect(screen.locator('body')).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -136,7 +140,8 @@ for (const [width, height] of [
     await phone.evaluate(() => window.scrollTo(0, 40));
     await host.getByTestId('emoji-main-button').click();
     await expect(phone.locator('.team-page')).toHaveAttribute('data-game-open', 'true');
-    await pressUntil(host, 'emoji-main-button', 'emoji-status', 'open');
+    // #247: the question opens by itself after the countdown.
+    await expect(host.getByTestId('emoji-status')).toHaveText('open', { timeout: 20_000 });
     const submit = phone.locator('.emoji-submit');
     await expect(submit).toBeVisible();
     const box = await phone.evaluate(() => {

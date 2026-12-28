@@ -647,8 +647,9 @@ async function runNight(ports) {
     if (!practice.ok) throw new Error('practice start failed: ' + practice.message);
     await sleep(5200);
     await waitForStepCooldown('emoji');
-    const practiceOpen = await hostA.call('emojiStartAnswers');
-    if (!practiceOpen.ok) throw new Error('practice startAnswers failed: ' + practiceOpen.message);
+    // #247: after the countdown the practice question opens by itself (done by the host page).
+    const practiceOpen = await hostA.call('emojiOpenAfterCountdown');
+    if (!practiceOpen.ok) throw new Error('practice openAfterCountdown failed: ' + practiceOpen.message);
     await sleep(300);
     await Promise.all(leaders.map((d, i) => d.call('emojiAnswer', { questionId: 'practice', teamId: teamIds[i], choice: i % 2 ? 'B' : 'A' })));
     await waitForStepCooldown('emoji');
@@ -698,13 +699,15 @@ async function runNight(ports) {
         const cdState = await admin.call('get', { path: ev('games/emoji') });
         if (cdState.question) failures.push('Emoji leaked question during countdown.');
         await sleep(5200);
+        await waitForStepCooldown('emoji');
+        // #247: after the countdown the first question opens by itself (done by the host page).
+        const opened = await hostA.call('emojiOpenAfterCountdown');
+        if (!opened.ok) throw new Error('emoji openAfterCountdown failed: ' + opened.message);
       } else {
-        const shownState = await admin.call('get', { path: ev('games/emoji') });
-        if (shownState.question) failures.push('Emoji leaked question during step 2 (shown) for ' + q.id);
+        // #247: "Next question" opened this question at once, with no "shown" step.
+        const nextState = await admin.call('get', { path: ev('games/emoji') });
+        if (nextState.status !== 'open') failures.push('Emoji ' + q.id + ' was not open right after Next question.');
       }
-      await waitForStepCooldown('emoji');
-      const opened = await hostA.call('emojiStartAnswers');
-      if (!opened.ok) throw new Error('emoji startAnswers failed: ' + opened.message);
       const state = await admin.call('get', { path: ev('games/emoji') });
       const qid = state.currentQuestionId;
       if (qid !== q.id) throw new Error('emoji opened ' + qid + ', expected ' + q.id);
@@ -844,11 +847,6 @@ async function runNight(ports) {
           failures.push('Family Feud leaked public question fields during countdown.');
         }
         await sleep(5200);
-      } else {
-        const shownState = await admin.call('get', { path: ev('games/family-feud') });
-        if (shownState.questionText || shownState.boxCount || shownState.wordList) {
-          failures.push('Family Feud leaked public question fields during step 2 (shown) for ' + q.id);
-        }
       }
       // Comeback is fixed at Start answers: work out the bottom half now, from the expected totals so far.
       const isLastThree = qi >= FEUD.length - COMEBACK_LAST;
@@ -856,9 +854,16 @@ async function runNight(ports) {
       const ranks = ranksOf(teamIds, before, names);
       const doubledExpected = new Set(isLastThree ? teamIds.filter((id) => ranks[id] > teamIds.length / 2) : []);
 
-      await waitForStepCooldown('feud');
-      const open = await hostA.call('feudPress');
-      if (!open.ok) throw new Error('feud startAnswers failed: ' + open.message);
+      if (qi === 0) {
+        await waitForStepCooldown('feud');
+        // #247: after the countdown the first question opens by itself (done by the host page).
+        const open = await hostA.call('feudOpenAfterCountdown');
+        if (!open.ok) throw new Error('feud openAfterCountdown failed: ' + open.message);
+      } else {
+        // #247: "Next question" opened this question at once, with no "shown" step.
+        const nextState = await admin.call('get', { path: ev('games/family-feud') });
+        if (nextState.status !== 'open') failures.push('Family Feud ' + q.id + ' was not open right after Next question.');
+      }
       const state = await admin.call('get', { path: ev('games/family-feud') });
       if (state.questionId !== q.id) throw new Error('feud opened ' + state.questionId + ', expected ' + q.id);
       const n = q.answers.length;
