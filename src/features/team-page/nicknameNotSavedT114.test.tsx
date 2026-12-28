@@ -1,8 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createMemoryDb } from '../../lib/db/memoryDb';
-import type { Db } from '../../lib/db/types';
+import { createMemoryDb, type MemoryDb } from '../../lib/db/memoryDb';
 import { NICKNAME_SAVE_FAILED_MESSAGE, removeNickname, setNicknamesOn } from '../../lib/domain/nickname';
 import type { Team } from '../../lib/domain/types';
 import { NicknameControls } from '../host/NicknameControls';
@@ -21,7 +20,7 @@ const team: Team & { id: string } = {
   createdAt: 0,
 };
 
-let db: Db;
+let db: MemoryDb;
 beforeEach(async () => {
   db = createMemoryDb();
   await db.set(base + '/teams', { a: team });
@@ -62,6 +61,34 @@ describe('a typed nickname is saved, or the phone says that it is not (#262)', (
     expect(input()).toHaveValue('Happy Lions');
     await userEvent.click(screen.getByTestId('nickname-save'));
     await userEvent.click(screen.getByTestId('nickname-confirm-yes'));
+    expect(await screen.findByTestId('nickname-saved')).toHaveTextContent('Saved. Your team is now Happy Lions.');
+  });
+
+  it('says that the phone is offline, before and during a save, and never traps the leader', async () => {
+    await typeAndSave();
+    act(() => db.setOnline(false));
+    expect(screen.getByRole('dialog')).toHaveTextContent('This phone is offline, so the nickname is not saved.');
+    expect(screen.getByTestId('nickname-confirm-yes')).toBeDisabled();
+    act(() => db.setOnline(true));
+
+    // The connection drops after "Yes, save": Firebase waits instead of failing.
+    let goOn = () => {};
+    const run = db.runTransaction.bind(db);
+    vi.spyOn(db, 'runTransaction').mockImplementationOnce(async (...args) => {
+      await new Promise<void>((resolve) => (goOn = resolve));
+      return run(...args);
+    });
+    await userEvent.click(screen.getByTestId('nickname-confirm-yes'));
+    act(() => db.setOnline(false));
+    expect(screen.getByRole('dialog')).toHaveTextContent('The nickname is not saved yet.');
+    await userEvent.click(screen.getByRole('button', { name: 'Go back' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(input()).toHaveValue('Happy Lions');
+    expect(screen.getByTestId('nickname-unsaved')).toHaveTextContent('it saves when the phone is online again');
+    expect(await saved()).toBeNull();
+
+    act(() => db.setOnline(true));
+    await act(async () => goOn());
     expect(await screen.findByTestId('nickname-saved')).toHaveTextContent('Saved. Your team is now Happy Lions.');
   });
 

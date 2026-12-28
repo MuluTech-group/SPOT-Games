@@ -5,6 +5,8 @@ import { useDbValue } from '../board/useBoard';
 import {
   NICKNAMES_OFF_MESSAGE,
   NICKNAME_NOT_SAVED_MESSAGE,
+  NICKNAME_OFFLINE_MESSAGE,
+  NICKNAME_PENDING_MESSAGE,
   NicknameError,
   NICKNAME_SAVE_FAILED_MESSAGE,
   checkNickname,
@@ -45,6 +47,8 @@ export default function NicknameCard({ db, eventId, team, viewOnly }: NicknameCa
   const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [online, setOnline] = useState(true);
+  useEffect(() => db.subscribeConnection(setOnline), [db]);
 
   if (!nicknames.loaded || !blocks.loaded) return null;
 
@@ -63,13 +67,16 @@ export default function NicknameCard({ db, eventId, team, viewOnly }: NicknameCa
     setPending(checked.text);
   }
 
+  /** Firebase waits for a connection instead of failing, so the phone has to say it. */
+  const offline = online ? null : busy ? NICKNAME_PENDING_MESSAGE : NICKNAME_OFFLINE_MESSAGE;
+
   function goBack() {
     setPending(null);
     input.current?.focus();
   }
 
   async function onConfirm() {
-    if (pending === null) return;
+    if (pending === null || !online) return;
     setBusy(true);
     setError(null);
     try {
@@ -140,11 +147,11 @@ export default function NicknameCard({ db, eventId, team, viewOnly }: NicknameCa
           </form>
           {text.trim() !== '' && pending === null && error === null ? (
             <p className="team-nickname-unsaved" data-testid="nickname-unsaved">
-              {NICKNAME_NOT_SAVED_MESSAGE}
+              {offline ?? NICKNAME_NOT_SAVED_MESSAGE}
             </p>
           ) : null}
           {pending !== null ? (
-            <NicknameConfirm text={pending} busy={busy} onYes={() => void onConfirm()} onBack={goBack} />
+            <NicknameConfirm text={pending} busy={busy} offline={offline} onYes={() => void onConfirm()} onBack={goBack} />
           ) : null}
         </>
       )}
@@ -161,11 +168,14 @@ export default function NicknameCard({ db, eventId, team, viewOnly }: NicknameCa
 function NicknameConfirm({
   text,
   busy,
+  offline,
   onYes,
   onBack,
 }: {
   text: string;
   busy: boolean;
+  /** Why nothing is saved right now, or null when the phone is online. */
+  offline: string | null;
   onYes: () => void;
   onBack: () => void;
 }) {
@@ -188,15 +198,20 @@ function NicknameConfirm({
       onCancel={(e) => {
         // Escape, or the back button on Android.
         e.preventDefault();
-        if (!busy) onBack();
+        if (!busy || offline) onBack();
       }}
     >
       <p id={id}>{nicknameConfirmMessage(text)}</p>
+      {offline ? (
+        <p className="team-nickname-offline" role="alert">
+          {offline}
+        </p>
+      ) : null}
       <div className="team-nickname-confirm-actions">
-        <button type="button" className="btn btn-primary" onClick={onYes} disabled={busy} data-testid="nickname-confirm-yes">
+        <button type="button" className="btn btn-primary" onClick={onYes} disabled={busy || offline !== null} data-testid="nickname-confirm-yes">
           {busy ? 'Saving…' : 'Yes, save'}
         </button>
-        <button type="button" className="btn" onClick={onBack} disabled={busy}>
+        <button type="button" className="btn" onClick={onBack} disabled={busy && !offline}>
           Go back
         </button>
       </div>

@@ -30,6 +30,10 @@ export function nicknameConfirmMessage(text: string): string {
   return `Save "${text}" as your team name? You can't change it later.`;
 }
 export const NICKNAME_NOT_SAVED_MESSAGE = 'Not saved yet. Tap Save, then "Yes, save".';
+export const NICKNAME_OFFLINE_MESSAGE =
+  'This phone is offline, so the nickname is not saved. Connect to the internet and try again.';
+export const NICKNAME_PENDING_MESSAGE =
+  'The connection was lost. The nickname is not saved yet. Keep this page open: it saves when the phone is online again.';
 export const NICKNAMES_OFF_MESSAGE =
   'The host has turned nicknames off for now, so a nickname does not show on any page.';
 export const NICKNAME_SAVE_FAILED_MESSAGE = 'Could not save the nickname. Please try again.';
