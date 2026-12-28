@@ -273,7 +273,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Expected: 30 teams are created with made-up "Test Team" members and a leader each. A double tap does not add twice.
     - Result: PASS / FAIL
 58. Switch Play along on and run an emoji question and a Family Feud question.
-    - Expected: The pretend teams answer after a random delay. The host only presses buttons. The page shows "X of N teams submitted" (only teams that pressed Submit count). Pretend teams get a team number and a packet number, fill up with 10 members and get early arrival points for their place, and press Submit in Emoji and Family Feud.
+    - Expected: The pretend teams answer after a random delay. The host only presses buttons. The page shows "X of N teams submitted" (only teams that pressed Submit count). Pretend teams get a team number and a packet number, have 10 members and get early arrival points for their place, and press Submit in Emoji and Family Feud.
     - Result: PASS / FAIL
 59. Check by reading the code (or the automated test, if there is one) that `/host/rehearsal` shows "Not available" and writes nothing when the event id is production. Do not open it on production.
     - Expected: The code refuses production. Mark PASS only when you have read it.
@@ -297,7 +297,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Expected: The guest is gone from the list. The team has a valid leader or none, never two. The removal is kept in the removed-guests record.
     - Result: PASS / FAIL
 64. Retire an empty team. Try to retire a team that still has members or points.
-    - Expected: An empty team can be retired. A team with members or points is refused with a message.
+    - Expected: An empty team can be retired. A team with members, or with points other than early arrival, is refused with a message.
     - Result: PASS / FAIL
 
 ## 19. Leader presence
@@ -317,8 +317,8 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 
 ## 21. Early arrival (`/earlybird`)
 
-68. Check in guests until a team reaches the team size from settings (10 by default), then open `/earlybird` (staff PIN). Also start Game 1 (Emoji) for real while another team has guests but is not full.
-    - Expected: Check-in shows a short message with the team's place and points (e.g. "Blue-7 is full: place 4, +5 points"). `/earlybird` shows a read-only list of full teams (place, team, time filled up, points) and teams not full yet. When Game 1 starts for real (not practice), teams with guests that never filled up get 1 point and early arrival closes. Every entry is in `/score` and can be undone (and an undone entry is not given again).
+68. Create a team without members, then check in its first member and open `/earlybird` (staff PIN). Add more members, remove all of them and add one again. Then start Game 1 (Emoji) for real and check in the first member of another team.
+    - Expected: The empty team has no points. With its first member, check-in shows a short message with the place and points (e.g. "Early arrival for Blue-7: place 4, +5 points"). `/earlybird` shows a read-only list of teams with a place (place, team, time of the first member, points) and teams without one. More members, or a new first member, change nothing. Early arrival closes when Game 1 starts for real (not practice), so the later team gets nothing. Every entry is in `/score` and can be undone (and an undone entry is not given again).
     - Result: PASS / FAIL
 
 ## 21b. Ready for tonight (`/host/ready`)
@@ -333,7 +333,7 @@ Run this once, in order, on the target site with made-up names only. Mark each s
 
 - [ ] Step 1. Check-in: create teams and check in about 30 test guests. Result: PASS / FAIL
 - [ ] Step 2. Check-in corrections: rename one guest, remove one guest, retire one empty team. Result: PASS / FAIL
-- [ ] Step 3. Early arrival: fill a team at check-in, check the notice, and verify the read-only list on `/earlybird`. Result: PASS / FAIL
+- [ ] Step 3. Early arrival: check in the first member of a team, check the notice, and verify the read-only list on `/earlybird`. Result: PASS / FAIL
 - [ ] Step 4. Open the leader pages for several teams from the QR codes and keep them open. Result: PASS / FAIL
 - [ ] Step 5. Rehearsal mode: on the dev or test site add pretend teams and switch Play along on. Result: PASS / FAIL
 - [ ] Step 6. Emoji game: run one question of each level you have, with a reveal and an undo. Result: PASS / FAIL

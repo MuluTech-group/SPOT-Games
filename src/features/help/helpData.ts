@@ -17,7 +17,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Group & early arrival:',
-        text: 'Tap "Add another" for each extra person in the group, check "Team leader" on one person if needed, and tap "Check in". When a team reaches the team size from settings, early arrival points are given automatically by the order teams fill up: 5 points for places 1 to 10, 3 for places 11 to 15, and 1 for later places (check /earlybird for the read-only list).',
+        text: 'Tap "Add another" for each extra person in the group, check "Team leader" on one person if needed, and tap "Check in". When the first member of a team is checked in, the team gets early arrival points automatically, by the order in which teams get their first member: 5 points for places 1 to 10, 3 for places 11 to 15, and 1 for later places (check /earlybird for the read-only list).',
       },
       {
         lead: 'Choose or change the leader:',

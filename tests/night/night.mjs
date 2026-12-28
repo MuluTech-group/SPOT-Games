@@ -6,7 +6,7 @@
  * dependency) with the repo's database.rules.json and a demo- project id, then plays a whole
  * night with the new rules, with 30 teams through the app's own functions and FirebaseDb:
  *   30 teams created by two check-in devices at the same time, packets drawn at random,
- *   early arrival by the order teams fill up, with two teams that never fill up,
+ *   early arrival by the order teams get their first member, with two teams that stay small,
  *   Unscramble the verse with correct, wrong, edited and missing answers, the practice question,
  *   15 emoji questions (one extreme), 10 Family Feud questions with Comeback on, then a tie of 2 teams
  *   for place 1 and of 3 teams for place 3, the bonus round that breaks both, and the winners.
@@ -261,7 +261,7 @@ const NEW_POINTS = {
   verseTried: 2,
   feudRanks: [20, 16, 14, 12, 10, 8, 6, 4, 2, 1],
   speedBonus: [3, 2, 1],
-  early: { firstTeams: 10, firstPoints: 5, nextTeams: 5, nextPoints: 3, restPoints: 1, notFull: 1 },
+  early: { firstTeams: 10, firstPoints: 5, nextTeams: 5, nextPoints: 3, restPoints: 1 },
   timers: { emoji: 30, extreme: 60, feud: 90 },
 };
 const LEVEL_POINTS = NEW_POINTS.emoji;
@@ -505,18 +505,17 @@ async function runNight(ports) {
     for (const id of teamIds) expected[id] = emptyRow();
     const names = Object.fromEntries(teamIds.map((id) => [id, teamsMap[id].name]));
 
-    // Guests: every team gets a leader. Two teams (drawn at random) never fill up.
-    const notFull = new Set(shuffled(teamIds, random).slice(0, 2));
+    // Guests: every team gets a leader. Two teams (drawn at random) stay small.
+    const small = new Set(shuffled(teamIds, random).slice(0, 2));
     let guestCountWanted = 0;
-    // Guests arrive in a random order of teams. Each team is filled by one check-in device, and the
-    // devices take turns, so the order in which teams fill up is the order below.
+    // Guests arrive in a random order of teams. The devices take turns, so the order in which
+    // teams get their first member is the order below.
     const arrival = shuffled(teamIds, random);
-    const fillOrderExpected = [];
     for (let a = 0; a < arrival.length; a++) {
       const teamId = arrival[a];
       const t = teamIds.indexOf(teamId);
       const client = staff[a % STAFF_CLIENTS];
-      const size = notFull.has(teamId) ? TEAM_SIZE - 4 : TEAM_SIZE;
+      const size = small.has(teamId) ? TEAM_SIZE - 4 : TEAM_SIZE;
       let first = null;
       for (let k = 0; k < size; k++) {
         const name = 'Test Guest ' + String(t * TEAM_SIZE + k + 1).padStart(3, '0');
@@ -524,43 +523,18 @@ async function runNight(ports) {
         if (!first) first = res.guestId;
       }
       if (first) await client.call('setLeader', { teamId, guestId: first });
-      if (!notFull.has(teamId)) fillOrderExpected.push(teamId);
     }
-    for (const id of teamIds) guestCountWanted += notFull.has(id) ? TEAM_SIZE - 4 : TEAM_SIZE;
+    for (const id of teamIds) guestCountWanted += small.has(id) ? TEAM_SIZE - 4 : TEAM_SIZE;
 
-    // Early arrival places follow the order in which the full teams filled up. The order is read
-    // from the time saved with each early arrival entry, and the points are worked out here.
+    // Early arrival places follow the order in which the teams got their first member. A small team
+    // gets its place like any other. The points are worked out here.
     const logAfterCheckin = (await adminGet(ports.dbPort, ev('scoreLog'))) ?? {};
-    const fullTeams = teamIds.filter((id) => !notFull.has(id));
-    const placeOf = {};
-    fillOrderExpected.forEach((id, i) => {
-      placeOf[id] = i + 1;
+    arrival.forEach((id, i) => {
+      const saved = /place\s+(\d+)/i.exec(logAfterCheckin['early-' + id]?.reason ?? '');
+      if (!saved) failures.push('Team ' + names[id] + ' has members but got no early arrival place.');
+      else if (Number(saved[1]) !== i + 1) failures.push('Team ' + names[id] + ' has place ' + saved[1] + ' but got its first member at place ' + (i + 1) + '.');
+      add(id, 'early-arrival', earlyPointsForPlace(i + 1));
     });
-    for (const id of teamIds) {
-      const entry = logAfterCheckin['early-' + id];
-      if (notFull.has(id)) {
-        if (entry) failures.push('Team ' + names[id] + ' never filled up but got early arrival points at check-in.');
-        continue;
-      }
-      if (!entry) {
-        failures.push('Team ' + names[id] + ' filled up during check-in but got no early arrival entry.');
-        continue;
-      }
-      add(id, 'early-arrival', earlyPointsForPlace(placeOf[id]));
-    }
-    // Places in the saved reasons must be 1 to 28, each once.
-    const savedPlaces = fullTeams.map((id) => {
-      const m = /place\s+(\d+)/i.exec(logAfterCheckin['early-' + id]?.reason ?? '');
-      return m ? Number(m[1]) : 0;
-    });
-    const placeSet = new Set(savedPlaces);
-    if (placeSet.size !== fullTeams.length || Math.min(...savedPlaces) !== 1 || Math.max(...savedPlaces) !== fullTeams.length) {
-      failures.push('Early arrival places of the full teams are not 1 to ' + fullTeams.length + ': ' + savedPlaces.join(','));
-    }
-    for (const id of fullTeams) {
-      const m = /place\s+(\d+)/i.exec(logAfterCheckin['early-' + id]?.reason ?? '');
-      if (m && Number(m[1]) !== placeOf[id]) failures.push('Team ' + names[id] + ' has place ' + m[1] + ' but filled up at place ' + placeOf[id] + '.');
-    }
 
     // Packets drawn at random: each leader draws a sealed packet, so the numbers are shuffled.
     const packets = shuffled(Array.from({ length: TEAMS }, (_, i) => i + 1), random);
@@ -575,7 +549,7 @@ async function runNight(ports) {
       failures.push('Packet numbers are not 1 to ' + TEAMS + ', each once: ' + storedPackets.join(','));
     }
     timings.checkin = Date.now() - t0;
-    log('Check-in done: ' + teamIds.length + ' teams from ' + STAFF_CLIENTS + ' check-in devices, ' + fullTeams.length + ' filled up, ' + notFull.size + ' never full, packets drawn at random.');
+    log('Check-in done: ' + teamIds.length + ' teams from ' + STAFF_CLIENTS + ' check-in devices, ' + small.size + ' of them small, packets drawn at random.');
 
     // ---- 30 anonymous leader clients connect.
     for (let i = 0; i < teamIds.length; i++) mk('leader-' + (i + 1), leaders);
@@ -688,13 +662,10 @@ async function runNight(ports) {
         // The host corrects one team, and changes their mind.
         const wrongIndex = teamIds.findIndex((_, i) => verseKind(i) === 'wrong');
         for (const correct of [true, false]) await hostB.call('verseOverrule', { teamId: teamIds[wrongIndex], correct });
-        // The two teams that never filled up get 1 point now.
+        // Every team has its place already, so closing early arrival adds nothing.
         const logNow = (await adminGet(ports.dbPort, ev('scoreLog'))) ?? {};
-        for (const id of notFull) {
-          const entry = logNow['early-' + id];
-          if (!entry) failures.push('Team ' + names[id] + ' never filled up and got no point when Game 1 started.');
-          add(id, 'early-arrival', NEW_POINTS.early.notFull);
-        }
+        const early = Object.keys(logNow).filter((id) => id.startsWith('early-'));
+        if (early.length !== TEAMS) failures.push('Early arrival has ' + early.length + ' entries after Game 1 started, not ' + TEAMS + '.');
         const cdState = await admin.call('get', { path: ev('games/emoji') });
         if (cdState.question) failures.push('Emoji leaked question during countdown.');
         await sleep(5200);

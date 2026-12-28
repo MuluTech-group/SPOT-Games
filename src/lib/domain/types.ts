@@ -62,7 +62,7 @@ export interface Settings {
   feudRankPoints?: number[];
   /** Extra points for the first, second and third correct team. Default 3, 2, 1. */
   speedBonus?: number[];
-  /** Points by the place in which a team filled up. */
+  /** Points by the place in which a team got its first member. */
   earlyArrival?: EarlyArrivalPoints;
   /** Bonus round: points for a right answer, and points taken off for a wrong one. Default 3 and 1. */
   bonusPoints?: { right: number; wrong: number };
