@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createMemoryDb } from '../db/memoryDb';
 import { EVENT_ID } from '../db/event';
 import { seedDemoEvent } from './seed';
 import type { Guest, Team, TeamColor } from './types';
 import {
   addGuest,
+  addGuests,
+  guestsSharingAName,
+  NameTakenError,
   createTeam,
   generateTeamCode,
   moveGuest,
@@ -169,20 +172,57 @@ describe('placeGuests', () => {
 });
 
 describe('addGuest', () => {
-  it('adds a guest to a team and flags possible duplicates by full name', async () => {
+  it('adds a guest to a team, and refuses a full name that is taken', async () => {
     const db = createMemoryDb();
     const t = await createTeam(db, BLUE, EVENT_ID);
     const first = await addGuest(db, 'Abebe Kebede', t.teamId);
-    expect(first.possibleDuplicate).toBe(false);
     const stored = (await guestsOf(db))[first.guestId];
     expect(stored).toMatchObject({ fullName: 'Abebe Kebede', teamId: t.teamId, isLeader: false });
 
-    const dup = await addGuest(db, '  abebe   kebede ', t.teamId);
-    expect(dup.possibleDuplicate).toBe(true);
-    expect(Object.keys(await guestsOf(db))).toHaveLength(2);
+    for (const same of ['  abebe   kebede ', 'ABEBE KEBEDE', 'Abébe Kebede', 'Abebe-Kebede.']) {
+      await expect(addGuest(db, same, t.teamId), same).rejects.toThrow(NameTakenError);
+    }
+    await expect(addGuest(db, 'abebe  kebede', t.teamId)).rejects.toThrow(
+      '"abebe kebede" is already checked in (Blue-1). Make the name different: add a last name, a middle name, the full name, or an initial, such as "abebe A. kebede".',
+    );
+    expect(Object.keys(await guestsOf(db))).toHaveLength(1);
+    for (const other of ['Abebe', 'Abebe A. Kebede', 'Sara Tesfaye']) await addGuest(db, other, t.teamId);
+    expect(Object.keys(await guestsOf(db))).toHaveLength(4);
+  });
 
-    const other = await addGuest(db, 'Sara Tesfaye', t.teamId);
-    expect(other.possibleDuplicate).toBe(false);
+  it('two devices that save the same name at the same moment end with one guest', async () => {
+    const db = createMemoryDb();
+    const t = await createTeam(db, BLUE, EVENT_ID);
+    const results = await Promise.allSettled([addGuest(db, 'Test Guest', t.teamId), addGuest(db, 'test guest', t.teamId)]);
+    expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(Object.keys(await guestsOf(db))).toHaveLength(1);
+  });
+
+  it('adds a group in the given order, or nobody when one name is taken', async () => {
+    const db = createMemoryDb();
+    const t = await createTeam(db, BLUE, EVENT_ID);
+    await addGuest(db, 'Test Guest', t.teamId);
+    await expect(addGuests(db, ['New One', 'Test Guest'], t.teamId)).rejects.toThrow(NameTakenError);
+    await expect(addGuests(db, ['New One', 'New  one'], t.teamId)).rejects.toThrow(NameTakenError);
+    expect(Object.keys(await guestsOf(db))).toHaveLength(1);
+    const { guestIds } = await addGuests(db, ['Zed', 'Anna'], t.teamId);
+    const saved = await guestsOf(db);
+    expect(guestIds.map((id) => saved[id].fullName)).toEqual(['Zed', 'Anna']);
+    expect(saved[guestIds[0]].checkedInAt).toBeLessThan(saved[guestIds[1]].checkedInAt);
+  });
+
+  it('tries again when this device wrote to a guest at the same moment', async () => {
+    const db = createMemoryDb();
+    const t = await createTeam(db, BLUE, EVENT_ID);
+    vi.spyOn(db, 'runTransaction').mockRejectedValueOnce(new Error('set'));
+    await addGuest(db, 'Test Guest', t.teamId);
+    expect(Object.keys(await guestsOf(db))).toHaveLength(1);
+  });
+
+  it('finds guests who already share a name, each group once', () => {
+    const guest = (id: string, fullName: string) => ({ id, fullName, teamId: 't', isLeader: false, checkedInAt: 1 });
+    const groups = guestsSharingAName([guest('1', 'Test Guest'), guest('2', 'Anne-Marie K'), guest('3', 'test  guest'), guest('4', 'Anne Marie K'), guest('5', 'Other')]);
+    expect(groups.map((g) => g.map((x) => x.id))).toEqual([['1', '3'], ['2', '4']]);
   });
 });
 
