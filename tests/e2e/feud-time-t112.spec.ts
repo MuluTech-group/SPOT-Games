@@ -34,7 +34,8 @@ async function expectUncut(page: Page, timer: Locator, projector: boolean) {
           const overlapY = Math.min(t.bottom, r.bottom) - Math.max(t.top, r.top);
           if (overlapX > 1 && overlapY > 1) problems.push('timer overlaps the title');
         }
-        if (range.getClientRects().length > 1) problems.push('timer text wraps');
+        const tops = Array.from(range.getClientRects()).filter((x) => x.width > 0).map((x) => x.top);
+        if (tops.length > 1 && Math.max(...tops) - Math.min(...tops) > 2) problems.push('timer text wraps');
         if (document.documentElement.scrollWidth > document.documentElement.clientWidth) problems.push('page scrolls sideways');
         const x = r.left + r.width / 2;
         const y = r.top + r.height / 2;
