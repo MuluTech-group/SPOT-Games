@@ -18,7 +18,12 @@ export interface FeudContentAnswer {
   text: string;
   aliases: string[];
   points?: number;
+  /** Optional short text with the real number behind the answer (#261), for example "38%". Never points. */
+  stat?: string;
 }
+
+/** Longest stat of an answer (#261). */
+export const MAX_STAT_LENGTH = 20;
 
 /** /events/{eventId}/content/feud/{questionId}. Entered at runtime by staff. Never commit real questions. */
 export interface FeudContentQuestion {
@@ -52,6 +57,7 @@ export interface FeudBoardEntry {
   text: string;
   points?: number;
   teamCount?: number;
+  stat?: string;
 }
 
 export type FeudStatus = 'closed' | 'countdown' | 'shown' | 'open' | 'locked' | 'revealed';
@@ -223,6 +229,7 @@ export function readStoredQuestions(raw: unknown): FeudContentQuestion[] {
         text: str(a.text),
         aliases: toList<unknown>(a.aliases).map(str).filter(Boolean),
         points: num(a.points) ?? undefined,
+        ...(str(a.stat).trim() ? { stat: str(a.stat).trim() } : {}),
       }));
     out.push({
       id,
@@ -258,6 +265,7 @@ export function readBoard(raw: unknown): FeudBoardEntry[] {
       const tc = num(o.teamCount);
       if (pts !== null) entry.points = pts;
       if (tc !== null) entry.teamCount = tc;
+      if (typeof o.stat === 'string' && o.stat.trim()) entry.stat = o.stat.trim();
       return entry;
     })
     .filter((e): e is FeudBoardEntry => e !== null)

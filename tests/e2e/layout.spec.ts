@@ -118,7 +118,7 @@ const LONG_FEUD = {
   ready: true,
   multiplier: 1,
   wordList: null,
-  answers: Array.from({ length: 10 }, (_, i) => ({ text: 'fake answer number ' + (i + 1), aliases: [] })),
+  answers: Array.from({ length: 10 }, (_, i) => ({ text: 'fake answer number ' + (i + 1), aliases: [], stat: i % 2 ? '1064' : '150 fake chapters 20' })),
   offBoard: [],
 };
 
@@ -658,6 +658,30 @@ for (const theme of THEMES) {
         await feudHost.getByTestId('feud-reveal-all').click();
         await expect(feudStatus).toHaveText('revealed');
         await check(screen, '/screen feud revealed (' + theme + ')');
+        // #261: each answer, its number and its points are fully inside the answer card, and never overlap.
+        await expect(screen.locator('.feud-screen-board .feud-stat')).toHaveCount(10);
+        problems.push(
+          ...(await screen.evaluate(() => {
+            const out: string[] = [];
+            for (const li of document.querySelectorAll('.feud-screen-board li')) {
+              const card = li.getBoundingClientRect();
+              const parts = [...li.children].map((el) => {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                return { name: el.classList[0] ?? 'number', box: range.getBoundingClientRect() };
+              });
+              for (const { name, box } of parts) {
+                if (box.top < card.top - 1 || box.bottom > card.bottom + 1 || box.left < card.left || box.right > card.right) {
+                  out.push('/screen feud revealed: ' + name + ' of answer ' + li.getAttribute('data-rank') + ' is cut off');
+                }
+              }
+              const stat = parts.find((p) => p.name === 'feud-stat')?.box;
+              const meta = parts.find((p) => p.name === 'feud-slot-meta')?.box;
+              if (stat && meta && stat.right > meta.left) out.push('/screen feud revealed: the number does not fit beside the points');
+            }
+            return out;
+          })),
+        );
         for (const f of await fastestCardProblems(screen, 'feud-screen-fastest')) problems.push('/screen feud revealed: ' + f);
         await screen.screenshot({ path: testInfo.outputPath('feud-fastest.png') });
 

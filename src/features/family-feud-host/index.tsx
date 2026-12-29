@@ -367,7 +367,8 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
                 return (
                   <li key={rank} className={'feud-reveal-row' + (isShown ? ' feud-reveal-row-shown' : '')} data-testid={'feud-answer-row-' + rank}>
                     <span className="feud-reveal-info">
-                      <strong>{rank}.</strong> {ans.text} <span className="muted">({pts} pt)</span>
+                      <strong>{rank}.</strong> {ans.text}
+                      {ans.stat ? <span className="feud-stat"> - {ans.stat}</span> : null} <span className="muted">({pts} pt)</span>
                       {canRevealAnswers || allRevealed ? (
                         <span className="feud-reveal-count" data-testid={'feud-answer-count-' + rank}>
                           {' · '}{formatTeamCount(teamCount)}
@@ -630,6 +631,7 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
                     {entry ? (
                       <>
                         <span className="feud-slot-text">{entry.text}</span>
+                        {entry.stat ? <span className={'feud-stat' + (entry.stat.length > 12 ? ' is-long' : '')} data-testid={'feud-screen-stat-' + rank}>{entry.stat}</span> : null}
                         <span className="feud-slot-meta">
                           {typeof entry.points === 'number' ? entry.points + ' pt' : ''}
                           {typeof entry.teamCount === 'number'

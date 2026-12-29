@@ -15,7 +15,7 @@ import {
   type FeudContentQuestion,
 } from '../family-feud-host/feudData';
 import type { Result } from './questionsData';
-import { checkFeudQuestion, feudMultiplier } from './questionLimits';
+import { checkFeudQuestion, feudMultiplier, statProblem } from './questionLimits';
 
 /**
  * Question board, Family Feud tab (T28): staff add and edit Family Feud questions
@@ -44,6 +44,8 @@ export interface AnswerDraft {
   text: string;
   aliases: string;
   points: string;
+  /** Optional real number behind the answer, as text (#261). */
+  stat: string;
 }
 
 export interface FeudDraft {
@@ -82,7 +84,7 @@ export function newFeudId(existing: readonly { id: string }[]): string {
 }
 
 export function blankAnswer(rank: number, rankPoints: readonly number[]): AnswerDraft {
-  return { text: '', aliases: '', points: String(rankPoints[rank] ?? 0) };
+  return { text: '', aliases: '', points: String(rankPoints[rank] ?? 0), stat: '' };
 }
 
 /** A new question starts with 10 answer rows; staff remove the rows they do not need. */
@@ -111,6 +113,7 @@ export function draftFromQuestion(q: FeudContentQuestion, rankPoints: readonly n
       text: a.text,
       aliases: a.aliases.join(', '),
       points: String(typeof a.points === 'number' ? a.points : (rankPoints[i] ?? 0)),
+      stat: a.stat ?? '',
     })),
     offBoard: q.offBoard.join(', '),
     fact: q.fact ?? '',
@@ -135,6 +138,7 @@ export function questionFromDraft(d: FeudDraft, order: number): FeudContentQuest
           text: a.text.trim(),
           aliases: splitList(a.aliases),
           ...(a.points.trim() !== '' && Number.isFinite(points) ? { points } : {}),
+          ...(a.stat.trim() ? { stat: a.stat.trim() } : {}),
         };
       }),
     offBoard: splitList(d.offBoard),
@@ -156,6 +160,8 @@ export function validateFeudQuestion(q: FeudContentQuestion, others: readonly { 
   }
   q.answers.forEach((a, i) => {
     if (a.points !== undefined && (!Number.isFinite(a.points) || a.points < 0)) errors.push('Answer ' + (i + 1) + ': points must be 0 or more.');
+    const problem = statProblem(a.stat);
+    if (problem) errors.push('Answer ' + (i + 1) + ': ' + problem);
   });
   return errors;
 }
@@ -290,7 +296,12 @@ function storedQuestion(q: FeudContentQuestion): Record<string, unknown> {
     ready: q.ready,
     multiplier: q.multiplier,
     wordList: q.wordList,
-    answers: q.answers.map((a) => ({ text: a.text, aliases: a.aliases, ...(a.points !== undefined ? { points: a.points } : {}) })),
+    answers: q.answers.map((a) => ({
+      text: a.text,
+      aliases: a.aliases,
+      ...(a.points !== undefined ? { points: a.points } : {}),
+      ...(a.stat ? { stat: a.stat } : {}),
+    })),
     offBoard: q.offBoard,
     ...(q.fact ? { fact: q.fact } : {}),
     ...(q.source ? { source: q.source } : {}),
@@ -452,7 +463,12 @@ export function exportFeud(questions: readonly FeudContentQuestion[], lists: Wor
         ready: q.ready,
         multiplier: q.multiplier,
         wordList: q.wordList,
-        answers: q.answers.map((a) => ({ text: a.text, aliases: [...a.aliases], ...(a.points !== undefined ? { points: a.points } : {}) })),
+        answers: q.answers.map((a) => ({
+          text: a.text,
+          aliases: [...a.aliases],
+          ...(a.points !== undefined ? { points: a.points } : {}),
+          ...(a.stat ? { stat: a.stat } : {}),
+        })),
         offBoard: [...q.offBoard],
         ...(q.fact ? { fact: q.fact } : {}),
         ...(q.source ? { source: q.source } : {}),
@@ -528,10 +544,14 @@ export function parseFeudImport(text: string, options: { allowNoQuestions?: bool
         const o = a as Record<string, unknown>;
         // Keep any given points as they are, so checkFeudQuestion can refuse bad ones (T51, #120).
         const hasPoints = o.points !== undefined && o.points !== null;
+        // The same for a stat (#261). An empty text means no stat.
+        const stat = typeof o.stat === 'string' ? o.stat.trim() : o.stat;
+        const hasStat = stat !== undefined && stat !== null && stat !== '';
         return {
           text: typeof o.text === 'string' ? o.text.trim() : '',
           aliases: stringList(o.aliases),
           ...(hasPoints ? { points: o.points as number } : {}),
+          ...(hasStat ? { stat: stat as string } : {}),
         };
       })
       .filter((a): a is { text: string; aliases: string[] } => a !== null && a.text !== '');
