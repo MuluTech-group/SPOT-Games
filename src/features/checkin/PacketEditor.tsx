@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
+import { PacketGrid } from './PacketGrid';
 import type { Db } from '../../lib/db/types';
 import { displayTeamName, setPacketNumber, type TeamWithId } from '../../lib/domain/teams';
 
@@ -104,6 +105,12 @@ export function PacketEditor({ db, eventId, team, startOpen = false, showTeamNam
           {error}
         </p>
       ) : null}
+      <PacketGrid
+        onPick={(n) => {
+          setDraft(String(n));
+          setError(null);
+        }}
+      />
     </form>
   );
 }
