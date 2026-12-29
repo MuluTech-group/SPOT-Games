@@ -21,6 +21,7 @@ import {
   feudSubmissionPath,
   localBoxesKey,
   normalizeGameState,
+  readBoard,
   readBoxes,
   secondsLeft,
   toList,
@@ -374,6 +375,8 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
   if (!game.loaded) return <p className="muted">Loading…</p>;
 
   const result = phase === 'revealed' ? (effectiveSub?.result ?? null) : null;
+  // #261: the real number behind an answer comes with the public board, so only after it was revealed.
+  const stats = new Map(result ? readBoard((game.value as { board?: unknown } | null)?.board).map((e) => [e.rank, e.stat]) : []);
   const rows: FeudResultRow[] = result ? toList<FeudResultRow>(result.rows) : [];
   // Until this team's boxes are loaded, show empty boxes so another team's answers never appear or get typed over.
   const showingThisTeam = loadedFor !== null && loadedFor === loadKey;
@@ -464,7 +467,7 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
                   {row ? (
                     <span className={'feud-row-result' + (typeof row.rank === 'number' && row.points > 0 ? ' feud-row-hit' : '')} data-testid={'feud-row-result-' + i}>
                       {typeof row.rank === 'number' && row.result !== 'duplicate'
-                        ? row.result + ' · #' + row.rank + ' · ' + row.points + ' pt'
+                        ? row.result + (stats.get(row.rank) ? ' - ' + stats.get(row.rank) : '') + ' · #' + row.rank + ' · ' + row.points + ' pt'
                         : row.result === 'duplicate'
                           ? 'Already counted'
                           : row.box.trim()

@@ -15,6 +15,7 @@ import { useEarlyArrivalClose } from './useEarlyArrivalClose';
 import { useOpenAfterCountdown } from './useOpenAfterCountdown';
 import { readSubmissions, teamsWithoutAnswer, versePhaseOf, verseStatusPath, verseSubmissionsPath } from '../verse-panel/verseData';
 import { BigTimer } from '../../components/BigTimer';
+import { FastestTeams } from '../../components/FastestTeams';
 import { SoundBlockedNotice } from '../../components/SoundBlockedNotice';
 import type { ScoreEntry, Team, TimerSettings } from '../../lib/domain/types';
 import {
@@ -444,7 +445,6 @@ function EmojiRow({ emojis }: { emojis: string }) {
  * while phones still have no access to the question or choices.
  */
 export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string }) {
-  const nicknames = useNicknames(db, eventId);
   const { rawState, state, list, current: realCurrent } = useEmojiGame(db, eventId);
   const practice = isPractice(rawState);
   const current = practice ? PRACTICE_EMOJI_QUESTION : realCurrent;
@@ -533,11 +533,7 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
               {current.reference ? ' (' + current.reference + ')' : ''}
             </p>
           ) : null}
-          {revealed && fastest.length > 0 ? (
-            <p className="emoji-screen-fastest" data-testid="emoji-screen-fastest">
-              Fastest: {fastest.map((t) => (teams[t.teamId] ? formatTeamLabel(teams[t.teamId], nicknames.of(t.teamId), { on: nicknames.on }) : '') + (practice ? '' : ' +' + t.points)).join(', ')}
-            </p>
-          ) : null}
+          <FastestTeams db={db} eventId={eventId} fastest={fastest} teams={teams} practice={practice} testId="emoji-screen-fastest" />
         </>
       ) : null}
     </section>

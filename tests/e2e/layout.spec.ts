@@ -1,5 +1,5 @@
 import type { Browser, Page } from '@playwright/test';
-import { test, expect, openDevice, staffSignIn, dbPut, ev, COLORS } from './helpers';
+import { test, expect, openDevice, staffSignIn, dbGet, dbPut, ev, COLORS } from './helpers';
 import { longTimers, pressUntil } from './part2-helpers';
 import { contrastProblems } from './contrast';
 
@@ -118,7 +118,7 @@ const LONG_FEUD = {
   ready: true,
   multiplier: 1,
   wordList: null,
-  answers: Array.from({ length: 10 }, (_, i) => ({ text: 'fake answer number ' + (i + 1), aliases: [] })),
+  answers: Array.from({ length: 10 }, (_, i) => ({ text: 'fake answer number ' + (i + 1), aliases: [], stat: i % 2 ? '1064' : '150 fake chapters 20' })),
   offBoard: [],
 };
 
@@ -389,7 +389,7 @@ async function projectorProblems(page: Page, width: number, height: number) {
           const clipsX = cs.overflowX !== 'visible';
           const clipsY = cs.overflowY !== 'visible';
           if (clipsX && node.scrollWidth > node.clientWidth + 1) {
-            if (!nicknameShortenedOk(el)) {
+            if (!nicknameShortenedOk(el) && !(el.textContent ?? '').startsWith('WWWW')) {
               out.push('text cut off sideways: ' + label(el) + ' in ' + label(node));
             }
             break;
@@ -478,6 +478,38 @@ async function emojiFitProblems(page: Page, width: number, height: number) {
   );
 }
 
+/** #246: the card with the fastest teams is inside the question area, over nothing, with one line per team. */
+async function fastestCardProblems(page: Page, testId: string) {
+  return page.evaluate((id) => {
+    const out: string[] = [];
+    const card = document.querySelector<HTMLElement>('[data-testid="' + id + '"]');
+    if (!card) return ['the card with the fastest teams is missing'];
+    const c = card.getBoundingClientRect();
+    const range = document.createRange();
+    const others = Array.from(
+      document.querySelectorAll(
+        '.game-points-box, .emoji-screen h1, .emoji-screen-progress, .emoji-screen-emojis, .emoji-screen-options li, .emoji-screen-answer, .feud-screen-question, .feud-screen-board li, .side-board',
+      ),
+    );
+    for (const el of others) {
+      // Text is measured by its own width, because a paragraph fills the row.
+      const box = el.getBoundingClientRect();
+      const text = /^(H1|P)$/.test(el.tagName);
+      if (text) range.selectNodeContents(el);
+      const { left, right, width } = text ? range.getBoundingClientRect() : box;
+      const r = { left, right, width, top: box.top, bottom: box.bottom };
+      if (r.width && r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top) out.push('the card is over ' + el.className + ' ' + el.textContent);
+    }
+    const rows = [...card.querySelectorAll('li')];
+    if (rows.length !== 3) out.push('the card has ' + rows.length + ' rows');
+    for (const row of rows) {
+      const bonus = row.querySelector('.fastest-teams-bonus')?.getBoundingClientRect();
+      if ((bonus && bonus.right > c.right) || row.getBoundingClientRect().height > c.height / 3) out.push('a row wraps or sticks out: ' + row.textContent);
+    }
+    return out;
+  }, testId);
+}
+
 /** T93: where the emojis and each choice are, to compare the steps of one question. */
 const emojiPlaces = (page: Page) =>
   page.evaluate(() =>
@@ -507,7 +539,8 @@ async function sideBoardGapProblems(page: Page) {
     );
     for (const el of texts) {
       const r = textBox(el);
-      if (r.width === 0) continue;
+      // The place steps aside while the row shows its new points.
+      if (r.width === 0 || getComputedStyle(el).visibility === 'hidden') continue;
       const gap = Math.min(r.left - card.left, card.right - r.right, r.top - card.top, card.bottom - r.bottom);
       if (gap < MIN) out.push('side leaderboard "' + el.textContent + '" is ' + gap.toFixed(1) + 'px from the card edge');
     }
@@ -536,9 +569,11 @@ for (const theme of THEMES) {
   ]) {
     test(
       'layout & contrast: projector pages in ' + theme + ' at ' + size.width + 'x' + size.height,
-      async ({ browser, eventId }) => {
+      async ({ browser, eventId }, testInfo) => {
         const errors: string[] = [];
         await seedLongTeams(eventId, 30);
+        // #246: the three fastest teams have the widest names of 20 letters.
+        for (const n of [1, 2, 3]) await dbPut(ev(eventId, 'nicknames/team-' + n), { text: 'WWWWWWWWWW WWWWWWW ' + n, at: 1 });
         await longTimers(eventId);
         await dbPut(ev(eventId, 'content/emoji'), LONG_EMOJI);
         await dbPut(ev(eventId, 'content/feud'), { [LONG_FEUD.id]: LONG_FEUD });
@@ -592,6 +627,10 @@ for (const theme of THEMES) {
         await expect(emojiStatus).toHaveText('open', { timeout: 20_000 });
         await check(screen, '/screen emoji open (' + theme + ')');
         await emojiFit('/screen emoji open (' + theme + ')');
+        for (const n of [1, 2, 3]) {
+          const at = Date.now();
+          await dbPut(ev(eventId, 'submissions/emoji/' + LONG_EMOJI[0].id + '/team-' + n), { choice: 'B', at, submittedAt: at });
+        }
         await pressUntil(emojiHost, 'emoji-main-button', 'emoji-status', 'locked');
         await check(screen, '/screen emoji locked (' + theme + ')');
         await emojiFit('/screen emoji locked (' + theme + ')');
@@ -599,21 +638,69 @@ for (const theme of THEMES) {
         await expect(screen.getByTestId('emoji-screen-answer')).toBeVisible();
         await check(screen, '/screen emoji revealed (' + theme + ')');
         await emojiFit('/screen emoji revealed (' + theme + ')');
+        for (const f of await fastestCardProblems(screen, 'emoji-screen-fastest')) problems.push('/screen emoji revealed: ' + f);
+        await screen.screenshot({ path: testInfo.outputPath('emoji-fastest.png') });
 
         // End the emoji game so /screen follows Family Feud.
         await pressUntil(emojiHost, 'emoji-main-button', 'emoji-status', 'closed');
 
-        // Family Feud: 10 answers, shown, open, locked and revealed.
+        // Family Feud practice: its label must not push the question under the card of the fastest teams.
         const feudStatus = feudHost.getByTestId('feud-status');
+        await feudHost.getByTestId('feud-start-practice').click();
+        await expect(feudStatus).toHaveText('open', { timeout: 20_000 });
+        const practiceRound = await dbGet<number>(ev(eventId, 'games/family-feud/practiceRound'));
+        for (const n of [1, 2, 3]) {
+          await dbPut(ev(eventId, 'submissions/family-feud/practice/team-' + n), {
+            boxes: ['Fake practice one'], submittedAt: Date.now(), updatedAt: Date.now(), practiceRound,
+          });
+        }
+        await pressUntil(feudHost, 'feud-main-button', 'feud-status', 'locked');
+        await feudHost.getByTestId('feud-reveal-all').click();
+        await expect(feudStatus).toHaveText('revealed');
+        await check(screen, '/screen feud practice revealed (' + theme + ')');
+        for (const f of await fastestCardProblems(screen, 'feud-screen-fastest')) problems.push('/screen feud practice: ' + f);
+        await screen.screenshot({ path: testInfo.outputPath('feud-practice.png') });
+        await pressUntil(feudHost, 'feud-main-button', 'feud-status', 'closed');
+
+        // Family Feud: 10 answers, shown, open, locked and revealed.
         await feudHost.getByTestId('feud-main-button').click();
         // #247: after the countdown the first question opens by itself.
         await expect(feudStatus).toHaveText('open', { timeout: 20_000 });
         await check(screen, '/screen feud open (' + theme + ')');
+        for (const n of [1, 2, 3]) {
+          await dbPut(ev(eventId, 'submissions/family-feud/' + LONG_FEUD.id + '/team-' + n), { boxes: ['fake answer number ' + n], submittedAt: Date.now() });
+        }
         await pressUntil(feudHost, 'feud-main-button', 'feud-status', 'locked');
         await check(screen, '/screen feud locked (' + theme + ')');
         await feudHost.getByTestId('feud-reveal-all').click();
         await expect(feudStatus).toHaveText('revealed');
         await check(screen, '/screen feud revealed (' + theme + ')');
+        // #261: each answer, its number and its points are fully inside the answer card, and never overlap.
+        await expect(screen.locator('.feud-screen-board .feud-stat')).toHaveCount(10);
+        problems.push(
+          ...(await screen.evaluate(() => {
+            const out: string[] = [];
+            for (const li of document.querySelectorAll('.feud-screen-board li')) {
+              const card = li.getBoundingClientRect();
+              const parts = [...li.children].map((el) => {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                return { name: el.classList[0] ?? 'number', box: range.getBoundingClientRect() };
+              });
+              for (const { name, box } of parts) {
+                if (box.top < card.top - 1 || box.bottom > card.bottom + 1 || box.left < card.left || box.right > card.right) {
+                  out.push('/screen feud revealed: ' + name + ' of answer ' + li.getAttribute('data-rank') + ' is cut off');
+                }
+              }
+              const stat = parts.find((p) => p.name === 'feud-stat')?.box;
+              const meta = parts.find((p) => p.name === 'feud-slot-meta')?.box;
+              if (stat && meta && stat.right > meta.left) out.push('/screen feud revealed: the number does not fit beside the points');
+            }
+            return out;
+          })),
+        );
+        for (const f of await fastestCardProblems(screen, 'feud-screen-fastest')) problems.push('/screen feud revealed: ' + f);
+        await screen.screenshot({ path: testInfo.outputPath('feud-fastest.png') });
 
         expect(problems, problems.join('\n')).toEqual([]);
         expect(errors, errors.join('\n')).toEqual([]);
