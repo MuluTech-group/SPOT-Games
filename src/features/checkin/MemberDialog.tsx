@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import TeamLabel from '../../components/TeamLabel';
 import type { useNicknames } from '../../components/useNicknames';
 import type { Db } from '../../lib/db/types';
@@ -12,6 +12,7 @@ import {
   type TeamWithId,
 } from '../../lib/domain/teams';
 import type { Guest } from '../../lib/domain/types';
+import { CheckinDialog } from './CheckinDialog';
 import { PacketEditor } from './PacketEditor';
 
 export interface MemberDialogProps {
@@ -58,7 +59,7 @@ export function MemberDialog({
   onClose,
 }: MemberDialogProps) {
   const id = useId();
-  const box = useRef<HTMLDialogElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const guest = guestsRaw?.[guestId] ?? null;
   /** Name and team when the pop-up opened, for when another device changes them. */
   const [opened] = useState(guest);
@@ -67,20 +68,6 @@ export function MemberDialog({
   const [target, setTarget] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-
-  useLayoutEffect(() => {
-    const dialog = box.current;
-    const before = document.activeElement;
-    // A modal dialog keeps the focus inside. jsdom has no showModal, there it opens as a plain dialog.
-    if (dialog && !dialog.open) {
-      if (typeof dialog.showModal === 'function') dialog.showModal();
-      else dialog.setAttribute('open', '');
-    }
-    return () => {
-      if (dialog?.open && typeof dialog.close === 'function') dialog.close();
-      if (before instanceof HTMLElement && before.isConnected) before.focus();
-    };
-  }, []);
 
   // Each step starts at its first control.
   useEffect(() => {
@@ -286,34 +273,17 @@ export function MemberDialog({
   }
 
   return (
-    <dialog
-      ref={box}
-      className="member-dialog"
-      aria-labelledby={id + '-title'}
-      data-testid="member-dialog"
-      onCancel={(e) => {
-        // Escape, or the back button on Android.
-        e.preventDefault();
-        dismiss();
-      }}
-      onClick={(e) => {
-        // The content fills the box, so a click on the dialog itself is a click outside.
-        if (e.target === e.currentTarget) dismiss();
-      }}
+    <CheckinDialog
+      title={shownName}
+      subtitle={
+        <>
+          {team ? <TeamLabel team={team} nickname={nicknames.of(team.id)} on={nicknames.on} /> : 'no team'}
+          {isLeader ? <span className="checkin-leader-tag">Leader</span> : null}
+        </>
+      }
+      onDismiss={dismiss}
     >
-      <div className="member-dialog-body">
-        <div className="member-dialog-head">
-          <div>
-            <h2 id={id + '-title'}>{shownName}</h2>
-            <p className="muted">
-              {team ? <TeamLabel team={team} nickname={nicknames.of(team.id)} on={nicknames.on} /> : 'no team'}
-              {isLeader ? <span className="checkin-leader-tag">Leader</span> : null}
-            </p>
-          </div>
-          <button type="button" className="btn-small" aria-label="Close" onClick={dismiss}>
-            ✕
-          </button>
-        </div>
+      <div className="member-dialog-step" ref={box}>
         {guest && !busy && guest.teamId !== opened?.teamId ? (
           <p className="checkin-warning" role="status">
             Another device moved this guest{openedTeam ? ' from ' + labelOf(openedTeam) : ''}.
@@ -326,6 +296,6 @@ export function MemberDialog({
         ) : null}
         {content}
       </div>
-    </dialog>
+    </CheckinDialog>
   );
 }

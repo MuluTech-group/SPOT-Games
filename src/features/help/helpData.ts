@@ -27,7 +27,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Show the QR:',
-        text: 'The QR card opens once a team has a leader. To open it again later, tap "Show QR for <team>" in the teams list or "Show QR again".',
+        text: 'A team with members and no leader has a warning border and "No leader yet": tap "Choose leader", pick the member, and type the packet number. The QR card opens once a team has a leader. To open it again later, tap "Show QR for <team>" in the teams list or "Show QR again".',
       },
       {
         lead: 'Fix a mistake:',
@@ -102,7 +102,7 @@ export const TROUBLESHOOTING: readonly { problem: string; fix: string }[] = [
   },
   {
     problem: 'Team without a leader',
-    fix: 'The QR code stays hidden until a leader is chosen. On Check-in, tap "Make leader" next to a member of that team.',
+    fix: 'The QR code stays hidden until a leader is chosen. On Check-in, tap "Choose leader" in the box of that team.',
   },
   {
     problem: "Leader's phone died",

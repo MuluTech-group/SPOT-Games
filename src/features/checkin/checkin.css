@@ -306,6 +306,33 @@
   }
 }
 
+.checkin-teams > li.has-no-leader {
+  border: 2px solid var(--amber-fg);
+}
+
+.checkin-no-leader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.checkin-no-leader strong,
+.checkin .checkin-no-leader-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--amber-fg);
+}
+
+.checkin .checkin-no-leader-count {
+  justify-self: start;
+  border-color: var(--amber-fg);
+  background: var(--amber-bg);
+  font-weight: 700;
+}
+
 .member-dialog {
   box-sizing: border-box;
   width: min(26rem, calc(100vw - 2rem));
@@ -324,6 +351,7 @@
 }
 
 .member-dialog-body,
+.member-dialog-step,
 .member-dialog form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

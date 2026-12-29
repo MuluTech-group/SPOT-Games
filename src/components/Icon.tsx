@@ -62,6 +62,12 @@ const ICONS = {
   ),
   clapper: <path d="M4 9h16v11H4zM4 9l1-4 15-1v5M9 4.7 8 9M14 4.3 13 9" />,
   crown: <path d="M4 18.5h16M4.5 15.5 3 7.5l5 3.5 4-6 4 6 5-3.5-1.5 8h-15Z" />,
+  alert: (
+    <>
+      <path d="M12 3.5 2.5 20h19L12 3.5Z" />
+      <path d="M12 10v4.5M12 17.2v.3" />
+    </>
+  ),
   clock: (
     <>
       <circle cx="12" cy="12" r="9" />

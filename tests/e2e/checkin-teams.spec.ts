@@ -46,3 +46,25 @@ test('check-in: a team of 12 with long names fits, and the member pop-up works w
   await page.screenshot({ path: testInfo.outputPath('list-1280.png') });
   expect(errors).toEqual([]);
 });
+
+test('check-in: a team without a leader stands out, and choosing one opens the QR code (#253)', async ({ browser, eventId }) => {
+  const errors: string[] = [];
+  const [first, second] = await seedTeams(eventId, 2);
+  await dbPut(ev(eventId, 'teams/' + second.id + '/leaderGuestId'), null);
+  await dbPut(ev(eventId, 'guests/guest-2/isLeader'), false);
+  const page = await openDevice(browser, eventId, '/checkin', { width: 390, height: 800, errors });
+  await staffSignIn(page);
+  await expect(page.getByTestId('team-' + first.name)).not.toContainText('No leader yet');
+  await page.getByRole('button', { name: '1 team has no leader' }).click();
+  const choose = page.getByRole('button', { name: /^Choose leader for/ });
+  await expect(choose).toBeInViewport({ ratio: 1 });
+  await expect(choose).toBeFocused();
+  await choose.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Fake Leader 2' }).click();
+  await page.getByRole('dialog').getByLabel(/Packet number/).fill('6');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save packet' }).click();
+  await expect(page.getByTestId('team-code')).toHaveText(second.code);
+  await expect(page.getByTestId('qr-panel')).toBeInViewport();
+  await expect(page.getByText('No leader yet')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
