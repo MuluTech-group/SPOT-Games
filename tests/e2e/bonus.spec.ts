@@ -56,9 +56,8 @@ test('bonus round: a tie after Family Feud, two phones play, the big screen move
   // Play the only Family Feud question. Nobody answers, so the tie stays.
   const main = host.getByTestId('feud-main-button');
   await main.click();
-  await expect(host.getByTestId('feud-status')).toHaveText('shown', { timeout: 20_000 });
-  await main.click();
-  await expect(host.getByTestId('feud-status')).toHaveText('open');
+  // #247: after the countdown the first question opens by itself.
+  await expect(host.getByTestId('feud-status')).toHaveText('open', { timeout: 20_000 });
   await expect(host.getByTestId('feud-status')).toHaveText('locked', { timeout: 20_000 });
   await pressUntil(host, 'feud-main-button', 'feud-status', 'revealed');
   await expect(phones[0].getByTestId('bonus-panel')).toHaveCount(0);
