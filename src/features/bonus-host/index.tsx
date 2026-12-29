@@ -12,7 +12,7 @@ import { compareTeams } from '../../lib/domain/teams';
 import type { ScoreEntry, Team } from '../../lib/domain/types';
 import { PinGate } from '../auth/PinGate';
 import { useDbValue } from '../board/useBoard';
-import { HOST_PROJECTOR_WARNING } from '../family-feud-host/feudData';
+import { feudGamePath, HOST_PROJECTOR_WARNING } from '../family-feud-host/feudData';
 import { NightPlanBackLink } from '../host/NightPlanBackLink';
 import { isLeaderConnected, type PresenceMap } from '../host/hostData';
 import { useDisplayWakeLock } from '../screen/useWakeLock';
@@ -80,6 +80,7 @@ function BonusHost({ db, eventId }: Required<PageProps>) {
   const ready = useDbValue<Record<string, number>>(db, bonusReadyPath(eventId, state.roundId ?? '_none')).value;
   const presence = useDbValue<PresenceMap>(db, eventPath('presence', eventId)).value;
   const winnersStep = normalizePublic(useDbValue<object>(db, winnersPublicPath(eventId)).value).step;
+  const feudEnd = useDbValue<unknown>(db, feudGamePath(eventId) + '/endedAt');
   const { ties, teams } = useOpenTies(db, eventId);
   const now = useNow(db, 250);
   const phase = bonusPhase(state, now);
@@ -104,16 +105,21 @@ function BonusHost({ db, eventId }: Required<PageProps>) {
   const step = { phase, roundId: state.roundId };
   const offered = phase === 'offered';
   const running = phase === 'countdown' || phase === 'open' || phase === 'locked';
+  const beforeFeudEnd = phase === 'closed' && feudEnd.loaded && typeof feudEnd.value !== 'number';
+  const statusText = beforeFeudEnd ? 'Waiting for Family Feud to end' : PHASE_TEXT[phase];
   const readyCount = state.teamIds.filter((id) => ready?.[id]).length;
 
   return (
     <section className="page bonus-host">
       <h1>
-        <Icon name="bolt" size={28} /> Bonus round
+        <Icon name="crown" size={28} /> Bonus round
       </h1>
       <NightPlanBackLink db={db} eventId={eventId} currentPath="/host/bonus" />
-      <p className="host-projector-warning">
+      <p className="host-projector-warning" data-testid="host-projector-warning">
         <strong>{HOST_PROJECTOR_WARNING}</strong>
+      </p>
+      <p className="muted">
+        <a href="/screen" target="_blank" rel="noreferrer">Open big screen (/screen)</a>
       </p>
       {message ? (
         <p role="status" data-testid="bonus-message">
@@ -123,15 +129,28 @@ function BonusHost({ db, eventId }: Required<PageProps>) {
       {offered || running || state.practice ? null : <BonusCard db={db} eventId={eventId} />}
 
       <section className="bonus-host-card" aria-labelledby="bonus-now-title" data-testid="bonus-status" data-phase={phase}>
-        <h2 id="bonus-now-title">
-          {PHASE_TEXT[phase]}
-          {state.practice ? ' · ' + PRACTICE_LABEL : ''}
-        </h2>
+        <h2 id="bonus-now-title">Game</h2>
+        <p>
+          Status:{' '}
+          <strong className="bonus-status" data-testid="bonus-game-status">
+            {statusText}
+            {state.practice ? ' · ' + PRACTICE_LABEL : ''}
+          </strong>
+        </p>
         {phase === 'closed' ? (
-          <p className="muted">
-            When Family Feud ends with teams tied for place 1, 2 or 3, they are called here by themselves. With no tie there is
-            nothing to do.
-          </p>
+          <>
+            <p data-testid="bonus-no-tie">Only for teams that are tied for place 1, 2 or 3 after Family Feud</p>
+            <p className="muted">
+              {beforeFeudEnd
+                ? 'When Family Feud ends, any tied teams are called here by themselves. Until then you can try a practice round below.'
+                : 'You can try a practice round below with any teams you pick.'}
+            </p>
+            <div className="bonus-buttons">
+              <button type="button" className="btn btn-primary bonus-main" data-testid="bonus-start" disabled>
+                Start
+              </button>
+            </div>
+          </>
         ) : null}
 
         {offered ? (
