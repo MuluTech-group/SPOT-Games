@@ -260,6 +260,9 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 49. In the Family Feud tab, open Word lists. Add a list, import a lists file and export the lists.
     - Expected: The lists are saved, the import adds lists without erasing others, and a file without questions still imports lists.
     - Result: PASS / FAIL
+49b. On the verse tab, import a verse file with `wordLists.verse`. On the Family Feud tab, import a file with its own `wordLists`. Repeat in the other order.
+    - Expected: In both orders, the verse list and the new Family Feud lists are saved. Old Family Feud lists that are not in the new file are removed. If the Family Feud file itself has a list `verse`, that list replaces the saved verse list.
+    - Result: PASS / FAIL
 50. Use the suggestion word lists on a Family Feud question.
     - Expected: Words from the list are added to "Not on the board". Words that match a real answer ask for confirmation first.
     - Result: PASS / FAIL
@@ -521,11 +524,13 @@ Run locally with `npm run test:e2e` (needs Java for the Firebase emulators and `
 | Family Feud: same steps, answers revealed in a mixed order | covered by e2e (`tests/e2e/family-feud.spec.ts`) |
 | Unscramble the verse: open, submit with book, chapter and verse, locked and scored when Game 1 starts, points once | covered by e2e (`tests/e2e/verse.spec.ts`) |
 | Verse result card on the leader phone at 360x740, light and dark (T125) | covered by e2e (`tests/e2e/verse-result-t125.spec.ts`) |
+| Family Feud import keeps the verse word list in both import orders (T128) | covered by e2e (`tests/e2e/feud-import-t128.spec.ts`) |
 | No spoilers before the reveal | covered by e2e (`tests/e2e/no-spoilers.spec.ts`) |
 | Phone offline, back, reload, keeps its answer | covered by e2e (`tests/e2e/offline.spec.ts`) |
 | Refused sign-in shows the error, then recovers | covered by e2e (`tests/e2e/refused-sign-in.spec.ts`) |
 | Pass leadership | covered by e2e (`tests/e2e/pass-leadership.spec.ts`) |
 | Bonus round: a tie after Family Feud, two phones play, the big screen moves, the winners page has the new order | covered by e2e (`tests/e2e/bonus.spec.ts`) |
+| Bonus round and practice: "All done!", "Time!" and "Your bonus score" cards at 360x640, light and dark (T130) | covered by e2e (`tests/e2e/bonus-done-t130.spec.ts`) |
 | Scores hidden, then winners revealed | covered by e2e (`tests/e2e/winners.spec.ts`) |
 | Every page: no browser errors, no sideways scrolling, projector overflow | covered by e2e (`tests/e2e/layout.spec.ts`) |
 
@@ -611,4 +616,7 @@ Use made-up questions only. Import at least 20 on `/host/questions`, tab "Bonus 
     - Result: PASS / FAIL
 12. Look at the phone question at 360x640 and at the race at 1280x720 and 1920x1080, in light and dark.
     - Expected: nothing is cut off and nothing scrolls.
+    - Result: PASS / FAIL
+13. Start a bonus round and answer every question on one phone before time is up. Turn another phone offline before its last answer, then bring it back online. Wait for the end of the round. Repeat with "Practice round", at 360x640 in light and dark.
+    - Expected: after the last answer the phone shows the "All done!" card with a check icon, the time left in large digits and "Your answers are in. Watch the big screen." The time shows only in the card. An unsent answer shows "Sending your last answers. Keep this page open.", which changes by itself when all answers are sent. At 0 the card says "Time!", then "Your bonus score", and the cards keep their size. No right or wrong answers show before the end. Practice keeps the "Practice, no points" label. The cards fit without scrolling, and a screen reader hears each title once, not every second.
     - Result: PASS / FAIL

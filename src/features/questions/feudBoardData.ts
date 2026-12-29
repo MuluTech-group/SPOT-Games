@@ -14,6 +14,7 @@ import {
   toList,
   type FeudContentQuestion,
 } from '../family-feud-host/feudData';
+import { VERSE_WORD_LIST_ID } from '../verse-panel/verseData';
 import type { Result } from './questionsData';
 import { checkFeudQuestion, feudMultiplier, ruleProblem, statProblem } from './questionLimits';
 
@@ -660,10 +661,23 @@ export function newWordListId(label: string, existing: readonly string[]): strin
   return id;
 }
 
-/** Writes lists. With replace, lists not in "lists" are removed (import replaces). */
+/**
+ * Writes lists. With replace, Family Feud lists not in "lists" are removed (import replaces).
+ * The verse game keeps its suggestion words in the same location under VERSE_WORD_LIST_ID;
+ * that list is only changed when the imported file has a list with that id (T128).
+ */
 async function writeWordLists(db: Db, eventId: string, lists: WordListMap, replace: boolean): Promise<void> {
   if (replace) {
-    await db.set(wordListsPath(eventId), null);
+    const path = wordListsPath(eventId);
+    const existing = await db.get<unknown>(path);
+    if (existing && typeof existing === 'object') {
+      const removed = Object.keys(existing).filter(
+        (id) => id !== VERSE_WORD_LIST_ID && !Object.prototype.hasOwnProperty.call(lists, id),
+      );
+      if (removed.length > 0) {
+        await db.update(path, Object.fromEntries(removed.map((id) => [id, null])));
+      }
+    }
   }
   for (const [id, list] of Object.entries(lists)) {
     await saveWordList(db, eventId, id, list);
