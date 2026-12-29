@@ -2,6 +2,7 @@ import type { GamePanelEntry } from './GameArea';
 import DemoPanel, { DEMO_GAME_ID } from './DemoPanel';
 import VersePanel, { VERSE_GAME_ID } from '../verse-panel';
 import VerseResult from '../verse-panel/VerseResult';
+import { versePhaseOf } from '../verse-panel/verseData';
 import BonusPanel from '../bonus-panel';
 import { isBonusOnPhones } from '../bonus-host/bonusData';
 import EmojiPanel from '../emoji-panel';
@@ -17,5 +18,5 @@ export const gamePanels: GamePanelEntry[] = [
   { id: DEMO_GAME_ID, label: 'Demo game', Panel: DemoPanel },
   { id: 'emoji', label: 'Emoji Bible Puzzles', Panel: EmojiPanel },
   { id: 'family-feud', label: 'Family Feud', Panel: FamilyFeudPanel },
-  { id: VERSE_GAME_ID, label: 'Unscramble the verse', Panel: VersePanel, WhenClosed: VerseResult },
+  { id: VERSE_GAME_ID, label: 'Unscramble the verse', Panel: VersePanel, WhenClosed: VerseResult, hasClosedContent: (status) => versePhaseOf(status) === 'locked' },
 ];

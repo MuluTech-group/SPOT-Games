@@ -525,6 +525,7 @@ Run locally with `npm run test:e2e` (needs Java for the Firebase emulators and `
 | Unscramble the verse: open, submit with book, chapter and verse, locked and scored when Game 1 starts, points once | covered by e2e (`tests/e2e/verse.spec.ts`) |
 | Verse result card on the leader phone at 360x740, light and dark (T125) | covered by e2e (`tests/e2e/verse-result-t125.spec.ts`) |
 | Family Feud import keeps the verse word list in both import orders (T128) | covered by e2e (`tests/e2e/feud-import-t128.spec.ts`) |
+| Verse result card hides while another game or practice is open and comes back after it (T129) | covered by e2e (`tests/e2e/verse-result-hides-t129.spec.ts`) and unit tests (`src/features/team-page/gameAreaT129.test.tsx`) |
 | No spoilers before the reveal | covered by e2e (`tests/e2e/no-spoilers.spec.ts`) |
 | Phone offline, back, reload, keeps its answer | covered by e2e (`tests/e2e/offline.spec.ts`) |
 | Refused sign-in shows the error, then recovers | covered by e2e (`tests/e2e/refused-sign-in.spec.ts`) |
