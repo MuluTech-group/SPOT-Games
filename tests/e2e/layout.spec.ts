@@ -539,7 +539,8 @@ async function sideBoardGapProblems(page: Page) {
     );
     for (const el of texts) {
       const r = textBox(el);
-      if (r.width === 0) continue;
+      // The place steps aside while the row shows its new points.
+      if (r.width === 0 || getComputedStyle(el).visibility === 'hidden') continue;
       const gap = Math.min(r.left - card.left, card.right - r.right, r.top - card.top, card.bottom - r.bottom);
       if (gap < MIN) out.push('side leaderboard "' + el.textContent + '" is ' + gap.toFixed(1) + 'px from the card edge');
     }
