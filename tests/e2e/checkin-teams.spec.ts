@@ -181,6 +181,14 @@ test('check-in: teams on the right, one tile for the numbers, compact packets (#
     await page.screenshot({ path: testInfo.outputPath('checkin-' + width + '.png') });
   }
 
+  // The button for lost pages is on the row of "Lock this device" (#304).
+  const [lost, lock] = [
+    await place(page.getByRole('button', { name: 'QR code for lost pages' })),
+    await place(page.getByRole('button', { name: 'Lock this device' })),
+  ];
+  expect(Math.abs(lost.y - lock.y)).toBeLessThanOrEqual(1);
+  expect(lock.x).toBeGreaterThanOrEqual(lost.x + lost.width);
+
   // The QR panel opens above the teams, in the same column.
   await page.setViewportSize({ width: 1280, height: 800 });
   await teams.getByTestId('team-' + team.name).first().getByRole('button', { name: /^Show QR for/ }).first().click();

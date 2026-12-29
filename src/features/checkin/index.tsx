@@ -71,7 +71,7 @@ export interface CheckinPageProps {
 /** Check-in page (/checkin), behind the staff PIN. Contains no score controls. */
 export default function Page({ db = appDb, eventId = EVENT_ID }: CheckinPageProps) {
   return (
-    <PinGate title="Check-in" db={db} eventId={eventId}>
+    <PinGate title="Check-in" actions={<JoinQrButton />} db={db} eventId={eventId}>
       <CheckinContent db={db} eventId={eventId} />
     </PinGate>
   );
@@ -394,7 +394,6 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
     <PacketsContext value={packets}>
     <section className="page checkin">
       <h1>Check-in</h1>
-      <JoinQrButton />
       {!dataLoaded ? <p className="muted">Loading…</p> : null}
 
       <div className="checkin-top">
