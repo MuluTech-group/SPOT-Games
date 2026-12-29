@@ -631,3 +631,10 @@
   width: 1.25rem;
   height: 1.25rem;
 }
+
+.host-nicknames-off {
+  padding: 0.6rem 0.8rem;
+  border-radius: var(--radius-control);
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+}

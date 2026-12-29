@@ -498,7 +498,7 @@ The other numbered items in this plan stay **by hand** until an end to end test 
 Use made-up nicknames only.
 
 1. On a leader page, find the "Team nickname" card. Type a nickname of 2 to 20 characters and tap Save.
-   - Expected: the page asks "Save this nickname? You can't change it later". After confirming, the nickname is saved and the text box goes away. The leader cannot change or remove it.
+   - Expected: a pop-up asks "Save "Lions" as your team name? You can't change it later.". After confirming, the nickname is saved and the text box goes away. The leader cannot change or remove it.
    - Result: PASS / FAIL
 2. Try a nickname shorter than 2 or longer than 20 characters, a name that looks like a team name ("Blue", "Blue-2", "Team 7"), and a nickname another team already has (ignoring case, spaces and accents).
    - Expected: each is refused with a clear message. A taken name says "Team name is already taken. Please pick another name."

@@ -391,6 +391,7 @@ th {
 .home-tile-green { background: var(--green-bg); color: var(--green-fg); }
 .home-tile-orange { background: var(--orange-bg); color: var(--orange-fg); }
 .home-tile-grey { background: var(--grey-bg); color: var(--grey-fg); }
+.home-tile-teal { background: var(--teal-bg); color: var(--teal-fg); }
 
 .home-card-body {
   display: flex;
