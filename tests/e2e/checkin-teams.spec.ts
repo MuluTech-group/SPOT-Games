@@ -70,6 +70,50 @@ test('check-in: a team without a leader stands out, and choosing one opens the Q
   expect(errors).toEqual([]);
 });
 
+test('check-in: the guest list is the last section, over the whole width, and scrolls (#307)', async ({ browser, eventId }, testInfo) => {
+  const errors: string[] = [];
+  const [team] = await seedTeams(eventId, 2);
+  await dbPut(ev(eventId, 'guests'), Object.fromEntries(
+    Array.from({ length: 40 }, (_, i) => ['g' + i, { fullName: i === 3 ? LONG : 'Test Guest ' + (i + 1), teamId: team.id, isLeader: false, checkedInAt: 100 + i }]),
+  ));
+  const page = await openDevice(browser, eventId, '/checkin', { width: 1280, height: 800, errors });
+  await staffSignIn(page);
+  const section = page.getByRole('region', { name: 'Guests', exact: true });
+  const list = page.getByTestId('guest-list');
+  const rows = list.locator(':scope > li');
+  await expect(rows).toHaveCount(40);
+  const form = page.locator('form', { has: page.getByRole('button', { name: 'Check in', exact: true }) });
+  const teams = page.getByRole('region', { name: 'Teams', exact: true });
+  const place = async (at: Locator) => (await at.boundingBox())!;
+
+  for (const width of [360, 768, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [g, f, t] = [await place(section), await place(form), await place(teams)];
+    expect(g.y).toBeGreaterThanOrEqual(Math.max(f.y + f.height, t.y + t.height));
+    expect(g.x).toBeLessThanOrEqual(f.x);
+    expect(g.x + g.width).toBeGreaterThanOrEqual(t.x + t.width - 1);
+    expect(await list.evaluate((el) => el.clientHeight <= 0.71 * window.innerHeight && el.scrollHeight > 2 * el.clientHeight)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await section.scrollIntoViewIfNeeded();
+    await list.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await page.screenshot({ path: testInfo.outputPath('guests-' + width + '.png') });
+  }
+  // One row per guest on a laptop.
+  expect((await place(rows.nth(0))).height).toBeLessThan(70);
+  expect((await place(list.getByTestId('guest-g3'))).height).toBeLessThan(90);
+
+  // The keyboard scrolls it, and a search starts at the top.
+  await list.focus();
+  await page.keyboard.press('End');
+  await expect.poll(() => list.evaluate((el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 2)).toBe(true);
+  await page.getByLabel('Search guests').fill('Test Guest');
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(0);
+  await rows.first().getByRole('button', { name: 'Rename' }).click();
+  await expect(rows.first().getByRole('button', { name: 'Save name' })).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath('guests-rename.png') });
+  expect(errors).toEqual([]);
+});
+
 test('check-in: newest team on top in its own scrolling section, which stays still for other devices (#254)', async ({ browser, eventId }, testInfo) => {
   const errors: string[] = [];
   const teams: Record<string, unknown> = {};

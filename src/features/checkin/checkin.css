@@ -404,7 +404,8 @@
 }
 
 /* Its own scrolling section, so the form stays in reach. At the ends the page scrolls on. */
-.checkin-teams-scroll {
+.checkin-teams-scroll,
+.checkin-guests-scroll {
   position: relative;
   max-height: min(70vh, 48rem);
   overflow-y: auto;
@@ -651,10 +652,36 @@
 
   .checkin h1,
   .checkin-top,
+  .checkin-guest-section,
   .checkin-notice,
   .checkin-error,
   .checkin-warning {
     grid-column: 1 / -1;
+  }
+}
+
+/* One row per guest: the name on the left, the buttons on the right. */
+@media (min-width: 960px) {
+  .checkin-guests > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding-block: 0.45rem;
+  }
+
+  .checkin-guests .checkin-guest-actions {
+    max-width: 43rem;
+    justify-self: end;
+    justify-content: flex-end;
+    margin-top: 0;
+  }
+
+  .checkin-guests .checkin-guest-actions select {
+    flex: 0 1 10rem;
+  }
+
+  /* A form for the name or the packet needs the whole row. */
+  .checkin-guests > li:has(form) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
