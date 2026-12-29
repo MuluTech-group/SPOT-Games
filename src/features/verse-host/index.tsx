@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { HoldToShow } from '../../components/HoldToShow';
 import TeamLabel from '../../components/TeamLabel';
 import { useNicknames } from '../../components/useNicknames';
 import { Link } from 'react-router-dom';
@@ -285,14 +287,48 @@ function AnswerRow({
 
 /** Which verse goes in which packet. Volunteers fill the packets from this page, so it can be printed. */
 function PacketTable({ packetCount, verses }: { packetCount: number; verses: readonly VerseItem[] }) {
+  const [confirming, setConfirming] = useState(false);
+  /** The references are in the page only while it prints. */
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    const done = () => setPrinting(false);
+    window.addEventListener('afterprint', done);
+    return () => window.removeEventListener('afterprint', done);
+  }, []);
+
+  function print() {
+    // The browser prints the page as it is at this moment.
+    flushSync(() => {
+      setConfirming(false);
+      setPrinting(true);
+    });
+    window.print();
+  }
+
   if (verses.length === 0) return null;
   return (
     <section className="verse-host-section verse-print" aria-labelledby="verse-packets-title">
       <h2 id="verse-packets-title">Packets</h2>
-      <p className="verse-print-hide muted">Put this verse in each packet. Keep this list away from teams.</p>
-      <button type="button" className="btn verse-print-hide" onClick={() => window.print()}>
-        Print this table
-      </button>
+      <p className="verse-print-hide muted">
+        Put this verse in each packet. Keep this list away from teams. Hold the eye to see a reference.
+      </p>
+      {confirming ? (
+        <div className="verse-confirm verse-print-hide" role="group" aria-label="Print the packets">
+          <p>The printed page shows the answers.</p>
+          <div className="verse-actions">
+            <button type="button" className="btn" onClick={() => setConfirming(false)}>
+              Cancel
+            </button>
+            <button type="button" className="btn btn-primary" onClick={print}>
+              Yes, print it
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="btn verse-print-hide" onClick={() => setConfirming(true)}>
+          Print this table
+        </button>
+      )}
       <table data-testid="verse-packets">
         <thead>
           <tr>
@@ -308,7 +344,13 @@ function PacketTable({ packetCount, verses }: { packetCount: number; verses: rea
               <tr key={i}>
                 <td>{i + 1}</td>
                 <td>{verse.number}</td>
-                <td>{formatReference(verse)}</td>
+                <td>
+                  {printing ? (
+                    formatReference(verse)
+                  ) : (
+                    <HoldToShow text={formatReference(verse)} label={'Hold to show the reference of packet ' + (i + 1)} />
+                  )}
+                </td>
               </tr>
             ) : null;
           })}

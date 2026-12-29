@@ -37,6 +37,16 @@ test('scrambled verse: open, submit with book, chapter and verse, locked and sco
   const phones = [];
   for (const t of teams) phones.push(await openDevice(browser, eventId, '/t/' + t.code, { width: 360, height: 740, errors }));
 
+  // The laptop shows a reference only while the eye is held.
+  const packets = host.getByTestId('verse-packets');
+  await expect(packets.getByRole('row')).not.toHaveCount(0);
+  await expect(packets).not.toContainText('Ruth');
+  await packets.getByRole('button', { name: 'Hold to show the reference of packet 2', exact: true }).hover();
+  await host.mouse.down();
+  await expect(packets.getByText('Ruth 1:2')).toHaveCount(1);
+  await host.mouse.up();
+  await expect(packets).not.toContainText('Ruth');
+
   const status = host.getByTestId('verse-game-status');
   await expect(status).toHaveText('Closed. Open it early in the evening.');
   await host.getByRole('button', { name: 'Open the verse', exact: true }).click();
