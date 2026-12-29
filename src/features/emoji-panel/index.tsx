@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { GamePointsBoxes } from '../../components/GamePointsBoxes';
 import type { Db } from '../../lib/db/types';
 import { db as appDb } from '../../lib/db';
@@ -25,6 +26,7 @@ import {
   type EmojiAnswer,
   type EmojiGameState,
 } from '../emoji-host/emojiData';
+import { emojiLine } from '../emoji-host/emojiLayout';
 import { useEmojiAnswer, type EmojiAnswerState } from './useEmojiAnswer';
 import './emoji-panel.css';
 
@@ -60,6 +62,7 @@ export default function EmojiPanel({ team, eventId, db = appDb }: EmojiPanelProp
   const practice = isPractice(game.value);
   const practiceRound = practiceRoundOf(game.value);
   const question = readPublicQuestion(game.value, state.currentQuestionId);
+  const puzzle = emojiLine(question?.emojis ?? '');
   const answerPath = practice
     ? emojiPracticeAnswersPath(eventId) + '/' + team.id
     : state.currentQuestionId
@@ -129,7 +132,13 @@ export default function EmojiPanel({ team, eventId, db = appDb }: EmojiPanelProp
           <div className="emoji-panel-bar" aria-hidden="true">
             <div className="emoji-panel-bar-fill" style={{ width: pct + '%' }} />
           </div>
-          <p className="emoji-panel-emojis" data-testid="emoji-panel-emojis">{question.emojis}</p>
+          <p
+            className="emoji-panel-emojis"
+            data-testid="emoji-panel-emojis"
+            style={{ '--emoji-count': String(puzzle.count) } as CSSProperties}
+          >
+            {puzzle.line}
+          </p>
           <div className="emoji-panel-choices" role="group" aria-label="Answers">
             {CHOICES.map((c) => (
               <button
