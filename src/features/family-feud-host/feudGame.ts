@@ -402,6 +402,7 @@ function buildBoardEntry(
     text: ans.text,
     points: pts,
     teamCount: counts[rank - 1] ?? 0,
+    ...(ans.stat ? { stat: ans.stat } : {}),
   };
 }
 

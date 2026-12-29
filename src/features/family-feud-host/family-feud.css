@@ -353,12 +353,6 @@ body:has(.feud-screen) {
 .feud-slot-hidden {
   opacity: 0.35;
 }
-.feud-screen-fastest {
-  flex: none;
-  margin: 0.6vh 0 0;
-  font-size: min(2.6vw, 3.6vh);
-  font-weight: 700;
-}
 .feud-submit {
   width: 100%;
   min-height: 52px;
@@ -621,9 +615,6 @@ body:has(.feud-screen) {
 .feud-slot-meta {
   color: var(--green-fg);
 }
-.feud-screen-fastest {
-  color: var(--text-soft);
-}
 .feud-results-stage-source {
   color: var(--text-soft);
   opacity: 1;
@@ -807,4 +798,35 @@ body:has(.feud-screen) {
   .feud-host .feud-buttons button {
     width: 100%;
   }
+}
+
+/* #261: the real number behind an answer. Quieter than the points, so nobody takes it for points. */
+.feud-stat {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.feud-screen-board li[data-shown='true']:has(> .feud-stat) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.feud-screen-board li:has(> .feud-stat) > .feud-slot-text {
+  grid-column: 2 / span 2;
+}
+/* Under the answer, on the line of the points, so a long answer keeps its room. */
+.feud-screen-board .feud-stat {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+  font-size: max(22px, 0.74em);
+  line-height: 1;
+  white-space: nowrap;
+  overflow-x: clip;
+  text-overflow: ellipsis;
+}
+.feud-screen-board .feud-stat.is-long {
+  align-self: center;
+  font-size: max(16px, 0.54em);
+  line-height: 1.2;
+}
+.feud-screen-board li[data-shown='true']:has(> .feud-stat) > .feud-slot-meta {
+  grid-column: 3;
 }

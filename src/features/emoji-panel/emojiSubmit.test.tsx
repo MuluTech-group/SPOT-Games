@@ -151,7 +151,7 @@ describe('T57 speed bonus at the reveal', () => {
     await revealQuestion(db, EVENT);
     expect(await scores()).toEqual({});
     render(<MemoryRouter><EmojiProjectorView db={db} eventId={EVENT} /></MemoryRouter>);
-    expect(await screen.findByTestId('emoji-screen-fastest')).toHaveTextContent(/^Fastest: Red-1$/);
+    expect(await screen.findByTestId('emoji-screen-fastest')).toHaveTextContent(/^Fastest teams1 Red-1$/);
   });
 });
 
@@ -239,8 +239,25 @@ describe('T57 big screen', () => {
     expect(await screen.findByTestId('big-timer-answered')).toHaveTextContent('4 of 6 teams submitted');
     expect(view).not.toHaveTextContent(/Team \d|Fastest/);
     await reveal();
-    expect(await screen.findByTestId('emoji-screen-fastest')).toHaveTextContent(
-      'Fastest: Black-4 +3, Yellow-2 +2, Red-1 +1',
-    );
+    expect(await screen.findByTestId('emoji-screen-fastest')).toHaveTextContent(/^Fastest teams1 Black-4 \+32 Yellow-2 \+23 Red-1 \+1$/);
+  });
+
+  it('shows one row with the nickname for one right team, and nothing when no team was right', async () => {
+    await db.set('events/' + EVENT + '/nicknames/' + teamIds[1], { text: 'Fake Lions', at: 1 });
+    render(<MemoryRouter><EmojiProjectorView db={db} eventId={EVENT} /></MemoryRouter>);
+    await act(async () => void (await answer(1, 'A', T0 + 1000)));
+    await reveal();
+    const card = await screen.findByTestId('emoji-screen-fastest');
+    expect(card).toHaveTextContent(/^Fastest teams1 Fake Lions \+3$/);
+    expect(card.querySelectorAll('li')).toHaveLength(1);
+    expect(card.querySelector('.team-color-square')).toHaveAttribute('data-color');
+  });
+
+  it('shows no card when no team was right', async () => {
+    render(<MemoryRouter><EmojiProjectorView db={db} eventId={EVENT} /></MemoryRouter>);
+    await act(async () => void (await answer(1, 'C', T0 + 1000)));
+    await reveal();
+    expect(await screen.findByTestId('emoji-screen-answer')).toBeInTheDocument();
+    expect(screen.queryByTestId('emoji-screen-fastest')).toBeNull();
   });
 });

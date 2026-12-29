@@ -1,0 +1,104 @@
+/* The fastest teams on the big screen (#246). Sizes follow the font size that each game sets. */
+.fastest-teams {
+  box-sizing: border-box;
+  padding: 0.4em 0.7em;
+  border: 2px solid var(--line-control);
+  border-radius: 0.6em;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  line-height: 1.3;
+}
+
+.fastest-teams h2 {
+  margin: 0;
+  font-size: 0.85em;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text-soft);
+}
+
+.fastest-teams ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fastest-teams li {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  font-weight: 700;
+}
+
+.fastest-teams-place,
+.fastest-teams-bonus {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.fastest-teams .team-color-square {
+  flex: none;
+  width: 0.9em;
+  height: 0.9em;
+  border-radius: 0.25em;
+  box-shadow: inset 0 0 0 1.5px var(--chip-ring);
+}
+
+/* A long name ends with "…" and never wraps. */
+.fastest-teams-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fastest-teams-bonus {
+  color: var(--green-fg);
+}
+
+/* Emoji Bible Puzzles: the free rows of the timer, right of the title. */
+.emoji-screen > .fastest-teams {
+  max-width: 90cqi;
+  margin: 0.6vh 0 0;
+  font-size: min(2.8cqi, 3.2vh);
+}
+
+@media (min-width: 900px) {
+  .emoji-screen.emoji-screen-question > .fastest-teams {
+    grid-column: 2;
+    grid-row: 2 / span 4;
+    align-self: center;
+    justify-self: end;
+    max-width: 42cqi;
+    margin: 0;
+  }
+}
+
+/* Family Feud: beside the two points boxes. They get the height of the card, which is less than the
+   line of text took before, so the answers keep their size. */
+.feud-screen > .fastest-teams {
+  max-width: 90cqi;
+  margin: 0.6vh 0 0;
+  font-size: min(2.6cqi, 2.4vh);
+}
+
+@media (min-width: 900px) {
+  .feud-screen:has(> .fastest-teams) > .game-points {
+    min-height: 14vh;
+  }
+
+  /* Practice has its label there instead of the boxes. */
+  .feud-screen:has(> .fastest-teams) > .feud-practice-label {
+    margin: 3vh 0 8vh;
+  }
+
+  .feud-screen > .fastest-teams {
+    position: absolute;
+    top: calc(clamp(10px, 2.2vh, 24px) + 0.3vh);
+    right: 2cqi;
+    max-width: 30cqi;
+    margin: 0;
+  }
+}
