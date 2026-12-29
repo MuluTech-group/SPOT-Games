@@ -130,7 +130,9 @@ describe('BonusPanel', () => {
       tap('A');
       await wait(400);
     }
-    expect(screen.getByText('You answered all of them! Watch the big screen.')).toBeInTheDocument();
+    const card = screen.getByTestId('bonus-panel-done');
+    expect(card).toHaveTextContent('All done!');
+    expect(card).toHaveTextContent('Your answers are in. Watch the big screen.');
   });
 
   it('stops at 0:00 and shows only its own result after the round', async () => {

@@ -531,6 +531,7 @@ Run locally with `npm run test:e2e` (needs Java for the Firebase emulators and `
 | Refused sign-in shows the error, then recovers | covered by e2e (`tests/e2e/refused-sign-in.spec.ts`) |
 | Pass leadership | covered by e2e (`tests/e2e/pass-leadership.spec.ts`) |
 | Bonus round: a tie after Family Feud, two phones play, the big screen moves, the winners page has the new order | covered by e2e (`tests/e2e/bonus.spec.ts`) |
+| Bonus round and practice: "All done!", "Time!" and "Your bonus score" cards at 360x640, light and dark (T130) | covered by e2e (`tests/e2e/bonus-done-t130.spec.ts`) |
 | Scores hidden, then winners revealed | covered by e2e (`tests/e2e/winners.spec.ts`) |
 | Every page: no browser errors, no sideways scrolling, projector overflow | covered by e2e (`tests/e2e/layout.spec.ts`) |
 
@@ -616,4 +617,7 @@ Use made-up questions only. Import at least 20 on `/host/questions`, tab "Bonus 
     - Result: PASS / FAIL
 12. Look at the phone question at 360x640 and at the race at 1280x720 and 1920x1080, in light and dark.
     - Expected: nothing is cut off and nothing scrolls.
+    - Result: PASS / FAIL
+13. Start a bonus round and answer every question on one phone before time is up. Turn another phone offline before its last answer, then bring it back online. Wait for the end of the round. Repeat with "Practice round", at 360x640 in light and dark.
+    - Expected: after the last answer the phone shows the "All done!" card with a check icon, the time left in large digits and "Your answers are in. Watch the big screen." The time shows only in the card. An unsent answer shows "Sending your last answers. Keep this page open.", which changes by itself when all answers are sent. At 0 the card says "Time!", then "Your bonus score", and the cards keep their size. No right or wrong answers show before the end. Practice keeps the "Practice, no points" label. The cards fit without scrolling, and a screen reader hears each title once, not every second.
     - Result: PASS / FAIL
