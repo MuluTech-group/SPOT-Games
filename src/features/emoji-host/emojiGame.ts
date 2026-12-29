@@ -16,7 +16,6 @@ import {
   PRACTICE_EMOJI_QUESTION,
   PRACTICE_ID,
   REVEALED_STATUS,
-  SHOWN_STATUS,
   correctTeams,
   effectivePhase,
   emojiAnswerPath,
@@ -206,7 +205,9 @@ export async function startGame(
 }
 
 /**
- * Step 2 -> Step 3: Starts answers for the current shown question (real or practice).
+ * Fallback for Step 2 -> Step 3 (#247): Starts answers for a question that is still in the
+ * "shown" step: the host page was closed or offline when the countdown ended, or the game
+ * was in the old "shown" step when the new version was published (real or practice).
  * Publishes the public question (emojis + A-D options, no answer) so phones unlock.
  */
 export async function startAnswers(
@@ -430,8 +431,10 @@ export async function revealQuestion(
 }
 
 /**
- * Step 5 -> Step 2 (or End game after the last question):
- * Moves directly to the next question in step 2 ("shown"), with NO countdown and NO public question leaked.
+ * Step 5 -> next question open (or End game after the last question) (#247):
+ * One press opens the next question at once, in one transaction: status open, opensAt now,
+ * endsAt from the timer of that question's level, and the public question. The big screen
+ * and every phone get the question at the same moment, so there is no "shown" step in between.
  */
 export async function nextQuestion(
   db: Db,
@@ -451,30 +454,84 @@ export async function nextQuestion(
     return endGame(db, eventId, now, expected);
   }
   const next = list[index + 1];
+  const timers = await db.get<TimerSettings>(eventPath('settings/timers', eventId));
+  const seconds = emojiTimerSeconds(timers, next.level);
   let stale = false;
   const tx = await db.runTransaction<Record<string, unknown>>(emojiGamePath(eventId), (current) => {
     stale = false;
     const c = (current ?? {}) as Record<string, unknown>;
     const s = normalizeGameState(c as Partial<EmojiGameState>);
-    if (effectivePhase(s, now) !== 'revealed' || !stepAllowed(s, now, expected)) {
+    if (
+      effectivePhase(s, now) !== 'revealed' ||
+      s.currentQuestionId !== state.currentQuestionId ||
+      !stepAllowed(s, now, expected)
+    ) {
       stale = true;
       return undefined;
     }
     return {
       ...c,
-      status: { ...SHOWN_STATUS },
+      status: 'open',
       currentQuestionId: next.id,
       countdownEndsAt: null,
-      opensAt: null,
-      endsAt: null,
+      opensAt: now,
+      endsAt: now + seconds * 1000,
       lockedAt: null,
       stepChangedAt: now,
-      question: null,
+      question: publicQuestion(next),
     };
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not move to the next question.' };
   await syncGamePoints(db, eventId, 'emoji');
-  return { ok: true, message: 'Next question shown on the big screen. Press Start answers.' };
+  return { ok: true, message: 'Next question open for ' + seconds + ' seconds. Phones can answer now.' };
+}
+
+/**
+ * After the 5 second countdown of "Start game" (or "Start practice"), the host page opens the
+ * question by itself (#247), with its full time. Only a stored countdown that has ended is
+ * opened, in one guarded transaction, so two host devices open it once and the timer starts once.
+ * A stored "shown" step (a game from the old flow) is left for the fallback "Start answers" button.
+ */
+export async function openAfterCountdown(
+  db: Db,
+  eventId: string,
+  now: number = db.now(),
+): Promise<ActionResult> {
+  const raw = await db.get<Record<string, unknown>>(emojiGamePath(eventId));
+  const practice = isPractice(raw);
+  const state = normalizeGameState(raw as Partial<EmojiGameState> | null);
+  const ended = state.status === 'countdown' && state.countdownEndsAt !== null && now >= state.countdownEndsAt;
+  if (!ended) return { ok: false, message: 'The countdown is not finished.' };
+  const question = practice
+    ? PRACTICE_EMOJI_QUESTION
+    : (await readPlayList(db, eventId)).find((q) => q.id === state.currentQuestionId);
+  if (!question) return { ok: false, message: 'The current question was not found.' };
+  const timers = await db.get<TimerSettings>(eventPath('settings/timers', eventId));
+  const seconds = emojiTimerSeconds(timers, question.level);
+
+  const tx = await db.runTransaction<Record<string, unknown>>(emojiGamePath(eventId), (current) => {
+    const c = (current ?? {}) as Record<string, unknown>;
+    const s = normalizeGameState(c as Partial<EmojiGameState>);
+    if (s.status !== 'countdown' || s.countdownEndsAt === null || now < s.countdownEndsAt) return undefined;
+    if (s.currentQuestionId !== question.id || isPractice(c) !== practice) return undefined;
+    return {
+      ...c,
+      status: 'open',
+      currentQuestionId: question.id,
+      countdownEndsAt: null,
+      opensAt: now,
+      endsAt: now + seconds * 1000,
+      lockedAt: null,
+      stepChangedAt: now,
+      question: publicQuestion(question),
+    };
+  });
+  if (!tx.committed) return { ok: false, message: 'The question is already open.' };
+  if (!practice) await syncGamePoints(db, eventId, 'emoji');
+  return {
+    ok: true,
+    message: (practice ? 'Practice answers' : 'Answers') + ' open for ' + seconds + ' seconds.',
+  };
 }
 
 /** Ends the game and returns the big screen to the leaderboard. */
