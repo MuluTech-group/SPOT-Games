@@ -401,6 +401,9 @@ Use made-up questions, facts and team names only.
 90. Play each game step by step and watch the boxes after a question opens, after the time ends, after a partial Family Feud reveal, after the full reveal, and after the last question.
     - Expected: "Still to win" does not change when a question opens or when only some Family Feud answers are revealed. It goes down by the points of the question only after the full reveal, when its points are given. It includes the question on screen until then, and it is 0 at the end of the game. Speed bonuses do not change it.
     - Result: PASS / FAIL
+90a. With fake data, let three teams answer an emoji question and a Family Feud question right, and reveal it.
+    - Expected: `/screen` shows a small card "Fastest teams" at the top right of the question, with place, team color, name and bonus. It covers nothing, and the emojis and choices do not move. In practice there is no bonus. When no team was right there is no card.
+    - Result: PASS / FAIL
 91. Refresh the host page and open a second host device during a game. Then play the practice question.
     - Expected: The two numbers stay the same after the refresh and on the second host device. Practice does not change them.
     - Result: PASS / FAIL

@@ -100,11 +100,6 @@
   font-size: 0.9rem;
   text-align: center;
 }
-.emoji-screen-fastest {
-  margin: 0.6vh 0 0;
-  font-size: clamp(1.1rem, min(2.6vw, 4vh), 2.6rem);
-  font-weight: 700;
-}
 .emoji-panel-timer {
   margin: 0.25rem 0 0.4rem;
   text-align: center;
@@ -516,9 +511,6 @@ body:has(.emoji-screen) {
 .emoji-screen .emoji-screen-answer {
   color: var(--text);
 }
-.emoji-screen-fastest {
-  color: var(--text-soft);
-}
 
 .emoji-choice-text {
   text-align: left;
@@ -631,13 +623,6 @@ body:has(.emoji-screen) {
     line-height: 1.1;
     text-align: center;
     font-size: min(2.8cqi, 3.8vh);
-  }
-  /* The fastest teams use the free rows of the timer. */
-  .emoji-screen.emoji-screen-question > .emoji-screen-fastest {
-    grid-row: 4 / span 2;
-    margin: 0;
-    line-height: 1.1;
-    font-size: min(2.1cqi, 2.8vh);
   }
   .emoji-screen.emoji-screen-question:has(> .emoji-screen-options[data-choice-size='long']) > .emoji-screen-answer {
     font-size: min(2cqi, 2.6vh);
