@@ -162,3 +162,33 @@
   background: var(--primary);
   color: var(--on-primary);
 }
+
+/* "All done!", "Time!" and "Your bonus score" keep the same size, so the page does not jump (T130). */
+.bonus-panel-end {
+  width: 100%;
+  min-height: 13.5rem;
+  align-content: center;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.bonus-panel-done-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--green-bg);
+  color: var(--green-fg);
+}
+
+.bonus-panel-announce {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
