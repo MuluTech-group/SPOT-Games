@@ -57,6 +57,7 @@ export function defaultSettings(): Settings {
             { id: 'emoji-riddle', name: 'Emoji puzzle riddle', points: 3 },
             { id: 'emoji-orthodox', name: 'Emoji puzzle orthodox', points: 3 },
             { id: 'verse-correct', name: 'Unscramble the verse correct', points: 10 },
+            { id: 'verse-close', name: 'Unscramble the verse close', points: 7 },
             { id: 'verse-tried', name: 'Unscramble the verse tried', points: 2 },
             { id: 'family-feud', name: 'Family Feud per answer', points: 0 },
           ],

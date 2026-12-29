@@ -192,7 +192,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Expected: Chapter and Verse offer only numbers that exist. There is no box to type the verse: the page says "Your answer for the unscrambled verse is" with the book, chapter and verse. The change survives the reload. The page says "Saved. You can still edit until Game 1 starts." and never says right or wrong.
     - Result: PASS / FAIL
 36. Leave one team without an answer and one with a wrong answer. Start the emoji game.
-    - Expected: The host first sees which teams have not submitted, with "Wait" and "Start anyway". After "Start anyway" the verse disappears from the phones and the team pages show the result: 10 points for correct, 2 for submitted but wrong, 0 for nothing. The practice question does not lock the verse.
+    - Expected: The host first sees which teams have not submitted, with "Wait" and "Start anyway". After "Start anyway" the verse disappears from the phones and the team pages show the result: 10 points for correct, 7 for close (right book, chapter and verse each at most 5 away), 2 for submitted but wrong, 0 for nothing, with the right reference. The practice question does not lock the verse.
     - Result: PASS / FAIL
 36a. On `/host/verse` mark the wrong answer as correct, then unlock the verse.
     - Expected: The points follow the correction, once. Unlocking takes back all verse points and teams can edit again. The next start of Game 1 scores again.
@@ -443,7 +443,7 @@ Use made-up questions, answers and team names only.
 86. Hide scores on `/host` while a game is on `/screen`.
     - Expected: The side leaderboard shows "Scores are hidden until the winners are announced" and lists teams in wristband color order with no points in either column (this game and Total), no ranks and no score-based order.
     - Result: PASS / FAIL
-88. Check the "this game" and Total columns during each game. With fake data, give teams points from different games: emoji level points and the emoji speed bonus, Family Feud points and the Family Feud speed bonus, verse points (10 for correct, 2 for submitted but wrong, 0 for nothing submitted), early arrival and a manual adjustment. Then undo one entry of the game on screen. Open `/screen` while the emoji game, Family Feud and Unscramble the verse are on screen, one after the other.
+88. Check the "this game" and Total columns during each game. With fake data, give teams points from different games: emoji level points and the emoji speed bonus, Family Feud points and the Family Feud speed bonus, verse points (10 for correct, 7 for close, 2 for submitted but wrong, 0 for nothing submitted), early arrival and a manual adjustment. Then undo one entry of the game on screen. Open `/screen` while the emoji game, Family Feud and Unscramble the verse are on screen, one after the other.
     - Expected: The header of the middle column reads "Emoji", "Feud" or "Verse" for the game on screen. The middle column shows only that team's points from that game, including its speed bonus, and Total shows all of the team's points. The undone entry counts in neither column. Early arrival and manual adjustments count only in Total.
     - Result: PASS / FAIL
 87. Toggle "Show leaderboard beside the game" off and back on inside the Big screen control on `/host`.
@@ -510,7 +510,7 @@ The other numbered items in this plan stay **by hand** until an end to end test 
 Use made-up nicknames only.
 
 1. On a leader page, find the "Team nickname" card. Type a nickname of 2 to 20 characters and tap Save.
-   - Expected: the page asks "Save this nickname? You can't change it later". After confirming, the nickname is saved and the text box goes away. The leader cannot change or remove it.
+   - Expected: a pop-up asks "Save "Lions" as your team name? You can't change it later.". After confirming, the nickname is saved and the text box goes away. The leader cannot change or remove it.
    - Result: PASS / FAIL
 2. Try a nickname shorter than 2 or longer than 20 characters, a name that looks like a team name ("Blue", "Blue-2", "Team 7"), and a nickname another team already has (ignoring case, spaces and accents).
    - Expected: each is refused with a clear message. A taken name says "Team name is already taken. Please pick another name."
