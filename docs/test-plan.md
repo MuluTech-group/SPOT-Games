@@ -221,8 +221,8 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 40. Type a misspelled answer (one or two letters wrong) in a box.
     - Expected: It is matched to the right answer and scores like the correct spelling. A word that is clearly different is not matched.
     - Result: PASS / FAIL
-41. Type the same answer in two boxes.
-    - Expected: It scores once. The second box shows as a duplicate and gets 0.
+41. Type the same answer in two boxes (once with other capitals or spaces), leave the box, and tap "Submit answers". Then let the time run out in another round with a repeat still there.
+    - Expected: The second box says "You already wrote this in box 1." Submit is refused and names the boxes. Suggestions leave out what another box has. After a fix, Submit works. When the time runs out, the repeat is sent, counts once and shows "Already counted" after the reveal.
     - Result: PASS / FAIL
 42. Type answers and let the timer run out.
     - Expected: The last typed words are still counted (grace of 3 seconds after time runs out). Teams that typed nothing get 0.
