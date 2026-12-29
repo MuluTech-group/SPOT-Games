@@ -88,10 +88,13 @@ test('check-in: the guest list is the last section, over the whole width, and sc
 
   for (const width of [360, 768, 1280]) {
     await page.setViewportSize({ width, height: 800 });
-    const [g, f, t] = [await place(section), await place(form), await place(teams)];
-    expect(g.y).toBeGreaterThanOrEqual(Math.max(f.y + f.height, t.y + t.height));
-    expect(g.x).toBeLessThanOrEqual(f.x);
-    expect(g.x + g.width).toBeGreaterThanOrEqual(t.x + t.width - 1);
+    // The early arrival message can still move the page between two measurements.
+    await expect(async () => {
+      const [g, f, t] = [await place(section), await place(form), await place(teams)];
+      expect(g.y).toBeGreaterThanOrEqual(Math.max(f.y + f.height, t.y + t.height));
+      expect(g.x).toBeLessThanOrEqual(f.x);
+      expect(g.x + g.width).toBeGreaterThanOrEqual(t.x + t.width - 1);
+    }).toPass({ timeout: 5000 });
     expect(await list.evaluate((el) => el.clientHeight <= 0.71 * window.innerHeight && el.scrollHeight > 2 * el.clientHeight)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     await section.scrollIntoViewIfNeeded();
@@ -215,13 +218,16 @@ test('check-in: teams on the right, one tile for the numbers, compact packets (#
 
   for (const width of [1280, 768]) {
     await page.setViewportSize({ width, height: 800 });
-    const [d, p, f, t] = [await place(detail), await place(packets), await place(form), await place(teams)];
-    expect(p.x).toBeGreaterThanOrEqual(d.x + d.width);
-    expect(Math.abs(p.y - d.y)).toBeLessThanOrEqual(1);
-    expect(p.width).toBeGreaterThan(d.width);
-    expect(p.height).toBeLessThan(260);
-    expect(t.x).toBeGreaterThanOrEqual(f.x + f.width);
-    expect(Math.abs(t.y - f.y)).toBeLessThanOrEqual(1);
+    // The early arrival message can still move the page between two measurements.
+    await expect(async () => {
+      const [d, p, f, t] = [await place(detail), await place(packets), await place(form), await place(teams)];
+      expect(p.x).toBeGreaterThanOrEqual(d.x + d.width);
+      expect(Math.abs(p.y - d.y)).toBeLessThanOrEqual(1);
+      expect(p.width).toBeGreaterThan(d.width);
+      expect(p.height).toBeLessThan(260);
+      expect(t.x).toBeGreaterThanOrEqual(f.x + f.width);
+      expect(Math.abs(t.y - f.y)).toBeLessThanOrEqual(1);
+    }).toPass({ timeout: 5000 });
     await page.screenshot({ path: testInfo.outputPath('checkin-' + width + '.png') });
   }
 
