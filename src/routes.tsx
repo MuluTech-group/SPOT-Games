@@ -28,6 +28,7 @@ const BonusHostPage = lazyWithRetry(() => import('./features/bonus-host'));
 const RehearsalPage = lazyWithRetry(() => import('./features/rehearsal'));
 const ScreenPage = lazyWithRetry(() => import('./features/screen'));
 const ReadyPage = lazyWithRetry(() => import('./features/ready'));
+const JoinPage = lazyWithRetry(() => import('./features/join'));
 const HelpPage = lazyWithRetry(() => import('./features/help'));
 
 /** All app routes, registered once. */
@@ -55,6 +56,7 @@ export function AppRoutes() {
         <Route path="/board" element={<BoardPage />} />
         <Route path="/screen" element={<ScreenPage />} />
         <Route path="/help" element={<HelpPage />} />
+        <Route path="/join" element={<JoinPage />} />
         <Route path="/t/:code" element={<TeamPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

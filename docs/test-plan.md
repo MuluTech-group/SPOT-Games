@@ -431,6 +431,9 @@ Use made-up questions, facts and team names only.
 92c. On `/host/questions`, Family Feud tab, import a question with a "stat" on some answers (fake, for example `"stat": "1064"`), then play it and reveal one answer at a time.
     - Expected: the number appears on `/screen` together with its answer, under it, in grey beside the points. An answer without one shows nothing extra. Phones show it in their own rows after all answers are revealed. A stat of 21 characters, or one that is not text, refuses the file and names the question and the answer.
     - Result: PASS / FAIL
+92d. Close a leader's team page. Scan the QR code on the welcome screen or the leaderboard of `/screen` with another phone, and sign in with the leader's full name. Then try a member who is no leader, a first name alone, and 5 wrong names in a row.
+    - Expected: The leader is on the team page at once and can answer, and the old phone is signed out. The others read "Only team leaders sign in here...", without a hint whether the name is a guest. After 5 wrong names the page waits 30 seconds. `/checkin` and `/host` show the same QR code in full size with "QR code for lost pages". On the next visit to `/join`, the leader phone goes to its team by itself.
+    - Result: PASS / FAIL
 93. On a team phone, check what the phone can read (for example with `npm run test:rules`).
     - Expected: The phone can read `games/{gameId}/points`, which holds only the two numbers `inGame` and `stillToWin`. It cannot read the questions, and nothing about a coming question (its points, level or number of answers) is stored there. Phones cannot write the points.
     - Result: PASS / FAIL
@@ -490,6 +493,7 @@ Every route in `src/routes.tsx` and the items that test it. When a route is adde
 | `/settings/event` | 60-61 |
 | `/board` | 2, 5, 20-22 |
 | `/screen` | 54-56, 82-87 |
+| `/join` | 92d |
 | `/t/:code` | 2, 5, 12-15, 29-45, 65-67, 76-81 |
 | any unknown address | 2 |
 

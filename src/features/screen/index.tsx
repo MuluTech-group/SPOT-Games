@@ -26,6 +26,7 @@ import { shouldShowSideBoard } from './sideBoardData';
 import { useBigScreenSound } from './useBigScreenSound';
 import { readTimerSound, TimerSoundContext } from '../../lib/domain/timerSound';
 import { useDisplayWakeLock } from './useWakeLock';
+import { JoinQr } from '../../components/JoinQr';
 import { BrandLogo } from '../../components/brand/BrandLogo';
 import type { Settings } from '../../lib/domain/types';
 import './screen.css';
@@ -58,13 +59,16 @@ function WelcomeScreen({ db, eventId }: { db: Db; eventId: string }) {
   const eventName = typeof settings.value?.name === 'string' ? settings.value.name : '';
   return (
     <section className="screen-welcome" data-testid="screen-welcome">
-      <BrandLogo tone="auto" className="brand-logo-welcome" />
-      <h1 className="screen-welcome-title">SPOT Games</h1>
-      {eventName ? (
-        <p className="screen-welcome-event" data-testid="screen-welcome-event">
-          {eventName}
-        </p>
-      ) : null}
+      <div className="screen-welcome-text">
+        <BrandLogo tone="auto" className="brand-logo-welcome" />
+        <h1 className="screen-welcome-title">SPOT Games</h1>
+        {eventName ? (
+          <p className="screen-welcome-event" data-testid="screen-welcome-event">
+            {eventName}
+          </p>
+        ) : null}
+      </div>
+      <JoinQr testId="screen-join-qr" />
     </section>
   );
 }
@@ -118,8 +122,11 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
       {view === 'winners' ? <WinnersScreen db={db} eventId={eventId} /> : null}
       {view === 'leaderboard' ? (
         <div className="screen-leaderboard-wrap" data-testid="screen-leaderboard-wrap">
-          <NextGameLine db={db} eventId={eventId} />
-          <BoardView db={db} eventId={eventId} />
+          <div className="screen-leaderboard-main">
+            <NextGameLine db={db} eventId={eventId} />
+            <BoardView db={db} eventId={eventId} />
+          </div>
+          <JoinQr testId="screen-join-qr" />
         </div>
       ) : null}
       {view === 'welcome' ? <WelcomeScreen db={db} eventId={eventId} /> : null}

@@ -98,6 +98,7 @@ A new team gets the next `teamNumber` across all colors (1, 2, 3 ...) and is nam
 | `/winners` | Winners screen | Public, read-only |
 | `/screen` | One big-screen page that follows the night | Public, read-only |
 | `/t/:code` | Team leader page | Public, no login |
+| `/join` | A leader who lost the team page signs in with the full name | Public, no login |
 
 `/checkin`, `/score`, `/host` and `/settings` require the staff PIN; they are separate pages so check-in cannot change scores. `/board` is public read-only. `/t/:code` is the leader page and needs no login.
 
