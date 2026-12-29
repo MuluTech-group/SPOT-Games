@@ -56,6 +56,12 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 10. Swap the leader of a team to another member of that team. Watch a second device.
     - Expected: the new member is marked as leader and the old leader is no longer marked. The team has exactly one leader. The second device updates without a refresh.
     - Result: PASS / FAIL
+10a. Add "Test Guest", then add "test  guest" again. Then rename another guest to "Test Guest".
+    - Expected: both are refused. The error stands beside the field, names the team of the guest who has the name, says how to make it different, and keeps what was typed.
+    - Result: PASS / FAIL
+10b. Tap "Add another", type "Test Guest B" in both fields and check in.
+    - Expected: nobody is saved, and the second field says that it repeats name 1. After a change, both are saved.
+    - Result: PASS / FAIL
 11. Look at the check-in page.
     - Expected: there are no score controls on `/checkin`.
     - Result: PASS / FAIL

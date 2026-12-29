@@ -220,7 +220,7 @@ describe('early arrival points for the first member (#249)', () => {
       subscribe: (p, l) => db.subscribe(p, l),
       subscribeConnection: (l) => db.subscribeConnection(l),
       now: () => db.now(),
-      runTransaction: (p, u) => (offline ? Promise.reject(new Error('offline')) : db.runTransaction(p, u)),
+      runTransaction: (p, u) => (offline && p.endsWith('/scoreLog') ? Promise.reject(new Error('offline')) : db.runTransaction(p, u)),
     };
     // The guests are saved although the points could not be.
     const first = await addGuest(flakyDb, 'Offline Guest', t2, EVENT_ID);

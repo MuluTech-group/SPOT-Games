@@ -1,6 +1,6 @@
 import type { Db } from '../../lib/db/types';
 import { eventPath } from '../../lib/db/event';
-import { addGuest, createTeam, setLeader, setPacketNumber } from '../../lib/domain/teams';
+import { addGuests, createTeam, setLeader, setPacketNumber } from '../../lib/domain/teams';
 import { DEFAULT_TEAM_COLORS } from '../../lib/domain/seed';
 import type { Guest, Settings, Team, TeamColor } from '../../lib/domain/types';
 import { isRehearsalAllowed, type RehearsalEnv } from './rehearsalGuard';
@@ -89,7 +89,7 @@ export interface AddPretendTeamsOptions {
 
 /**
  * Adds `count` (1 to 30) pretend teams through the normal domain functions:
- * createTeam, addGuest (about 10 made-up "Test Team ..." members), setLeader and setPacketNumber.
+ * createTeam, addGuests (about 10 made-up "Test Team ..." members), setLeader and setPacketNumber.
  * Refuses to write anything when rehearsal mode is not allowed.
  */
 export async function addPretendTeams(
@@ -114,12 +114,9 @@ export async function addPretendTeams(
     const n = next++;
     const color = colors[i % colors.length];
     const { teamId } = await createTeam(db, color, eventId);
-    const leader = await addGuest(db, pretendLeaderName(n), teamId);
-    // Members are independent writes; add them together to keep it fast.
-    await Promise.all(
-      Array.from({ length: members - 1 }, (_, k) => addGuest(db, pretendMemberName(n, k + 2), teamId)),
-    );
-    await setLeader(db, teamId, leader.guestId);
+    const names = [pretendLeaderName(n), ...Array.from({ length: members - 1 }, (_, k) => pretendMemberName(n, k + 2))];
+    const { guestIds } = await addGuests(db, names, teamId);
+    await setLeader(db, teamId, guestIds[0]);
     await giveFreePacket(db, eventId, teamId);
     teamIds.push(teamId);
     options.onProgress?.(i + 1, total);

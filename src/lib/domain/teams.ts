@@ -2,7 +2,7 @@ import type { Db } from '../db/types';
 import { EVENT_ID } from '../db/event';
 import { earlyArrivalPointsFor, readEarlyArrival } from './bonusPoints';
 import type { LeaderPhone } from './leadership';
-import { effectiveLeaderId } from './leadership';
+import { effectiveLeaderId, leaderNamesMatch, nameKeys } from './leadership';
 import type { Guest, ScoreEntry, Team, TeamColor, TeamLeadership } from './types';
 
 /** A team record together with its id (the key under /events/{eventId}/teams). */
@@ -33,8 +33,6 @@ export interface CreatedTeam {
 /** Result of {@link addGuest}. */
 export interface AddedGuest {
   guestId: string;
-  /** True when another guest with the same full name already exists. */
-  possibleDuplicate: boolean;
   /** Set when adding this guest filled the team and awarded early arrival points. */
   earlyArrival?: EarlyArrivalAward;
 }
@@ -212,8 +210,92 @@ async function readGuests(db: Db, eventId: string): Promise<GuestMap> {
   return (await db.get<GuestMap>(`events/${eventId}/guests`)) ?? {};
 }
 
-function normalizeName(name: string): string {
-  return name.trim().replace(/\s+/g, ' ').toLowerCase();
+/** The guest who already has this full name, by the same rule as the leader name check. */
+export function guestWithName(
+  name: string,
+  guests: Record<string, Guest | null> | null | undefined,
+  exceptGuestId?: string,
+): GuestWithId | null {
+  const found = Object.entries(guests ?? {}).find(
+    ([id, g]) => g != null && id !== exceptGuestId && leaderNamesMatch(name, g.fullName ?? ''),
+  );
+  return found ? { ...(found[1] as Guest), id: found[0] } : null;
+}
+
+/** Groups of guests that share a full name, from before names had to be different. */
+export function guestsSharingAName(guests: readonly GuestWithId[]): GuestWithId[][] {
+  const groups = new Map<string, GuestWithId[]>();
+  for (const guest of guests) {
+    for (const key of nameKeys(guest.fullName ?? '')) groups.set(key, [...(groups.get(key) ?? []), guest]);
+  }
+  const seen = new Set<string>();
+  return [...groups.values()].filter((group) => {
+    const ids = group.map((g) => g.id).join();
+    return group.length > 1 && !seen.has(ids) && seen.add(ids);
+  });
+}
+
+/** What staff read when a name is taken. `teamLabel` is the team of the guest who has it. */
+export function nameTakenMessage(name: string, teamLabel: string | null): string {
+  return differentNameMessage(name, `is already checked in${teamLabel ? ' (' + teamLabel + ')' : ''}`);
+}
+
+/** What staff read when a name of the group is already in name field `place` of the same form. */
+export function nameRepeatedMessage(name: string, place: number): string {
+  return differentNameMessage(name, 'is the same as name ' + place);
+}
+
+function differentNameMessage(name: string, problem: string): string {
+  const words = name.trim().replace(/\s+/g, ' ').split(' ');
+  const example = [words[0], 'A.', ...words.slice(1)].join(' ');
+  return (
+    `"${words.join(' ')}" ${problem}. Make the name different: ` +
+    `add a last name, a middle name, the full name, or an initial, such as "${example}".`
+  );
+}
+
+/** For each name of a group, the place in the list of the earlier name that it repeats, or null. */
+export function repeatedNames(names: readonly string[]): (number | null)[] {
+  return names.map((name, i) => {
+    const first = names.findIndex((other) => leaderNamesMatch(other, name));
+    return first >= 0 && first < i ? first : null;
+  });
+}
+
+/** Thrown when a guest would get the full name of another guest. Nothing was saved. */
+export class NameTakenError extends Error {}
+
+/**
+ * Changes the guests in one transaction, so two devices can never save the same name at the
+ * same moment. `change` returns the new guests, and calls `take` for each name it gives out.
+ */
+async function changeGuests(
+  db: Db,
+  eventId: string,
+  change: (guests: GuestMap, take: (name: string, guestId: string) => void) => GuestMap,
+): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    let taken: { name: string; by: Guest } | null = null;
+    try {
+      await db.runTransaction<GuestMap>(`events/${eventId}/guests`, (current) => {
+        taken = null;
+        const guests = { ...(current ?? {}) };
+        const next = change(guests, (name, guestId) => {
+          const by = guestWithName(name, guests, guestId);
+          if (by) taken ??= { name, by };
+        });
+        return taken ? undefined : next;
+      });
+    } catch (err) {
+      // Firebase cancels a transaction with the error "set" when this device writes to a guest at the same moment.
+      if (attempt < 4 && err instanceof Error && err.message === 'set') continue;
+      throw err;
+    }
+    const problem = taken as { name: string; by: Guest } | null;
+    if (!problem) return;
+    const team = problem.by.teamId ? await db.get<Team>(`events/${eventId}/teams/${problem.by.teamId}`) : null;
+    throw new NameTakenError(nameTakenMessage(problem.name, team ? displayTeamName(team) : null));
+  }
 }
 
 /**
@@ -235,27 +317,45 @@ export function placeGuests(openTeams: readonly OpenTeam[], groupSize: number, t
   return { needsNewTeam: true };
 }
 
-/**
- * Adds a checked-in guest to a team. Duplicate full names are allowed; the
- * result flags `possibleDuplicate` when the same full name already exists.
- */
+/** Adds one checked-in guest to a team. See {@link addGuests}. */
 export async function addGuest(db: Db, fullName: string, teamId: string, eventId: string = EVENT_ID): Promise<AddedGuest> {
-  const name = fullName.trim();
-  const guests = await readGuests(db, eventId);
-  const key = normalizeName(name);
-  const possibleDuplicate = Object.values(guests).some((g) => g != null && normalizeName(g.fullName ?? '') === key);
-  const guest: Guest = { fullName: name, teamId, isLeader: false, checkedInAt: Date.now() };
-  const guestId = newKey('guest-');
+  const { guestIds, earlyArrival } = await addGuests(db, [fullName], teamId, eventId);
+  return earlyArrival ? { guestId: guestIds[0], earlyArrival } : { guestId: guestIds[0] };
+}
+
+/**
+ * Adds a group that arrived together to one team. All of them or nobody: when one full name is
+ * taken, nothing is saved and it throws a {@link NameTakenError}.
+ */
+export async function addGuests(
+  db: Db,
+  fullNames: readonly string[],
+  teamId: string,
+  eventId: string = EVENT_ID,
+): Promise<{ guestIds: string[]; earlyArrival?: EarlyArrivalAward }> {
+  const now = Date.now();
+  const added = fullNames.map((fullName, i) => ({
+    id: newKey('guest-'),
+    // The lists show guests in check-in order.
+    guest: { fullName: fullName.trim().replace(/\s+/g, ' '), teamId, isLeader: false, checkedInAt: now + i } satisfies Guest,
+  }));
+  const guestIds = added.map((a) => a.id);
   // Write first, then check again: if the team is being retired at the same
   // moment, either this check sees the team gone, or the retire's second check
   // sees this guest. At worst both are refused, never a guest on a missing team.
-  await db.set(`events/${eventId}/guests/${guestId}`, guest);
+  await changeGuests(db, eventId, (guests, take) => {
+    for (const { id, guest } of added) {
+      take(guest.fullName, id);
+      guests[id] = guest;
+    }
+    return guests;
+  });
   if ((await db.get<Team>(`events/${eventId}/teams/${teamId}`)) == null) {
-    await db.set(`events/${eventId}/guests/${guestId}`, null);
+    await db.update(eventBase(eventId), Object.fromEntries(guestIds.map((id) => ['guests/' + id, null])));
     throw new Error(TEAM_GONE_MESSAGE);
   }
   const earlyArrival = await tryAwardEarlyArrival(db, teamId, eventId);
-  return earlyArrival ? { guestId, possibleDuplicate, earlyArrival } : { guestId, possibleDuplicate };
+  return earlyArrival ? { guestIds, earlyArrival } : { guestIds };
 }
 
 /** Moves a guest to another team (and clears their leader flag if they led the old team). */
@@ -396,28 +496,17 @@ function eventBase(eventId: string | undefined): string {
   return 'events/' + (eventId ?? EVENT_ID);
 }
 
-/**
- * Renames a guest. Flags possibleDuplicate when another checked-in guest has
- * the same full name (ignoring case and extra spaces), like adding a guest.
- */
-export async function renameGuest(
-  db: Db,
-  guestId: string,
-  fullName: string,
-  eventId: string = EVENT_ID,
-): Promise<{ possibleDuplicate: boolean }> {
-  const base = eventBase(eventId);
+/** Renames a guest. Throws a {@link NameTakenError} when another guest has the name. */
+export async function renameGuest(db: Db, guestId: string, fullName: string, eventId: string = EVENT_ID): Promise<void> {
   const name = fullName.trim().replace(/\s+/g, ' ');
   if (!name) throw new Error('Enter a name.');
-  const guest = await db.get<Guest>(base + '/guests/' + guestId);
-  if (!guest) throw new Error('Guest ' + guestId + ' not found');
-  const guests = (await db.get<Record<string, Guest>>(base + '/guests')) ?? {};
-  const key = normalizeName(name);
-  const possibleDuplicate = Object.entries(guests).some(
-    ([id, g]) => id !== guestId && g != null && normalizeName(g.fullName ?? '') === key,
-  );
-  await db.update(base, { ['guests/' + guestId + '/fullName']: name });
-  return { possibleDuplicate };
+  if (!(await db.get<Guest>(eventBase(eventId) + '/guests/' + guestId))) throw new Error('Guest ' + guestId + ' not found');
+  await changeGuests(db, eventId, (guests, take) => {
+    // Removed on another device in the meantime: do not bring back half a guest.
+    if (!guests[guestId]) return guests;
+    take(name, guestId);
+    return { ...guests, [guestId]: { ...guests[guestId], fullName: name } };
+  });
 }
 
 export interface RemovedGuest extends Guest {
@@ -487,9 +576,15 @@ export interface RestoreGuestResult {
  * and removedGuests/{guestId}: null, and never writes under teams/, so it cannot
  * recreate a retired team. After the write, the team is read again; if it is
  * gone, the guest is kept without a team. Staff can choose the leader again
- * with the leader button on the guest's row.
+ * with the leader button on the guest's row. When another guest got the full name in the
+ * meantime it throws a {@link NameTakenError}; pass `newName` to put the guest back with that one.
  */
-export async function restoreGuest(db: Db, guestId: string, eventId: string = EVENT_ID): Promise<RestoreGuestResult> {
+export async function restoreGuest(
+  db: Db,
+  guestId: string,
+  eventId: string = EVENT_ID,
+  newName?: string,
+): Promise<RestoreGuestResult> {
   const base = eventBase(eventId);
   const removed = await db.get<RemovedGuest>(base + '/removedGuests/' + guestId);
   if (!removed) return { restored: false, wasLeader: false, teamId: '' };
@@ -497,10 +592,12 @@ export async function restoreGuest(db: Db, guestId: string, eventId: string = EV
   void _removedAt;
   const wasLeader = wasLeaderOf != null && wasLeaderOf === removed.teamId;
   const teamId = removed.teamId || '';
-  await db.update(base, {
-    ['guests/' + guestId]: { ...guest, teamId, isLeader: false },
-    ['removedGuests/' + guestId]: null,
+  const fullName = newName?.trim().replace(/\s+/g, ' ') || guest.fullName;
+  await changeGuests(db, eventId, (guests, take) => {
+    take(fullName, guestId);
+    return { ...guests, [guestId]: { ...guest, fullName, teamId, isLeader: false } };
   });
+  await db.set(base + '/removedGuests/' + guestId, null);
   // Write first, then check again (see addGuest): if the team was retired while
   // the guest was being put back, keep the guest without a team.
   if (teamId && (await db.get<Team>(base + '/teams/' + teamId)) == null) {
