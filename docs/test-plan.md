@@ -431,6 +431,9 @@ Use made-up questions, facts and team names only.
 92. During a game, change the question list on `/host/questions` (for example select one more emoji question).
     - Expected: The boxes do not change at once. They follow the new list at the next host step.
     - Result: PASS / FAIL
+92c. On `/host/questions`, Family Feud tab, import a question with a "stat" on some answers (fake, for example `"stat": "1064"`), then play it and reveal one answer at a time.
+    - Expected: the number appears on `/screen` together with its answer, under it, in grey beside the points. An answer without one shows nothing extra. Phones show it in their own rows after all answers are revealed. A stat of 21 characters, or one that is not text, refuses the file and names the question and the answer.
+    - Result: PASS / FAIL
 93. On a team phone, check what the phone can read (for example with `npm run test:rules`).
     - Expected: The phone can read `games/{gameId}/points`, which holds only the two numbers `inGame` and `stillToWin`. It cannot read the questions, and nothing about a coming question (its points, level or number of answers) is stored there. Phones cannot write the points.
     - Result: PASS / FAIL

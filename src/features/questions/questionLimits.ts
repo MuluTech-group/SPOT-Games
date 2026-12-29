@@ -1,6 +1,7 @@
 import { findBook, formatReference, parseReference, referenceExists, type BibleReference } from '../../lib/domain/bible';
 import { EMOJI_LEVELS, CHOICES, toList } from '../emoji-host/emojiData';
 import { BONUS_CHOICES } from '../../lib/domain/bonusRound';
+import { MAX_STAT_LENGTH } from '../family-feud-host/feudData';
 import { verseWords } from '../verse-panel/verseCheck';
 import type { VerseItem } from '../verse-panel/verseData';
 
@@ -42,12 +43,20 @@ export function feudMultiplier(value: unknown): number | null {
   return typeof value === 'number' && FEUD_MULTIPLIERS.includes(value) ? value : null;
 }
 
+/** What is wrong with an answer's "stat" (#261), or null. Text, because the units differ. */
+export function statProblem(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') return '"stat" must be text in quotes, like "38%", got ' + show(value) + '.';
+  const length = value.trim().length;
+  return length > MAX_STAT_LENGTH ? '"stat" can have at most ' + MAX_STAT_LENGTH + ' characters, this one has ' + length + '.' : null;
+}
+
 export interface FeudQuestionCheck {
   /** Id as stored (may be empty when the caller generates one). */
   id: string;
   text: string;
   multiplier: unknown;
-  answers: readonly { text: string; points?: unknown }[];
+  answers: readonly { text: string; points?: unknown; stat?: unknown }[];
 }
 
 /**
@@ -71,6 +80,8 @@ export function checkFeudQuestion(
     errors.push(label + ': "multiplier" must be 1, 2 or 3, got ' + show(q.multiplier) + ' (multiplier).');
   }
   q.answers.forEach((a, i) => {
+    const problem = statProblem(a.stat);
+    if (problem) errors.push(label + ', answer ' + (i + 1) + ' ("' + a.text + '"): ' + problem);
     const p = a.points;
     if (p === undefined || p === null) return;
     if (typeof p !== 'number' || !Number.isFinite(p) || p < 0) {
@@ -98,7 +109,7 @@ export function checkStoredFeud(raw: unknown, where = 'Family Feud'): string[] {
     const answers = toList<unknown>(value.answers)
       .map((a) => (typeof a === 'string' ? { text: a.trim() } : a))
       .filter((a): a is Record<string, unknown> => isObject(a) && typeof a.text === 'string' && a.text.trim() !== '')
-      .map((a) => ({ text: String(a.text), points: a.points }));
+      .map((a) => ({ text: String(a.text), points: a.points, stat: a.stat }));
     errors.push(
       ...checkFeudQuestion(
         { id, text: typeof value.text === 'string' ? value.text.trim() : '', multiplier: value.multiplier, answers },
