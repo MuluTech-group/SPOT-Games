@@ -80,11 +80,18 @@ export function normalizeLeaderName(name: string): string {
  * Ignores case, extra spaces, accents, and punctuation; refuses first-name-only or different names.
  */
 export function leaderNamesMatch(typed: string, expected: string): boolean {
-  const expectedSpaced = normalizeNameWith(expected, ' ');
-  const typedSpaced = normalizeNameWith(typed, ' ');
-  if (!expectedSpaced || !typedSpaced) return false;
-  if (typedSpaced === expectedSpaced) return true;
-  return normalizeNameWith(typed, '') === normalizeNameWith(expected, '');
+  const expectedKeys = nameKeys(expected);
+  return nameKeys(typed).some((key) => expectedKeys.includes(key));
+}
+
+/**
+ * Two full names are the same when they share a key: with punctuation read as a space
+ * ("Anne-Marie" is "Anne Marie"), or left out ("O'Neil" is "ONeil"). Case, accents and extra
+ * spaces never matter. A name without letters or digits has no keys.
+ */
+export function nameKeys(name: string): string[] {
+  const spaced = normalizeLeaderName(name);
+  return spaced ? ['spaced:' + spaced, 'joined:' + normalizeNameWith(name, '')] : [];
 }
 
 export const PASS_LEADERSHIP_LABEL = 'Pass leadership';

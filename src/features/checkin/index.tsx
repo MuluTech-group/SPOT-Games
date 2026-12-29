@@ -7,12 +7,16 @@ import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
 import {
-  addGuest,
+  addGuests,
   awardEarlyArrival,
   createTeam,
   earlyArrivalClosedPath,
   displayTeamName,
   formatEarlyArrivalMessage,
+  guestWithName,
+  guestsSharingAName,
+  nameTakenMessage,
+  NameTakenError,
   teamsWaitingForEarlyArrival,
   moveGuest,
   packetProblem,
@@ -26,7 +30,6 @@ import {
   setLeader,
   setPacketNumber,
   swapLeader,
-  type EarlyArrivalAward,
   type GuestWithId,
   type TeamWithId,
 } from '../../lib/domain/teams';
@@ -36,9 +39,7 @@ import {
   MAX_GROUP_SIZE,
   colorOf,
   guestList,
-  isPossibleDuplicate,
   memberCounts,
-  normalizeName,
   openTeams,
   searchGuests,
   teamLink,
@@ -201,6 +202,15 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
     })();
   }, [online, dataLoaded, closedRes.loaded, closedRes.value, scoreLog, teamsRaw.value, guestsRaw, teamsById, db, eventId, earlySyncTick]);
 
+  /** The error beside a name field, or null when the name is free. */
+  function nameProblem(name: string, exceptGuestId?: string): string | null {
+    const other = guestWithName(name, guestsRaw, exceptGuestId);
+    if (!other) return null;
+    const team = teamsById.get(other.teamId);
+    const label = team ? formatTeamLabel(team, placeNicknames.of(team.id), { on: placeNicknames.on }) : null;
+    return nameTakenMessage(name, label);
+  }
+
   const selectedColor = colors.find((c) => c.id === colorId) ?? colors[0];
 
   const filledNames = names.map((n) => n.trim()).filter((n) => n !== '');
@@ -245,6 +255,12 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
       setError('Enter at least one full name.');
       return;
     }
+    const taken = entries.find((e) => nameProblem(e.name) !== null);
+    if (taken) {
+      // The reason stands beside the field. The button is far below it on a phone.
+      document.getElementById(uid + '-name-' + taken.index)?.focus();
+      return;
+    }
     const packet = askPacket && packetDraft.trim() !== '' ? Number(packetDraft) : null;
     if (packet !== null) {
       const problem = packetProblem(packet, teamId, teamsRaw.value, readPacketCount(settings?.packetCount));
@@ -272,17 +288,14 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         targetId = created.teamId;
         targetName = displayTeamName(created.team);
       }
-      const dups: string[] = [];
-      let leaderGuest: string | null = null;
-      let award: EarlyArrivalAward | null = null;
-      for (const e of entries) {
-        const res = await addGuest(db, e.name, targetId, eventId);
-        if (res.possibleDuplicate) dups.push(e.name);
-        if (leaderIndex === e.index) leaderGuest = res.guestId;
-        if (res.earlyArrival) award = res.earlyArrival;
-      }
+      const { guestIds, earlyArrival: award } = await addGuests(db, entries.map((e) => e.name), targetId, eventId).catch((err) => {
+        // Another device was faster with the name. A team made for this group waits for it.
+        if (err instanceof NameTakenError && teamId === null) setChoice(targetId);
+        throw err;
+      });
+      const leaderGuest = guestIds[entries.findIndex((e) => e.index === leaderIndex)] ?? null;
       if (leaderGuest) await makeLeader(targetId, leaderGuest);
-      const newWarnings = dups.map((n) => 'Possible duplicate: "' + n + '" is already checked in.');
+      const newWarnings: string[] = [];
       if (leaderGuest && packet !== null) {
         try {
           await setPacketNumber(db, targetId, packet, eventId);
@@ -376,7 +389,9 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
       <form className="checkin-card" onSubmit={onSubmit} aria-labelledby={uid + '-add'}>
         <h2 id={uid + '-add'}><Icon name="check-in" size={20} /> Add guests</h2>
         <ol className="checkin-names">
-          {names.map((name, i) => (
+          {names.map((name, i) => {
+            const problem = nameProblem(name);
+            return (
             <li key={i}>
               <label htmlFor={uid + '-name-' + i}>{i === 0 ? 'Full name' : 'Full name ' + (i + 1)}</label>
               <div className="checkin-name-row">
@@ -386,6 +401,8 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
                   autoComplete="off"
                   value={name}
                   onChange={(e) => updateName(i, e.target.value)}
+                  aria-invalid={problem !== null}
+                  aria-describedby={problem ? uid + '-name-error-' + i : undefined}
                 />
                 {names.length > 1 ? (
                   <button type="button" className="btn-small" onClick={() => removeNameField(i)} aria-label={'Remove name ' + (i + 1)}>
@@ -401,13 +418,14 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
                 />{' '}
                 Team leader
               </label>
-              {name.trim() && isPossibleDuplicate(name, guestsRaw) ? (
-                <p className="checkin-warning" role="alert">
-                  Possible duplicate: "{name.trim()}" is already checked in.
+              {problem ? (
+                <p className="checkin-error" role="alert" id={uid + '-name-error-' + i}>
+                  {problem}
                 </p>
               ) : null}
             </li>
-          ))}
+            );
+          })}
         </ol>
         {askPacket ? (
           <div className="checkin-packet-new">
@@ -556,6 +574,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         onLeader={makeLeader}
         onError={setError}
         runMutation={runMutation}
+        nameProblem={nameProblem}
       />
     </section>
   );
@@ -785,6 +804,7 @@ function GuestList({
   onLeader,
   onError,
   runMutation,
+  nameProblem,
 }: {
   db: Db;
   eventId: string;
@@ -799,6 +819,8 @@ function GuestList({
   onLeader: (teamId: string, guestId: string) => Promise<void>;
   onError: (msg: string | null) => void;
   runMutation: <T>(fn: () => Promise<T>) => Promise<T>;
+  /** Why a guest can't have this name, or null when the name is free. */
+  nameProblem: (name: string, exceptGuestId?: string) => string | null;
 }) {
   const uid = useId();
   const [query, setQuery] = useState('');
@@ -823,6 +845,11 @@ function GuestList({
     lastRemoved && removedGuests.loaded && removedGuests.value != null && lastRemoved.id in removedGuests.value
       ? lastRemoved
       : null;
+  /** A new name for the removed guest, asked for when someone else got the old one. */
+  const [undoName, setUndoName] = useState<string | null>(null);
+  const undoProblem = undoTarget ? nameProblem(undoName ?? undoTarget.name, undoTarget.id) : null;
+  const sameName = useMemo(() => guestsSharingAName(guests), [guests]);
+  const sameNameIds = new Set(sameName.flat().map((g) => g.id));
   const [message, setMessage] = useState<string | null>(null);
   const guestNicknames = useNicknames(db, eventId);
   const matches = searchGuests(
@@ -838,10 +865,8 @@ function GuestList({
     if (!editing) return;
     try {
       onError(null);
-      const r = await renameGuest(db, g.id, editing.name, eventId);
-      setMessage(
-        'Renamed to ' + editing.name.trim() + '.' + (r.possibleDuplicate ? ' Warning: another guest has the same name.' : ''),
-      );
+      await renameGuest(db, g.id, editing.name, eventId);
+      setMessage('Renamed to ' + editing.name.trim() + '.');
       setEditing(null);
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err));
@@ -853,6 +878,7 @@ function GuestList({
       onError(null);
       const r = await removeGuest(db, g.id, eventId);
       setLastRemoved({ id: g.id, name: g.fullName });
+      setUndoName(null);
       const team = teamsById.get(r.teamId);
       setMessage(
         g.fullName + ' was removed.' + (r.wasLeader ? ' They were the leader of ' + (team ? formatTeamLabel(team, guestNicknames.of(team.id), { on: guestNicknames.on }) : 'their team') + ': a new leader is needed.' : ''),
@@ -866,10 +892,10 @@ function GuestList({
 
   async function undoRemove() {
     if (!undoTarget) return;
-    const lastRemoved = undoTarget;
+    const lastRemoved = { ...undoTarget, name: undoName?.trim() || undoTarget.name };
     try {
       onError(null);
-      const r = await runMutation(() => restoreGuest(db, lastRemoved.id, eventId));
+      const r = await runMutation(() => restoreGuest(db, lastRemoved.id, eventId, lastRemoved.name));
       // A former leader comes back as a normal member; when they are back on
       // their team, staff are reminded they can choose the leader again.
       const baseMsg =
@@ -884,6 +910,7 @@ function GuestList({
         r.earlyArrival && restoredTeam ? baseMsg + ' ' + formatEarlyArrivalMessage(restoredTeam, r.earlyArrival) + '.' : baseMsg,
       );
       setLastRemoved(null);
+      setUndoName(null);
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err));
     }
@@ -923,11 +950,43 @@ function GuestList({
       <label htmlFor={uid + '-search'}>Search guests</label>
       <input id={uid + '-search'} type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
       {message ? <p role="status">{message}</p> : null}
-      {undoTarget ? (
+      {undoTarget && undoProblem === null && undoName === null ? (
         <p>
           <button type="button" className="btn-small" onClick={undoRemove}>
             Undo removal of {undoTarget.name}
           </button>
+        </p>
+      ) : null}
+      {undoTarget && (undoProblem !== null || undoName !== null) ? (
+        <form
+          className="checkin-rename"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (undoProblem === null) void undoRemove();
+          }}
+        >
+          <label htmlFor={uid + '-undo-name'}>To undo the removal of {undoTarget.name}, enter a different name</label>
+          <input
+            id={uid + '-undo-name'}
+            autoComplete="off"
+            value={undoName ?? undoTarget.name}
+            onChange={(e) => setUndoName(e.target.value)}
+            aria-invalid={undoProblem !== null}
+            aria-describedby={undoProblem ? uid + '-undo-error' : undefined}
+          />
+          <button type="submit" className="btn-small" disabled={undoProblem !== null || undoName?.trim() === ''}>
+            Put back
+          </button>
+          {undoProblem ? (
+            <p className="checkin-error" role="alert" id={uid + '-undo-error'}>
+              {undoProblem}
+            </p>
+          ) : null}
+        </form>
+      ) : null}
+      {sameName.length > 0 ? (
+        <p className="checkin-warning" data-testid="same-names">
+          <strong>Same name, please edit:</strong> {sameName.map((group) => group[0].fullName + ' (' + group.length + ' guests)').join(', ')}
         </p>
       ) : null}
       {limited ? (
@@ -945,6 +1004,7 @@ function GuestList({
           {shown.map((g) => {
             const team = teamsById.get(g.teamId);
             const isLeader = team ? effectiveLeaderId(team, leadership?.[team.id], guestsRaw) === g.id : false;
+            const editProblem = editing?.id === g.id ? nameProblem(editing.name, g.id) : null;
             return (
               <li key={g.id} data-testid={'guest-' + g.id}>
                 <div className="checkin-guest-name">
@@ -962,20 +1022,19 @@ function GuestList({
                       <input
                         id={uid + '-rename-' + g.id}
                         value={editing.name}
+                        aria-invalid={editProblem !== null}
+                        aria-describedby={editProblem ? uid + '-rename-error' : undefined}
                         onChange={(e) => setEditing({ id: g.id, name: e.target.value })}
                       />
-                      <button type="submit" className="btn-small" disabled={!editing.name.trim()}>
+                      <button type="submit" className="btn-small" disabled={!editing.name.trim() || editProblem !== null}>
                         Save name
                       </button>
                       <button type="button" className="btn-small" onClick={() => setEditing(null)}>
                         Cancel
                       </button>
-                      {editing.name.trim() &&
-                      guests.some(
-                        (o) => o.id !== g.id && normalizeName(o.fullName ?? '') === normalizeName(editing.name),
-                      ) ? (
-                        <p className="checkin-warning" role="alert">
-                          Possible duplicate: "{editing.name.trim()}" is already checked in.
+                      {editProblem ? (
+                        <p className="checkin-error" role="alert" id={uid + '-rename-error'}>
+                          {editProblem}
                         </p>
                       ) : null}
                     </form>
@@ -983,6 +1042,7 @@ function GuestList({
                     <>
                       <strong>{g.fullName}</strong> <span className="muted">{team ? <TeamLabel team={team} nickname={guestNicknames.of(team.id)} on={guestNicknames.on} /> : 'no team'}</span>
                       {isLeader ? <span className="checkin-leader-tag">Leader</span> : null}
+                      {sameNameIds.has(g.id) ? <span className="checkin-same-name">Same name, please edit</span> : null}
                     </>
                   )}
                 </div>
