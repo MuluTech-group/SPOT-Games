@@ -2,6 +2,8 @@ import { GamePointsBoxes } from '../../components/GamePointsBoxes';
 import { useEffect, useRef, useState } from 'react';
 import { SuggestInput } from '../../components/SuggestInput';
 import type { GamePanelProps } from '../team-page/GameArea';
+import GameWaiting from '../team-page/GameWaiting';
+import { Icon } from '../../components/Icon';
 import type { Db } from '../../lib/db/types';
 import { db as appDb } from '../../lib/db';
 import { getPhoneSession, phoneTag } from '../../lib/domain/leaderPhone';
@@ -392,14 +394,14 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
   return (
     <div className="game-panel feud-panel" data-testid="feud-panel" data-phase={phase}>
       <GamePointsBoxes db={db} eventId={eventId} gameId="family-feud" place="phone" />
-      <h3>Family Feud</h3>
+      <h3 className="game-play-title">Family Feud</h3>
       {!practice && questionId && (phase === 'open' || phase === 'locked' || phase === 'revealed') ? (
         <PhoneComebackNotice db={db} eventId={eventId} questionId={questionId} teamId={team.id} />
       ) : null}
       {practice && questionId && phase !== 'closed' ? (
         <p className="feud-practice-label" data-testid="feud-panel-practice"><strong>{PRACTICE_LABEL}</strong></p>
       ) : null}
-      {phase === 'closed' || !questionId ? <p>Waiting for the next question…</p> : null}
+      {phase === 'closed' || !questionId ? <GameWaiting kind="clock">Waiting for the next question…</GameWaiting> : null}
       {phase === 'countdown' ? (
         <div className="feud-panel-countdown" data-testid="feud-panel-countdown">
           <p>Family Feud is starting. Get ready!</p>
@@ -409,11 +411,14 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
         </div>
       ) : null}
       {phase === 'shown' ? (
-        <p className="feud-panel-look" data-testid="feud-panel-look">Look at the big screen</p>
+        <GameWaiting className="feud-panel-look" testId="feud-panel-look">Look at the big screen</GameWaiting>
       ) : null}
       {phase === 'locked' ? (
         <div data-testid="feud-panel-locked">
-          <p role="status">Answers locked. Watch the big screen.</p>
+          <p className="game-waiting" role="status">
+            <Icon name="screen" size={28} />
+            <span>Answers locked. Watch the big screen.</span>
+          </p>
           {submitUnsent ? <p role="alert">{SUBMIT_NOT_SENT}</p> : null}
         </div>
       ) : null}

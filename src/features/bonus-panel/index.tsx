@@ -16,6 +16,7 @@ import {
 import { sendBonusReady } from '../bonus-host/bonusGame';
 import type { GamePanelProps } from '../team-page/GameArea';
 import { useDbValue } from '../team-page/useDbValue';
+import GameWaiting from '../team-page/GameWaiting';
 import { useBonusAnswers } from './useBonusAnswers';
 import './bonus-panel.css';
 
@@ -42,9 +43,9 @@ export default function BonusPanel({ team, eventId, db = appDb }: Props) {
       {state.teamIds.includes(team.id) && state.roundId ? (
         <InRound key={state.roundId} db={db} eventId={eventId} teamId={team.id} state={state} roundId={state.roundId} />
       ) : state.status === 'done' ? (
-        <p className="bonus-panel-text">The bonus round is over. Watch the big screen for the winners.</p>
+        <GameWaiting className="bonus-panel-text">The bonus round is over. Watch the big screen for the winners.</GameWaiting>
       ) : (
-        <p className="bonus-panel-text">Bonus round: watch the big screen!</p>
+        <GameWaiting className="bonus-panel-text">Bonus round: watch the big screen!</GameWaiting>
       )}
     </div>
   );
