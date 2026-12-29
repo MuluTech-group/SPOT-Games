@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { LEADERBOARD_MS, LEADERBOARD_QR_MS } from './screenData';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -256,7 +257,7 @@ describe('SideLeaderboard on /screen (T49)', () => {
     expect(screen.queryByTestId('side-board-delta')).toBeNull();
   });
 
-  it('has the QR code for lost pages as the last page between questions and with the verse, not in a question (#264)', async () => {
+  it('has the QR code for lost pages as the second page between questions and with the verse, not in a question (#264)', async () => {
     vi.useFakeTimers();
     const db = createMemoryDb();
     await seedTeams(db, 16);
@@ -273,13 +274,33 @@ describe('SideLeaderboard on /screen (T49)', () => {
       return pages;
     };
     await act(async () => {});
-    expect(await seen()).toEqual(['1 of 3', '2 of 3', '3 of 3 QR']);
+    expect(await seen()).toEqual(['1 of 3', '2 of 3 QR', '3 of 3']);
     await act(() => openEmoji(db));
     expect(await seen()).toEqual(['1 of 2', '2 of 2', '1 of 2']);
     await next(); // Page 1 again.
     await act(() => db.set('events/' + EVENT_ID + '/games/emoji/status', { status: 'revealed', state: 'open' }));
     const revealed = await seen();
-    expect(revealed.filter((p) => p.endsWith('QR'))).toEqual(['3 of 3 QR']);
+    expect(revealed.filter((p) => p.endsWith('QR'))).toEqual(['2 of 3 QR']);
+  });
+
+  it('the leaderboard view takes turns with the QR code for lost pages, and keeps the table (#264)', async () => {
+    vi.useFakeTimers();
+    const db = createMemoryDb();
+    await seedTeams(db, 16);
+    await db.set('events/' + EVENT_ID + '/display/screen', 'leaderboard');
+    renderScreen(db);
+    const pass = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
+    const qr = () => screen.queryByTestId('screen-join-qr');
+    await act(async () => {});
+    const table = screen.getByTestId('board-page');
+    expect(qr()).toBeNull();
+    await pass(LEADERBOARD_MS);
+    expect(qr()).toHaveTextContent('Team leaders: lost your page? Scan here');
+    expect(screen.getByTestId('board-page')).toBe(table);
+    await pass(LEADERBOARD_QR_MS);
+    expect(qr()).toBeNull();
+    await pass(LEADERBOARD_MS);
+    expect(qr()).not.toBeNull();
   });
 
   it('does not change page during the last 10 seconds of a game timer', async () => {

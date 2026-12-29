@@ -1,5 +1,4 @@
 import { GamePointsBoxes } from '../../components/GamePointsBoxes';
-import { NextGameLine } from './NextGameLine';
 import { useState } from 'react';
 import { useBigScreenTheme, useThemeManagedByApp } from '../../lib/theme';
 import { PinGate } from '../auth/PinGate';
@@ -8,7 +7,6 @@ import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
 import { useDbValue, useOnline } from '../board/useBoard';
 import { VERSE_GAME_NAME, readSubmissions, verseSubmissionsPath } from '../verse-panel/verseData';
-import { BoardView } from '../board';
 import { EmojiProjectorView } from '../emoji-host';
 import { FeudProjectorView } from '../family-feud-host';
 import { phaseOf as emojiPhaseOf } from '../emoji-host/emojiData';
@@ -23,6 +21,7 @@ import {
   resolveScreenView,
   type ScreenView,
 } from './screenData';
+import { LeaderboardScreen } from './LeaderboardScreen';
 import { SideLeaderboard } from './SideLeaderboard';
 import { shouldShowSideBoard } from './sideBoardData';
 import { useBigScreenSound } from './useBigScreenSound';
@@ -122,15 +121,7 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
       </TimerSoundContext>
       {view === 'verse' ? <VerseScreen db={db} eventId={eventId} /> : null}
       {view === 'winners' ? <WinnersScreen db={db} eventId={eventId} /> : null}
-      {view === 'leaderboard' ? (
-        <div className="screen-leaderboard-wrap" data-testid="screen-leaderboard-wrap">
-          <div className="screen-leaderboard-main">
-            <NextGameLine db={db} eventId={eventId} />
-            <BoardView db={db} eventId={eventId} />
-          </div>
-          <JoinQr testId="screen-join-qr" />
-        </div>
-      ) : null}
+      {view === 'leaderboard' ? <LeaderboardScreen db={db} eventId={eventId} /> : null}
       {view === 'welcome' ? <WelcomeScreen db={db} eventId={eventId} /> : null}
       {view === 'blank' ? <div className="screen-blank" data-testid="screen-blank" aria-hidden="true" /> : null}
     </>

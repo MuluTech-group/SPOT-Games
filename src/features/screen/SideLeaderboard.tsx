@@ -154,12 +154,13 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
 
   const allRows = hidden ? hiddenRows : rankedRows;
   const teamPages = pageCount(allRows.length, SIDE_BOARD_PAGE_SIZE);
-  // Between questions, and while teams work on the verse, the last page is the QR code for lost
+  // Between questions, and while teams work on the verse, the second page is the QR code for lost
   // pages (#264). So nothing on the screen gets smaller for it.
-  const totalPages = teamPages + (loaded && (game === 'verse' || timerStatus === 'revealed') ? 1 : 0);
+  const withQr = loaded && (game === 'verse' || timerStatus === 'revealed');
+  const totalPages = teamPages + (withQr ? 1 : 0);
   const safePage = clampPageIndex(page, totalPages);
-  const onQrPage = safePage >= teamPages;
-  const visibleRows = pageSlice(allRows, safePage, SIDE_BOARD_PAGE_SIZE);
+  const onQrPage = withQr && safePage === 1;
+  const visibleRows = pageSlice(allRows, withQr && safePage > 1 ? safePage - 1 : safePage, SIDE_BOARD_PAGE_SIZE);
 
   const timerRef = useRef({ status: timerStatus, endsAt: timerEndsAt });
   useEffect(() => {
