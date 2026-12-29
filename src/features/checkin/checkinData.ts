@@ -41,15 +41,8 @@ export function openTeams(teams: readonly TeamWithId[], counts: Record<string, n
     .map((t) => ({ teamId: t.id, memberCount: counts[t.id] ?? 0 }));
 }
 
-export function normalizeName(name: string): string {
+function normalizeName(name: string): string {
   return name.trim().replace(/\s+/g, ' ').toLowerCase();
-}
-
-/** True when a guest with the same full name (ignoring case and extra spaces) is already checked in. */
-export function isPossibleDuplicate(name: string, guests: GuestMap): boolean {
-  const key = normalizeName(name);
-  if (!key) return false;
-  return Object.values(guests ?? {}).some((g) => g != null && normalizeName(g.fullName ?? '') === key);
 }
 
 /** Color record for a stored team color id (or name). */
