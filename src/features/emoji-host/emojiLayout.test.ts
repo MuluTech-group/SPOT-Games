@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emojiCount, emojiWeight, layoutEmojis } from './emojiLayout';
+import { emojiLine, emojiWeight } from './emojiLayout';
 
 // Made-up emoji rows only.
 const E = ['🍎', '🍌', '🍇', '🍓', '🍍', '🍉', '🥝', '🍒', '🍋', '🍊', '🍑', '🥥'];
@@ -13,38 +13,25 @@ const grouped = (n: number) => {
 
 describe('emoji projector layout (T43)', () => {
   it('counts graphemes, not code units, and counts a space as about a quarter', () => {
-    expect(emojiCount('👨‍👩‍👧🍎')).toBe(2);
-    expect(emojiCount('👍🏽👍🏽')).toBe(2);
+    expect(emojiWeight('👨‍👩‍👧🍎')).toBe(2);
+    expect(emojiWeight('👍🏽👍🏽')).toBe(2);
     expect(emojiWeight(plain(3))).toBe(3);
     expect(emojiWeight(spaced(3))).toBe(3.5);
   });
 
-  it('keeps rows of up to 8 emojis on one line', () => {
+  it('gives one line in the order it was typed, with the spaces kept, for 1 to 12 emojis', () => {
     for (const make of [plain, spaced, grouped]) {
-      for (const n of [3, 6, 8]) {
-        const l = layoutEmojis(make(n));
-        expect(l.rows).toEqual([make(n)]);
-      }
+      for (let n = 1; n <= 12; n++) expect(emojiLine(make(n)).line).toBe(make(n));
     }
-    expect(layoutEmojis(spaced(6)).count).toBe(7.25);
-    expect(layoutEmojis(grouped(6)).count).toBe(6.25);
-  });
-
-  it('splits rows of more than 8 emojis into two balanced lines', () => {
-    for (const make of [plain, spaced, grouped]) {
-      const l = layoutEmojis(make(12));
-      expect(l.rows).toHaveLength(2);
-      expect(l.rows.map(emojiCount).reduce((a, b) => a + b, 0)).toBe(12);
-      expect(l.count).toBeLessThanOrEqual(7.25);
-      expect(l.rows.join('').replace(/\s/g, '')).toBe(plain(12));
-    }
-    // Groups stay together when the row has spaces.
-    expect(layoutEmojis(grouped(12)).rows).toEqual([grouped(12).split(' ').slice(0, 2).join(' '), grouped(12).split(' ').slice(2).join(' ')]);
-    expect(layoutEmojis(plain(9)).rows).toHaveLength(2);
+    expect(emojiLine('🍎 ➕ 🍌  ➡️  🍇 ➕ 🥝').line).toBe('🍎 ➕ 🍌  ➡️  🍇 ➕ 🥝');
+    expect(emojiLine(' 🍎\n🍌 ').line).toBe('🍎 🍌');
+    expect(emojiLine(spaced(6)).count).toBe(7.25);
+    expect(emojiLine(grouped(6)).count).toBe(6.25);
+    expect(emojiLine(plain(11)).count).toBe(11);
   });
 
   it('never returns a count below 1', () => {
-    expect(layoutEmojis('').count).toBe(1);
-    expect(layoutEmojis('   ').count).toBe(1);
+    expect(emojiLine('').count).toBe(1);
+    expect(emojiLine('   ').count).toBe(1);
   });
 });
