@@ -71,7 +71,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 10e. Create a team, then scroll down in the team list and create a team on a second device.
     - Expected: the newest team is on top, and the list scrolls inside its own section, so the form stays in reach. A team made on this device scrolls into view. A team made on the other device does not move what you are looking at.
     - Result: PASS / FAIL
-10f. Look at "Packets" on `/checkin`, tap a taken packet, then tap "Add packet" for a team and tap a free number.
+10f. Look at "Packets" on `/checkin`, tap a taken packet, then tap "Add packet" for a team and tap a free number. On a laptop "Teams" is on the right of "Add guests", also with a team QR code open, and "Packets" is beside "Check-in Detail". On a phone "Packets" starts closed.
     - Expected: taken packets are crossed out, and a tap shows the team. The line above says how many are taken and free. The free number is filled in, and a taken one can't be chosen. A second check-in device shows the change by itself.
     - Result: PASS / FAIL
 11. Look at the check-in page.
@@ -157,6 +157,9 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Result: PASS / FAIL
 30. Pick an answer on two leader phones (one right, one wrong), then lock the question and reveal it.
     - Expected: Only the right team gets the points for the question's level (easy, medium, hard, extreme, riddle or orthodox, from `/score/settings`). The wrong team gets none. Revealing twice does not give the points twice.
+    - Result: PASS / FAIL
+30b. On both phones scroll to "Score history" and open every game. Look again after a Family Feud question, and after the host undoes points.
+    - Expected: every played question has a row, also with 0 ("Wrong answer" or "No answer"). The points show how they were made, for example "Correct +2, speed bonus +3" or "20 + 14 + 6". Undone points are crossed out. "Total" is the same number as at the top of the page. The bonus round is apart and not in the total.
     - Result: PASS / FAIL
 31. Press Undo on the emoji entries in the score log, then reveal again.
     - Expected: The points go away and are not given again.

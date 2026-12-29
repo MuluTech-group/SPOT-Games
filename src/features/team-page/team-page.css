@@ -181,9 +181,9 @@
 }
 
 .team-history li {
-  display: grid;
-  grid-template-columns: 3rem minmax(0, 1fr) auto;
-  gap: 0.5rem;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
   align-items: baseline;
   padding: 0.4rem 0;
   border-bottom: 1px solid var(--line);
@@ -193,7 +193,18 @@
   border-bottom: 0;
 }
 
+.team-history-activity {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.team-history-activity small {
+  display: block;
+  color: var(--text-muted);
+}
+
 .team-history-points {
+  flex: none;
   font-weight: 700;
   color: var(--green-fg);
   font-variant-numeric: tabular-nums;
@@ -203,15 +214,69 @@
   color: var(--red-fg);
 }
 
-.team-history li.is-undone .team-history-activity {
-  text-decoration: line-through;
+.team-history-points.is-zero {
   color: var(--text-muted);
 }
 
-.team-history-time {
-  font-size: 0.8125rem;
+.team-history li.is-undone {
   color: var(--text-muted);
-  white-space: nowrap;
+}
+
+.team-history li.is-undone .team-history-points {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.team-history-group {
+  border-bottom: 1px solid var(--line);
+}
+
+.team-history-group > summary,
+.team-history-bonus > h3,
+.team-history-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 44px;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.team-history-group > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.team-history-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.team-history-group > summary > span:first-child::before {
+  content: '▸';
+  display: inline-block;
+  width: 1.2rem;
+}
+
+.team-history-group[open] > summary > span:first-child::before {
+  content: '▾';
+}
+
+.team-history-group > .team-history,
+.team-history-bonus > .team-history {
+  padding: 0 0 0.5rem 1.2rem;
+}
+
+.team-history-total {
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.team-history-bonus {
+  margin-top: 0.75rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
 }
 
 .game-slot {

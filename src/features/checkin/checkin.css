@@ -1,4 +1,6 @@
 .checkin {
+  /* A very long name without spaces goes on the next line, also in messages (#309). */
+  overflow-wrap: break-word;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
@@ -107,6 +109,16 @@
   font-size: 0.92rem;
 }
 
+/* The numbers and the packets, side by side from 720px on. */
+.checkin-top,
+.checkin-side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  min-width: 0;
+  align-content: start;
+}
+
 .checkin-counters {
   display: flex;
   flex-wrap: wrap;
@@ -114,17 +126,14 @@
   margin: 0;
 }
 
-/* Each counter is at least as wide as its label, so on a narrow phone (360px)
-   the "Open teams" counter wraps to its own line instead of being cut off (#125). */
+/* Each counter is at least as wide as its longest word, so a narrow tile wraps
+   a counter to its own line instead of cutting it off (#125). */
 .checkin-counters > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
   flex: 1 1 0;
   min-width: min-content;
-  box-sizing: border-box;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
-  padding: 0.75rem 0.65rem;
   text-align: center;
 }
 
@@ -266,20 +275,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* One member per chip: two columns, one on a phone. */
+/* One member per chip: two columns, or one where a name beside the "Leader" badge has no room (#303). */
 .checkin-members {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr));
   gap: 0.3rem;
-}
-
-@media (max-width: 599px) {
-  .checkin-members {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .checkin .checkin-members button {
@@ -351,10 +354,13 @@
 
 /* Inside a form there is less room than in the section of its own. */
 @media (hover: hover) and (pointer: fine) {
+  .checkin-packets .packet-grid ul,
   .checkin form .packet-grid ul {
     grid-template-columns: repeat(auto-fill, minmax(1.75rem, 1fr));
     gap: 0.25rem;
   }
+  .checkin-packets .packet-grid li > span,
+  .checkin .checkin-packets .packet-grid button,
   .checkin form .packet-grid li > span,
   .checkin form .packet-grid button {
     min-height: 2rem;
@@ -368,6 +374,11 @@
   color: var(--text-muted);
   text-decoration: line-through;
   text-decoration-thickness: 2px;
+}
+
+/* The summary is a 44px button, so this puts its text level with the title beside it. */
+.checkin-packets {
+  padding-block: 0.5rem;
 }
 
 .checkin-packets > summary {
@@ -389,7 +400,8 @@
 }
 
 /* Its own scrolling section, so the form stays in reach. At the ends the page scrolls on. */
-.checkin-teams-scroll {
+.checkin-teams-scroll,
+.checkin-guests-scroll {
   position: relative;
   max-height: min(70vh, 48rem);
   overflow-y: auto;
@@ -626,13 +638,46 @@
     grid-template-columns: 1fr 1fr;
   }
 
+  .checkin-top {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+
+  .checkin-top > .checkin-card {
+    align-self: stretch;
+  }
+
   .checkin h1,
-  .checkin-counters,
-  .checkin-packets,
+  .checkin-top,
+  .checkin-guest-section,
   .checkin-notice,
   .checkin-error,
   .checkin-warning {
     grid-column: 1 / -1;
+  }
+}
+
+/* One row per guest: the name on the left, the buttons on the right. */
+@media (min-width: 960px) {
+  .checkin-guests > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding-block: 0.45rem;
+  }
+
+  .checkin-guests .checkin-guest-actions {
+    max-width: 43rem;
+    justify-self: end;
+    justify-content: flex-end;
+    margin-top: 0;
+  }
+
+  .checkin-guests .checkin-guest-actions select {
+    flex: 0 1 10rem;
+  }
+
+  /* A form for the name or the packet needs the whole row. */
+  .checkin-guests > li:has(form) {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

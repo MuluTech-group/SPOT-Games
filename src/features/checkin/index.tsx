@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { PinGate } from '../auth/PinGate';
 import { toArray } from '../auth/settingsStore';
 import { Icon } from '../../components/Icon';
@@ -71,7 +71,7 @@ export interface CheckinPageProps {
 /** Check-in page (/checkin), behind the staff PIN. Contains no score controls. */
 export default function Page({ db = appDb, eventId = EVENT_ID }: CheckinPageProps) {
   return (
-    <PinGate title="Check-in" db={db} eventId={eventId}>
+    <PinGate title="Check-in" actions={<JoinQrButton />} db={db} eventId={eventId}>
       <CheckinContent db={db} eventId={eventId} />
     </PinGate>
   );
@@ -132,6 +132,8 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   const [qr, setQr] = useState<QrTarget | null>(null);
   /** The member whose pop-up is open. */
   const [createdTeam, setCreatedTeam] = useState<string | null>(null);
+  // On a phone the grid would push the form far down, so it starts closed there.
+  const [packetsOpen, setPacketsOpen] = useState(() => window.matchMedia?.('(max-width: 719px)').matches !== true);
   const [memberId, setMemberId] = useState<string | null>(null);
   /** The team without a leader whose pop-up is open. */
   const [leaderFor, setLeaderFor] = useState<string | null>(null);
@@ -392,23 +394,31 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
     <PacketsContext value={packets}>
     <section className="page checkin">
       <h1>Check-in</h1>
-      <JoinQrButton />
       {!dataLoaded ? <p className="muted">Loading…</p> : null}
 
-      <dl className="checkin-counters" aria-label="Check-in counters">
-        <div>
-          <dt>Guests checked in</dt>
-          <dd data-testid="count-guests">{guests.length}</dd>
-        </div>
-        <div>
-          <dt>Teams</dt>
-          <dd data-testid="count-teams">{teams.length}</dd>
-        </div>
-        <div>
-          <dt>Open teams</dt>
-          <dd data-testid="count-open">{openCount}</dd>
-        </div>
-      </dl>
+      <div className="checkin-top">
+        <section className="checkin-card checkin-detail" aria-labelledby={uid + '-detail'}>
+          <h2 id={uid + '-detail'}>Check-in Detail</h2>
+          <dl className="checkin-counters" aria-label="Check-in counters">
+            <div>
+              <dt>Guests checked in</dt>
+              <dd data-testid="count-guests">{guests.length}</dd>
+            </div>
+            <div>
+              <dt>Teams</dt>
+              <dd data-testid="count-teams">{teams.length}</dd>
+            </div>
+            <div>
+              <dt>Open teams</dt>
+              <dd data-testid="count-open">{openCount}</dd>
+            </div>
+          </dl>
+        </section>
+        <details className="checkin-card checkin-packets" open={packetsOpen} onToggle={(e) => setPacketsOpen(e.currentTarget.open)}>
+          <summary>Packets</summary>
+          <PacketGrid />
+        </details>
+      </div>
 
       {notice ? (
         <p role="status" className="checkin-notice">
@@ -577,43 +587,40 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         </button>
       </form>
 
-      {qrTeam ? (
-        <TeamQrPanel
+      <div className="checkin-side">
+        {qrTeam ? (
+          <TeamQrPanel
+            db={db}
+            eventId={eventId}
+            target={qr}
+            team={qrTeam}
+            leadership={leadershipRaw?.[qrTeam.id] ?? null}
+            guestsRaw={guestsRaw}
+            colors={colors}
+            count={counts[qrTeam.id] ?? 0}
+            teamSize={teamSize}
+            onPrint={printCard}
+            onClose={() => setQr(null)}
+          />
+        ) : null}
+
+        <TeamsOverview
           db={db}
           eventId={eventId}
-          target={qr}
-          team={qrTeam}
-          leadership={leadershipRaw?.[qrTeam.id] ?? null}
+          teams={teams}
+          guests={guests}
           guestsRaw={guestsRaw}
-          colors={colors}
-          count={counts[qrTeam.id] ?? 0}
+          leadership={leadershipRaw}
+          counts={counts}
           teamSize={teamSize}
-          onPrint={printCard}
-          onClose={() => setQr(null)}
+          colors={colors}
+          scoreLog={scoreLog}
+          onShowQr={(teamId) => setQr({ teamId })}
+          onMember={setMemberId}
+          onChooseLeader={setLeaderFor}
+          createdTeam={createdTeam}
         />
-      ) : null}
-
-      <details className="checkin-card checkin-packets" open>
-        <summary>Packets</summary>
-        <PacketGrid />
-      </details>
-
-      <TeamsOverview
-        db={db}
-        eventId={eventId}
-        teams={teams}
-        guests={guests}
-        guestsRaw={guestsRaw}
-        leadership={leadershipRaw}
-        counts={counts}
-        teamSize={teamSize}
-        colors={colors}
-        scoreLog={scoreLog}
-        onShowQr={(teamId) => setQr({ teamId })}
-        onMember={setMemberId}
-        onChooseLeader={setLeaderFor}
-        createdTeam={createdTeam}
-      />
+      </div>
 
       <GuestList
         db={db}
@@ -1016,6 +1023,12 @@ function GuestList({
 }) {
   const uid = useId();
   const [query, setQuery] = useState('');
+  const { list, remember: rememberScroll } = useSteadyScroll<HTMLUListElement>();
+  useLayoutEffect(() => {
+    // The results of a new search start at the top.
+    list.current?.scrollTo?.(0, 0);
+    rememberScroll();
+  }, [query, list, rememberScroll]);
   const [moveTo, setMoveTo] = useState<Record<string, string>>({});
   const [showAll, setShowAll] = useState(false);
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
@@ -1129,7 +1142,7 @@ function GuestList({
   }
 
   return (
-    <section className="checkin-card" aria-labelledby={uid + '-guests'}>
+    <section className="checkin-card checkin-guest-section" aria-labelledby={uid + '-guests'}>
       <h2 id={uid + '-guests'}>Guests</h2>
       <label htmlFor={uid + '-search'}>Search guests</label>
       <input id={uid + '-search'} type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -1184,7 +1197,15 @@ function GuestList({
       {shown.length === 0 ? (
         <p className="muted">{guests.length === 0 ? 'No guests checked in yet.' : 'No guests match.'}</p>
       ) : (
-        <ul className="checkin-guests" data-testid="guest-list">
+        <ul
+          className="checkin-guests checkin-guests-scroll"
+          data-testid="guest-list"
+          ref={list}
+          onScroll={rememberScroll}
+          aria-label="Guests"
+          // Keyboards can only scroll a section that takes the focus.
+          tabIndex={0}
+        >
           {shown.map((g) => {
             const team = teamsById.get(g.teamId);
             const isLeader = team ? effectiveLeaderId(team, leadership?.[team.id], guestsRaw) === g.id : false;

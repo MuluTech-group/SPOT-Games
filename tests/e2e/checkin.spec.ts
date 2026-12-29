@@ -4,7 +4,7 @@ test('check-in: a group of 5, a new team, the QR link opens the team page, a sec
   const errors: string[] = [];
   const staff = await openDevice(browser, eventId, '/checkin', { errors });
   await staffSignIn(staff);
-  await expect(staff.getByRole('heading', { name: 'Check-in' })).toBeVisible();
+  await expect(staff.getByRole('heading', { name: 'Check-in', exact: true })).toBeVisible();
 
   const names = ['Fake Guest A', 'Fake Guest B', 'Fake Guest C', 'Fake Guest D', 'Fake Guest E'];
   for (let i = 1; i < names.length; i++) await staff.getByRole('button', { name: 'Add another' }).click();

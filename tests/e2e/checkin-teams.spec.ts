@@ -70,6 +70,117 @@ test('check-in: a team without a leader stands out, and choosing one opens the Q
   expect(errors).toEqual([]);
 });
 
+test('check-in: the guest list is the last section, over the whole width, and scrolls (#307)', async ({ browser, eventId }, testInfo) => {
+  const errors: string[] = [];
+  const [team] = await seedTeams(eventId, 2);
+  await dbPut(ev(eventId, 'guests'), Object.fromEntries(
+    Array.from({ length: 40 }, (_, i) => ['g' + i, { fullName: i === 3 ? LONG : 'Test Guest ' + (i + 1), teamId: team.id, isLeader: false, checkedInAt: 100 + i }]),
+  ));
+  const page = await openDevice(browser, eventId, '/checkin', { width: 1280, height: 800, errors });
+  await staffSignIn(page);
+  const section = page.getByRole('region', { name: 'Guests', exact: true });
+  const list = page.getByTestId('guest-list');
+  const rows = list.locator(':scope > li');
+  await expect(rows).toHaveCount(40);
+  const form = page.locator('form', { has: page.getByRole('button', { name: 'Check in', exact: true }) });
+  const teams = page.getByRole('region', { name: 'Teams', exact: true });
+  const place = async (at: Locator) => (await at.boundingBox())!;
+
+  for (const width of [360, 768, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    // The early arrival message can still move the page between two measurements.
+    await expect(async () => {
+      const [g, f, t] = [await place(section), await place(form), await place(teams)];
+      expect(g.y).toBeGreaterThanOrEqual(Math.max(f.y + f.height, t.y + t.height));
+      expect(g.x).toBeLessThanOrEqual(f.x);
+      expect(g.x + g.width).toBeGreaterThanOrEqual(t.x + t.width - 1);
+    }).toPass({ timeout: 5000 });
+    expect(await list.evaluate((el) => el.clientHeight <= 0.71 * window.innerHeight && el.scrollHeight > 2 * el.clientHeight)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    await section.scrollIntoViewIfNeeded();
+    await list.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await page.screenshot({ path: testInfo.outputPath('guests-' + width + '.png') });
+  }
+  // One row per guest on a laptop.
+  expect((await place(rows.nth(0))).height).toBeLessThan(70);
+  expect((await place(list.getByTestId('guest-g3'))).height).toBeLessThan(90);
+
+  // The keyboard scrolls it, and a search starts at the top.
+  await list.focus();
+  await page.keyboard.press('End');
+  await expect.poll(() => list.evaluate((el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 2)).toBe(true);
+  await page.getByLabel('Search guests').fill('Test Guest');
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(0);
+  await rows.first().getByRole('button', { name: 'Rename' }).click();
+  await expect(rows.first().getByRole('button', { name: 'Save name' })).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath('guests-rename.png') });
+  expect(errors).toEqual([]);
+});
+
+test("check-in: a leader's name never breaks inside a word beside the badge (#303)", async ({ browser, eventId }, testInfo) => {
+  const errors: string[] = [];
+  const [team] = await seedTeams(eventId, 1);
+  await dbPut(ev(eventId, 'guests'), Object.fromEntries(
+    ['Fake Guestname 207', 'Test Guest B', 'Test Guest C'].map((fullName, i) => ['g' + i, { fullName, teamId: team.id, isLeader: i === 0, checkedInAt: 100 + i }]),
+  ));
+  await dbPut(ev(eventId, 'teams/' + team.id + '/leaderGuestId'), 'g0');
+  const page = await openDevice(browser, eventId, '/checkin', { width: 1280, height: 800, errors });
+  await staffSignIn(page);
+  const leader = page.getByTestId('team-list').getByRole('button', { name: /^Fake Guestname 207/ });
+  for (const width of [360, 720, 768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const broken = await leader.locator('span').first().evaluate((el) => {
+      const text = el.firstChild as Text;
+      return [...text.data.matchAll(/\S+/g)].filter((word) => {
+        const range = document.createRange();
+        range.setStart(text, word.index);
+        range.setEnd(text, word.index + word[0].length);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1;
+      }).length;
+    });
+    expect(broken, width + 'px').toBe(0);
+    await leader.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath('leader-' + width + '.png') });
+  }
+  expect(errors).toEqual([]);
+});
+
+test('check-in: a very long name without spaces never makes anything scroll sideways (#309)', async ({ browser, eventId }, testInfo) => {
+  const errors: string[] = [];
+  const [team] = await seedTeams(eventId, 1);
+  await dbPut(ev(eventId, 'guests'), Object.fromEntries(
+    ['A', 'B', 'C'].map((x, i) => ['g' + i, { fullName: 'Test Guest ' + x, teamId: team.id, isLeader: i === 0, checkedInAt: 100 + i }]),
+  ));
+  await dbPut(ev(eventId, 'teams/' + team.id + '/leaderGuestId'), 'g0');
+  const page = await openDevice(browser, eventId, '/checkin', { width: 360, height: 740, errors });
+  await staffSignIn(page);
+  const long = 'TestGuest' + 'Long'.repeat(7);
+  const list = page.getByTestId('guest-list');
+  const over = (at: Locator) => at.evaluate((el) => el.scrollWidth - el.clientWidth);
+  // A member and the leader, who also has a badge.
+  for (const id of ['g1', 'g0']) {
+    const row = page.getByTestId('guest-' + id);
+    await row.getByRole('button', { name: 'Rename' }).click();
+    await row.getByRole('textbox').fill(long + id);
+    await row.getByRole('button', { name: 'Save name' }).click();
+    await expect(page.getByText('Renamed to ' + long + id + '.')).toBeVisible();
+    await expect(row).toContainText(long + id);
+    for (const width of [360, 768, 1280]) {
+      await page.setViewportSize({ width, height: 740 });
+      expect.soft(await over(list), 'list at ' + width).toBeLessThanOrEqual(0);
+      expect.soft(await over(page.locator('html')), 'page at ' + width).toBeLessThanOrEqual(0);
+      await list.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: testInfo.outputPath(id + '-' + width + '.png') });
+    }
+    await page.setViewportSize({ width: 360, height: 740 });
+  }
+  // The pop-up of a member shows the name too.
+  await page.getByTestId('team-list').getByRole('button', { name: new RegExp('^' + long + 'g1') }).click();
+  expect.soft(await over(page.getByRole('dialog'))).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: testInfo.outputPath('dialog.png') });
+  expect(errors).toEqual([]);
+});
+
 test('check-in: newest team on top in its own scrolling section, which stays still for other devices (#254)', async ({ browser, eventId }, testInfo) => {
   const errors: string[] = [];
   const teams: Record<string, unknown> = {};
@@ -153,5 +264,64 @@ test('check-in: newest team on top in its own scrolling section, which stays sti
     await page.waitForTimeout(500);
     expect(await list.evaluate((el) => el.scrollTop)).toBe(0);
   }
+  expect(errors).toEqual([]);
+});
+
+test('check-in: teams on the right, one tile for the numbers, compact packets (#301)', async ({ browser, eventId }, testInfo) => {
+  const errors: string[] = [];
+  const [team] = await seedTeams(eventId, 8);
+  const page = await openDevice(browser, eventId, '/checkin', { width: 1280, height: 800, errors });
+  await staffSignIn(page);
+  const place = async (at: Locator) => (await at.boundingBox())!;
+  const detail = page.getByRole('region', { name: 'Check-in Detail' });
+  const packets = page.locator('details.checkin-packets');
+  const form = page.locator('form', { has: page.getByRole('button', { name: 'Check in', exact: true }) });
+  const teams = page.getByRole('region', { name: 'Teams', exact: true });
+  const qr = page.getByTestId('qr-panel');
+  await expect(detail.locator('dd')).toHaveText(['8', '8', '8']);
+
+  for (const width of [1280, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    // The early arrival message can still move the page between two measurements.
+    await expect(async () => {
+      const [d, p, f, t] = [await place(detail), await place(packets), await place(form), await place(teams)];
+      expect(p.x).toBeGreaterThanOrEqual(d.x + d.width);
+      expect(Math.abs(p.y - d.y)).toBeLessThanOrEqual(1);
+      expect(p.width).toBeGreaterThan(d.width);
+      expect(p.height).toBeLessThan(260);
+      expect(t.x).toBeGreaterThanOrEqual(f.x + f.width);
+      expect(Math.abs(t.y - f.y)).toBeLessThanOrEqual(1);
+    }).toPass({ timeout: 5000 });
+    await page.screenshot({ path: testInfo.outputPath('checkin-' + width + '.png') });
+  }
+
+  // The button for lost pages is on the row of "Lock this device" (#304).
+  const [lost, lock] = [
+    await place(page.getByRole('button', { name: 'QR code for lost pages' })),
+    await place(page.getByRole('button', { name: 'Lock this device' })),
+  ];
+  expect(Math.abs(lost.y - lock.y)).toBeLessThanOrEqual(1);
+  expect(lock.x).toBeGreaterThanOrEqual(lost.x + lost.width);
+
+  // The QR panel opens above the teams, in the same column.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await teams.getByTestId('team-' + team.name).first().getByRole('button', { name: /^Show QR for/ }).first().click();
+  await expect(qr).toBeVisible();
+  const [f, q, t] = [await place(form), await place(qr), await place(teams)];
+  expect(Math.abs(q.y - f.y)).toBeLessThanOrEqual(1);
+  expect(q.x).toBe(t.x);
+  expect(t.x).toBeGreaterThanOrEqual(f.x + f.width);
+  expect(t.y).toBeGreaterThanOrEqual(q.y + q.height);
+  await page.screenshot({ path: testInfo.outputPath('checkin-qr.png'), fullPage: true });
+
+  // A phone: one column, the packets closed until asked for.
+  const phone = await openDevice(browser, eventId, '/checkin', { width: 360, height: 740, errors });
+  await staffSignIn(phone);
+  const phonePackets = phone.locator('details.checkin-packets');
+  await expect(phonePackets.getByRole('listitem').first()).toBeHidden();
+  await phone.screenshot({ path: testInfo.outputPath('checkin-360.png') });
+  await phonePackets.locator('summary').click();
+  await expect(phonePackets.getByRole('listitem').first()).toBeVisible();
+  expect(await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   expect(errors).toEqual([]);
 });
