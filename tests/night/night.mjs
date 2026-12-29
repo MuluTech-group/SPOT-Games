@@ -262,7 +262,7 @@ const NEW_POINTS = {
   feudRanks: [20, 16, 14, 12, 10, 8, 6, 4, 2, 1],
   speedBonus: [3, 2, 1],
   early: { firstTeams: 10, firstPoints: 5, nextTeams: 5, nextPoints: 3, restPoints: 1, notFull: 1 },
-  timers: { emoji: 30, extreme: 60, feud: 90 },
+  timers: { emoji: 30, extreme: 60, feud: 200 },
 };
 const LEVEL_POINTS = NEW_POINTS.emoji;
 const SPEED_BONUS = NEW_POINTS.speedBonus;
@@ -305,7 +305,7 @@ function fakeSettings() {
       timers: [
         { id: 'emoji', name: 'Emoji puzzle', seconds: 30 },
         { id: 'emoji-extreme', name: 'Emoji puzzle extreme', seconds: 60 },
-        { id: 'family-feud', name: 'Family Feud', seconds: 90 },
+        { id: 'family-feud', name: 'Family Feud', seconds: NEW_POINTS.timers.feud },
         { id: 'bonus', name: 'Bonus round', seconds: BONUS_SECONDS },
       ],
     },
@@ -589,8 +589,8 @@ async function runNight(ports) {
     // ---- verse: open early in the evening, one packet per team
     const verseOf = (i) => VERSES[(packetOf[teamIds[i]] - 1) % VERSES.length];
     const verseAnswer = (i, wrong) => {
-      const { book, chapter, verse, text } = verseOf(i);
-      return { book, chapter, verse, text: wrong ? 'fake wrong words for this team' : text };
+      const { book, chapter, verse } = verseOf(i);
+      return { book, chapter, verse: wrong ? verse + 10 : verse };
     };
     // correct, wrong, edited (wrong then correct), edited (correct then wrong), missing
     const verseKind = (i) => ['correct', 'wrong', 'edited-right', 'edited-wrong', 'missing'][i % 5];
@@ -601,7 +601,7 @@ async function runNight(ports) {
       return NEW_POINTS.verseCorrect;
     };
     const verseMine = ev('submissions/verse/' + teamIds[0]);
-    const storedVerse = { ...verseAnswer(0, false), at: await admin.call('now') };
+    const storedVerse = { ...verseAnswer(0, false), text: 'Fake reference', at: await admin.call('now') };
     if (await allowed(leaders[0], verseMine, storedVerse)) failures.push('A phone could answer the verse before it opened.');
     await hostA.call('verseOpen');
     for (const [ok, what, value] of [

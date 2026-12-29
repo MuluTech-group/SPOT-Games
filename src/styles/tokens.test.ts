@@ -32,7 +32,7 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-const TINTS = ['blue', 'green', 'amber', 'purple', 'red', 'orange', 'grey'];
+const TINTS = ['blue', 'green', 'amber', 'purple', 'red', 'orange', 'grey', 'teal'];
 const CHOICES = ['a', 'b', 'c', 'd'];
 
 /** [text or shape, background, smallest contrast] */

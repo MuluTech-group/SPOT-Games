@@ -5,7 +5,7 @@ import type { Settings, TeamColor, TimerSetting } from '../../lib/domain/types';
 import { displayTeamName, earlyArrivalPath } from '../../lib/domain/teams';
 import { toArray } from '../auth/settingsStore';
 import { CHOICES } from '../emoji-host/emojiData';
-import { feudRankPointsPath, readRankPoints, readStoredQuestions } from '../family-feud-host/feudData';
+import { feudRankPointsPath, feudTimerSeconds, readRankPoints, readStoredQuestions } from '../family-feud-host/feudData';
 import { answerPoints, matchOne, type FeudQuestion } from '../../lib/domain/feudMatch';
 import { readWordLists } from '../questions/feudBoardData';
 import { defaultChanges } from '../scoring/defaultValues';
@@ -23,7 +23,7 @@ import {
 } from '../host/hostData';
 import { readEmojiList } from '../questions/questionsData';
 import { BONUS_MIN_QUESTIONS, readBonusQuestions, readyBonusQuestions } from '../bonus-host/bonusData';
-import { VERSE_GAME_NAME, VERSE_WORD_LIST_ID, readSubmissions, readVerses } from '../verse-panel/verseData';
+import { VERSE_GAME_NAME, readSubmissions, readVerses } from '../verse-panel/verseData';
 
 /** 'neutral' means the check does not apply yet (for example, the event has not started). */
 export type CheckLevel = 'green' | 'yellow' | 'red' | 'neutral';
@@ -427,10 +427,9 @@ export function checkFamilyFeud(snapshot: ReadySnapshot): ReadyCheck {
 /** How many verses the night uses: one for each group of packets (packets go around the list). */
 export const EXPECTED_VERSE_COUNT = 10;
 
-/** 4c. Verse: 10 verses are saved, and there are words to suggest. */
+/** 4c. Verse: 10 verses are saved. */
 export function checkVerse(snapshot: ReadySnapshot): ReadyCheck {
   const count = readVerses(snapshot.content?.verse).length;
-  const hasWords = snapshot.wordLists?.[VERSE_WORD_LIST_ID] != null;
   const base = {
     id: 'verse',
     section: 'setup' as const,
@@ -448,13 +447,7 @@ export function checkVerse(snapshot: ReadySnapshot): ReadyCheck {
           : `${count} ${plural(count, 'verse')} saved, but the night needs ${EXPECTED_VERSE_COUNT} verses.`,
     };
   }
-  return {
-    ...base,
-    level: hasWords ? 'green' : 'yellow',
-    message:
-      `${count} verses saved` +
-      (hasWords ? ', with a word list for suggestions.' : ', but there is no word list, so phones suggest nothing.'),
-  };
+  return { ...base, level: 'green', message: `${count} verses saved.` };
 }
 
 /** 4d. Bonus round: enough questions, in case teams are tied. Never red, because the round may not be needed. */
@@ -581,6 +574,26 @@ export function checkNewTimers(snapshot: ReadySnapshot): ReadyCheck {
     };
   }
   return { ...base, level: 'green', message: 'Emoji runs 30 seconds, and extreme emoji 60 seconds.' };
+}
+
+/** Family Feud answer time. The host may type another value; only a time over 300 seconds is a warning. */
+export function checkFeudTimer(snapshot: ReadySnapshot): ReadyCheck {
+  const seconds = feudTimerSeconds(snapshot.settings?.timers);
+  const base = {
+    id: 'feud-timer',
+    section: 'setup' as const,
+    label: 'Family Feud time',
+    fixTo: '/score/settings',
+    fixLabel: 'Scoring settings',
+  };
+  if (seconds > 300) {
+    return {
+      ...base,
+      level: 'yellow',
+      message: 'Family Feud runs ' + seconds + ' seconds, which is more than 300 seconds. Change it on the scoring settings, or use "Load the new default points and timers".',
+    };
+  }
+  return { ...base, level: 'green', message: 'Family Feud runs ' + seconds + ' seconds.' };
 }
 
 /** Whether Comeback questions are on or off. Either choice is fine on the night, so both are shown as OK. */
@@ -814,6 +827,7 @@ export function evaluateReadyChecks(snapshot: ReadySnapshot, ctx: ReadyCheckCont
     checkBonus(snapshot),
     checkNewPoints(snapshot),
     checkNewTimers(snapshot),
+    checkFeudTimer(snapshot),
     checkComeback(snapshot),
     checkGamesClosed(snapshot),
     checkBoardState(snapshot, ctx.expectedBoard),

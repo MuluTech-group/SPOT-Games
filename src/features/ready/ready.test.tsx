@@ -393,12 +393,12 @@ describe('readyChecks (unit)', () => {
     expect(checkUnassignedGuests(snap).message).toContain('Not started');
 
     const checks = evaluateReadyChecks(snap, goodCtx());
-    expect(checks).toHaveLength(16);
+    expect(checks).toHaveLength(17);
     expect(checks.filter((c) => c.section === 'live').every((c) => c.level === 'neutral')).toBe(true);
-    expect(summarizeChecks(checks)).toEqual({ green: 12, yellow: 0, red: 0 });
+    expect(summarizeChecks(checks)).toEqual({ green: 13, yellow: 0, red: 0 });
   });
 
-  it('4c. verse: green with 10 verses; yellow without suggestions, red when missing or not 10', () => {
+  it('4c. verse: green with 10 verses, also without a word list; red when missing or not 10', () => {
     const good = checkVerse(goodSnapshot());
     expect(good.level).toBe('green');
 
@@ -410,8 +410,7 @@ describe('readyChecks (unit)', () => {
     expect(missing.fixTo).toBe('/host/questions');
 
     const noWords = checkVerse({ ...goodSnapshot(), wordLists: null });
-    expect(noWords.level).toBe('yellow');
-    expect(noWords.message).toContain('no word list');
+    expect(noWords.level).toBe('green');
   });
 
   it('5a. games closed: green when all closed; red when any game is open or locked', () => {
@@ -626,8 +625,8 @@ describe('ReadyPage (/host/ready)', () => {
     expect(screen.getByTestId('ready-summary-red')).toHaveTextContent('0 issue');
     expect(screen.getByTestId('ready-summary-yellow')).toHaveTextContent('0 warning');
     expect(screen.getByTestId('ready-last-checked')).toHaveTextContent(/Last checked:/);
-    // Before check-in starts the "During the event" lines are neutral, so only the 12 setup checks count as OK.
-    expect(screen.getByTestId('ready-summary-green')).toHaveTextContent('12 OK');
+    // Before check-in starts the "During the event" lines are neutral, so only the 13 setup checks count as OK.
+    expect(screen.getByTestId('ready-summary-green')).toHaveTextContent('13 OK');
     for (const id of ['team-leaders', 'connected-leaders', 'unassigned-guests']) {
       const row = screen.getByTestId('ready-check-' + id);
       expect(row).toHaveAttribute('data-level', 'neutral');
