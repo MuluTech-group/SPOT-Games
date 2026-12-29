@@ -67,16 +67,6 @@ export function teamStanding(teams: TeamMap, scoreLog: ScoreEntries, teamId: str
   return { total: mine.total, rank: ranked.some((t) => t.total > 0) ? mine.rank : null, teamCount: ranked.length };
 }
 
-/** Latest score log entries of one team, newest first (at most limit). */
-export function teamScoreHistory(scoreLog: ScoreLogMap, teamId: string, limit = 10): WithId<ScoreEntry>[] {
-  if (!scoreLog) return [];
-  return Object.entries(scoreLog)
-    .filter(([, e]) => e && e.teamId === teamId)
-    .map(([id, e]) => ({ ...e, id }))
-    .sort((a, b) => b.at - a.at || b.id.localeCompare(a.id))
-    .slice(0, limit);
-}
-
 /** Looks up the team's color in settings. */
 export function teamColor(colors: readonly TeamColor[] | null | undefined, colorId: string): TeamColor | null {
   return colors?.find((c) => c.id === colorId) ?? null;

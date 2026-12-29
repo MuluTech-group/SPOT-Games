@@ -144,6 +144,8 @@ export const emojiAnswersPath = (eventId: string, questionId: string) =>
   eventPath('submissions/emoji/' + questionId, eventId);
 export const emojiAnswerPath = (eventId: string, questionId: string, teamId: string) =>
   emojiAnswersPath(eventId, questionId) + '/' + teamId;
+/** games/emoji/playedAt/{questionId}: when it was revealed. Phones list questions that no team got right from it (#310). */
+export const emojiPlayedAtPath = (eventId: string) => eventPath('games/emoji/playedAt', eventId);
 /** games/emoji/revealed/{questionId}: true once that question was revealed (scored). */
 export const emojiRevealedPath = (eventId: string, questionId: string) =>
   eventPath('games/emoji/revealed/' + questionId, eventId);
