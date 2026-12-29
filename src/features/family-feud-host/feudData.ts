@@ -40,6 +40,8 @@ export interface FeudContentQuestion {
   fact?: string;
   /** Optional source of the fun fact, shown in small print (T37). */
   source?: string;
+  /** Optional counting rule shown with the question, before teams answer (#319). At most 160 characters. */
+  rule?: string;
 }
 
 /** Length of the game-start countdown in milliseconds (5, 4, 3, 2, 1). */
@@ -244,6 +246,7 @@ export function readStoredQuestions(raw: unknown): FeudContentQuestion[] {
       offBoard: toList<unknown>(q.offBoard).map(str).filter(Boolean),
       ...(str(q.fact).trim() ? { fact: str(q.fact).trim() } : {}),
       ...(str(q.source).trim() ? { source: str(q.source).trim() } : {}),
+      ...(str(q.rule).trim() ? { rule: str(q.rule).trim() } : {}),
     });
   }
   return out.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
