@@ -298,6 +298,16 @@
   font-weight: 700;
 }
 
+.checkin-same-name {
+  margin-left: 0.4rem;
+  background: var(--red-bg);
+  color: var(--red-fg);
+  border-radius: 999px;
+  padding: 0.1rem 0.55rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
 .checkin-warning {
   color: var(--amber-fg);
   background: var(--amber-bg);

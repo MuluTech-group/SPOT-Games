@@ -31,7 +31,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Fix a mistake:',
-        text: 'Tap "Rename" to fix a spelling, or "Remove" then "Yes, remove" (tap "Undo removal of <guest name>" if needed). Tap "Retire empty team <team>" to remove an empty team.',
+        text: 'Tap "Rename" to fix a spelling, or "Remove" then "Yes, remove" (tap "Undo removal of <guest name>" if needed). Tap "Retire empty team <team>" to remove an empty team. Every guest needs a different full name: when a name is taken, add a last name, a middle name or an initial.',
       },
     ],
   },
