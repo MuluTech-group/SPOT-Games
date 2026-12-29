@@ -223,6 +223,34 @@ describe('check-in page', () => {
     await waitFor(() => expect(screen.getByTestId('count-guests')).toHaveTextContent('2'));
   });
 
+  it('saves nobody of a group while two names in the form are the same', async () => {
+    const user = userEvent.setup();
+    open();
+    await ready();
+    for (let i = 0; i < 3; i++) await user.click(screen.getByRole('button', { name: 'Add another' }));
+    const field = (n: number) => screen.getByLabelText(n === 1 ? 'Full name' : 'Full name ' + n);
+    await user.type(field(1), 'Test Guest');
+    await user.type(field(2), 'Other Guest');
+    await user.type(field(3), 'TEST  guest.');
+    // Field 4 stays empty, and an empty field is never a repeat.
+    const guestCount = async () => Object.keys((await db.get<object>('events/' + EVENT_ID + '/guests')) ?? {}).length;
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(field(3)).toHaveAccessibleDescription(/"TEST guest\." is the same as name 1\. Make the name different/);
+    await user.click(screen.getByRole('button', { name: 'Check in' }));
+    expect(field(3)).toHaveFocus();
+    expect(await guestCount()).toBe(0);
+    expect(await db.get('events/' + EVENT_ID + '/teams')).toBeNull();
+
+    await user.type(field(3), ' Jr');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Check in' }));
+    await waitFor(async () => expect(await guestCount()).toBe(3));
+
+    // A name that is saved already is still reported with its team.
+    await user.type(field(1), 'other guest');
+    expect(field(1)).toHaveAccessibleDescription(/is already checked in/);
+  });
+
   it('has no score controls', async () => {
     open();
     await ready();

@@ -1,5 +1,5 @@
 import type { Browser, Page } from '@playwright/test';
-import { test, expect, openDevice, staffSignIn, dbPut, ev, COLORS } from './helpers';
+import { test, expect, openDevice, staffSignIn, dbGet, dbPut, ev, COLORS } from './helpers';
 import { longTimers, pressUntil } from './part2-helpers';
 import { contrastProblems } from './contrast';
 
@@ -503,8 +503,8 @@ async function fastestCardProblems(page: Page, testId: string) {
     const rows = [...card.querySelectorAll('li')];
     if (rows.length !== 3) out.push('the card has ' + rows.length + ' rows');
     for (const row of rows) {
-      const bonus = row.querySelector('.fastest-teams-bonus')!.getBoundingClientRect();
-      if (bonus.right > c.right || row.getBoundingClientRect().height > c.height / 3) out.push('a row wraps or sticks out: ' + row.textContent);
+      const bonus = row.querySelector('.fastest-teams-bonus')?.getBoundingClientRect();
+      if ((bonus && bonus.right > c.right) || row.getBoundingClientRect().height > c.height / 3) out.push('a row wraps or sticks out: ' + row.textContent);
     }
     return out;
   }, testId);
@@ -644,8 +644,25 @@ for (const theme of THEMES) {
         // End the emoji game so /screen follows Family Feud.
         await pressUntil(emojiHost, 'emoji-main-button', 'emoji-status', 'closed');
 
-        // Family Feud: 10 answers, shown, open, locked and revealed.
+        // Family Feud practice: its label must not push the question under the card of the fastest teams.
         const feudStatus = feudHost.getByTestId('feud-status');
+        await feudHost.getByTestId('feud-start-practice').click();
+        await expect(feudStatus).toHaveText('open', { timeout: 20_000 });
+        const practiceRound = await dbGet<number>(ev(eventId, 'games/family-feud/practiceRound'));
+        for (const n of [1, 2, 3]) {
+          await dbPut(ev(eventId, 'submissions/family-feud/practice/team-' + n), {
+            boxes: ['Fake practice one'], submittedAt: Date.now(), updatedAt: Date.now(), practiceRound,
+          });
+        }
+        await pressUntil(feudHost, 'feud-main-button', 'feud-status', 'locked');
+        await feudHost.getByTestId('feud-reveal-all').click();
+        await expect(feudStatus).toHaveText('revealed');
+        await check(screen, '/screen feud practice revealed (' + theme + ')');
+        for (const f of await fastestCardProblems(screen, 'feud-screen-fastest')) problems.push('/screen feud practice: ' + f);
+        await screen.screenshot({ path: testInfo.outputPath('feud-practice.png') });
+        await pressUntil(feudHost, 'feud-main-button', 'feud-status', 'closed');
+
+        // Family Feud: 10 answers, shown, open, locked and revealed.
         await feudHost.getByTestId('feud-main-button').click();
         // #247: after the countdown the first question opens by itself.
         await expect(feudStatus).toHaveText('open', { timeout: 20_000 });
