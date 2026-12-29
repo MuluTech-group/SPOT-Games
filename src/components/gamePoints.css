@@ -103,35 +103,15 @@
 }
 
 .screen-leaderboard-wrap {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 21vw;
+  display: flex;
+  flex-direction: column;
   height: 100%;
   min-height: 0;
   box-sizing: border-box;
   padding-top: max(1.5vh, calc(clamp(10px, 2.2vh, 24px) + 0.6vh));
   background: var(--bg);
 }
-.screen-leaderboard-main {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-}
-/* #264: beside the leaderboard, for leaders who lost their page. */
-.screen-leaderboard-wrap > .join-qr {
-  align-self: center;
-  padding-right: 1.6vw;
-  font-size: clamp(1rem, 3.2vh, 2.4rem);
-}
-@media (max-width: 899px) {
-  .screen-leaderboard-wrap {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .screen-leaderboard-wrap > .join-qr {
-    display: none;
-  }
-}
-.screen-leaderboard-main > .board-page {
+.screen-leaderboard-wrap > .board-page {
   flex: 1 1 auto;
   min-height: 0;
   height: auto;

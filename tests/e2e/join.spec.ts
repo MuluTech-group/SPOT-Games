@@ -36,6 +36,7 @@ test('a leader who closed the page signs in again with the full name and answers
 });
 
 test('the QR code for lost pages is on the welcome screen and the leaderboard, and large for staff (#264)', async ({ browser, eventId }, testInfo) => {
+  test.setTimeout(180_000);
   const errors: string[] = [];
   await seedTeams(eventId, 30);
   const screen = await openDevice(browser, eventId, '/screen', { width: 1280, height: 720, errors });
@@ -46,14 +47,15 @@ test('the QR code for lost pages is on the welcome screen and the leaderboard, a
     for (const view of ['welcome', 'leaderboard']) {
       await dbPut(ev(eventId, 'display/screen'), view);
       await expect(screen.getByTestId('screen-page')).toHaveAttribute('data-view', view);
-      await expect(qr).toContainText('Team leaders: lost your page? Scan here');
+      // On the leaderboard it takes turns with the table.
+      await expect(qr).toContainText('Team leaders: lost your page? Scan here', { timeout: 30_000 });
       const code = (await qr.locator('svg').boundingBox())!;
-      expect(code.width).toBeGreaterThanOrEqual(width * (view === 'welcome' ? 0.3 : 0.18));
+      expect(code.width).toBeGreaterThanOrEqual(width * 0.28);
       await expect(qr).toBeInViewport({ ratio: 1 });
       await screen.screenshot({ path: testInfo.outputPath(view + '-' + width + '.png') });
     }
   }
-  // Between questions it is the last page of the side leaderboard, so the game keeps its size.
+  // Between questions it is the second page of the side leaderboard, so the game keeps its size.
   const options = { A: 'Fake A', B: 'Fake B', C: 'Fake C', D: 'Fake D' };
   const question = { id: 'q1', level: 'easy', emojis: '1 2', options };
   await dbPut(ev(eventId, 'games/emoji'), { status: { status: 'revealed', state: 'open' }, currentQuestionId: 'q1', question, reveal: { questionId: 'q1', answer: 'B' } });
