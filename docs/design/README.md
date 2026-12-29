@@ -24,5 +24,5 @@ The look approved by the owner on Dec 25. Every team, score and question shown i
 6. **Shapes:** white cards with a thin line and a soft shadow. Radius 22px for panels, 18px for cards, 14px for buttons and inputs. Touch targets 44px or more.
 7. **Icons:** thin line icons (24px box, 2px stroke, round ends), inline SVG, `aria-hidden` when there is text beside them. No emoji as icons. No icon package.
 8. **No building or church photo anywhere.** Backgrounds stay plain.
-9. **Church art:** the real logo (`logo-dark` on light, `logo-light` on dark), never cropped or recolored. The Saint Paul icon is on the home page only.
+9. **Church art:** the real logo (`logo-dark` on light, `logo-light` on dark), never cropped or recolored. The Saint Paul icon is on the home page, and his head and shoulders at the right of the big screen bar (#267).
 10. **Big screen:** nothing cut off, nothing scrolls at 1280x720 and 1920x1080, with the longest texts and 30 teams.
