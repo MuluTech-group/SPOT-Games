@@ -51,7 +51,7 @@ import {
   type EmojiGameState,
   type EmojiQuestion,
 } from './emojiData';
-import { layoutEmojis } from './emojiLayout';
+import { emojiLine } from './emojiLayout';
 import {
   mainButtonLabel,
   pressMainButton,
@@ -420,21 +420,16 @@ function choiceSize(options: EmojiQuestion['options'] | undefined): 'short' | 'm
   return CHOICES.every((c) => (options?.[c] ?? '').trim().length <= SHORT_CHOICE_CHARS) ? 'short' : 'medium';
 }
 
-/** Displays an emoji puzzle on one line up to 8 emojis, or two balanced lines when longer. */
+/** An emoji puzzle on one line. Long ones get smaller (--emoji-count). */
 function EmojiRow({ emojis }: { emojis: string }) {
-  const { rows, count } = layoutEmojis(emojis);
-  const twoRows = rows.length > 1;
+  const { line, count } = emojiLine(emojis);
   return (
     <p
-      className={'emoji-screen-emojis' + (twoRows ? ' emoji-screen-emojis-two' : '')}
+      className="emoji-screen-emojis"
       data-testid="emoji-screen-emojis"
       style={{ '--emoji-count': String(count) } as React.CSSProperties}
     >
-      {rows.map((row, i) => (
-        <span key={i} className="emoji-screen-emoji-row">
-          {row}
-        </span>
-      ))}
+      {line}
     </p>
   );
 }
