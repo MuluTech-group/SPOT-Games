@@ -416,6 +416,9 @@ Use made-up questions, facts and team names only.
 90. Play each game step by step and watch the boxes after a question opens, after the time ends, after a partial Family Feud reveal, after the full reveal, and after the last question.
     - Expected: "Still to win" does not change when a question opens or when only some Family Feud answers are revealed. It goes down by the points of the question only after the full reveal, when its points are given. It includes the question on screen until then, and it is 0 at the end of the game. Speed bonuses do not change it.
     - Result: PASS / FAIL
+90a. With fake data, let three teams answer an emoji question and a Family Feud question right, and reveal it.
+    - Expected: `/screen` shows a small card "Fastest teams" at the top right of the question, with place, team color, name and bonus. It covers nothing, and the emojis and choices do not move. In practice there is no bonus. When no team was right there is no card.
+    - Result: PASS / FAIL
 90c. Open `/screen`, sign in, and run a question to the end. Then reload `/screen` and touch nothing there. Then switch "Timer sound on the big screen" off on `/settings`.
     - Expected: The big screen shows no sound button. It ticks in the last 5 seconds and gives one tone at the end. After the reload, if the browser blocks the sound, the emoji and Family Feud host pages say "The big screen has no sound yet. Click once on the big screen." until somebody clicks there. When it is switched off, the big screen is silent without a reload. Host pages and phones never make a sound.
     - Result: PASS / FAIL
@@ -424,6 +427,9 @@ Use made-up questions, facts and team names only.
     - Result: PASS / FAIL
 92. During a game, change the question list on `/host/questions` (for example select one more emoji question).
     - Expected: The boxes do not change at once. They follow the new list at the next host step.
+    - Result: PASS / FAIL
+92c. On `/host/questions`, Family Feud tab, import a question with a "stat" on some answers (fake, for example `"stat": "1064"`), then play it and reveal one answer at a time.
+    - Expected: the number appears on `/screen` together with its answer, under it, in grey beside the points. An answer without one shows nothing extra. Phones show it in their own rows after all answers are revealed. A stat of 21 characters, or one that is not text, refuses the file and names the question and the answer.
     - Result: PASS / FAIL
 93. On a team phone, check what the phone can read (for example with `npm run test:rules`).
     - Expected: The phone can read `games/{gameId}/points`, which holds only the two numbers `inGame` and `stillToWin`. It cannot read the questions, and nothing about a coming question (its points, level or number of answers) is stored there. Phones cannot write the points.
