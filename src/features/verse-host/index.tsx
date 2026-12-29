@@ -8,7 +8,7 @@ import type { Db } from '../../lib/db/types';
 import { db as appDb } from '../../lib/db';
 import { EVENT_ID, eventPath } from '../../lib/db/event';
 import { formatReference } from '../../lib/domain/bible';
-import { compareTeams, readPacketCount } from '../../lib/domain/teams';
+import { compareTeams, readPacketCount, type TeamWithId } from '../../lib/domain/teams';
 import type { ScoreEntry, Team } from '../../lib/domain/types';
 import { PinGate } from '../auth/PinGate';
 import { NightPlanBackLink } from '../host/NightPlanBackLink';
@@ -204,7 +204,7 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
         </ol>
       </section>
 
-      <PacketTable packetCount={packetCount} verses={verses} />
+      <PacketTable packetCount={packetCount} verses={verses} teams={teams} nicknames={nicknames} />
     </section>
   );
 }
@@ -285,8 +285,19 @@ function AnswerRow({
   );
 }
 
-/** Which verse goes in which packet. Volunteers fill the packets from this page, so it can be printed. */
-function PacketTable({ packetCount, verses }: { packetCount: number; verses: readonly VerseItem[] }) {
+/** Which verse goes in which packet, and which team has it. Volunteers fill the packets from this page, so it can be printed. */
+function PacketTable({
+  packetCount,
+  verses,
+  teams,
+  nicknames,
+}: {
+  packetCount: number;
+  verses: readonly VerseItem[];
+  teams: readonly TeamWithId[];
+  nicknames: ReturnType<typeof useNicknames>;
+}) {
+  const teamOfPacket = new Map(teams.map((t) => [t.packetNumber, t]));
   const [confirming, setConfirming] = useState(false);
   /** The references are in the page only while it prints. */
   const [printing, setPrinting] = useState(false);
@@ -336,6 +347,7 @@ function PacketTable({ packetCount, verses }: { packetCount: number; verses: rea
           <thead>
             <tr>
               <th scope="col">Packet</th>
+              <th scope="col">Team</th>
               <th scope="col">Verse</th>
               <th scope="col">Reference</th>
             </tr>
@@ -343,9 +355,17 @@ function PacketTable({ packetCount, verses }: { packetCount: number; verses: rea
           <tbody>
             {Array.from({ length: packetCount }, (_, i) => {
               const verse = verseForPacket(i + 1, verses);
+              const team = teamOfPacket.get(i + 1);
               return verse ? (
                 <tr key={i}>
                   <td>{i + 1}</td>
+                  <td className="verse-packet-team">
+                    {team ? (
+                      <TeamLabel team={team} nickname={nicknames.of(team.id)} on={nicknames.on} />
+                    ) : (
+                      <span className="muted">Free</span>
+                    )}
+                  </td>
                   <td>{verse.number}</td>
                   <td>
                     {printing ? (
