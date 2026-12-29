@@ -20,6 +20,7 @@ import {
 } from './reducers';
 import '../auth/auth.css';
 import { Icon } from '../../components/Icon';
+import { TimerSoundSwitch } from './TimerSoundSwitch';
 import { ComebackSwitch } from '../family-feud-host/ComebackSwitch';
 import './settings.css';
 
@@ -78,6 +79,10 @@ function SettingsContent({ db, eventId }: { db: Db; eventId: string }) {
       <section className="settings-section" aria-labelledby="comeback-title">
         <h2 id="comeback-title">Comeback questions</h2>
         <ComebackSwitch db={db} eventId={eventId} settings={settings} />
+      </section>
+      <section className="settings-section" aria-labelledby="timer-sound-title">
+        <h2 id="timer-sound-title">Sound</h2>
+        <TimerSoundSwitch db={db} eventId={eventId} settings={settings} />
       </section>
       {isStaffMode() ? (
         <section className="settings-section" aria-labelledby="staff-pin-owner-title">
