@@ -24,6 +24,7 @@ export const HOW_TO_PLAY = {
     steps: [
       'Open your packet, put the words in order and read the verse.',
       'Find where it is in the Bible, then pick the book, chapter and verse.',
+      'Close counts too: right book, and chapter and verse within 5.',
       'Press Submit. You can edit it until Game 1 starts.',
     ],
   },
