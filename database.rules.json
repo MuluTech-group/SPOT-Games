@@ -64,8 +64,11 @@
         "presence": {
           ".read": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
           "$teamId": {
-            ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && newData.isNumber() && root.child('events/' + $eventId + '/teams/' + $teamId).exists())",
-            ".validate": "newData.isNumber()"
+            ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && newData.isNumber() && root.child('events/' + $eventId + '/teams/' + $teamId).exists()) || (auth != null && !$eventId.contains('-archive-') && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && newData.hasChildren(['at','phone']) && newData.child('at').isNumber() && newData.child('phone').isString() && root.child('events/' + $eventId + '/leaderPhones/' + $teamId).child('phone').val() == newData.child('phone').val() && root.child('events/' + $eventId + '/leaderPhones/' + $teamId).child('at').val() == newData.child('leaderPhoneAt').val())",
+            ".validate": "newData.isNumber() || (newData.hasChildren(['at','phone','leaderPhoneAt']) && newData.child('at').isNumber() && newData.child('phone').isString() && newData.child('leaderPhoneAt').isNumber())",
+            "$other": {
+              ".validate": "$other == 'at' || $other == 'phone' || $other == 'leaderPhoneAt'"
+            }
           }
         },
         "removedGuests": {
@@ -87,9 +90,12 @@
             "$questionId": {
               "$teamId": {
                 ".read": "auth != null && !$eventId.contains('-archive-')",
-                ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && (!data.child('submittedAt').exists() || ($questionId == 'practice' && data.child('practiceRound').val() != root.child('events/' + $eventId + '/games/emoji/practiceRound').val())) && newData.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && root.child('events/' + $eventId + '/games/emoji/status').val() == 'open' && root.child('events/' + $eventId + '/games/emoji/currentQuestionId').val() == $questionId && (!root.child('events/' + $eventId + '/games/emoji/endsAt').exists() || now <= root.child('events/' + $eventId + '/games/emoji/endsAt').val()) && newData.hasChildren(['choice', 'at']) && newData.child('choice').val().matches(/^[ABCD]$/) && newData.child('at').isNumber() && (!newData.child('submittedAt').exists() || (newData.child('submittedAt').isNumber() && newData.child('submittedAt').val() <= now + 1000 && (!root.child('events/' + $eventId + '/games/emoji/opensAt').exists() || newData.child('submittedAt').val() >= root.child('events/' + $eventId + '/games/emoji/opensAt').val() - 1000))) && ($questionId == 'practice' ? (newData.child('practiceRound').isNumber() && newData.child('practiceRound').val() == root.child('events/' + $eventId + '/games/emoji/practiceRound').val()) : !newData.child('practiceRound').exists()))",
+                ".write": "(auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && (!data.child('submittedAt').exists() || ($questionId == 'practice' && data.child('practiceRound').val() != root.child('events/' + $eventId + '/games/emoji/practiceRound').val())) && newData.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && root.child('events/' + $eventId + '/games/emoji/status').val() == 'open' && root.child('events/' + $eventId + '/games/emoji/currentQuestionId').val() == $questionId && (!root.child('events/' + $eventId + '/games/emoji/endsAt').exists() || now <= root.child('events/' + $eventId + '/games/emoji/endsAt').val()) && newData.hasChildren(['choice', 'at']) && newData.child('choice').val().matches(/^[ABCD]$/) && newData.child('at').isNumber() && (!newData.child('submittedAt').exists() || (newData.child('submittedAt').isNumber() && newData.child('submittedAt').val() <= now + 1000 && (!root.child('events/' + $eventId + '/games/emoji/opensAt').exists() || newData.child('submittedAt').val() >= root.child('events/' + $eventId + '/games/emoji/opensAt').val() - 1000))) && ($questionId == 'practice' ? (newData.child('practiceRound').isNumber() && newData.child('practiceRound').val() == root.child('events/' + $eventId + '/games/emoji/practiceRound').val()) : !newData.child('practiceRound').exists()))) && (auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (!newData.child('leaderPhoneAt').exists() || !root.child('events/' + $eventId + '/leaderPhones/' + $teamId + '/at').exists() || newData.child('leaderPhoneAt').val() == root.child('events/' + $eventId + '/leaderPhones/' + $teamId + '/at').val() || (newData.child('leaderPhoneAt').isNumber() && newData.child('leaderPhoneAt').val() < root.child('events/' + $eventId + '/leaderPhones/' + $teamId + '/at').val() && (!data.exists() || !data.child('leaderPhoneAt').exists() || data.child('leaderPhoneAt').val() <= newData.child('leaderPhoneAt').val()))))",
                 "$other": {
-                  ".validate": "$other == 'choice' || $other == 'at' || $other == 'submittedAt' || ($other == 'practiceRound' && newData.isNumber())"
+                  ".validate": "$other == 'choice' || $other == 'at' || $other == 'submittedAt' || ($other == 'practiceRound' && newData.isNumber()) || $other == 'leaderPhoneAt'"
+                },
+                "leaderPhoneAt": {
+                  ".validate": "newData.isNumber()"
                 }
               }
             }
@@ -119,14 +125,17 @@
             "$questionId": {
               "$teamId": {
                 ".read": "auth != null && !$eventId.contains('-archive-')",
-                ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && (!data.child('submittedAt').exists() || ($questionId == 'practice' && data.child('practiceRound').val() != root.child('events/' + $eventId + '/games/family-feud/practiceRound').val())) && newData.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && ((root.child('events/' + $eventId + '/games/family-feud/status').val() == 'open' && (!root.child('events/' + $eventId + '/games/family-feud/endsAt').exists() || now <= root.child('events/' + $eventId + '/games/family-feud/endsAt').val() + 3000)) || (root.child('events/' + $eventId + '/games/family-feud/status/status').val() == 'locked' && root.child('events/' + $eventId + '/games/family-feud/lockedAt').isNumber() && now <= root.child('events/' + $eventId + '/games/family-feud/lockedAt').val() + 3000)) && root.child('events/' + $eventId + '/games/family-feud/questionId').val() == $questionId && newData.hasChildren(['boxes', 'updatedAt']) && newData.child('updatedAt').isNumber() && (!newData.child('submittedAt').exists() || (newData.child('submittedAt').isNumber() && newData.child('submittedAt').val() <= now + 1000 && (!root.child('events/' + $eventId + '/games/family-feud/opensAt').exists() || newData.child('submittedAt').val() >= root.child('events/' + $eventId + '/games/family-feud/opensAt').val() - 1000))) && !newData.child('boxes').child('20').exists() && newData.child('result').val() == data.child('result').val() && ($questionId == 'practice' ? (newData.child('practiceRound').isNumber() && newData.child('practiceRound').val() == root.child('events/' + $eventId + '/games/family-feud/practiceRound').val()) : !newData.child('practiceRound').exists()))",
+                ".write": "(auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && (!data.child('submittedAt').exists() || ($questionId == 'practice' && data.child('practiceRound').val() != root.child('events/' + $eventId + '/games/family-feud/practiceRound').val())) && newData.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && ((root.child('events/' + $eventId + '/games/family-feud/status').val() == 'open' && (!root.child('events/' + $eventId + '/games/family-feud/endsAt').exists() || now <= root.child('events/' + $eventId + '/games/family-feud/endsAt').val() + 3000)) || (root.child('events/' + $eventId + '/games/family-feud/status/status').val() == 'locked' && root.child('events/' + $eventId + '/games/family-feud/lockedAt').isNumber() && now <= root.child('events/' + $eventId + '/games/family-feud/lockedAt').val() + 3000)) && root.child('events/' + $eventId + '/games/family-feud/questionId').val() == $questionId && newData.hasChildren(['boxes', 'updatedAt']) && newData.child('updatedAt').isNumber() && (!newData.child('submittedAt').exists() || (newData.child('submittedAt').isNumber() && newData.child('submittedAt').val() <= now + 1000 && (!root.child('events/' + $eventId + '/games/family-feud/opensAt').exists() || newData.child('submittedAt').val() >= root.child('events/' + $eventId + '/games/family-feud/opensAt').val() - 1000))) && !newData.child('boxes').child('20').exists() && newData.child('result').val() == data.child('result').val() && ($questionId == 'practice' ? (newData.child('practiceRound').isNumber() && newData.child('practiceRound').val() == root.child('events/' + $eventId + '/games/family-feud/practiceRound').val()) : !newData.child('practiceRound').exists()))) && (auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (!newData.child('leaderPhoneAt').exists() || !root.child('events/' + $eventId + '/leaderPhones/' + $teamId + '/at').exists() || newData.child('leaderPhoneAt').val() == root.child('events/' + $eventId + '/leaderPhones/' + $teamId + '/at').val() || (newData.child('leaderPhoneAt').isNumber() && newData.child('leaderPhoneAt').val() < root.child('events/' + $eventId + '/leaderPhones/' + $teamId + '/at').val() && (!data.exists() || !data.child('leaderPhoneAt').exists() || data.child('leaderPhoneAt').val() <= newData.child('leaderPhoneAt').val()))))",
                 "boxes": {
                   "$box": {
                     ".validate": "newData.isString() && newData.val().length <= 100"
                   }
                 },
                 "$other": {
-                  ".validate": "$other == 'boxes' || $other == 'updatedAt' || $other == 'submittedAt' || $other == 'result' || ($other == 'practiceRound' && newData.isNumber())"
+                  ".validate": "$other == 'boxes' || $other == 'updatedAt' || $other == 'submittedAt' || $other == 'result' || ($other == 'practiceRound' && newData.isNumber()) || $other == 'leaderPhoneAt'"
+                },
+                "leaderPhoneAt": {
+                  ".validate": "newData.isNumber()"
                 }
               }
             }
@@ -134,9 +143,15 @@
           "verse": {
             "$teamId": {
               ".read": "auth != null && !$eventId.contains('-archive-')",
-              ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && newData.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && root.child('events/' + $eventId + '/games/verse/status').val() == 'open' && newData.hasChildren(['book', 'chapter', 'verse', 'text', 'at']) && newData.child('book').isString() && newData.child('book').val().length <= 40 && newData.child('chapter').isNumber() && newData.child('verse').isNumber() && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 2000 && newData.child('at').isNumber())",
+              ".write": "(auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && newData.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && root.child('events/' + $eventId + '/games/verse/status').val() == 'open' && newData.hasChildren(['book', 'chapter', 'verse', 'text', 'at']) && newData.child('book').isString() && newData.child('book').val().length <= 40 && newData.child('chapter').isNumber() && newData.child('verse').isNumber() && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 2000 && newData.child('at').isNumber())) && (auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (!newData.child('leaderPhoneAt').exists() || !root.child('events/' + $eventId + '/leaderPhones/' + $teamId + '/at').exists() || newData.child('leaderPhoneAt').val() == root.child('events/' + $eventId + '/leaderPhones/' + $teamId + '/at').val() || (newData.child('leaderPhoneAt').isNumber() && newData.child('leaderPhoneAt').val() < root.child('events/' + $eventId + '/leaderPhones/' + $teamId + '/at').val() && (!data.exists() || !data.child('leaderPhoneAt').exists() || data.child('leaderPhoneAt').val() <= newData.child('leaderPhoneAt').val())))) || ((auth != null && !$eventId.contains('-archive-') && newData.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && root.child('events/' + $eventId + '/games/verse/status').val() == 'open' && !newData.hasChild('book') && newData.hasChildren(['draft','leaderPhoneAt']) && newData.child('draft').isString()) && (!newData.child('leaderPhoneAt').exists() || !root.child('events/' + $eventId + '/leaderPhones/' + $teamId + '/at').exists() || newData.child('leaderPhoneAt').val() == root.child('events/' + $eventId + '/leaderPhones/' + $teamId + '/at').val() || (newData.child('leaderPhoneAt').isNumber() && newData.child('leaderPhoneAt').val() < root.child('events/' + $eventId + '/leaderPhones/' + $teamId + '/at').val() && (!data.exists() || !data.child('leaderPhoneAt').exists() || data.child('leaderPhoneAt').val() <= newData.child('leaderPhoneAt').val()))))",
               "$other": {
-                ".validate": "$other == 'book' || $other == 'chapter' || $other == 'verse' || $other == 'text' || $other == 'at'"
+                ".validate": "$other == 'book' || $other == 'chapter' || $other == 'verse' || $other == 'text' || $other == 'at' || $other == 'leaderPhoneAt' || $other == 'draft'"
+              },
+              "leaderPhoneAt": {
+                ".validate": "newData.isNumber()"
+              },
+              "draft": {
+                ".validate": "newData.isString() && newData.val().length <= 1000"
               }
             }
           }
@@ -159,6 +174,25 @@
             },
             "$other": {
               ".validate": "$other == 'transfer' || $other == 'current'"
+            }
+          }
+        },
+        "leaderPhones": {
+          ".read": "auth != null && !$eventId.contains('-archive-')",
+          ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous'",
+          "$teamId": {
+            ".write": "auth != null && auth.token.firebase.sign_in_provider != 'anonymous' || (auth != null && !$eventId.contains('-archive-') && newData.exists() && root.child('events/' + $eventId + '/teams/' + $teamId).exists() && newData.hasChildren(['phone', 'guestId', 'at']) && newData.child('phone').isString() && newData.child('phone').val().length > 0 && newData.child('phone').val().length <= 100 && newData.child('guestId').isString() && root.child('events/' + $eventId + '/guests/' + newData.child('guestId').val() + '/teamId').val() == $teamId && newData.child('at').isNumber())",
+            "phone": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
+            },
+            "guestId": {
+              ".validate": "newData.isString()"
+            },
+            "at": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": "$other == 'phone' || $other == 'guestId' || $other == 'at'"
             }
           }
         },

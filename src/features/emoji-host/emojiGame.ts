@@ -1,4 +1,5 @@
 import type { Db } from '../../lib/db/types';
+import { canReplaceAnswer, phoneTag } from '../../lib/domain/leaderPhone';
 import { eventPath } from '../../lib/db/event';
 import { scoreLogPath } from '../../lib/domain/score';
 import { readSpeedBonus } from '../../lib/domain/bonusPoints';
@@ -666,6 +667,8 @@ export interface AnswerTap {
   at: number;
   /** True for the Submit button. */
   submit: boolean;
+  /** #263: leader phone record of the phone that kept this tap. */
+  leaderPhoneAt?: number;
 }
 
 /**
@@ -684,6 +687,7 @@ export async function sendAnswer(
   /** #150, practice only: the practice round the phone was on when it tapped. */
   tapRound?: number,
 ): Promise<SubmitResult> {
+  const tag = phoneTag(db, eventId, teamId);
   const state = await readState(db, eventId);
   if (state.status !== 'open' || state.currentQuestionId !== questionId) return 'not-open';
   if (state.endsAt !== null && now() > state.endsAt) return 'late';
@@ -698,10 +702,12 @@ export async function sendAnswer(
   const fromEarlierRound = (a: EmojiAnswer | null | undefined) => practice && a != null && a.practiceRound !== round;
   const before = await db.get<EmojiAnswer>(path);
   if (before?.submittedAt != null && !fromEarlierRound(before)) return 'already-answered';
-  const tx = await db.runTransaction<EmojiAnswer>(path, (current) => {
+  const tx = await db.runTransaction<EmojiAnswer & { leaderPhoneAt?: number }>(path, (current) => {
     // An answer left from an earlier practice round does not lock this round.
     if (current?.submittedAt != null && !fromEarlierRound(current)) return undefined;
-    const answer: EmojiAnswer = { choice: tap.choice, at: tap.at };
+    // #263: a late save from an old leader phone never replaces a newer phone's answer.
+    if (!canReplaceAnswer(current, tag)) return undefined;
+    const answer: EmojiAnswer & { leaderPhoneAt?: number } = { choice: tap.choice, at: tap.at, ...tag };
     if (tap.submit) answer.submittedAt = tap.at;
     if (practice) answer.practiceRound = round;
     return answer;
