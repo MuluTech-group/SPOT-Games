@@ -286,3 +286,63 @@ test('family feud: a held touch on another box focuses it and closes the previou
     await cdp.detach();
   }
 });
+
+for (const theme of ['light', 'dark'] as const) {
+  test('family feud: answer numbers stay beside their boxes while suggestions are open, ' + theme + ' theme (#297)', async ({ browser, eventId }, testInfo) => {
+    const errors: string[] = [];
+    const [team] = await seedTeams(eventId, 1);
+    const opensAt = Date.now();
+    await dbPut(ev(eventId, 'wordLists/fake-list'), {
+      label: 'Fake list',
+      words: ['Fake apple', 'Fake apricot', 'Fake avocado', 'Fake almond', 'Fake banana'],
+    });
+    await dbPut(ev(eventId, 'games/family-feud'), {
+      status: 'open', questionId: 'q1', questionText: 'Fake question', boxCount: 3, opensAt, endsAt: opensAt + 600_000,
+      wordList: 'fake-list',
+    });
+    const phone = await openDevice(browser, eventId, '/t/' + team.code, { width: 360, height: 740, errors });
+    await phone.emulateMedia({ colorScheme: theme });
+    await expect(phone.locator('html')).toHaveAttribute('data-theme', theme);
+    const lists = phone.getByRole('listbox', { name: 'Suggestions' });
+
+    for (const n of [1, 2]) {
+      const input = phone.getByLabel('Answer ' + n, { exact: true });
+      const row = phone.locator('.feud-panel .feud-box').nth(n - 1);
+      const number = row.locator('label');
+
+      const expectAligned = async (state: string) => {
+        await expect(number).toHaveText(n + '.');
+        await expect(number).toBeVisible();
+        await expect.poll(async () => {
+          const labelBox = await number.evaluate((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const r = range.getBoundingClientRect();
+            return { top: r.top, height: r.height, right: r.right };
+          });
+          const inputBox = await input.boundingBox();
+          if (!inputBox) throw new Error('Answer ' + n + ' is not visible');
+          return Math.abs(labelBox.top + labelBox.height / 2 - (inputBox.y + inputBox.height / 2));
+        }, { message: 'Answer ' + n + ' number should be centered on its input while suggestions are ' + state }).toBeLessThanOrEqual(3);
+        const labelBounds = await number.boundingBox();
+        const inputBounds = await input.boundingBox();
+        if (!labelBounds || !inputBounds) throw new Error('Answer row is not visible');
+        expect(labelBounds.x + labelBounds.width).toBeLessThanOrEqual(inputBounds.x);
+      };
+
+      await expect(input).toBeVisible();
+      await expectAligned('closed before typing');
+      await input.fill('Fake a');
+      await expect(lists).toBeVisible();
+      await expect(row.getByRole('option')).toHaveCount(4);
+      await expectAligned('open');
+      await phone.screenshot({ path: testInfo.outputPath('suggestions-' + theme + '-' + n + '.png') });
+
+      await input.press('Escape');
+      await expect(lists).toHaveCount(0);
+      await expectAligned('closed after Escape');
+    }
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(errors, errors.join('\n')).toEqual([]);
+  });
+}

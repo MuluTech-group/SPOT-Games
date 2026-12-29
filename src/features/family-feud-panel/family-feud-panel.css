@@ -92,6 +92,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* #297: keep the number beside the input, above any suggestion list. */
+.feud-panel .feud-box > label:has(+ .suggest-input) {
+  align-self: start;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+
 .feud-box input {
   width: 100%;
   min-height: 44px;
