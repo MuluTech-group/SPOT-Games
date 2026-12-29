@@ -30,6 +30,7 @@ import {
 } from './sideBoardData';
 import { teamLabelParts } from '../../lib/domain/nickname';
 import { Icon } from '../../components/Icon';
+import { JoinQr } from '../../components/JoinQr';
 import { TeamColorSquare } from '../board/TeamColorSquare';
 import { useNicknames } from '../../components/useNicknames';
 import './side-board.css';
@@ -152,8 +153,12 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
   }, [tracker.highlightSeq, hasHighlights]);
 
   const allRows = hidden ? hiddenRows : rankedRows;
-  const totalPages = pageCount(allRows.length, SIDE_BOARD_PAGE_SIZE);
+  const teamPages = pageCount(allRows.length, SIDE_BOARD_PAGE_SIZE);
+  // Between questions, and while teams work on the verse, the last page is the QR code for lost
+  // pages (#264). So nothing on the screen gets smaller for it.
+  const totalPages = teamPages + (loaded && (game === 'verse' || timerStatus === 'revealed') ? 1 : 0);
   const safePage = clampPageIndex(page, totalPages);
+  const onQrPage = safePage >= teamPages;
   const visibleRows = pageSlice(allRows, safePage, SIDE_BOARD_PAGE_SIZE);
 
   const timerRef = useRef({ status: timerStatus, endsAt: timerEndsAt });
@@ -190,15 +195,19 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
       aria-label="Leaderboard"
       data-game={game ?? undefined}
     >
-      <header className="side-board-header">
-        <h2 className="side-board-title">Leaderboard</h2>
-      </header>
-      {hidden ? (
+      {onQrPage ? (
+        <JoinQr testId="screen-join-qr" />
+      ) : (
+        <header className="side-board-header">
+          <h2 className="side-board-title">Leaderboard</h2>
+        </header>
+      )}
+      {hidden && !onQrPage ? (
         <p className="side-board-hidden-message" data-testid="side-board-hidden-message">
           {HIDDEN_MESSAGE}
         </p>
       ) : null}
-      {!loaded ? (
+      {onQrPage ? null : !loaded ? (
         <p className="side-board-empty muted">Loading…</p>
       ) : visibleRows.length === 0 ? (
         <p className="side-board-empty muted">No teams yet.</p>

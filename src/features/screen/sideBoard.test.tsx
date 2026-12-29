@@ -79,6 +79,12 @@ async function seedTeams(db: Db, count: number, scores?: number[]): Promise<void
   });
 }
 
+/** During an emoji question the side leaderboard has only pages with teams. */
+async function openEmoji(db: Db) {
+  await db.set('events/' + EVENT_ID + '/games/verse/status', 'closed');
+  await db.set('events/' + EVENT_ID + '/games/emoji/status', 'open');
+}
+
 function renderScreen(db: Db) {
   return render(
     <MemoryRouter initialEntries={['/screen']}>
@@ -146,6 +152,7 @@ describe('SideLeaderboard on /screen (T49)', () => {
   it('shows 6 teams with ties sharing a rank and no pager', async () => {
     const db = createMemoryDb();
     await seedTeams(db, 6, [10, 10, 6, 4, 4, 0]);
+    await openEmoji(db);
     renderScreen(db);
 
     const rows = await screen.findAllByTestId('side-board-row');
@@ -157,6 +164,7 @@ describe('SideLeaderboard on /screen (T49)', () => {
   it('shows 15 teams on one page with no pager', async () => {
     const db = createMemoryDb();
     await seedTeams(db, 15);
+    await openEmoji(db);
     renderScreen(db);
 
     const rows = await screen.findAllByTestId('side-board-row');
@@ -168,6 +176,7 @@ describe('SideLeaderboard on /screen (T49)', () => {
     vi.useFakeTimers();
     const db = createMemoryDb();
     await seedTeams(db, 16);
+    await openEmoji(db);
     renderScreen(db);
 
     await act(async () => {
@@ -193,6 +202,7 @@ describe('SideLeaderboard on /screen (T49)', () => {
     vi.useFakeTimers();
     const db = createMemoryDb();
     await seedTeams(db, 30);
+    await openEmoji(db);
     renderScreen(db);
 
     await act(async () => {
@@ -244,6 +254,32 @@ describe('SideLeaderboard on /screen (T49)', () => {
       vi.advanceTimersByTime(150);
     });
     expect(screen.queryByTestId('side-board-delta')).toBeNull();
+  });
+
+  it('has the QR code for lost pages as the last page between questions and with the verse, not in a question (#264)', async () => {
+    vi.useFakeTimers();
+    const db = createMemoryDb();
+    await seedTeams(db, 16);
+    renderScreen(db);
+    const next = () => act(async () => void vi.advanceTimersByTime(SIDE_BOARD_PAGE_MS));
+    const seen = async () => {
+      const pages: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        const qr = screen.queryByTestId('screen-join-qr') !== null;
+        expect(screen.queryAllByTestId('side-board-row').length > 0).toBe(!qr);
+        pages.push(screen.getByTestId('side-board-pager').textContent + (qr ? ' QR' : ''));
+        await next();
+      }
+      return pages;
+    };
+    await act(async () => {});
+    expect(await seen()).toEqual(['1 of 3', '2 of 3', '3 of 3 QR']);
+    await act(() => openEmoji(db));
+    expect(await seen()).toEqual(['1 of 2', '2 of 2', '1 of 2']);
+    await next(); // Page 1 again.
+    await act(() => db.set('events/' + EVENT_ID + '/games/emoji/status', { status: 'revealed', state: 'open' }));
+    const revealed = await seen();
+    expect(revealed.filter((p) => p.endsWith('QR'))).toEqual(['3 of 3 QR']);
   });
 
   it('does not change page during the last 10 seconds of a game timer', async () => {

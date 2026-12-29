@@ -11,6 +11,8 @@ import { VERSE_GAME_NAME, readSubmissions, verseSubmissionsPath } from '../verse
 import { BoardView } from '../board';
 import { EmojiProjectorView } from '../emoji-host';
 import { FeudProjectorView } from '../family-feud-host';
+import { phaseOf as emojiPhaseOf } from '../emoji-host/emojiData';
+import { phaseOf as feudPhaseOf } from '../family-feud-host/feudData';
 import { WinnersScreen } from '../winners';
 import { bonusGamePath } from '../bonus-host/bonusData';
 import { useBonusRunner } from '../bonus-host/bonusRunner';
@@ -107,7 +109,7 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
   const view = shown;
 
   const showSideBoard = shouldShowSideBoard(view, display.value?.sideBoard);
-  const timerStatus = view === 'emoji' ? emoji.value : view === 'family-feud' ? feud.value : null;
+  const timerStatus = view === 'emoji' ? emojiPhaseOf(emoji.value) : view === 'family-feud' ? feudPhaseOf(feud.value) : null;
   const timerEndsAt = view === 'emoji' ? emojiEndsAt.value : view === 'family-feud' ? feudEndsAt.value : null;
 
   const mainView = (

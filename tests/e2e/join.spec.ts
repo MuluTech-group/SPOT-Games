@@ -53,6 +53,24 @@ test('the QR code for lost pages is on the welcome screen and the leaderboard, a
       await screen.screenshot({ path: testInfo.outputPath(view + '-' + width + '.png') });
     }
   }
+  // Between questions it is the last page of the side leaderboard, so the game keeps its size.
+  const options = { A: 'Fake A', B: 'Fake B', C: 'Fake C', D: 'Fake D' };
+  const question = { id: 'q1', level: 'easy', emojis: '1 2', options };
+  await dbPut(ev(eventId, 'games/emoji'), { status: { status: 'revealed', state: 'open' }, currentQuestionId: 'q1', question, reveal: { questionId: 'q1', answer: 'B' } });
+  await dbPut(ev(eventId, 'display/screen'), 'emoji');
+  for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+    await screen.setViewportSize({ width, height });
+    await expect(screen.getByTestId('side-board-pager')).toHaveText('1 of 3', { timeout: 30_000 });
+    const place = () => screen.locator('.emoji-screen').boundingBox();
+    const before = await place();
+    await expect(qr).toBeInViewport({ ratio: 1, timeout: 30_000 });
+    expect(await place()).toEqual(before);
+    expect((await qr.locator('svg').boundingBox())!.width).toBeGreaterThanOrEqual(width * 0.18);
+    await screen.screenshot({ path: testInfo.outputPath('between-' + width + '.png') });
+  }
+  await dbPut(ev(eventId, 'games/emoji/status'), 'open');
+  await expect(qr).toHaveCount(0);
+
   for (const path of ['/host', '/checkin']) {
     const staff = await openDevice(browser, eventId, path, { width: 360, height: 740, errors });
     await staffSignIn(staff);
