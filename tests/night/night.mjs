@@ -262,7 +262,7 @@ const NEW_POINTS = {
   feudRanks: [20, 16, 14, 12, 10, 8, 6, 4, 2, 1],
   speedBonus: [3, 2, 1],
   early: { firstTeams: 10, firstPoints: 5, nextTeams: 5, nextPoints: 3, restPoints: 1, notFull: 1 },
-  timers: { emoji: 30, extreme: 60, feud: 90 },
+  timers: { emoji: 30, extreme: 60, feud: 200 },
 };
 const LEVEL_POINTS = NEW_POINTS.emoji;
 const SPEED_BONUS = NEW_POINTS.speedBonus;
@@ -305,7 +305,7 @@ function fakeSettings() {
       timers: [
         { id: 'emoji', name: 'Emoji puzzle', seconds: 30 },
         { id: 'emoji-extreme', name: 'Emoji puzzle extreme', seconds: 60 },
-        { id: 'family-feud', name: 'Family Feud', seconds: 90 },
+        { id: 'family-feud', name: 'Family Feud', seconds: NEW_POINTS.timers.feud },
         { id: 'bonus', name: 'Bonus round', seconds: BONUS_SECONDS },
       ],
     },
