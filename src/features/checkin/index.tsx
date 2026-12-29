@@ -52,6 +52,8 @@ import {
 import { LeaderDialog } from './LeaderDialog';
 import { MemberDialog } from './MemberDialog';
 import { PacketEditor } from './PacketEditor';
+import { PacketGrid } from './PacketGrid';
+import { PacketsContext } from './packetsContext';
 import { useSteadyScroll } from './useSteadyScroll';
 import TeamLabel from '../../components/TeamLabel';
 import { useNicknames } from '../../components/useNicknames';
@@ -249,6 +251,11 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   // The packet belongs to the team, so it is only asked for when the team has none yet,
   // and not after Game 1 started, when it no longer counts.
   const packetsLocked = useValue<unknown>(db, eventPath('games/verse/status', eventId)).value === 'locked';
+  const packets = {
+    count: readPacketCount(settings?.packetCount),
+    teams,
+    labelOf: (t: TeamWithId) => formatTeamLabel(t, placeNicknames.of(t.id), { on: placeNicknames.on }),
+  };
   const askPacket = leaderIndex !== null && choiceTeam?.packetNumber == null && !packetsLocked;
 
   const openCount = teams.filter((t) => (counts[t.id] ?? 0) < teamSize).length;
@@ -379,6 +386,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   }
 
   return (
+    <PacketsContext value={packets}>
     <section className="page checkin">
       <h1>Check-in</h1>
       {!dataLoaded ? <p className="muted">Loading…</p> : null}
@@ -477,6 +485,12 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
                 {packetError}
               </p>
             ) : null}
+            <PacketGrid
+              onPick={(n) => {
+                setPacketDraft(String(n));
+                setPacketError(null);
+              }}
+            />
           </div>
         ) : null}
         <button type="button" onClick={addNameField} disabled={names.length >= MAX_GROUP_SIZE}>
@@ -575,6 +589,11 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         />
       ) : null}
 
+      <details className="checkin-card checkin-packets" open>
+        <summary>Packets</summary>
+        <PacketGrid />
+      </details>
+
       <TeamsOverview
         db={db}
         eventId={eventId}
@@ -654,6 +673,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         />
       ) : null}
     </section>
+    </PacketsContext>
   );
 }
 

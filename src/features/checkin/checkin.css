@@ -306,6 +306,76 @@
   }
 }
 
+/* All packets at a glance: two rows on a laptop. */
+.packet-grid {
+  width: 100%;
+  min-width: 0;
+}
+
+.packet-grid p {
+  margin: 0;
+}
+
+.packet-grid-count,
+.packet-grid-team {
+  font-weight: 600;
+}
+
+.packet-grid-team {
+  min-height: 1.5em;
+}
+
+.packet-grid ul {
+  list-style: none;
+  margin: 0.4rem 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr));
+  gap: 0.3rem;
+}
+
+.packet-grid li > span,
+.checkin .packet-grid button {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Crossed out, so the difference is not only a color. */
+.checkin .packet-grid button.is-taken {
+  border-style: dashed;
+  background: var(--surface-soft);
+  color: var(--text-muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+
+.checkin-packets > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-size: 1.15rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.checkin-packets > summary::before {
+  content: '▸';
+  margin-right: 0.5rem;
+}
+
+.checkin-packets[open] > summary::before {
+  content: '▾';
+}
+
 /* Its own scrolling section, so the form stays in reach. At the ends the page scrolls on. */
 .checkin-teams-scroll {
   position: relative;
@@ -546,6 +616,7 @@
 
   .checkin h1,
   .checkin-counters,
+  .checkin-packets,
   .checkin-notice,
   .checkin-error,
   .checkin-warning {

@@ -74,7 +74,7 @@ test('check-in: newest team on top in its own scrolling section, which stays sti
   const teams: Record<string, unknown> = {};
   const guests: Record<string, unknown> = {};
   for (let i = 1; i <= 30; i++) {
-    teams['t' + i] = { name: 'Red-' + i, color: 'red', teamNumber: i, code: 'E2T' + String(100 + i), leaderGuestId: 'g' + i + '-0', createdAt: 1000 + i };
+    teams['t' + i] = { name: 'Red-' + i, color: 'red', teamNumber: i, code: 'E2T' + String(100 + i), leaderGuestId: 'g' + i + '-0', createdAt: 1000 + i, packetNumber: i % 3 ? i : null };
     for (let k = 0; k < 12; k++) guests['g' + i + '-' + k] = { fullName: 'Test Guest ' + i + ' ' + k, teamId: 't' + i, isLeader: k === 0, checkedInAt: i * 100 + k };
   }
   await dbPut(ev(eventId, 'teams'), teams);
@@ -92,6 +92,18 @@ test('check-in: newest team on top in its own scrolling section, which stays sti
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     expect(await list.evaluate((el) => el.clientHeight < window.innerHeight && el.scrollHeight > 3 * el.clientHeight)).toBe(true);
     await list.scrollIntoViewIfNeeded();
+    // The packet grid has at most three rows on a laptop, and can be closed.
+    const packets = page.locator('details.checkin-packets');
+    if (width === 1280) {
+      const tops = await packets.getByRole('listitem').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+      expect(tops).toHaveLength(30);
+      expect(new Set(tops).size).toBeLessThanOrEqual(3);
+    } else {
+      await packets.locator('summary').click();
+      await expect(packets.getByRole('listitem').first()).toBeHidden();
+      await packets.locator('summary').click();
+    }
+    await packets.screenshot({ path: testInfo.outputPath('packets-' + width + '.png') });
     await page.screenshot({ path: testInfo.outputPath('teams-' + width + '.png') });
   }
   // The keyboard scrolls it.
