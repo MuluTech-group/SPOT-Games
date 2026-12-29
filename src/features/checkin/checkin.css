@@ -349,6 +349,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Inside a form there is less room than in the section of its own. */
+@media (hover: hover) and (pointer: fine) {
+  .checkin form .packet-grid ul {
+    grid-template-columns: repeat(auto-fill, minmax(1.75rem, 1fr));
+    gap: 0.25rem;
+  }
+  .checkin form .packet-grid li > span,
+  .checkin form .packet-grid button {
+    min-height: 2rem;
+  }
+}
+
 /* Crossed out, so the difference is not only a color. */
 .checkin .packet-grid button.is-taken {
   border-style: dashed;

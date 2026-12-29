@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { dbPut, ev, expect, openDevice, seedTeams, staffSignIn, test } from './helpers';
 
 const LONG = 'Bartholomew-Alexander Featherstonehaugh-Montgomery';
@@ -106,6 +107,19 @@ test('check-in: newest team on top in its own scrolling section, which stays sti
     await packets.screenshot({ path: testInfo.outputPath('packets-' + width + '.png') });
     await page.screenshot({ path: testInfo.outputPath('teams-' + width + '.png') });
   }
+  // The two smaller grids inside forms keep to three rows on a laptop too.
+  const rowsOf = async (form: Locator) =>
+    new Set(await form.locator('.packet-grid li').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)))).size;
+  await page.getByRole('button', { name: 'Add packet for Red-30' }).click();
+  const editor = page.getByRole('form', { name: 'Packet for Red-30' });
+  expect(await rowsOf(editor)).toBeLessThanOrEqual(3);
+  await page.getByRole('checkbox', { name: 'Team leader' }).first().check();
+  const adding = page.locator('form', { has: page.getByRole('button', { name: 'Check in', exact: true }) });
+  expect(await rowsOf(adding)).toBeLessThanOrEqual(3);
+  await page.screenshot({ path: testInfo.outputPath('pickers.png') });
+  await page.getByRole('checkbox', { name: 'Team leader' }).first().uncheck();
+  await editor.getByRole('button', { name: 'Cancel' }).click();
+
   // The keyboard scrolls it.
   await list.focus();
   await page.keyboard.press('End');
