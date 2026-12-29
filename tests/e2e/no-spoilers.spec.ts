@@ -28,9 +28,8 @@ test('no spoilers: before the reveal, a phone cannot see or read an answer or po
   const emojiStatus = emojiHost.getByTestId('emoji-status');
   await expect(emojiStatus).toHaveText('closed');
   await emojiHost.getByTestId('emoji-main-button').click();
-  await expect(emojiStatus).toHaveText('shown', { timeout: 20_000 });
-  await emojiHost.getByTestId('emoji-main-button').click();
-  await expect(emojiStatus).toHaveText('open');
+  // #247: after the countdown the first question opens by itself.
+  await expect(emojiStatus).toHaveText('open', { timeout: 20_000 });
 
   await phone.getByRole('button', { name: /^A Fake option A1/ }).click();
   await phone.getByRole('button', { name: 'Submit answer A', exact: true }).click();
@@ -78,8 +77,8 @@ test('no spoilers: before the reveal, a phone cannot see or read an answer or po
   const feudStatus = feudHost.getByTestId('feud-status');
   await expect(feudStatus).toHaveText('closed');
   await feudHost.getByTestId('feud-main-button').click();
-  await expect(feudStatus).toHaveText('shown', { timeout: 20_000 });
-  await feudHost.getByTestId('feud-main-button').click();
+  // #247: after the countdown the first question opens by itself.
+  await expect(feudStatus).toHaveText('open', { timeout: 20_000 });
   await expect(feudStatus).toHaveText('open');
 
   await phone.getByLabel('Answer 1', { exact: true }).fill('fakeanswer1x1');

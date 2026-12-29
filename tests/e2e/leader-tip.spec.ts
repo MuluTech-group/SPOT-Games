@@ -1,5 +1,5 @@
 import { test, expect, openDevice, staffSignIn, seedTeams, dbPut, ev } from './helpers';
-import { longTimers, pressUntil } from './part2-helpers';
+import { longTimers } from './part2-helpers';
 
 const EMOJI = [
   {
@@ -26,7 +26,9 @@ test('layout: Submit fits on a 360x740 phone when the leader never dismissed the
   const phone = await openDevice(browser, eventId, '/t/' + team.code, { width: 360, height: 740, errors });
   await expect(phone.getByTestId('leader-tip')).toBeVisible();
 
-  await pressUntil(host, 'emoji-main-button', 'emoji-status', 'open');
+  // #247: Start game, then the question opens by itself after the countdown.
+  await host.getByTestId('emoji-main-button').click();
+  await expect(host.getByTestId('emoji-status')).toHaveText('open', { timeout: 20_000 });
   const submit = phone.locator('.emoji-submit');
   await expect(submit).toBeVisible();
   const box = (await submit.boundingBox())!;

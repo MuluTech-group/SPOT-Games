@@ -12,6 +12,7 @@ import { readSpeedBonus } from '../../lib/domain/bonusPoints';
 import { speedBonuses } from '../../lib/domain/speedBonus';
 import { useVerseScoring } from '../verse-host/useVerseScoring';
 import { useEarlyArrivalClose } from './useEarlyArrivalClose';
+import { useOpenAfterCountdown } from './useOpenAfterCountdown';
 import { readSubmissions, teamsWithoutAnswer, versePhaseOf, verseStatusPath, verseSubmissionsPath } from '../verse-panel/verseData';
 import { BigTimer } from '../../components/BigTimer';
 import type { ScoreEntry, Team, TimerSettings } from '../../lib/domain/types';
@@ -124,6 +125,8 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
 
   const now = useNow(db, 250);
   const phase = effectivePhase(state, now);
+  // #247: after the countdown the first question (or practice) opens by itself.
+  useOpenAfterCountdown(db, eventId, state, now);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const verseOpen = versePhaseOf(useValue<unknown>(db, verseStatusPath(eventId))) === 'open';
