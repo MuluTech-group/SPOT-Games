@@ -111,6 +111,7 @@ const LONG_EMOJI = [
   },
 ];
 
+/** Answers 4 to 10 have about 50 letters (#292). */
 const LONG_FEUD = {
   id: 'e2e-feud-long',
   text: 'Fake feud question with ten answers for the layout test',
@@ -118,7 +119,7 @@ const LONG_FEUD = {
   ready: true,
   multiplier: 1,
   wordList: null,
-  answers: Array.from({ length: 10 }, (_, i) => ({ text: 'fake answer number ' + (i + 1), aliases: [], stat: i % 2 ? '1064' : '150 fake chapters 20' })),
+  answers: Array.from({ length: 10 }, (_, i) => ({ text: 'fake answer number ' + (i + 1) + (i > 2 ? ' about the garden animals here' : ''), aliases: [], stat: i % 2 ? '1064' : '150 fake chapters 20' })),
   offBoard: [],
 };
 

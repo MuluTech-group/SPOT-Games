@@ -632,7 +632,7 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
                     <strong>{rank}</strong>
                     {entry ? (
                       <>
-                        <span className="feud-slot-text">{entry.text}</span>
+                        <span className={'feud-slot-text' + (entry.text.length > 28 ? ' is-long' : '')}>{entry.text}</span>
                         {entry.stat ? <span className={'feud-stat' + (entry.stat.length > 12 ? ' is-long' : '')} data-testid={'feud-screen-stat-' + rank}>{entry.stat}</span> : null}
                         <span className="feud-slot-meta">
                           {typeof entry.points === 'number' ? entry.points + ' pt' : ''}
