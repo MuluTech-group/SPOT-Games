@@ -115,6 +115,8 @@ export interface ScoreEntry {
   undone: boolean;
   /** Id of the entry this entry undoes, or null for a normal entry. */
   undoOf: string | null;
+  /** Unscramble the verse only: the right reference, for the team's phone. */
+  reference?: string;
 }
 
 /** /events/{eventId}/leadership/{teamId}/transfer */

@@ -37,6 +37,7 @@ const EXTRA_APP_ACTIVITY_IDS = [
   'verse-second',
   'verse-wrong-order',
   'verse-correct',
+  'verse-close',
   'verse-tried',
 ];
 
@@ -48,7 +49,7 @@ describe('gameOfActivity (T49, shared with T60)', () => {
     for (const id of ['family-feud', 'family-feud-speed']) {
       expect(gameOfActivity(id), id).toBe('family-feud');
     }
-    for (const id of ['verse-first', 'verse-second', 'verse-wrong-order', 'verse-correct', 'verse-tried']) {
+    for (const id of ['verse-first', 'verse-second', 'verse-wrong-order', 'verse-correct', 'verse-close', 'verse-tried']) {
       expect(gameOfActivity(id), id).toBe('verse');
     }
     expect(gameOfActivity('early-arrival')).toBe('early-arrival');

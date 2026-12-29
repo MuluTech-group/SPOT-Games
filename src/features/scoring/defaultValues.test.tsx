@@ -37,6 +37,7 @@ function expectNewValues(s: Settings) {
   expect(readSpeedBonus(s.speedBonus)).toEqual([3, 2, 1]);
   const activities = s.scoring.categories.flatMap((c) => c.activities);
   expect(activities.find((a) => a.id === 'verse-correct')?.points).toBe(10);
+  expect(activities.find((a) => a.id === 'verse-close')?.points).toBe(7);
   expect(activities.find((a) => a.id === 'verse-tried')?.points).toBe(2);
   expect(activities.map((a) => a.id)).not.toEqual(
     expect.arrayContaining([expect.stringMatching(/gratitude|letter|icebreaker|photo|verse-(first|second|wrong)/)]),
