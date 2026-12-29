@@ -258,6 +258,7 @@ async function allowed(device, path, value) {
 const NEW_POINTS = {
   emoji: { easy: 2, medium: 3, hard: 5, extreme: 7, riddle: 3, orthodox: 3 },
   verseCorrect: 10,
+  verseClose: 7,
   verseTried: 2,
   feudRanks: [20, 16, 14, 12, 10, 8, 6, 4, 2, 1],
   speedBonus: [3, 2, 1],
@@ -296,6 +297,7 @@ function fakeSettings() {
             { id: 'emoji-riddle', name: 'Emoji puzzle riddle', points: 3 },
             { id: 'emoji-orthodox', name: 'Emoji puzzle orthodox', points: 3 },
             { id: 'verse-correct', name: 'Unscramble the verse correct', points: 10 },
+            { id: 'verse-close', name: 'Unscramble the verse close', points: 7 },
             { id: 'verse-tried', name: 'Unscramble the verse tried', points: 2 },
           ],
         },
@@ -588,20 +590,21 @@ async function runNight(ports) {
 
     // ---- verse: open early in the evening, one packet per team
     const verseOf = (i) => VERSES[(packetOf[teamIds[i]] - 1) % VERSES.length];
-    const verseAnswer = (i, wrong) => {
+    const verseAnswer = (i, offset) => {
       const { book, chapter, verse } = verseOf(i);
-      return { book, chapter, verse: wrong ? verse + 10 : verse };
+      return { book, chapter, verse: verse + offset };
     };
-    // correct, wrong, edited (wrong then correct), edited (correct then wrong), missing
-    const verseKind = (i) => ['correct', 'wrong', 'edited-right', 'edited-wrong', 'missing'][i % 5];
+    // edited-right: wrong, then correct. edited-wrong: correct, then wrong.
+    const verseKind = (i) => ['correct', 'wrong', 'edited-right', 'edited-wrong', 'missing', 'close'][i % 6];
     const verseExpected = (i) => {
       const k = verseKind(i);
       if (k === 'missing') return 0;
       if (k === 'wrong' || k === 'edited-wrong') return NEW_POINTS.verseTried;
+      if (k === 'close') return NEW_POINTS.verseClose;
       return NEW_POINTS.verseCorrect;
     };
     const verseMine = ev('submissions/verse/' + teamIds[0]);
-    const storedVerse = { ...verseAnswer(0, false), text: 'Fake reference', at: await admin.call('now') };
+    const storedVerse = { ...verseAnswer(0, 0), text: 'Fake reference', at: await admin.call('now') };
     if (await allowed(leaders[0], verseMine, storedVerse)) failures.push('A phone could answer the verse before it opened.');
     await hostA.call('verseOpen');
     for (const [ok, what, value] of [
@@ -621,16 +624,16 @@ async function runNight(ports) {
       leaders.map((d, i) => {
         const k = verseKind(i);
         if (k === 'missing') return null;
-        const wrong = k === 'wrong' || k === 'edited-right';
-        return d.call('verseSubmit', { teamId: teamIds[i], answer: verseAnswer(i, wrong) });
+        const offset = k === 'wrong' || k === 'edited-right' ? 10 : k === 'close' ? 5 : 0;
+        return d.call('verseSubmit', { teamId: teamIds[i], answer: verseAnswer(i, offset) });
       }),
     );
     // Edited answers: the second Submit replaces the first.
     const edited = await Promise.all(
       leaders.map((d, i) => {
         const k = verseKind(i);
-        if (k === 'edited-right') return d.call('verseSubmit', { teamId: teamIds[i], answer: verseAnswer(i, false) });
-        if (k === 'edited-wrong') return d.call('verseSubmit', { teamId: teamIds[i], answer: verseAnswer(i, true) });
+        if (k === 'edited-right') return d.call('verseSubmit', { teamId: teamIds[i], answer: verseAnswer(i, 0) });
+        if (k === 'edited-wrong') return d.call('verseSubmit', { teamId: teamIds[i], answer: verseAnswer(i, 10) });
         return null;
       }),
     );
@@ -688,7 +691,7 @@ async function runNight(ports) {
         if (await allowed(leaders[0], verseMine, storedVerse)) failures.push('A phone could change the verse after Game 1 started.');
         // The host corrects one team, and changes their mind.
         const wrongIndex = teamIds.findIndex((_, i) => verseKind(i) === 'wrong');
-        for (const correct of [true, false]) await hostB.call('verseOverrule', { teamId: teamIds[wrongIndex], correct });
+        for (const correct of [true, false, null]) await hostB.call('verseOverrule', { teamId: teamIds[wrongIndex], correct });
         // The two teams that never filled up get 1 point now.
         const logNow = (await adminGet(ports.dbPort, ev('scoreLog'))) ?? {};
         for (const id of notFull) {
