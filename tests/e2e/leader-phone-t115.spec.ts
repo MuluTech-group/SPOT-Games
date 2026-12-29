@@ -202,6 +202,10 @@ test('an offline answer from the old phone does not overwrite the new phone', as
   const first = await openDevice(browser, eventId, '/t/' + team.code, { width: 360, height: 740 });
   await expect(first.getByRole('heading', { name: 'Games' })).toBeVisible();
 
+  // Go offline only after the team's answer boxes have loaded.
+  await expect(first.getByLabel('Answer 1', { exact: true })).toBeEnabled();
+  await expect.poll(async () => (await record(eventId))?.guestId).toBe('guest-1');
+
   await first.context().setOffline(true);
   await expect(first.getByText('Offline - changes will sync').first()).toBeVisible();
   await first.getByLabel('Answer 1', { exact: true }).fill('fake offline answer');
