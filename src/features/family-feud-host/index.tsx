@@ -581,7 +581,7 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
           {questionLabel ? (
             <p className="feud-screen-progress" data-testid="feud-screen-progress">{questionLabel}</p>
           ) : null}
-          <p className="feud-screen-question" data-testid="feud-screen-question">
+          <p className="feud-screen-question" data-testid="feud-screen-question" data-rule-long={screenRule && (questionText ?? '').length > 75 ? 'true' : undefined}>
             {questionText}
             {screenRule ? (
               <span className="feud-screen-rule" data-testid="feud-screen-rule">{screenRule}</span>

@@ -864,3 +864,122 @@ body:has(.feud-screen) {
   font-size: max(18px, min(1.6cqi, 2.5vh));
   line-height: 1.1;
 }
+
+/* #319: on the projector, a question with a counting rule uses a compact layout once the answers
+   or the fun fact are shown. Without a rule none of these selectors match. */
+@media (min-width: 900px) {
+  .feud-screen.feud-screen:has(.feud-screen-rule):has(> .feud-screen-board, > .feud-results-stage) > h1,
+  .feud-screen.feud-screen:has(.feud-screen-rule):has(> .feud-screen-board, > .feud-results-stage) > .feud-screen-progress {
+    display: none;
+  }
+  .feud-screen.feud-screen:has(.feud-screen-rule):has(> .feud-screen-board, > .feud-results-stage) > .feud-screen-question {
+    flex: 0 0 auto;
+    width: 100%;
+    margin: 0;
+    font-size: clamp(20px, min(3.3cqi, 4vh), 44px);
+    line-height: 1.15;
+    margin-top: 0.3vh;
+  }
+  .feud-screen.feud-screen:has(.feud-screen-rule):has(> .feud-screen-board, > .feud-results-stage) .feud-screen-rule {
+    max-width: 100%;
+    margin: 0.4vh auto 0;
+    font-size: clamp(15px, min(2cqi, 2.4vh), 26px);
+    line-height: 1.2;
+  }
+  /* Short questions keep the usual large size. */
+  .feud-screen.feud-screen:has(.feud-screen-rule):has(> .feud-screen-board, > .feud-results-stage) > .feud-screen-question:not([data-rule-long='true']) {
+    font-size: max(40px, min(4.6cqi, 6vh));
+  }
+  /* The points boxes and the fastest teams stay readable, with less space above the question. */
+  .feud-screen.feud-screen:has(.feud-screen-rule):has(> .feud-screen-board, > .feud-results-stage) > .game-points {
+    margin: 0;
+  }
+  .feud-screen.feud-screen:has(.feud-screen-rule):has(> .feud-screen-board, > .feud-results-stage):has(> .fastest-teams) > .game-points {
+    min-height: 11.6vh;
+    justify-content: center;
+  }
+  .feud-screen.feud-screen:has(.feud-screen-rule):has(> .feud-screen-board, > .feud-results-stage) > .fastest-teams {
+    font-size: min(2.2cqi, 2.1vh);
+    line-height: 1.15;
+    padding: 0.25em 0.7em;
+  }
+  .feud-screen.feud-screen:has(.feud-screen-rule):has(> .feud-screen-board, > .feud-results-stage) > .fastest-teams h2 {
+    line-height: 1.15;
+  }
+
+  .feud-screen.feud-screen:has(.feud-screen-rule):has(> .feud-screen-board) > .feud-screen-board {
+    flex: 1 1 0;
+    min-height: 0;
+    margin-top: 0.6vh;
+    gap: 0.3vh 1.4cqi;
+  }
+  .feud-screen.feud-screen:has(.feud-screen-rule) .feud-screen-board:has(> li:nth-child(7)) {
+    font-size: clamp(20px, min(3.2cqi, 4vh), 44px);
+  }
+  .feud-screen.feud-screen:has(.feud-screen-rule) .feud-screen-board:has(> li:nth-child(7)) li {
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 0.7cqi;
+    padding-right: 0.7cqi;
+    column-gap: 0.3em;
+  }
+  .feud-screen.feud-screen:has(.feud-screen-rule) .feud-screen-board:has(> li:nth-child(7)) li[data-shown='true'] {
+    row-gap: 0.12em;
+  }
+  .feud-screen.feud-screen:has(.feud-screen-rule) .feud-screen-board:has(> li:nth-child(7)) li[data-shown='true'] .feud-slot-text {
+    line-height: 1.12;
+  }
+  .feud-screen.feud-screen:has(.feud-screen-rule) .feud-screen-board:has(> li:nth-child(7)) li > strong {
+    height: 1.4em;
+    min-width: 1.4em;
+    font-size: 0.85em;
+    line-height: 1;
+    box-sizing: border-box;
+  }
+  .feud-screen.feud-screen:has(.feud-screen-rule) .feud-screen-board:has(> li:nth-child(7)) li[data-shown='true'] .feud-slot-meta {
+    font-size: max(17px, 0.68em);
+    line-height: 1.12;
+  }
+  .feud-screen.feud-screen:has(.feud-screen-rule) .feud-screen-board:has(> li:nth-child(7)) li .feud-stat {
+    font-size: max(17px, 0.68em);
+    line-height: 1.15;
+  }
+  .feud-screen.feud-screen:has(.feud-screen-rule) .feud-screen-board:has(> li:nth-child(7)) li .feud-stat.is-long {
+    font-size: max(15px, 0.54em);
+    line-height: 1.15;
+  }
+
+  .feud-screen.feud-screen:has(.feud-screen-rule):has(> .feud-results-stage) {
+    padding-bottom: calc(clamp(10px, 2.2vh, 24px) + 0.8vh) !important;
+  }
+  .feud-screen.feud-screen:has(.feud-screen-rule) > .feud-results-stage {
+    flex: 1 1 0;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+    align-items: center;
+    align-content: center;
+    gap: 1vh 2.5cqi;
+    margin-top: 1vh;
+  }
+  .feud-screen.feud-screen:has(.feud-screen-rule) .feud-results-stage-fact-text {
+    font-size: clamp(20px, min(3.8cqi, 4.2vh), 46px);
+    line-height: 1.2;
+  }
+  .feud-screen.feud-screen:has(.feud-screen-rule) .feud-results-stage-source {
+    margin-top: 0.8vh;
+    font-size: clamp(16px, 2.6vh, 28px);
+  }
+  .feud-screen.feud-screen:has(.feud-screen-rule) .feud-results-stage-best {
+    justify-self: center;
+  }
+  .feud-screen.feud-screen:has(.feud-screen-rule) .feud-results-stage-best h2 {
+    font-size: clamp(20px, min(3.2cqi, 3.6vh), 40px);
+    margin: 0 0 0.4vh;
+    line-height: 1.15;
+  }
+  .feud-screen.feud-screen:has(.feud-screen-rule) .feud-results-stage-best ol {
+    font-size: clamp(19px, min(3cqi, 3.5vh), 38px);
+    line-height: 1.3;
+  }
+}
