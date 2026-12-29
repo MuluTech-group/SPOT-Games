@@ -8,6 +8,7 @@ import {
   addGuests,
   guestsSharingAName,
   NameTakenError,
+  repeatedNames,
   createTeam,
   generateTeamCode,
   moveGuest,
@@ -217,6 +218,10 @@ describe('addGuest', () => {
     vi.spyOn(db, 'runTransaction').mockRejectedValueOnce(new Error('set'));
     await addGuest(db, 'Test Guest', t.teamId);
     expect(Object.keys(await guestsOf(db))).toHaveLength(1);
+  });
+
+  it('finds the names that repeat an earlier one in the same form', () => {
+    expect(repeatedNames(['Test Guest', '', 'test  GUEST', '', 'Other', 'Tést-Guest'])).toEqual([null, null, 0, null, null, 0]);
   });
 
   it('finds guests who already share a name, each group once', () => {

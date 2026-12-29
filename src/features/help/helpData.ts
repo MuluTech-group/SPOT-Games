@@ -27,11 +27,11 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Show the QR:',
-        text: 'The QR card opens once a team has a leader. To open it again later, tap "Show QR for <team>" in the teams list or "Show QR again".',
+        text: 'A team with members and no leader has a warning border and "No leader yet": tap "Choose leader", pick the member, and type the packet number. The QR card opens once a team has a leader. To open it again later, tap "Show QR for <team>" in the teams list or "Show QR again".',
       },
       {
         lead: 'Fix a mistake:',
-        text: 'Tap "Rename" to fix a spelling, or "Remove" then "Yes, remove" (tap "Undo removal of <guest name>" if needed). Tap "Retire empty team <team>" to remove an empty team. Every guest needs a different full name: when a name is taken, add a last name, a middle name or an initial.',
+        text: 'Tap a member in the box of their team: the pop-up has "Make leader", "Edit name", "Move to another team" and "Remove". The guest list has the same: tap "Rename" to fix a spelling, or "Remove" then "Yes, remove" (tap "Undo removal of <guest name>" if needed). Tap "Retire empty team <team>" to remove an empty team. Every guest needs a different full name: when a name is taken, add a last name, a middle name or an initial.',
       },
     ],
   },
@@ -102,7 +102,7 @@ export const TROUBLESHOOTING: readonly { problem: string; fix: string }[] = [
   },
   {
     problem: 'Team without a leader',
-    fix: 'The QR code stays hidden until a leader is chosen. On Check-in, tap "Make leader" next to a member of that team.',
+    fix: 'The QR code stays hidden until a leader is chosen. On Check-in, tap "Choose leader" in the box of that team.',
   },
   {
     problem: "Leader's phone died",
