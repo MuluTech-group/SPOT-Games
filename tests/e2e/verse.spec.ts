@@ -5,7 +5,7 @@ type ScoreEntry = { teamId: string; points: number; activityId?: string; undone?
 // Two fake verses. Packet 1 has verse 1, packet 2 has verse 2.
 const VERSES = [
   { number: 1, book: 'Ruth', chapter: 1, verse: 1, text: 'fake verse words for the e2e test only' },
-  { number: 2, book: 'Ruth', chapter: 1, verse: 2, text: 'other fake verse words for the e2e test only' },
+  { number: 2, book: '1 Thessalonians', chapter: 2, verse: 12, text: 'other fake verse words for the e2e test only' },
 ];
 
 const EMOJI = [
@@ -36,6 +36,29 @@ test('scrambled verse: open, submit with book, chapter and verse, locked and sco
   const board = await openDevice(browser, eventId, '/board', { width: 1280, height: 720, errors });
   const phones = [];
   for (const t of teams) phones.push(await openDevice(browser, eventId, '/t/' + t.code, { width: 360, height: 740, errors }));
+
+  // The laptop shows a reference only while the eye is held.
+  const packets = host.getByTestId('verse-packets');
+  await expect(packets.getByRole('row')).not.toHaveCount(0);
+  await expect(packets).not.toContainText('Ruth');
+  for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
+    await host.setViewportSize(size);
+    const eye = packets.getByRole('button', { name: 'Hold to show the reference of packet 2', exact: true });
+    await eye.hover();
+    const before = await eye.boundingBox();
+    await host.mouse.down();
+    await expect(packets.getByText('1 Thessalonians 2:12')).toHaveCount(1);
+    // Nothing moves, so the button stays under the finger, also when the mouse moves a little.
+    expect(await eye.boundingBox()).toEqual(before);
+    await host.mouse.move(before!.x + before!.width / 2 + 2, before!.y + before!.height / 2 + 2);
+    await expect(packets.getByText('1 Thessalonians 2:12')).toHaveCount(1);
+    await host.mouse.up();
+    await expect(packets).not.toContainText('Thess');
+    // Headings stay whole.
+    const heights = await packets.getByRole('columnheader').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+    expect(Math.max(...heights), String(size.width)).toBeLessThan(45);
+  }
+  await expect(packets).not.toContainText('Ruth');
 
   const status = host.getByTestId('verse-game-status');
   await expect(status).toHaveText('Closed. Open it early in the evening.');
