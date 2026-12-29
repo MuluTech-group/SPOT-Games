@@ -353,12 +353,6 @@ body:has(.feud-screen) {
 .feud-slot-hidden {
   opacity: 0.35;
 }
-.feud-screen-fastest {
-  flex: none;
-  margin: 0.6vh 0 0;
-  font-size: min(2.6vw, 3.6vh);
-  font-weight: 700;
-}
 .feud-submit {
   width: 100%;
   min-height: 52px;
@@ -620,9 +614,6 @@ body:has(.feud-screen) {
 }
 .feud-slot-meta {
   color: var(--green-fg);
-}
-.feud-screen-fastest {
-  color: var(--text-soft);
 }
 .feud-results-stage-source {
   color: var(--text-soft);

@@ -14,6 +14,7 @@ import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
 import { useNow } from '../../lib/db/useNow';
 import { BigTimer } from '../../components/BigTimer';
+import { FastestTeams } from '../../components/FastestTeams';
 import { answerPoints } from '../../lib/domain/feudMatch';
 import { compareTeams } from '../../lib/domain/teams';
 import { readSpeedBonus } from '../../lib/domain/bonusPoints';
@@ -584,11 +585,14 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
               totalTeams={teamIds.length}
             />
           ) : null}
-          {fastest.length > 0 ? (
-            <p className="feud-screen-fastest" data-testid="feud-screen-fastest">
-              Fastest: {fastest.map((t) => formatTeamLabel({ name: t.name }, nicknames.of(t.id), { on: nicknames.on }) + (practice ? '' : ' +' + t.bonus)).join(', ')}
-            </p>
-          ) : null}
+          <FastestTeams
+            db={db}
+            eventId={eventId}
+            fastest={fastest.map((t) => ({ teamId: t.id, points: t.bonus, place: 1 + fastest.filter((o) => o.bonus > t.bonus).length }))}
+            teams={teams}
+            practice={practice}
+            testId="feud-screen-fastest"
+          />
           {resultsStage ? (
             <div className="feud-results-stage" data-testid="feud-results-stage">
               {fact || source ? (

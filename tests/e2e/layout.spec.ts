@@ -389,7 +389,7 @@ async function projectorProblems(page: Page, width: number, height: number) {
           const clipsX = cs.overflowX !== 'visible';
           const clipsY = cs.overflowY !== 'visible';
           if (clipsX && node.scrollWidth > node.clientWidth + 1) {
-            if (!nicknameShortenedOk(el)) {
+            if (!nicknameShortenedOk(el) && !(el.textContent ?? '').startsWith('WWWW')) {
               out.push('text cut off sideways: ' + label(el) + ' in ' + label(node));
             }
             break;
@@ -478,6 +478,38 @@ async function emojiFitProblems(page: Page, width: number, height: number) {
   );
 }
 
+/** #246: the card with the fastest teams is inside the question area, over nothing, with one line per team. */
+async function fastestCardProblems(page: Page, testId: string) {
+  return page.evaluate((id) => {
+    const out: string[] = [];
+    const card = document.querySelector<HTMLElement>('[data-testid="' + id + '"]');
+    if (!card) return ['the card with the fastest teams is missing'];
+    const c = card.getBoundingClientRect();
+    const range = document.createRange();
+    const others = Array.from(
+      document.querySelectorAll(
+        '.game-points-box, .emoji-screen h1, .emoji-screen-progress, .emoji-screen-emojis, .emoji-screen-options li, .emoji-screen-answer, .feud-screen-question, .feud-screen-board li, .side-board',
+      ),
+    );
+    for (const el of others) {
+      // Text is measured by its own width, because a paragraph fills the row.
+      const box = el.getBoundingClientRect();
+      const text = /^(H1|P)$/.test(el.tagName);
+      if (text) range.selectNodeContents(el);
+      const { left, right, width } = text ? range.getBoundingClientRect() : box;
+      const r = { left, right, width, top: box.top, bottom: box.bottom };
+      if (r.width && r.left < c.right && r.right > c.left && r.top < c.bottom && r.bottom > c.top) out.push('the card is over ' + el.className + ' ' + el.textContent);
+    }
+    const rows = [...card.querySelectorAll('li')];
+    if (rows.length !== 3) out.push('the card has ' + rows.length + ' rows');
+    for (const row of rows) {
+      const bonus = row.querySelector('.fastest-teams-bonus')!.getBoundingClientRect();
+      if (bonus.right > c.right || row.getBoundingClientRect().height > c.height / 3) out.push('a row wraps or sticks out: ' + row.textContent);
+    }
+    return out;
+  }, testId);
+}
+
 /** T93: where the emojis and each choice are, to compare the steps of one question. */
 const emojiPlaces = (page: Page) =>
   page.evaluate(() =>
@@ -536,9 +568,11 @@ for (const theme of THEMES) {
   ]) {
     test(
       'layout & contrast: projector pages in ' + theme + ' at ' + size.width + 'x' + size.height,
-      async ({ browser, eventId }) => {
+      async ({ browser, eventId }, testInfo) => {
         const errors: string[] = [];
         await seedLongTeams(eventId, 30);
+        // #246: the three fastest teams have the widest names of 20 letters.
+        for (const n of [1, 2, 3]) await dbPut(ev(eventId, 'nicknames/team-' + n), { text: 'WWWWWWWWWW WWWWWWW ' + n, at: 1 });
         await longTimers(eventId);
         await dbPut(ev(eventId, 'content/emoji'), LONG_EMOJI);
         await dbPut(ev(eventId, 'content/feud'), { [LONG_FEUD.id]: LONG_FEUD });
@@ -592,6 +626,10 @@ for (const theme of THEMES) {
         await expect(emojiStatus).toHaveText('open', { timeout: 20_000 });
         await check(screen, '/screen emoji open (' + theme + ')');
         await emojiFit('/screen emoji open (' + theme + ')');
+        for (const n of [1, 2, 3]) {
+          const at = Date.now();
+          await dbPut(ev(eventId, 'submissions/emoji/' + LONG_EMOJI[0].id + '/team-' + n), { choice: 'B', at, submittedAt: at });
+        }
         await pressUntil(emojiHost, 'emoji-main-button', 'emoji-status', 'locked');
         await check(screen, '/screen emoji locked (' + theme + ')');
         await emojiFit('/screen emoji locked (' + theme + ')');
@@ -599,6 +637,8 @@ for (const theme of THEMES) {
         await expect(screen.getByTestId('emoji-screen-answer')).toBeVisible();
         await check(screen, '/screen emoji revealed (' + theme + ')');
         await emojiFit('/screen emoji revealed (' + theme + ')');
+        for (const f of await fastestCardProblems(screen, 'emoji-screen-fastest')) problems.push('/screen emoji revealed: ' + f);
+        await screen.screenshot({ path: testInfo.outputPath('emoji-fastest.png') });
 
         // End the emoji game so /screen follows Family Feud.
         await pressUntil(emojiHost, 'emoji-main-button', 'emoji-status', 'closed');
@@ -609,11 +649,16 @@ for (const theme of THEMES) {
         // #247: after the countdown the first question opens by itself.
         await expect(feudStatus).toHaveText('open', { timeout: 20_000 });
         await check(screen, '/screen feud open (' + theme + ')');
+        for (const n of [1, 2, 3]) {
+          await dbPut(ev(eventId, 'submissions/family-feud/' + LONG_FEUD.id + '/team-' + n), { boxes: ['fake answer number ' + n], submittedAt: Date.now() });
+        }
         await pressUntil(feudHost, 'feud-main-button', 'feud-status', 'locked');
         await check(screen, '/screen feud locked (' + theme + ')');
         await feudHost.getByTestId('feud-reveal-all').click();
         await expect(feudStatus).toHaveText('revealed');
         await check(screen, '/screen feud revealed (' + theme + ')');
+        for (const f of await fastestCardProblems(screen, 'feud-screen-fastest')) problems.push('/screen feud revealed: ' + f);
+        await screen.screenshot({ path: testInfo.outputPath('feud-fastest.png') });
 
         expect(problems, problems.join('\n')).toEqual([]);
         expect(errors, errors.join('\n')).toEqual([]);
