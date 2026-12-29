@@ -361,11 +361,12 @@ describe('leader panel', () => {
       await revealQuestion(appDb, EVENT_ID);
     });
     expect(await screen.findByTestId('emoji-panel-result')).toBeInTheDocument();
-    // Next question stays on Step 2 ("Look at the big screen") with no countdown
+    // #247: Next question opens the next question at once, with no countdown: the phone can answer.
     await act(async () => {
       await nextQuestion(appDb, EVENT_ID);
     });
-    expect(await screen.findByTestId('emoji-panel-look')).toHaveTextContent('Look at the big screen');
+    expect(await screen.findByTestId('emoji-panel-emojis')).toBeInTheDocument();
+    expect(screen.queryByTestId('emoji-panel-look')).not.toBeInTheDocument();
     // Closing hides the panel
     await act(async () => {
       await appDb.update(appBase + '/games/emoji', { status: 'closed' });

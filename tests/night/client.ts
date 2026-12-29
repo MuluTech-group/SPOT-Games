@@ -106,6 +106,15 @@ const handlers: Record<string, (a: Args) => Promise<unknown>> = {
     await db.get(eventPath('games/emoji', eventId));
     return emoji.startAnswers(db, eventId);
   },
+  /** #247: the host page opens the question by itself when the countdown ends. */
+  async emojiOpenAfterCountdown() {
+    await db.get(eventPath('games/emoji', eventId));
+    return emoji.openAfterCountdown(db, eventId);
+  },
+  async feudOpenAfterCountdown() {
+    await db.get(eventPath('games/family-feud', eventId));
+    return feud.openAfterCountdown(db, eventId);
+  },
   async emojiOpen(a) {
     return emoji.openQuestion(db, eventId, typeof a.questionId === 'string' ? a.questionId : undefined);
   },

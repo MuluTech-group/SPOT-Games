@@ -164,14 +164,14 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 32. Set a phone's answer after the timer ends (open the leader page late).
     - Expected: A late answer is refused and does not score.
     - Result: PASS / FAIL
-33. Run an emoji game step by step: tap "Start game" (5-second countdown, question appears on /screen only while phones show "Look at the big screen"), tap "Start answers" (phones unlock and timer starts), end time early with "End time early" (no reveal button before time is up), tap "Reveal answer", then "Next question" (shows question 2 directly with no countdown) and "End game" after the last question.
-    - Expected: Phones cannot see the question or choices before "Start answers", answers sent before "End time early" still score once, and nobody loses points.
+33. Run an emoji game step by step: tap "Start game" (5-second countdown, then the first question opens by itself on /screen and on every phone, and the timer starts), end time early with "End time early" (no reveal button before time is up), tap "Reveal answer", then "Next question" (one press opens question 2 at once on /screen and on every phone, with no countdown, and the timer starts) and "End game" after the last question.
+    - Expected: Phones cannot see the question or choices during the countdown, after the countdown a phone can answer without another press by the host, the host never sees "Start answers" in the normal flow, answers sent before "End time early" still score once, and nobody loses points.
     - Result: PASS / FAIL
 
 33a. On `/score/settings` of an event that was set up before Dec 24, tap "Load the new default points and timers", read the list, and confirm.
     - Expected: Emoji gives 2, 3, 5, 7, 3 and 3 points (easy, medium, hard, extreme, riddle, orthodox). Family Feud gives 20, 16, 14, 12, 10, 8, 6, 4, 2 and 1 by rank. The emoji timer is 30 seconds, and 60 for extreme. The Family Feud timer is 200 seconds (also when an older event had 600 or 90 saved). The PIN, colors, team size and points already given do not change.
     - Result: PASS / FAIL
-33b. Start answers for an easy and for an extreme question.
+33b. Open an easy and an extreme question (after the countdown, and with "Next question").
     - Expected: 30 seconds, then 60 seconds, the same on the phone, the host page and the big screen.
     - Result: PASS / FAIL
 
@@ -233,7 +233,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 43. Refresh the leader phone in the middle of the round.
     - Expected: The boxes show what was typed before the refresh. Nothing is lost.
     - Result: PASS / FAIL
-44. Run a Family Feud round step by step ("Start game" -> 5s countdown -> question on /screen only -> "Start answers" -> "End time early" or 0:00). Reveal a few answers in mixed order (for example #7, #2) and then tap "Reveal all the rest". Look at the score log and leader phones.
+44. Run a Family Feud round step by step ("Start game" -> 5s countdown -> the first question opens by itself on /screen and on every phone -> "End time early" or 0:00 -> "Next question" opens the next question at once). Reveal a few answers in mixed order (for example #7, #2) and then tap "Reveal all the rest". Look at the score log and leader phones.
     - Expected: No reveal buttons exist before time is up. Each revealed answer shows its points and team count ("No team", "1 team", "N teams"). Points are written once only when the last answer is revealed (within 1 second for 30 teams). Pressing reveal a second time or from two host pages does not add points again.
     - Result: PASS / FAIL
 44b. On /settings and /host, turn on "Comeback questions" (off by default). Play the last Family Feud questions.
@@ -413,7 +413,7 @@ Use made-up questions, facts and team names only.
 89. With fake questions, start each game (Unscramble the verse, Emoji Bible Puzzles, Family Feud) and look at the top of the game on `/screen` and on a team phone `/t/<code>`.
     - Expected: Two boxes at the top, "Points in this game" and "Still to win", with the small text "plus speed bonuses" under them. Both show what one team can earn: emoji, the points of all selected questions; Family Feud, the full board of every ready question with its multiplier; the verse, 10. At the start both numbers are the same.
     - Result: PASS / FAIL
-90. Play each game step by step and watch the boxes after "Start answers", after the time ends, after a partial Family Feud reveal, after the full reveal, and after the last question.
+90. Play each game step by step and watch the boxes after a question opens, after the time ends, after a partial Family Feud reveal, after the full reveal, and after the last question.
     - Expected: "Still to win" does not change when a question opens or when only some Family Feud answers are revealed. It goes down by the points of the question only after the full reveal, when its points are given. It includes the question on screen until then, and it is 0 at the end of the game. Speed bonuses do not change it.
     - Result: PASS / FAIL
 91. Refresh the host page and open a second host device during a game. Then play the practice question.
