@@ -13,6 +13,9 @@ import {
   passedAtStorageKey,
 } from '../../lib/domain/leadership';
 import type { GuestMap, WithId } from './teamPageData';
+import { useLeaderPhone, type LeaderPhoneStatus } from './useLeaderPhone';
+import { leaderPhonePath, type LeaderPhone } from '../../lib/domain/leadership';
+import { claimLeaderPhone, getPhoneId, isRefused, nextLeaderPhoneTime, readEffectiveLeader } from '../../lib/domain/leaderPhone';
 
 function readJoined(eventId: string, teamId: string): boolean {
   try {
@@ -59,6 +62,9 @@ export interface TeamLeadershipState {
   startPass: (toGuestId: string) => Promise<void>;
   cancelPass: () => Promise<void>;
   acceptPass: (typedName: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  phoneStatus: LeaderPhoneStatus;
+  phoneRecord: LeaderPhone | null;
+  returnAsLeader: (typedName: string) => Promise<{ ok: true } | { ok: false; error: string }>;
 }
 
 /**
@@ -105,6 +111,22 @@ export function useTeamLeadershipState(
     return () => window.clearTimeout(timer);
   }, [db, pendingTransfer]);
 
+  const phoneLeader = effectiveLeaderId(team, leadership, guests);
+  const leaderPhone = useLeaderPhone({
+    db,
+    eventId,
+    teamId,
+    leaderId: phoneLeader,
+    ready,
+    pendingTransfer: Boolean(pendingTransfer),
+    legacyPassed: isPassedViewOnly(leadership?.current, passedAt),
+  });
+  const phoneStatus = leaderPhone.status;
+  const ownController = () => {
+    const c = leaderPhone.controller.current;
+    return c && c.scope === eventId + '/' + teamId ? c : null;
+  };
+
   // If this phone has not joined yet and there is no pending transfer once data is loaded,
   // record the "joined" note in localStorage (normal check-in or dead-phone QR flow).
   useEffect(() => {
@@ -113,9 +135,13 @@ export function useTeamLeadershipState(
     writeJoined(eventId, teamId);
   }, [ready, eventId, teamId, hasJoined, pendingTransfer]);
 
-  const effectiveLeader = effectiveLeaderId(team, leadership, guests);
-  const isViewOnly = isPassedViewOnly(leadership?.current, passedAt);
-  const showNameForm = Boolean(ready && pendingTransfer && (isViewOnly || !hasJoined));
+  const effectiveLeader = phoneLeader;
+  const legacyViewOnly = isPassedViewOnly(leadership?.current, passedAt);
+  const isViewOnly = phoneStatus === 'fallback' ? legacyViewOnly : phoneStatus === 'signed-out';
+  const showNameForm =
+    phoneStatus === 'fallback'
+      ? Boolean(ready && pendingTransfer && (legacyViewOnly || !hasJoined))
+      : Boolean(ready && pendingTransfer && phoneStatus === 'waiting');
 
   const passedToName =
     isViewOnly && leadership?.current?.guestId
@@ -149,15 +175,88 @@ export function useTeamLeadershipState(
     if (!targetGuest || !leaderNamesMatch(typedName, targetGuest.fullName)) {
       return { ok: false, error: NAME_MISMATCH_ERROR };
     }
-    // Atomic update: write current and remove transfer together.
-    await db.update(leadershipPath(eventId, teamId), {
-      current: { guestId: transfer.toGuestId, at: transfer.at },
-      transfer: null,
-    });
+    // Atomic update: write current and remove transfer together, and make this the leader phone.
+    const c = ownController();
+    const oldUpdate = () =>
+      db.update(leadershipPath(eventId, teamId), {
+        current: { guestId: transfer.toGuestId, at: transfer.at },
+        transfer: null,
+      });
+    c?.begin();
+    let next: LeaderPhone | null = null;
+    let fallback = !c || c.isFallback();
+    try {
+      if (fallback) {
+        await oldUpdate();
+      } else {
+        let previous: LeaderPhone | null = null;
+        try {
+          previous = await db.get<LeaderPhone>(leaderPhonePath(eventId, teamId));
+        } catch (e) {
+          if (!isRefused(e)) throw e;
+        }
+        next = {
+          phone: getPhoneId(),
+          guestId: transfer.toGuestId,
+          at: nextLeaderPhoneTime(db, previous),
+        };
+        try {
+          await db.update('events/' + eventId, {
+            ['leadership/' + teamId + '/current']: { guestId: transfer.toGuestId, at: transfer.at },
+            ['leadership/' + teamId + '/transfer']: null,
+            ['leaderPhones/' + teamId]: next,
+          });
+        } catch (e) {
+          if (!isRefused(e)) throw e;
+          // The new rules may not be published yet: pass leadership as before.
+          await oldUpdate();
+          fallback = true;
+          next = null;
+        }
+      }
+    } catch (e) {
+      c?.end();
+      throw e;
+    }
     writeJoined(eventId, teamId);
     setJoinedState({ teamId, value: true });
     writePassedAt(eventId, teamId, null);
     setPassedAtState({ teamId, value: null });
+    c?.end(fallback ? { fallback: true } : { record: next ?? undefined, previousLeader: effectiveLeader });
+    return { ok: true };
+  }
+
+  /** A signed out phone comes back with the full name of the current leader. */
+  async function returnAsLeader(typedName: string): Promise<{ ok: true } | { ok: false; error: string }> {
+    if (!teamId) return { ok: false, error: NAME_MISMATCH_ERROR };
+    if (isPendingTransfer(transfer, guests, teamId, db.now())) {
+      const target = guests?.[transfer.toGuestId];
+      if (target && leaderNamesMatch(typedName, target.fullName)) return acceptPass(typedName);
+    }
+    const leaderId = await readEffectiveLeader(db, eventId, teamId);
+    const leader = leaderId ? await db.get<NonNullable<GuestMap>[string]>(`events/${eventId}/guests/${leaderId}`) : null;
+    if (!leaderId || !leader || !leaderNamesMatch(typedName, leader.fullName)) {
+      return { ok: false, error: NAME_MISMATCH_ERROR };
+    }
+    const c = ownController();
+    c?.begin();
+    try {
+      const result = await claimLeaderPhone(db, eventId, teamId, leaderId, false);
+      writeJoined(eventId, teamId);
+      setJoinedState({ teamId, value: true });
+      writePassedAt(eventId, teamId, null);
+      setPassedAtState({ teamId, value: null });
+      c?.end({ record: result.value ?? undefined, previousLeader: effectiveLeader });
+    } catch (e) {
+      if (isRefused(e)) {
+        c?.end({ fallback: true });
+        writePassedAt(eventId, teamId, null);
+        setPassedAtState({ teamId, value: null });
+      } else {
+        c?.end();
+        throw e;
+      }
+    }
     return { ok: true };
   }
 
@@ -170,5 +269,8 @@ export function useTeamLeadershipState(
     startPass,
     cancelPass,
     acceptPass,
+    phoneStatus,
+    phoneRecord: leaderPhone.record,
+    returnAsLeader,
   };
 }

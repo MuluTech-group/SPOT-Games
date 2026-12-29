@@ -52,7 +52,8 @@ There is a single active event id in `VITE_EVENT_ID` (default `nye-2026`). All d
 - `submissions/emoji/{questionId}/{teamId}`, `submissions/family-feud/{questionId}/{teamId}`, `submissions/verse/{teamId}`: what leader phones send.
 - `settings/feudRankPoints`: points by rank for Family Feud. An answer's own `points` is stored only when it differs from this setting.
 - `display`: what the big screen and the board show (including `display/sideBoard` and `display/theme`, which is `'light'` or `'dark'` and defaults to light).
-- `presence/{teamId}`: a number written by an open leader page.
+- `presence/{teamId}`: a number written by an open leader page, or `{ at, phone, leaderPhoneAt }` for the current leader phone.
+- `leaderPhones/{teamId}`: `{ phone, guestId, at }`, the one phone that plays for the team.
 - `removedGuests`, `removedTeams`, `archives`: removals and Start fresh keep their data here; nothing is deleted.
 
 ### `/events/{eventId}/scoreLog/{id}`
