@@ -21,8 +21,10 @@ export interface GamePanelEntry {
   id: string;
   label: string;
   Panel: ComponentType<GamePanelProps>;
-  /** Shown under the games while this game is not open, for example its result. */
+  /** Shown only while no game is open, for example its result. */
   WhenClosed?: ComponentType<GamePanelProps>;
+  /** True when WhenClosed shows content. That content then takes the place of the empty message. */
+  hasClosedContent?: (status: unknown) => boolean;
   /** When the panel shows, from the game's stored status. Defaults to isGameOpen. */
   isOpen?: (status: unknown) => boolean;
 }
@@ -37,32 +39,47 @@ export interface GameAreaProps {
   onAnyOpenChange?: (anyOpen: boolean) => void;
 }
 
-/** Subscribes to one game's status and renders its panel only while the game is open. */
-function GameSlot({ entry, team, eventId, db, online, onOpenChange }: {
+/** The last status of one game. A missing entry means its status has not loaded yet. */
+interface SlotStatus {
+  entry: GamePanelEntry;
+  db: Db;
+  eventId: string;
+  open: boolean;
+  hasClosedContent: boolean;
+}
+
+/** Subscribes to one game's status and reports it to GameArea, which renders all games together. */
+function GameStatus({ entry, eventId, db, onStatus }: {
+  entry: GamePanelEntry;
+  eventId: string;
+  db: Db;
+  onStatus: (id: string, status: SlotStatus | null) => void;
+}) {
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = db.subscribe<unknown>(gameStatusPath(eventId, entry.id), (status) => {
+      if (!active) return;
+      const open = (entry.isOpen ?? isGameOpen)(status);
+      const hasClosedContent = entry.hasClosedContent?.(status) ?? false;
+      onStatus(entry.id, { entry, db, eventId, open, hasClosedContent });
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+      onStatus(entry.id, null);
+    };
+  }, [db, eventId, entry, onStatus]);
+
+  return null;
+}
+
+/** Renders one game panel only while that game is open. */
+function GameSlot({ entry, team, eventId, online }: {
   entry: GamePanelEntry;
   team: WithId<Team>;
   eventId: string;
-  db: Db;
   online: boolean;
-  onOpenChange: (id: string, open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    const unsubscribe = db.subscribe<unknown>(gameStatusPath(eventId, entry.id), (status) =>
-      setOpen((entry.isOpen ?? isGameOpen)(status)),
-    );
-    return () => {
-      unsubscribe();
-      onOpenChange(entry.id, false);
-    };
-  }, [db, eventId, entry, onOpenChange]);
-
-  useEffect(() => {
-    onOpenChange(entry.id, open);
-  }, [entry.id, open, onOpenChange]);
-
-  if (!open) return null;
   const { Panel } = entry;
   return (
     <section className="game-slot" aria-label={entry.label} data-game-id={entry.id}>
@@ -83,7 +100,7 @@ function GameSlot({ entry, team, eventId, db, online, onOpenChange }: {
   );
 }
 
-/** Shows every registered game panel whose game is open, or a message when none is. */
+/** Shows every registered game panel whose game is open, or the last result or a message when none is. */
 export default function GameArea({
   team,
   eventId,
@@ -91,14 +108,46 @@ export default function GameArea({
   panels = gamePanels,
   onAnyOpenChange,
 }: GameAreaProps) {
-  const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
+  const [statuses, setStatuses] = useState<Record<string, SlotStatus>>({});
   const online = useOnline(db);
 
-  const [onOpenChange] = useState(() => (id: string, open: boolean) => {
-    setOpenIds((prev) => (Boolean(prev[id]) === open ? prev : { ...prev, [id]: open }));
+  const [onStatus] = useState(() => (id: string, status: SlotStatus | null) => {
+    setStatuses((prev) => {
+      const old = prev[id];
+      if (status === null) {
+        if (!old) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      }
+      if (
+        old &&
+        old.entry === status.entry &&
+        old.db === status.db &&
+        old.eventId === status.eventId &&
+        old.open === status.open &&
+        old.hasClosedContent === status.hasClosedContent
+      ) {
+        return prev;
+      }
+      return { ...prev, [id]: status };
+    });
   });
 
+  const loaded = (entry: GamePanelEntry): SlotStatus | undefined => {
+    const status = statuses[entry.id];
+    return status && status.entry === entry && status.db === db && status.eventId === eventId
+      ? status
+      : undefined;
+  };
+
+  const openIds: Record<string, boolean> = {};
+  for (const entry of panels) openIds[entry.id] = loaded(entry)?.open ?? false;
+
+  const allLoaded = panels.every((p) => loaded(p) !== undefined);
   const anyOpen = panels.some((p) => openIds[p.id]);
+  const showIdle = allLoaded && !anyOpen;
+  const hasMainResult = panels.some((p) => p.WhenClosed && loaded(p)?.hasClosedContent);
 
   const notifyRef = useRef(onAnyOpenChange);
   useEffect(() => {
@@ -114,27 +163,28 @@ export default function GameArea({
   }, []);
 
   return (
-    <section className="game-area" aria-labelledby="game-area-title">
+    <section className="game-area" aria-labelledby="game-area-title" aria-busy={!allLoaded}>
       <h2 id="game-area-title">Games</h2>
       {panels.map((entry) => (
-        <GameSlot
-          key={entry.id}
-          entry={entry}
-          team={team}
-          eventId={eventId}
-          db={db}
-          online={online}
-          onOpenChange={onOpenChange}
-        />
+        <GameStatus key={'status-' + entry.id} entry={entry} eventId={eventId} db={db} onStatus={onStatus} />
       ))}
-      {anyOpen ? null : <p className="muted game-area-empty">No game is open right now.</p>}
-      {panels.map(({ id, WhenClosed }) =>
-        WhenClosed && !openIds[id] ? (
-          <ErrorBoundary key={id}>
-            <WhenClosed team={team} eventId={eventId} />
-          </ErrorBoundary>
+      {panels.map((entry) =>
+        openIds[entry.id] ? (
+          <GameSlot key={entry.id} entry={entry} team={team} eventId={eventId} online={online} />
         ) : null,
       )}
+      {showIdle && !hasMainResult ? (
+        <p className="muted game-area-empty">No game is open right now.</p>
+      ) : null}
+      {showIdle
+        ? panels.map(({ id, WhenClosed }) =>
+            WhenClosed ? (
+              <ErrorBoundary key={id}>
+                <WhenClosed team={team} eventId={eventId} />
+              </ErrorBoundary>
+            ) : null,
+          )
+        : null}
     </section>
   );
 }

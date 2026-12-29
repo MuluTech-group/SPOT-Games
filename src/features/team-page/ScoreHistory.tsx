@@ -4,7 +4,8 @@ import type { ScoringSettings } from '../../lib/domain/types';
 import { bonusGamePath, bonusPointsPath, readBonusPoints, readBonusState } from '../bonus-host/bonusData';
 import { emojiAnswerPath, emojiPlayedAtPath, type EmojiAnswer } from '../emoji-host/emojiData';
 import { feudSubmissionPath, type FeudSubmission } from '../family-feud-host/feudData';
-import { versePhaseOf, verseStatusPath, verseSubmissionsPath } from '../verse-panel/verseData';
+import { readSubmission, verseEntryId, versePhaseOf, verseStatusPath, verseSubmissionsPath } from '../verse-panel/verseData';
+import { formatReference } from '../../lib/domain/bible';
 import { formatPoints, scoreCalculation, type ScoreGroup, type ScoreRow } from './scoreCalculation';
 import { useDbValue } from './useDbValue';
 import type { ScoreLogMap } from './teamPageData';
@@ -28,6 +29,7 @@ export default function ScoreHistory({
   const verseAnswer = useDbValue<{ book?: unknown }>(db, verseSubmissionsPath(eventId) + '/' + teamId);
   // Phones may not read whether the verse was scored, so a team that did send an answer has no row until then.
   const verseMissed = versePhaseOf(verseStatus) === 'locked' && verseAnswer.loaded && !verseAnswer.value?.book;
+  const verseSubmission = readSubmission(verseAnswer.value);
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const groups = scoreCalculation(scoreLog, teamId, { scoring, emojiPlayedAt, verseMissed });
   const total = Math.round(groups.reduce((sum, g) => sum + g.points, 0) * 100) / 100;
@@ -60,6 +62,9 @@ export default function ScoreHistory({
                   {row.label}
                   {row.undone ? <small> (undone, not counted)</small> : null}
                   <Detail db={db} eventId={eventId} teamId={teamId} row={row} />
+                  {g.id === 'verse' && row.key === verseEntryId(teamId) && verseSubmission ? (
+                    <small data-testid="score-history-verse-answer">Your answer: {formatReference(verseSubmission)}</small>
+                  ) : null}
                 </span>
                 <Points points={row.points} />
               </li>
