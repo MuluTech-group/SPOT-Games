@@ -68,3 +68,51 @@ test('check-in: a team without a leader stands out, and choosing one opens the Q
   await expect(page.getByText('No leader yet')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('check-in: newest team on top in its own scrolling section, which stays still for other devices (#254)', async ({ browser, eventId }, testInfo) => {
+  const errors: string[] = [];
+  const teams: Record<string, unknown> = {};
+  const guests: Record<string, unknown> = {};
+  for (let i = 1; i <= 30; i++) {
+    teams['t' + i] = { name: 'Red-' + i, color: 'red', teamNumber: i, code: 'E2T' + String(100 + i), leaderGuestId: 'g' + i + '-0', createdAt: 1000 + i };
+    for (let k = 0; k < 12; k++) guests['g' + i + '-' + k] = { fullName: 'Test Guest ' + i + ' ' + k, teamId: 't' + i, isLeader: k === 0, checkedInAt: i * 100 + k };
+  }
+  await dbPut(ev(eventId, 'teams'), teams);
+  await dbPut(ev(eventId, 'guests'), guests);
+  const page = await openDevice(browser, eventId, '/checkin', { width: 1280, height: 800, errors });
+  await staffSignIn(page);
+  const list = page.getByTestId('team-list');
+  const boxes = list.locator(':scope > li');
+  await expect(boxes).toHaveCount(30);
+  await expect(boxes.first()).toContainText('Red-30');
+  await expect(boxes.last()).toContainText('Red-1');
+
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await list.evaluate((el) => el.clientHeight < window.innerHeight && el.scrollHeight > 3 * el.clientHeight)).toBe(true);
+    await list.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath('teams-' + width + '.png') });
+  }
+  // The keyboard scrolls it.
+  await list.focus();
+  await page.keyboard.press('End');
+  await expect.poll(() => list.evaluate((el) => el.scrollTop > 1000)).toBe(true);
+
+  // Another device adds a team on top: what staff look at does not move.
+  await list.evaluate((el) => el.scrollTo(0, 2000));
+  const box = list.getByTestId('team-Red-26');
+  await expect(box).toBeInViewport();
+  const top = () => box.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  const before = await top();
+  await dbPut(ev(eventId, 'teams/t31'), { name: 'Red-31', color: 'red', teamNumber: 31, code: 'E2T131', leaderGuestId: null, createdAt: 5000 });
+  await expect(boxes).toHaveCount(31);
+  expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
+
+  // A team of this device comes into view.
+  await page.getByRole('button', { name: 'Create new team in this color' }).click();
+  await expect(boxes).toHaveCount(32);
+  await expect(boxes.first()).toContainText('No members yet');
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(0);
+  expect(errors).toEqual([]);
+});

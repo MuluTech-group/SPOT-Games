@@ -42,6 +42,7 @@ import {
   colorOf,
   guestList,
   memberCounts,
+  newestTeamsFirst,
   openTeams,
   searchGuests,
   teamLink,
@@ -51,6 +52,7 @@ import {
 import { LeaderDialog } from './LeaderDialog';
 import { MemberDialog } from './MemberDialog';
 import { PacketEditor } from './PacketEditor';
+import { useSteadyScroll } from './useSteadyScroll';
 import TeamLabel from '../../components/TeamLabel';
 import { useNicknames } from '../../components/useNicknames';
 import { formatTeamLabel } from '../../lib/domain/nickname';
@@ -124,6 +126,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [qr, setQr] = useState<QrTarget | null>(null);
   /** The member whose pop-up is open. */
+  const [createdTeam, setCreatedTeam] = useState<string | null>(null);
   const [memberId, setMemberId] = useState<string | null>(null);
   /** The team without a leader whose pop-up is open. */
   const [leaderFor, setLeaderFor] = useState<string | null>(null);
@@ -309,6 +312,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         if (!selectedColor) throw new Error('Choose a team color first.');
         const created = await createTeam(db, selectedColor, eventId);
         targetId = created.teamId;
+        setCreatedTeam(created.teamId);
         targetName = displayTeamName(created.team);
       }
       const { guestIds, earlyArrival: award } = await addGuests(db, entries.map((e) => e.name), targetId, eventId).catch((err) => {
@@ -359,6 +363,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
     try {
       const created = await createTeam(db, selectedColor, eventId);
       setChoice(created.teamId);
+      setCreatedTeam(created.teamId);
       setNotice('Created team ' + displayTeamName(created.team) + '.');
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -584,6 +589,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         onShowQr={(teamId) => setQr({ teamId })}
         onMember={setMemberId}
         onChooseLeader={setLeaderFor}
+        createdTeam={createdTeam}
       />
 
       <GuestList
@@ -763,6 +769,7 @@ function TeamsOverview({
   onShowQr,
   onMember,
   onChooseLeader,
+  createdTeam,
 }: {
   db: Db;
   eventId: string;
@@ -779,12 +786,21 @@ function TeamsOverview({
   onMember: (guestId: string) => void;
   /** Opens the pop-up that chooses the leader of a team without one. */
   onChooseLeader: (teamId: string) => void;
+  /** The last team this device created. It is scrolled into view. */
+  createdTeam: string | null;
 }) {
   const overviewNicknames = useNicknames(db, eventId);
   const [confirmRetire, setConfirmRetire] = useState<string | null>(null);
   const [retireMessage, setRetireMessage] = useState<string | null>(null);
   const list = useRef<HTMLUListElement>(null);
-  const withoutLeader = teams.filter(
+  const rememberScroll = useSteadyScroll(list);
+  const newestFirst = useMemo(() => newestTeamsFirst(teams), [teams]);
+  const createdIsHere = createdTeam !== null && teams.some((t) => t.id === createdTeam);
+  useEffect(() => {
+    // Only this section scrolls: the form stays where it is.
+    if (createdIsHere) list.current?.scrollTo?.(0, 0);
+  }, [createdTeam, createdIsHere]);
+  const withoutLeader = newestFirst.filter(
     (t) => (counts[t.id] ?? 0) > 0 && !effectiveLeaderId(t, leadership?.[t.id], guestsRaw),
   );
 
@@ -818,8 +834,16 @@ function TeamsOverview({
       {teams.length === 0 ? (
         <p className="muted">No teams yet.</p>
       ) : (
-        <ul className="checkin-teams" data-testid="team-list" ref={list}>
-          {teams.map((t) => {
+        <ul
+          className="checkin-teams checkin-teams-scroll"
+          data-testid="team-list"
+          ref={list}
+          onScroll={rememberScroll}
+          aria-label="Teams, newest first"
+          // Keyboards can only scroll a section that takes the focus.
+          tabIndex={0}
+        >
+          {newestFirst.map((t) => {
             const members = guests.filter((g) => g.teamId === t.id);
             const leaderId = effectiveLeaderId(t, leadership?.[t.id], guestsRaw);
             const leader = members.find((g) => g.id === leaderId);

@@ -306,6 +306,16 @@
   }
 }
 
+/* Its own scrolling section, so the form stays in reach. At the ends the page scrolls on. */
+.checkin-teams-scroll {
+  position: relative;
+  max-height: min(70vh, 48rem);
+  overflow-y: auto;
+  /* useSteadyScroll does this in every browser. */
+  overflow-anchor: none;
+  padding: 2px 0.35rem 2px 2px;
+}
+
 .checkin-teams > li.has-no-leader {
   border: 2px solid var(--amber-fg);
 }
