@@ -56,6 +56,7 @@ import { MemberDialog } from './MemberDialog';
 import { PacketEditor } from './PacketEditor';
 import { PacketGrid } from './PacketGrid';
 import { PacketsContext } from './packetsContext';
+import { JoinQrButton } from '../../components/JoinQr';
 import { useSteadyScroll } from './useSteadyScroll';
 import TeamLabel from '../../components/TeamLabel';
 import { useNicknames } from '../../components/useNicknames';
@@ -391,6 +392,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
     <PacketsContext value={packets}>
     <section className="page checkin">
       <h1>Check-in</h1>
+      <JoinQrButton />
       {!dataLoaded ? <p className="muted">Loading…</p> : null}
 
       <dl className="checkin-counters" aria-label="Check-in counters">

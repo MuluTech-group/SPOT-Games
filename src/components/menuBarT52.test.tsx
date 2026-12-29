@@ -68,7 +68,7 @@ describe('T52 menu bar on every route', () => {
       } else {
         expect(header.querySelector('.saint-paul')).toBeNull();
       }
-      const teamPage = path.startsWith('/t/');
+      const teamPage = path.startsWith('/t/') || path === '/join';
       const homeLinks = header.querySelectorAll('.app-header-brand[href="/"]');
       if (teamPage) {
         expect(homeLinks.length).toBe(0);

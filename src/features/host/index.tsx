@@ -47,6 +47,7 @@ import { NightPlanCard } from './NightPlanCard';
 import { NicknameControls } from './NicknameControls';
 import TeamLabel from '../../components/TeamLabel';
 import { SoundBlockedNotice } from '../../components/SoundBlockedNotice';
+import { JoinQrButton } from '../../components/JoinQr';
 import { Icon } from '../../components/Icon';
 import { useNicknames } from '../../components/useNicknames';
 import { formatTeamLabel } from '../../lib/domain/nickname';
@@ -136,6 +137,7 @@ function HostContent({
         <Link to="/host/ready"><Icon name="flag" size={18} /> Ready for tonight</Link>
         <Link to="/host/questions"><Icon name="help" size={18} /> Question board</Link>
         <Link to="/host/rehearsal"><Icon name="clapper" size={18} /> Rehearsal mode</Link>
+        <JoinQrButton />
       </nav>
       {error ? (
         <p role="alert" className="host-error">

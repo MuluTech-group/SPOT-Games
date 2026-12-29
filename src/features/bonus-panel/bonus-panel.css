@@ -49,14 +49,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.bonus-panel-rules {
-  display: grid;
-  gap: 0.35rem;
-  margin: 0;
-  padding-left: 1.25rem;
-  text-align: left;
-}
-
 .bonus-panel-main {
   width: 100%;
   min-height: 56px;

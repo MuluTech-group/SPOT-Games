@@ -1,5 +1,4 @@
 import { Suspense, useRef } from 'react';
-import { HOW_TO_PLAY } from '../features/team-page/howToPlay';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -82,11 +81,10 @@ describe('T31: ErrorBoundary', () => {
     await db.set('events/' + eventId + '/games/healthy/status', 'open');
 
     const panels: GamePanelEntry[] = [
-      { id: 'broken', label: 'Broken game', Panel: Boom, howToPlay: HOW_TO_PLAY.demo },
+      { id: 'broken', label: 'Broken game', Panel: Boom },
       {
         id: 'healthy',
         label: 'Healthy game',
-        howToPlay: HOW_TO_PLAY.demo,
         Panel: ({ team: t }) => <p data-testid="healthy-panel">Playing as {t.name}</p>,
       },
     ];
@@ -298,7 +296,7 @@ describe('T31: offline message on game panels', () => {
     await db.set('events/' + eventId + '/games/demo/status', 'open');
 
     const panels: GamePanelEntry[] = [
-      { id: 'demo', label: 'Demo game', Panel: () => <p>Panel body</p>, howToPlay: HOW_TO_PLAY.demo },
+      { id: 'demo', label: 'Demo game', Panel: () => <p>Panel body</p> },
     ];
 
     render(<GameArea team={team} eventId={eventId} db={db} panels={panels} />);
