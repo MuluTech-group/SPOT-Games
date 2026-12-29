@@ -830,3 +830,9 @@ body:has(.feud-screen) {
 .feud-screen-board li[data-shown='true']:has(> .feud-stat) > .feud-slot-meta {
   grid-column: 3;
 }
+
+/* #292: with 7 to 10 answers beside the side leaderboard, a card has room for two lines of about 28
+   letters. A longer answer is smaller, so its points stay inside the card. */
+.feud-screen-board:has(> li:nth-child(7)) li .feud-slot-text.is-long {
+  font-size: 0.72em;
+}
