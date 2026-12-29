@@ -208,3 +208,81 @@ test('family feud: a suggestion list closes when the phone leaves its box (#290)
   await expect(lists).toHaveCount(0);
   expect(errors, errors.join('\n')).toEqual([]);
 });
+test('family feud: a held press on Submit opens the confirmation while suggestions are open (#290)', async ({ browser, eventId }) => {
+  const errors: string[] = [];
+  const [team] = await seedTeams(eventId, 1);
+  const opensAt = Date.now();
+  await dbPut(ev(eventId, 'wordLists/fake-list'), {
+    label: 'Fake list',
+    words: ['Fake apple', 'Fake apricot', 'Fake banana', 'Fake berry'],
+  });
+  await dbPut(ev(eventId, 'games/family-feud'), {
+    status: 'open', questionId: 'q1', questionText: 'Fake question', boxCount: 3, opensAt, endsAt: opensAt + 600_000,
+    wordList: 'fake-list',
+  });
+  const phone = await openDevice(browser, eventId, '/t/' + team.code, { width: 360, height: 900, errors });
+  const box = (n: number) => phone.getByLabel('Answer ' + n, { exact: true });
+  const lists = phone.getByRole('listbox', { name: 'Suggestions' });
+
+  await box(1).fill('Fake banana');
+  await box(1).press('Escape');
+  await box(3).fill('Fake a');
+  await expect(phone.getByRole('option', { name: 'Fake apple' })).toBeVisible();
+
+  const submit = phone.getByRole('button', { name: 'Submit answers', exact: true });
+  await expect(submit).toBeEnabled();
+  await submit.scrollIntoViewIfNeeded();
+  const bounds = await submit.boundingBox();
+  if (!bounds) throw new Error('Submit answers is not visible');
+  await phone.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await phone.mouse.down();
+  await phone.waitForTimeout(80);
+  await phone.mouse.up();
+
+  await expect(phone.getByRole('group', { name: 'Submit your answers?' })).toBeVisible();
+  await expect(phone.getByText("Submit? You can't change your answers after this.")).toBeVisible();
+  await expect(lists).toHaveCount(0);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test('family feud: a held touch on another box focuses it and closes the previous suggestions (#290)', async ({ browser, eventId }) => {
+  const errors: string[] = [];
+  const [team] = await seedTeams(eventId, 1);
+  const opensAt = Date.now();
+  await dbPut(ev(eventId, 'wordLists/fake-list'), {
+    label: 'Fake list',
+    words: ['Fake apple', 'Fake apricot', 'Fake banana', 'Fake berry'],
+  });
+  await dbPut(ev(eventId, 'games/family-feud'), {
+    status: 'open', questionId: 'q1', questionText: 'Fake question', boxCount: 3, opensAt, endsAt: opensAt + 600_000,
+    wordList: 'fake-list',
+  });
+  const phone = await openDevice(browser, eventId, '/t/' + team.code, { width: 360, height: 900, errors });
+  const box = (n: number) => phone.getByLabel('Answer ' + n, { exact: true });
+  const lists = phone.getByRole('listbox', { name: 'Suggestions' });
+  const cdp = await phone.context().newCDPSession(phone);
+  try {
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    await box(1).fill('Fake a');
+    await expect(phone.getByRole('option', { name: 'Fake apple' })).toBeVisible();
+    await expect(box(1)).toBeFocused();
+
+    await box(2).scrollIntoViewIfNeeded();
+    const bounds = await box(2).boundingBox();
+    if (!bounds) throw new Error('Answer 2 is not visible');
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 }],
+    });
+    await phone.waitForTimeout(80);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+
+    await expect(box(2)).toBeFocused();
+    await expect(box(1)).toHaveAttribute('aria-expanded', 'false');
+    await expect(lists).toHaveCount(0);
+    await expect(box(1)).toHaveValue('Fake a');
+    expect(errors, errors.join('\n')).toEqual([]);
+  } finally {
+    await cdp.detach();
+  }
+});

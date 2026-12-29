@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SuggestInput } from './SuggestInput';
 
@@ -34,6 +34,10 @@ function setup() {
   return { user, first, second, done };
 }
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 const lists = () => screen.queryAllByRole('listbox', { name: 'Suggestions' });
 
 describe('SuggestInput closes when leaving the box (#290)', () => {
@@ -45,14 +49,14 @@ describe('SuggestInput closes when leaving the box (#290)', () => {
     expect(first).toHaveAttribute('aria-expanded', 'true');
 
     await user.pointer({ keys: '[TouchA]', target: second });
-    expect(first).toHaveAttribute('aria-expanded', 'false');
+    await waitFor(() => expect(first).toHaveAttribute('aria-expanded', 'false'));
     expect(done[0]).toHaveBeenCalledWith('Fake a');
     await user.type(second, 'Fake b');
     expect(lists()).toHaveLength(1);
     expect(screen.getByRole('option', { name: 'Fake banana' })).toBeInTheDocument();
 
     await user.pointer({ keys: '[TouchA]', target: screen.getByText('Outside the boxes') });
-    expect(lists()).toHaveLength(0);
+    await waitFor(() => expect(lists()).toHaveLength(0));
     expect(first).toHaveValue('Fake a');
     expect(second).toHaveValue('Fake b');
 
@@ -64,7 +68,7 @@ describe('SuggestInput closes when leaving the box (#290)', () => {
     expect(lists()).toHaveLength(0);
   });
 
-  it('closes lists of both boxes when tapping outside without moving focus', () => {
+  it('closes lists of both boxes when tapping outside without moving focus', async () => {
     render(
       <>
         <SuggestInput value="Fake a" onChange={() => {}} words={words} ariaLabel="Box 1" />
@@ -73,7 +77,64 @@ describe('SuggestInput closes when leaving the box (#290)', () => {
       </>,
     );
     expect(lists()).toHaveLength(2);
-    fireEvent.pointerDown(screen.getByText('Outside the boxes'), { pointerType: 'touch' });
+    const outside = screen.getByText('Outside the boxes');
+    fireEvent.pointerDown(outside, { pointerType: 'touch' });
+    expect(lists()).toHaveLength(2);
+    fireEvent.pointerUp(outside, { pointerType: 'touch' });
+    expect(lists()).toHaveLength(2);
+    fireEvent.click(outside);
+    await waitFor(() => expect(lists()).toHaveLength(0));
+  });
+
+  it.each(['mouse', 'touch'])('keeps the list until the %s click reaches its target', async (pointerType) => {
+    const seen: number[] = [];
+    render(
+      <>
+        <SuggestInput value="Fake a" onChange={() => {}} words={words} ariaLabel="Box 1" />
+        <button type="button" onClick={() => seen.push(lists().length)}>Submit answers</button>
+      </>,
+    );
+    const first = screen.getByRole('combobox', { name: 'Box 1' });
+    const submit = screen.getByRole('button', { name: 'Submit answers' });
+    act(() => first.focus());
+    expect(lists()).toHaveLength(1);
+
+    fireEvent.pointerDown(submit, { pointerType });
+    expect(lists()).toHaveLength(1);
+    if (pointerType === 'mouse') act(() => submit.focus());
+    expect(lists()).toHaveLength(1);
+    fireEvent.pointerUp(submit, { pointerType });
+    if (pointerType === 'touch') act(() => submit.focus());
+    expect(lists()).toHaveLength(1);
+    fireEvent.click(submit);
+    expect(seen).toEqual([1]);
+    await waitFor(() => expect(lists()).toHaveLength(0));
+  });
+
+  it.each(['pointerUp', 'pointerCancel'] as const)('closes after %s when no click follows', (end) => {
+    vi.useFakeTimers();
+    render(
+      <>
+        <SuggestInput value="Fake a" onChange={() => {}} words={words} ariaLabel="Box 1" />
+        <p>Outside the boxes</p>
+      </>,
+    );
+    const outside = screen.getByText('Outside the boxes');
+    fireEvent.pointerDown(outside, { pointerType: 'touch' });
+    act(() => vi.advanceTimersByTime(1000));
+    expect(lists()).toHaveLength(1);
+    fireEvent[end](outside, { pointerType: 'touch' });
+    expect(lists()).toHaveLength(1);
+    act(() => vi.advanceTimersByTime(500));
+    expect(lists()).toHaveLength(0);
+  });
+
+  it('closes at once when a blur happens without a press', () => {
+    const { first } = setup();
+    fireEvent.change(first, { target: { value: 'Fake a' } });
+    act(() => first.focus());
+    expect(lists()).toHaveLength(1);
+    act(() => first.blur());
     expect(lists()).toHaveLength(0);
   });
 

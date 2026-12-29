@@ -30,6 +30,9 @@ export interface SuggestInputProps {
   errorId?: string;
 }
 
+/** How long to wait after release for a click before closing the list anyway. */
+const LEAVE_FALLBACK_MS = 300;
+
 const wrapStyle: CSSProperties = { position: 'relative', width: '100%', maxWidth: '100%' };
 
 const inputStyle: CSSProperties = {
@@ -105,16 +108,82 @@ export function SuggestInput({
   const open = suggestions.length > 0;
   const activeIndex = active < suggestions.length ? active : -1;
 
+  const leavingRef = useRef<{ blur: () => boolean; cancel: () => void } | null>(null);
+
+  // Keep the list in place until the tap is over, so the page does not move
+  // under the finger and the click reaches what the person pressed.
   useEffect(() => {
     if (!open) return;
-    function onOutside(event: PointerEvent) {
-      const target = event.target as Node | null;
-      if (target && wrapRef.current?.contains(target)) return;
-      setLeft(true);
-      setActive(-1);
+    let pressing = false;
+    let pending = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    function clearTimer() {
+      if (timer !== undefined) clearTimeout(timer);
+      timer = undefined;
     }
-    document.addEventListener('pointerdown', onOutside, true);
-    return () => document.removeEventListener('pointerdown', onOutside, true);
+
+    function reset() {
+      clearTimer();
+      pressing = false;
+      pending = false;
+    }
+
+    function finish() {
+      const close = pending;
+      reset();
+      if (close) {
+        setLeft(true);
+        setActive(-1);
+      }
+    }
+
+    function after(ms: number) {
+      clearTimer();
+      timer = setTimeout(finish, ms);
+    }
+
+    function onDown(event: PointerEvent) {
+      const target = event.target as Node | null;
+      const inside = !!target && !!wrapRef.current?.contains(target);
+      // A new press starts: wait for this press to end as well.
+      clearTimer();
+      pressing = true;
+      if (!inside) pending = true;
+      else if (target instanceof HTMLInputElement) pending = false;
+    }
+
+    function onEnd() {
+      // Touch sends its compatibility mouse events, blur and click after pointerup.
+      if (pressing || pending) after(LEAVE_FALLBACK_MS);
+    }
+
+    function onClick() {
+      // Click listeners and default actions run before this timer.
+      if (pressing || pending) after(0);
+    }
+
+    leavingRef.current = {
+      blur: () => {
+        if (!pressing && !pending) return false;
+        pending = true;
+        return true;
+      },
+      cancel: reset,
+    };
+
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('pointerup', onEnd, true);
+    document.addEventListener('pointercancel', onEnd, true);
+    document.addEventListener('click', onClick, true);
+    return () => {
+      reset();
+      leavingRef.current = null;
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('pointerup', onEnd, true);
+      document.removeEventListener('pointercancel', onEnd, true);
+      document.removeEventListener('click', onClick, true);
+    };
   }, [open]);
 
   function pick(word: string) {
@@ -126,6 +195,11 @@ export function SuggestInput({
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (!open) return;
+    // Tab leaves the box and closes the list at once, even right after a press.
+    if (event.key === 'Tab') {
+      leavingRef.current?.cancel();
+      return;
+    }
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       setActive((activeIndex + 1) % suggestions.length);
@@ -164,17 +238,26 @@ export function SuggestInput({
         disabled={disabled}
         style={inputStyle}
         onChange={(event) => {
+          leavingRef.current?.cancel();
           setClosedFor(null);
           setLeft(false);
           setActive(-1);
           onChange(event.target.value);
         }}
         onKeyDown={onKeyDown}
-        onFocus={() => setLeft(false)}
-        onClick={() => setLeft(false)}
+        onFocus={() => {
+          leavingRef.current?.cancel();
+          setLeft(false);
+        }}
+        onClick={() => {
+          leavingRef.current?.cancel();
+          setLeft(false);
+        }}
         onBlur={(event) => {
-          setLeft(true);
-          setActive(-1);
+          if (!leavingRef.current?.blur()) {
+            setLeft(true);
+            setActive(-1);
+          }
           onDone?.(event.target.value);
         }}
         aria-invalid={errorId ? true : undefined}
