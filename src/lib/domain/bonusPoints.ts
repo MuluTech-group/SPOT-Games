@@ -6,7 +6,7 @@
 /** settings.speedBonus: extra points for the first, second and third correct team. */
 export const DEFAULT_SPEED_BONUS: readonly number[] = [3, 2, 1];
 
-/** settings.earlyArrival: points by the place in which a team filled up. */
+/** settings.earlyArrival: points by the place in which a team got its first member. */
 export interface EarlyArrivalPoints {
   /** The first `firstTeams` teams get `firstPoints`. */
   firstTeams: number;
@@ -48,7 +48,7 @@ export function readEarlyArrival(raw: unknown): EarlyArrivalPoints {
   };
 }
 
-/** Early arrival points for a place (1 is the first team that filled up). */
+/** Early arrival points for a place (1 is the first team that got a member). */
 export function earlyArrivalPointsFor(place: number, points: EarlyArrivalPoints): number {
   if (place <= points.firstTeams) return points.firstPoints;
   if (place <= points.firstTeams + points.nextTeams) return points.nextPoints;

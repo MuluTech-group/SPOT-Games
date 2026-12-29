@@ -4,7 +4,7 @@ import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
 import type { Db } from '../../lib/db/types';
 import { scoreLogPath } from '../../lib/domain/score';
-import { earlyArrivalClosedPath, readTeamSize } from '../../lib/domain/teams';
+import { earlyArrivalClosedPath } from '../../lib/domain/teams';
 import type { Guest, Team } from '../../lib/domain/types';
 import { buildEarlyArrivalView, type MapOf, type ScoreLogMap } from './earlybirdData';
 import { Icon } from '../../components/Icon';
@@ -48,18 +48,16 @@ function EarlyBirdContent({ db, eventId }: { db: Db; eventId: string }) {
   const teamsRes = useDbValue<MapOf<Team>>(db, eventPath('teams', eventId));
   const guestsRes = useDbValue<MapOf<Guest>>(db, eventPath('guests', eventId));
   const logRes = useDbValue<ScoreLogMap>(db, scoreLogPath(eventId));
-  const teamSizeRes = useDbValue<unknown>(db, eventPath('settings/teamSize', eventId));
   const closedRes = useDbValue<number>(db, earlyArrivalClosedPath(eventId));
   const [online, setOnline] = useState(true);
   useEffect(() => db.subscribeConnection(setOnline), [db]);
 
-  const teamSize = readTeamSize(teamSizeRes.value);
   const closedAt = closedRes.value;
   const loaded = teamsRes.loaded && guestsRes.loaded && logRes.loaded;
 
-  const { fullTeams, notFullTeams } = useMemo(
-    () => buildEarlyArrivalView(teamsRes.value, guestsRes.value, logRes.value, teamSize),
-    [teamsRes.value, guestsRes.value, logRes.value, teamSize],
+  const { placedTeams, waitingTeams } = useMemo(
+    () => buildEarlyArrivalView(teamsRes.value, guestsRes.value, logRes.value),
+    [teamsRes.value, guestsRes.value, logRes.value],
   );
 
   return (
@@ -71,7 +69,7 @@ function EarlyBirdContent({ db, eventId }: { db: Db; eventId: string }) {
         </p>
       ) : null}
       <p className="muted">
-        Points are given automatically when a team reaches {teamSize} people. This list is read-only.
+        A team gets its place and points when its first member is checked in. This list is read-only.
       </p>
       {closedAt != null ? (
         <p role="status" className="earlybird-status">
@@ -79,12 +77,12 @@ function EarlyBirdContent({ db, eventId }: { db: Db; eventId: string }) {
         </p>
       ) : null}
 
-      <section className="earlybird-section" aria-labelledby={id + '-full'}>
-        <h2 id={id + '-full'}><Icon name="clock" size={20} /> Teams that filled up ({fullTeams.length})</h2>
+      <section className="earlybird-section" aria-labelledby={id + '-placed'}>
+        <h2 id={id + '-placed'}><Icon name="clock" size={20} /> Teams with a place ({placedTeams.length})</h2>
         {!loaded ? (
           <p className="muted">Loading…</p>
-        ) : fullTeams.length === 0 ? (
-          <p className="muted">No teams have filled up yet.</p>
+        ) : placedTeams.length === 0 ? (
+          <p className="muted">No team has a member yet.</p>
         ) : (
           <div className="earlybird-preview">
             <table>
@@ -92,16 +90,16 @@ function EarlyBirdContent({ db, eventId }: { db: Db; eventId: string }) {
                 <tr>
                   <th>Place</th>
                   <th>Team</th>
-                  <th>Filled at</th>
+                  <th>First member</th>
                   <th>Points</th>
                 </tr>
               </thead>
               <tbody>
-                {fullTeams.map((row) => (
+                {placedTeams.map((row) => (
                   <tr key={row.teamId} className={row.undone ? 'is-undone' : undefined}>
                     <td>{row.place}</td>
                     <td><TeamLabel team={{ name: row.teamName }} nickname={nicknames.of(row.teamId)} on={nicknames.on} /></td>
-                    <td>{formatTime(row.filledAt)}</td>
+                    <td>{formatTime(row.arrivedAt)}</td>
                     <td>
                       +{row.points}
                       {row.undone ? <span className="earlybird-tag"> Undone</span> : null}
@@ -114,12 +112,12 @@ function EarlyBirdContent({ db, eventId }: { db: Db; eventId: string }) {
         )}
       </section>
 
-      <section className="earlybird-section" aria-labelledby={id + '-not-full'}>
-        <h2 id={id + '-not-full'}>Not full yet ({notFullTeams.length})</h2>
+      <section className="earlybird-section" aria-labelledby={id + '-waiting'}>
+        <h2 id={id + '-waiting'}>No place yet ({waitingTeams.length})</h2>
         {!loaded ? (
           <p className="muted">Loading…</p>
-        ) : notFullTeams.length === 0 ? (
-          <p className="muted">{fullTeams.length === 0 ? 'No teams created yet.' : 'All teams are full.'}</p>
+        ) : waitingTeams.length === 0 ? (
+          <p className="muted">{placedTeams.length === 0 ? 'No teams created yet.' : 'Every team has a place.'}</p>
         ) : (
           <div className="earlybird-preview">
             <table>
@@ -131,18 +129,16 @@ function EarlyBirdContent({ db, eventId }: { db: Db; eventId: string }) {
                 </tr>
               </thead>
               <tbody>
-                {notFullTeams.map((row) => (
-                  <tr key={row.teamId} className={row.closingUndone ? 'is-undone' : undefined}>
+                {waitingTeams.map((row) => (
+                  <tr key={row.teamId} className={row.undone ? 'is-undone' : undefined}>
                     <td><TeamLabel team={{ name: row.teamName }} nickname={nicknames.of(row.teamId)} on={nicknames.on} /></td>
-                    <td>
-                      {row.memberCount} / {row.teamSize}
-                    </td>
+                    <td>{row.memberCount}</td>
                     {closedAt != null ? (
                       <td>
-                        {row.closingPoints != null ? (
+                        {row.points != null ? (
                           <>
-                            +{row.closingPoints}
-                            {row.closingUndone ? <span className="earlybird-tag"> Undone</span> : null}
+                            +{row.points}
+                            {row.undone ? <span className="earlybird-tag"> Undone</span> : null}
                           </>
                         ) : (
                           '0'

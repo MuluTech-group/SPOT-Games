@@ -149,8 +149,8 @@ function RehearsalContent({
       </p>
       <p className="muted">Pretend teams join, answer each open game and get scored like real teams.</p>
       <p className="muted" data-testid="rehearsal-rules">
-        Pretend teams follow the new rules: each gets a team number and a free packet number, and fills up with 10
-        members, so it gets early arrival points for its place. They answer Unscramble the verse for their own packet.
+        Pretend teams follow the new rules: each gets a team number, a free packet number and 10 members, and
+        early arrival points for its place. They answer Unscramble the verse for their own packet.
         In Emoji and Family Feud they press Submit, so they can get the speed bonus. The practice question gives no
         points and does not lock the verse. When "Comeback questions" is on, the bottom half gets double points on the
         last Family Feud questions.

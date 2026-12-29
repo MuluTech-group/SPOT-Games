@@ -34,7 +34,7 @@ const GAME_CARDS: readonly HomeCardItem[] = [
   { to: '/host/verse', label: 'Unscramble the verse', description: 'Put the words in order', icon: 'shuffle', tone: 'purple' },
   { to: '/host/family-feud', label: 'Family Feud', description: 'Find the top answers', icon: 'users', tone: 'green' },
   { to: '/host/bonus', label: 'Bonus round', description: 'Breaks a tie for the top 3', icon: 'crown', tone: 'teal' },
-  { to: '/earlybird', label: 'Early arrival', description: 'Points for full teams', icon: 'bolt', tone: 'orange' },
+  { to: '/earlybird', label: 'Early arrival', description: 'Points for the first teams', icon: 'bolt', tone: 'orange' },
 ];
 
 const STAFF_CARDS: readonly HomeCardItem[] = [
