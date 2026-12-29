@@ -264,6 +264,9 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
     if (!editable || !boxes || loadedFor !== loadKey) return;
     const next = boxes.map((b, i) => (i === index ? value : b));
     setBoxes(next);
+    // While typing, "John" on the way to "John the Baptist" is no repeat: only leaving the box checks it again.
+    const repeated = repeatedBoxes(next).flat();
+    setRepeats({ loadKey, refused: false, marked: marks.marked.filter((i) => i !== index && repeated.includes(i)) });
     latest.current = { boxes: next };
     dirty.current = true;
     writeLocal(localKey, { boxes: next, at: db.now() });

@@ -77,6 +77,27 @@ describe('the same answer in two boxes (#259)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('a box that was marked before is not marked again while the team types in it', async () => {
+    const user = userEvent.setup();
+    showPhone();
+    await screen.findByLabelText('Answer 1');
+    await type(1, 'Fake');
+    await type(2, 'Fake');
+    await user.tab();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    await type(2, 'Fake');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.type(box(2), ' date');
+    // After a refused Submit too, also when the other box of the pair is the one that was marked.
+    await type(3, 'Fake');
+    await user.click(screen.getByRole('button', { name: 'Submit answers' }));
+    expect(screen.getByTestId('feud-repeats')).toBeInTheDocument();
+    await type(1, 'Fake');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.tab();
+    expect(screen.getByRole('alert')).toHaveTextContent('You already wrote this in box 3.');
+  });
+
   it('refuses Submit and names the boxes, keeps the text, and submits after the fix', async () => {
     const user = userEvent.setup();
     const phone = showPhone();
