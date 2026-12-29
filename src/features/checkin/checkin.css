@@ -273,20 +273,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* One member per chip: two columns, one on a phone. */
+/* One member per chip: two columns, or one where a name beside the "Leader" badge has no room (#303). */
 .checkin-members {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr));
   gap: 0.3rem;
-}
-
-@media (max-width: 599px) {
-  .checkin-members {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 .checkin .checkin-members button {

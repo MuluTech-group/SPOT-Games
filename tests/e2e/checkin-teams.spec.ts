@@ -117,6 +117,34 @@ test('check-in: the guest list is the last section, over the whole width, and sc
   expect(errors).toEqual([]);
 });
 
+test("check-in: a leader's name never breaks inside a word beside the badge (#303)", async ({ browser, eventId }, testInfo) => {
+  const errors: string[] = [];
+  const [team] = await seedTeams(eventId, 1);
+  await dbPut(ev(eventId, 'guests'), Object.fromEntries(
+    ['Fake Guestname 207', 'Test Guest B', 'Test Guest C'].map((fullName, i) => ['g' + i, { fullName, teamId: team.id, isLeader: i === 0, checkedInAt: 100 + i }]),
+  ));
+  await dbPut(ev(eventId, 'teams/' + team.id + '/leaderGuestId'), 'g0');
+  const page = await openDevice(browser, eventId, '/checkin', { width: 1280, height: 800, errors });
+  await staffSignIn(page);
+  const leader = page.getByTestId('team-list').getByRole('button', { name: /^Fake Guestname 207/ });
+  for (const width of [360, 720, 768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const broken = await leader.locator('span').first().evaluate((el) => {
+      const text = el.firstChild as Text;
+      return [...text.data.matchAll(/\S+/g)].filter((word) => {
+        const range = document.createRange();
+        range.setStart(text, word.index);
+        range.setEnd(text, word.index + word[0].length);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1;
+      }).length;
+    });
+    expect(broken, width + 'px').toBe(0);
+    await leader.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath('leader-' + width + '.png') });
+  }
+  expect(errors).toEqual([]);
+});
+
 test('check-in: newest team on top in its own scrolling section, which stays still for other devices (#254)', async ({ browser, eventId }, testInfo) => {
   const errors: string[] = [];
   const teams: Record<string, unknown> = {};
