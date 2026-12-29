@@ -73,7 +73,7 @@ describe('#247 Family Feud: Next question starts the answers and the timer at on
     expect(g.questionId).toBe('fake-feud-2');
     expect(g.status).toBe('open');
     expect(g.opensAt).toBe(t1);
-    expect((g.endsAt as number) - t1).toBe(200_000);
+    expect((g.endsAt as number) - t1).toBe(150_000);
     expect(g.questionText).toBe(FAKE_FEUD_QUESTIONS['fake-feud-2'].text);
     expect(typeof g.boxCount).toBe('number');
     for (const w of writes) expect(JSON.stringify(w)).not.toContain('"shown"');
@@ -131,7 +131,7 @@ describe('#247 Family Feud: Next question starts the answers and the timer at on
     const g = await game();
     expect(g.status).toBe('open');
     expect([t0 + 5000, t0 + 5300]).toContain(g.opensAt);
-    expect((g.endsAt as number) - (g.opensAt as number)).toBe(200_000);
+    expect((g.endsAt as number) - (g.opensAt as number)).toBe(150_000);
     expect(g.questionText).toBe(FAKE_FEUD_QUESTIONS['fake-feud-1'].text);
   });
 
@@ -181,7 +181,7 @@ describe('#247 Family Feud host page', () => {
     expect(noPublic(await game())).toBe(true);
     await waitFor(async () => expect((await game()).status).toBe('open'), { timeout: 8000 });
     const g = await game();
-    expect((g.endsAt as number) - (g.opensAt as number)).toBe(200_000);
+    expect((g.endsAt as number) - (g.opensAt as number)).toBe(150_000);
     await waitFor(() => expect(button).toHaveTextContent('End time early'));
   }, 15000);
 

@@ -47,7 +47,7 @@ async function expectUncut(page: Page, timer: Locator, projector: boolean) {
     .toEqual([]);
 }
 
-test('T112: Family Feud defaults to 200 seconds and its timer fits projectors and phones', async ({ browser, eventId }, testInfo) => {
+test('T112: Family Feud defaults to 150 seconds (T132) and its timer fits projectors and phones', async ({ browser, eventId }, testInfo) => {
   const errors: string[] = [];
   const [team] = await seedTeams(eventId, 2);
   await dbPut(ev(eventId, 'settings/timers'), null);
@@ -63,10 +63,10 @@ test('T112: Family Feud defaults to 200 seconds and its timer fits projectors an
   // #247: after the countdown the first question opens by itself.
   await expect(host.getByTestId('feud-status')).toHaveText('open', { timeout: 20_000 });
   const game = await dbGet<{ opensAt: number; endsAt: number }>(ev(eventId, 'games/family-feud'));
-  expect(game.endsAt - game.opensAt).toBe(200_000);
+  expect(game.endsAt - game.opensAt).toBe(150_000);
 
   const big = screen.getByTestId('big-timer-number');
-  await expect(big).toHaveText(/^(200|19\d)$/);
+  await expect(big).toHaveText(/^(150|14\d)$/);
   for (const size of [
     { width: 1280, height: 720 },
     { width: 1920, height: 1080 },

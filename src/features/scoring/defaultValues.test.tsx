@@ -32,7 +32,7 @@ function expectNewValues(s: Settings) {
     expect(levelScoring(s.scoring, level).points).toBe(LEVEL_POINTS[level]);
     expect(emojiTimerSeconds(s.timers, level)).toBe(level === 'extreme' ? 60 : 30);
   }
-  expect(feudTimerSeconds(s.timers)).toBe(200);
+  expect(feudTimerSeconds(s.timers)).toBe(150);
   expect(readRankPoints(s.feudRankPoints)).toEqual(RANKS);
   expect(readSpeedBonus(s.speedBonus)).toEqual([3, 2, 1]);
   const activities = s.scoring.categories.flatMap((c) => c.activities);
