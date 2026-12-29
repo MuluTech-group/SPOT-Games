@@ -13,6 +13,7 @@ export const ARCHIVE_KEYS = [
   'display',
   'submissions',
   'leadership',
+  'leaderPhones',
   'nicknames',
   'nicknameBlocks',
   'nicknameIndex',

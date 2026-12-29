@@ -1,5 +1,6 @@
 import { syncGamePoints } from '../../lib/domain/gamePoints';
 import type { Db } from '../../lib/db/types';
+import { canReplaceAnswer, phoneTag } from '../../lib/domain/leaderPhone';
 import { EVENT_ID, eventPath } from '../../lib/db/event';
 import { findBook, formatReference, referenceExists, sameReference, type BibleReference } from '../../lib/domain/bible';
 import { scoreLogPath } from '../../lib/domain/score';
@@ -163,6 +164,7 @@ export async function submitVerse(
   eventId: string = EVENT_ID,
 ): Promise<SubmitResult> {
   if (!referenceExists(answer)) return { ok: false, error: 'Choose the book, chapter and verse.' };
+  const tag = phoneTag(db, eventId, teamId);
   const refusal = async (): Promise<string | null> => {
     const phase = versePhaseOf(await db.get<unknown>(verseStatusPath(eventId)));
     return phase === 'open' ? null : phase === 'locked' ? VERSE_LOCKED_MESSAGE : VERSE_NOT_OPEN_MESSAGE;
@@ -170,14 +172,23 @@ export async function submitVerse(
   const early = await refusal();
   if (early) return { ok: false, error: early };
   try {
-    await db.set<VerseSubmission & { text: string }>(verseSubmissionPath(teamId, eventId), {
+    const value: VerseSubmission & { text: string; leaderPhoneAt?: number } = {
       book: answer.book,
       chapter: answer.chapter,
       verse: answer.verse,
       // The database rules ask for a text. Teams only answer with the reference, so it is that.
       text: formatReference(answer),
       at: db.now(),
-    });
+      ...tag,
+    };
+    if (tag.leaderPhoneAt === undefined) {
+      await db.set(verseSubmissionPath(teamId, eventId), value);
+    } else {
+      const tx = await db.runTransaction<typeof value>(verseSubmissionPath(teamId, eventId), (current) =>
+        canReplaceAnswer(current, tag) ? value : undefined,
+      );
+      if (!tx.committed) return { ok: false, error: 'Another phone saved a newer answer for the team.' };
+    }
     return { ok: true };
   } catch {
     // The database refused the write, most likely because the verse locked in the meantime.
@@ -382,6 +393,31 @@ export function verseDraftKey(teamId: string, eventId: string = EVENT_ID): strin
   return `spot-games:verse-draft:${eventId}:${teamId}`;
 }
 
+function verseDraftOwnerKey(teamId: string, eventId: string): string {
+  return verseDraftKey(teamId, eventId) + ':leader-phone';
+}
+
+export function loadVerseDraftOwner(teamId: string, eventId: string = EVENT_ID): number | null {
+  try {
+    const raw = localStorage.getItem(verseDraftOwnerKey(teamId, eventId));
+    if (raw === null) return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveVerseDraftOwner(teamId: string, eventId: string, owner: number | null): void {
+  try {
+    const key = verseDraftOwnerKey(teamId, eventId);
+    if (owner === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, String(owner));
+  } catch {
+    // Storage full or blocked.
+  }
+}
+
 export function loadVerseDraft(teamId: string, eventId: string = EVENT_ID): VerseDraft | null {
   try {
     const d = JSON.parse(localStorage.getItem(verseDraftKey(teamId, eventId)) ?? 'null') as Partial<VerseDraft> | null;
@@ -405,4 +441,36 @@ export function saveVerseDraft(teamId: string, draft: VerseDraft | null, eventId
   } catch {
     // Storage full or blocked: the form still works, it only forgets on reload.
   }
+}
+
+/** #263: reads the unsent draft that the team's leader phone shared with the team. */
+export function readSharedVerseDraft(raw: unknown): VerseDraft | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const text = (raw as { draft?: unknown }).draft;
+  if (typeof text !== 'string') return null;
+  try {
+    const d = JSON.parse(text) as Partial<VerseDraft>;
+    if (!d || typeof d.book !== 'string' || !d.book) return null;
+    return { book: d.book, chapter: Number(d.chapter) || 0, verse: Number(d.verse) || 0 };
+  } catch {
+    return null;
+  }
+}
+
+/** #263: shares an unsent draft with the team without changing an answer already submitted. */
+export async function shareVerseDraft(db: Db, teamId: string, draft: VerseDraft | null, eventId: string): Promise<void> {
+  const tag = phoneTag(db, eventId, teamId);
+  if (tag.leaderPhoneAt === undefined) return;
+  await db.runTransaction<Record<string, unknown>>(verseSubmissionPath(teamId, eventId), (current) => {
+    if (!canReplaceAnswer(current, tag)) return undefined;
+    const next: Record<string, unknown> = { ...(current ?? {}) };
+    delete next.draft;
+    if (draft?.book) next.draft = JSON.stringify({ book: draft.book.slice(0, 100), chapter: draft.chapter, verse: draft.verse });
+    if (!next.draft && typeof next.book !== 'string') {
+      // No submitted answer and nothing typed. Nothing to keep.
+      return current === null ? null as unknown as Record<string, unknown> : undefined;
+    }
+    next.leaderPhoneAt = tag.leaderPhoneAt;
+    return next;
+  });
 }

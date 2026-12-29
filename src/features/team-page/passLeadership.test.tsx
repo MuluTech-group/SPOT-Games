@@ -167,9 +167,10 @@ describe('Pass leadership (T46)', () => {
     expect(screen.getByTestId('leadership-passed-notice')).toHaveTextContent(
       'You passed leadership to José García',
     );
-    expect(screen.getByTestId('team-score')).toBeInTheDocument();
-    expect(screen.getByTestId('team-rank')).toBeInTheDocument();
-    expect(screen.getByText('Team members')).toBeInTheDocument();
+    expect(screen.getByText(/Another phone is now the leader phone of/)).toBeInTheDocument();
+    expect(screen.queryByTestId('team-score')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('team-rank')).not.toBeInTheDocument();
+    expect(screen.queryByText('Team members')).not.toBeInTheDocument();
     // Cannot answer in games
     expect(screen.queryByRole('heading', { name: 'Games' })).not.toBeInTheDocument();
     expect(screen.queryByTestId('pass-leadership-btn')).not.toBeInTheDocument();
@@ -219,16 +220,17 @@ describe('Pass leadership (T46)', () => {
     window.localStorage.setItem(passedAtStorageKey(EVENT_ID, 't1'), String(pass1At));
 
     renderTeamPage(db);
-    await waitFor(() => expect(screen.getByTestId('leadership-name-form')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByTestId('team-signed-out')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: "Type the current leader's full name" }));
     await user.type(screen.getByLabelText(NAME_FORM_PROMPT), 'Alex Rivera');
-    await user.click(screen.getByTestId('leadership-claim-submit'));
+    await user.click(screen.getByRole('button', { name: 'Become team leader' }));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Games' })).toBeInTheDocument());
     const stored = await db.get<TeamLeadership>('events/' + EVENT_ID + '/leadership/t1');
     expect(stored?.current?.guestId).toBe('g1');
     expect(stored?.transfer ?? null).toBeNull();
   });
 
-  it('check-in Make leader overrides a pass and makes all phones active again; moving/removing cancels pending pass', async () => {
+  it('check-in Make leader overrides a pass and keeps the old phone signed out; moving/removing cancels pending pass', async () => {
     const db = new MemoryDb();
     await seedTeam(db);
     const passAt = db.now();
@@ -245,13 +247,16 @@ describe('Pass leadership (T46)', () => {
 
     // The packet belongs to the team: a pass, and every change of leader below, keeps it.
     await db.update('events/' + EVENT_ID + '/teams/t1', { teamNumber: 4, packetNumber: 9 });
-    expect(await screen.findByText(/Team number 4 · Packet 9/)).toBeInTheDocument();
+    await waitFor(async () =>
+      expect((await db.get<Team>('events/' + EVENT_ID + '/teams/t1'))?.packetNumber).toBe(9),
+    );
 
-    // Check-in clicks Make leader (swapLeader / setLeader) -> clears leadership/t1 -> Phone A is active again!
+    // Check-in clicks Make leader (swapLeader / setLeader) -> clears leadership/t1 -> Phone A stays signed out.
     await swapLeader(db, 't1', 'g2');
     expect(await db.get('events/' + EVENT_ID + '/leadership/t1')).toBeNull();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Games' })).toBeInTheDocument());
-    expect(screen.queryByTestId('leadership-passed-notice')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId('leadership-passed-notice')).not.toBeInTheDocument());
+    expect(screen.getByTestId('team-signed-out')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Games' })).not.toBeInTheDocument();
 
     // setLeader also clears a pending pass
     await db.set('events/' + EVENT_ID + '/leadership/t1/transfer', { toGuestId: 'g1', at: db.now() });

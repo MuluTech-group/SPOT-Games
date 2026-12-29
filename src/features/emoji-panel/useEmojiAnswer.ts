@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Db } from '../../lib/db/types';
+import { canReplaceAnswer, getPhoneSession, isRefused, phoneTag } from '../../lib/domain/leaderPhone';
 import type { Choice, EmojiAnswer } from '../emoji-host/emojiData';
 import { sendAnswer, type AnswerTap } from '../emoji-host/emojiGame';
 
@@ -81,7 +82,9 @@ export function useEmojiAnswer({
 
   // Once the database has a submitted answer, nothing on this phone can change it.
   const final = stored?.submittedAt != null;
-  const tap = local.key === key && !final ? local.tap : null;
+  // #263: a tap kept by this phone before another phone saved an answer is not sent again.
+  const localTap = local.key === key && !final ? local.tap : null;
+  const tap = localTap && !canReplaceAnswer(stored, localTap) ? null : localTap;
 
   useEffect(() => {
     if (!tap || !questionId || !open || !online || sending.current) return;
@@ -96,7 +99,10 @@ export function useEmojiAnswer({
         // A newer tap stays, and is sent next.
         setLocal((now) => (now.key === key && now.tap === tap ? { key, tap: null } : now));
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        // A signed out phone stops sending when the database refused its late save.
+        const session = getPhoneSession(db, eventId, teamId);
+        if (session && !session.active && isRefused(error)) return;
         retry = setTimeout(() => setAttempt((n) => n + 1), RESEND_MS);
       })
       .finally(() => {
@@ -109,7 +115,7 @@ export function useEmojiAnswer({
   useEffect(() => {
     if (!overwrittenByOldRound || tap || !questionId || !open || !online || sending.current) return;
     const saved = readTap(savedKey);
-    if (!saved) return;
+    if (!saved || !canReplaceAnswer(stored, saved)) return;
     sending.current = true;
     sendAnswer(db, eventId, questionId, teamId, saved, undefined, practiceRound)
       .catch(() => undefined)
@@ -123,8 +129,9 @@ export function useEmojiAnswer({
   const submitted = final || tap?.submit === true || kept?.submit === true;
 
   function save(next: AnswerTap) {
-    writeTap(key, next);
-    setLocal({ key, tap: next });
+    const tagged = { ...next, ...phoneTag(db, eventId, teamId) };
+    writeTap(key, tagged);
+    setLocal({ key, tap: tagged });
   }
 
   return {

@@ -19,6 +19,17 @@ test('a nickname saved on a phone shows without a reload on every page that is o
     }),
   ]);
 
+  // #263: only one phone per team plays. The first phone takes over again with the leader's name.
+  await expect(secondPhone.getByTestId('team-signed-out').or(secondPhone.getByRole('heading', { name: 'Games' }))).toBeVisible();
+  await expect(phone.getByTestId('team-signed-out').or(phone.getByRole('heading', { name: 'Games' }))).toBeVisible();
+  const returnWithName = async (page: typeof phone) => {
+    await page.getByRole('button', { name: "Type the current leader's full name" }).click();
+    await page.getByPlaceholder('Full name').fill('Fake Leader 1');
+    await page.getByRole('button', { name: 'Become team leader' }).click();
+    await expect(page.getByRole('heading', { name: 'Games' })).toBeVisible();
+  };
+  if (await phone.getByTestId('team-signed-out').isVisible()) await returnWithName(phone);
+
   await phone.getByTestId('nickname-input').fill(NAME);
   await phone.getByTestId('nickname-save').click();
   // Nothing is saved before the second step, and the pop-up can't be scrolled past.
@@ -33,6 +44,8 @@ test('a nickname saved on a phone shows without a reload on every page that is o
   await phone.getByTestId('nickname-confirm-yes').click();
   await expect(phone.getByTestId('nickname-saved')).toContainText('Saved. Your team is now ' + NAME);
   await expect(phone.getByRole('heading', { level: 1 })).toHaveText(NAME);
+  await expect(secondPhone.getByTestId('team-signed-out')).toBeVisible();
+  await returnWithName(secondPhone);
   await expect(secondPhone.getByRole('heading', { level: 1 })).toHaveText(NAME);
   for (const page of [board, ...staff]) await expect(page.getByText(NAME).first(), page.url()).toBeVisible();
   expect(errors).toEqual([]);

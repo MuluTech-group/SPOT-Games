@@ -12,7 +12,8 @@ import { bonusOrderPath } from '../bonus-host/bonusData';
 import { useRankSecret } from '../bonus-host/useRankSecret';
 import { useNicknames } from '../../components/useNicknames';
 import PassLeadership from './PassLeadership';
-import { useTeamLeadershipState } from './useTeamLeadership';
+import { useTeamLeadershipState, type TeamLeadershipState } from './useTeamLeadership';
+import SignedOutTeam from './SignedOutTeam';
 import { useDbValue, useOnline } from './useDbValue';
 import {
   activityLabel,
@@ -72,6 +73,41 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
   const teams = useDbValue<Record<string, Team>>(db, base + '/teams');
   const guests = useDbValue<Record<string, Guest>>(db, base + '/guests');
   const leadership = useDbValue<Record<string, TeamLeadership>>(db, base + '/leadership');
+  const loadedTeam = teams.loaded ? findTeamByCode(teams.value as TeamMap, code) : null;
+  const ready = teams.loaded && guests.loaded && leadership.loaded;
+  const state = useTeamLeadershipState(
+    db,
+    eventId,
+    loadedTeam,
+    loadedTeam ? (leadership.value?.[loadedTeam.id] ?? null) : null,
+    guests.value as GuestMap,
+    ready,
+  );
+
+  if (loadedTeam && (state.phoneStatus === 'loading')) {
+    return (
+      <section className="page team-page">
+        <h1>Team page</h1>
+        <LoadingMessage />
+      </section>
+    );
+  }
+  if (loadedTeam && state.phoneStatus === 'signed-out') {
+    return <SignedOutTeam key={eventId + ':' + loadedTeam.id} team={loadedTeam} state={state} />;
+  }
+  return <ActiveTeamPage db={db} eventId={eventId} leadershipState={state} />;
+}
+
+function ActiveTeamPage({
+  db = appDb,
+  eventId = EVENT_ID,
+  leadershipState,
+}: TeamPageProps & { leadershipState: TeamLeadershipState }) {
+  const { code } = useParams<{ code: string }>();
+  const base = 'events/' + eventId;
+  const teams = useDbValue<Record<string, Team>>(db, base + '/teams');
+  const guests = useDbValue<Record<string, Guest>>(db, base + '/guests');
+  const leadership = useDbValue<Record<string, TeamLeadership>>(db, base + '/leadership');
   const scoreLog = useDbValue<Record<string, ScoreEntry>>(db, base + '/scoreLog');
   const settings = useDbValue<Settings>(db, base + '/settings');
   const display = useDbValue<unknown>(db, base + '/display');
@@ -90,21 +126,13 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
   const loadedTeam = teams.loaded ? findTeamByCode(teams.value as TeamMap, code) : null;
   const teamLeadership = loadedTeam ? (leadership.value?.[loadedTeam.id] ?? null) : null;
   const leadershipReady = teams.loaded && guests.loaded && leadership.loaded;
-  const leadershipState = useTeamLeadershipState(
-    db,
-    eventId,
-    loadedTeam,
-    teamLeadership,
-    guests.value as GuestMap,
-    leadershipReady,
-  );
 
   // Presence and the wake lock only apply to an active leader phone.
   const activeLeaderTeamId =
     loadedTeam && leadershipReady && !leadershipState.isViewOnly && !leadershipState.showNameForm
       ? loadedTeam.id
       : null;
-  useLeaderPresence(db, eventId, activeLeaderTeamId);
+  useLeaderPresence(db, eventId, activeLeaderTeamId, leadershipState.phoneRecord ?? null);
   useScreenWakeLock(activeLeaderTeamId !== null && gameOpen);
 
   // T94: when a game opens, the banner is fully below the top bar and the game right under it, also

@@ -468,6 +468,67 @@ async function run() {
   await expectWrite('first team claims a free nickname index key', anon, e + '/nicknameIndex/wolves', 't4', true);
   await expectWrite('second team cannot claim the same nickname index key', anon, e + '/nicknameIndex/wolves', 't5', false);
 
+  // #263: one leader phone per team.
+  {
+    const lp = e + '/leaderPhones/t1';
+    const first = { phone: 'fake-phone-a', guestId: 'g1', at: now };
+    const second = { phone: 'fake-phone-b', guestId: 'g1', at: now + 1 };
+    await adminSet(lp, null);
+    await expectWrite('signed-out visitor cannot write leader phone', nobody, lp, first, false);
+    await expectWrite('anon can write leader phone for an existing team', anon, lp, first, true);
+    await expectRead('anon can read leader phone', anon, lp, true);
+    await expectRead('signed-out visitor cannot read leader phone', nobody, lp, false);
+    await expectRead('anon cannot read archived leader phones', anon, 'events/' + EVENT + '-archive-1/leaderPhones', false);
+    await expectWrite('anon can replace leader phone with a newer phone', anon, lp, second, true);
+    await expectWrite('anon cannot write leader phone for a missing team', anon, e + '/leaderPhones/t404', first, false);
+    await expectWrite('anon cannot write leader phone with a missing guest', anon, lp, { ...first, guestId: 'g404' }, false);
+    await expectWrite('anon cannot write leader phone with a guest on another team', anon, lp, { ...first, guestId: 'g2a' }, false);
+    await expectWrite('anon cannot write leader phone without phone', anon, lp, { guestId: 'g1', at: now }, false);
+    await expectWrite('anon cannot write leader phone without guest', anon, lp, { phone: 'fake-phone-a', at: now }, false);
+    await expectWrite('anon cannot write leader phone without time', anon, lp, { phone: 'fake-phone-a', guestId: 'g1' }, false);
+    await expectWrite('anon cannot write leader phone with extra fields', anon, lp, { ...first, extra: 1 }, false);
+    await expectWrite('anon cannot write leader phone with a time that is not a number', anon, lp, { ...first, at: 'now' }, false);
+    await expectWrite('anon cannot write leader phone with an empty id', anon, lp, { ...first, phone: '' }, false);
+    await expectWrite('anon cannot clear leader phone', anon, lp, null, false);
+    await expectWrite('anon cannot write several leader phones at once', anon, e + '/leaderPhones', { t1: first }, false);
+    await adminSet(e + '/leadership/t1/transfer', { toGuestId: 'g1b', at: Date.now() });
+    const passAt = Date.now();
+    await adminSet(e + '/leadership/t1/transfer', { toGuestId: 'g1b', at: passAt });
+    await expectWrite('anon can pass leadership and set the leader phone in one update', anon, e, {
+      'leadership/t1/current': { guestId: 'g1b', at: passAt },
+      'leadership/t1/transfer': null,
+      'leaderPhones/t1': { phone: 'fake-phone-b', guestId: 'g1b', at: now + 1 },
+    }, true, 'update');
+    await adminSet(lp, second);
+
+    await expectWrite('current leader phone writes its presence', anon, e + '/presence/t1',
+      { at: now, phone: second.phone, leaderPhoneAt: second.at }, true);
+    await expectWrite('old leader phone cannot write its presence', anon, e + '/presence/t1',
+      { at: now, phone: first.phone, leaderPhoneAt: first.at }, false);
+
+    const emoji = e + '/submissions/emoji/q1/t1';
+    const feud = e + '/submissions/family-feud/f1/t1';
+    const verse = e + '/submissions/verse/t1';
+    await adminSet(emoji, null);
+    await adminSet(feud, null);
+    await adminSet(verse, null);
+    await expectWrite('old phone can still save an emoji answer nobody replaced', anon, emoji, { choice: 'A', at: now, leaderPhoneAt: first.at }, true);
+    await expectWrite('new phone saves its emoji answer', anon, emoji, { choice: 'B', at: now, leaderPhoneAt: second.at }, true);
+    await expectWrite('late emoji answer of old phone does not overwrite new phone', anon, emoji, { choice: 'C', at: now, leaderPhoneAt: first.at }, false);
+    await expectWrite('old phone can still save typed feud answers nobody replaced', anon, feud, { boxes: ['a'], updatedAt: now, leaderPhoneAt: first.at }, true);
+    await expectWrite('new phone saves its feud answers', anon, feud, { boxes: ['b'], updatedAt: now, leaderPhoneAt: second.at }, true);
+    await expectWrite('late feud answers of old phone do not overwrite new phone', anon, feud, { boxes: ['c'], updatedAt: now, leaderPhoneAt: first.at }, false, 'update');
+    await expectWrite('old phone keeps a typed verse draft', anon, verse, { draft: JSON.stringify({ book: 'Ruth', chapter: 1, verse: 1 }), leaderPhoneAt: first.at }, true);
+    await expectWrite('new phone saves its verse answer', anon, verse, { book: 'Ruth', chapter: 1, verse: 1, text: 'Ruth 1:1', at: now, leaderPhoneAt: second.at }, true);
+    await expectWrite('late verse answer of old phone does not overwrite new phone', anon, verse, { book: 'Psalms', chapter: 10, verse: 1, text: 'Psalms 10:1', at: now, leaderPhoneAt: first.at }, false);
+    await expectWrite('late verse draft of old phone does not overwrite new phone', anon, verse, { draft: '{}', leaderPhoneAt: first.at }, false, 'update');
+    await expectWrite('partial leader phone tag is refused', anon, emoji, { choice: 'B', at: now, leaderPhoneAt: now + 99 }, false);
+
+    await expectWrite('anon cannot write archived leader phone', anon, 'events/' + EVENT + '-archive-1/leaderPhones/t1', first, false);
+    await expectWrite('staff can write archived leader phones', staff, 'events/' + EVENT + '-archive-2/leaderPhones', { t1: first }, true);
+    await expectWrite('staff can clear leader phone', staff, lp, null, true);
+  }
+
   await bonusRules(anon, client(STAFF));
 }
 
