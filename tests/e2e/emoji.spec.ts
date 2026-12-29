@@ -98,6 +98,11 @@ test('emoji: start, countdown, answers open by themselves, Submit, lock, reveal,
   // Totals include the 5 early arrival points of each team: 1 + 3 + 5 = 9, and 0 + 5 = 5.
   await expect(phones[0].getByTestId('team-score')).toHaveText('9');
   await expect(phones[1].getByTestId('team-score')).toHaveText('5');
+  // The score history explains both totals, also the 0 of the wrong answer (#310).
+  await expect(phones[0].getByTestId('score-group-emoji').getByRole('listitem')).toHaveText('Question 1Correct +1, speed bonus +3+4');
+  await expect(phones[1].getByTestId('score-group-emoji').getByRole('listitem')).toHaveText('Question 1Wrong answer0');
+  await expect(phones[0].getByTestId('score-history-total')).toHaveText('Total9');
+  await expect(phones[1].getByTestId('score-history-total')).toHaveText('Total5');
   await expect(board.locator(`[data-testid="board-row"][data-team="${teams[0].id}"]`).getByTestId('board-points')).toHaveText('9');
   await expect(board.locator(`[data-testid="board-row"][data-team="${teams[1].id}"]`).getByTestId('board-points')).toHaveText('5');
 

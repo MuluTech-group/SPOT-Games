@@ -158,6 +158,9 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 30. Pick an answer on two leader phones (one right, one wrong), then lock the question and reveal it.
     - Expected: Only the right team gets the points for the question's level (easy, medium, hard, extreme, riddle or orthodox, from `/score/settings`). The wrong team gets none. Revealing twice does not give the points twice.
     - Result: PASS / FAIL
+30b. On both phones scroll to "Score history" and open every game. Look again after a Family Feud question, and after the host undoes points.
+    - Expected: every played question has a row, also with 0 ("Wrong answer" or "No answer"). The points show how they were made, for example "Correct +2, speed bonus +3" or "20 + 14 + 6". Undone points are crossed out. "Total" is the same number as at the top of the page. The bonus round is apart and not in the total.
+    - Result: PASS / FAIL
 31. Press Undo on the emoji entries in the score log, then reveal again.
     - Expected: The points go away and are not given again.
     - Result: PASS / FAIL
