@@ -166,18 +166,20 @@ describe('T48 host step-by-step flow', () => {
     expect(log1[0]?.points).toBeGreaterThan(0);
 
     await new Promise((r) => setTimeout(r, 750));
-    // Step 6: Next question -> goes directly to Step 2 ('shown') with NO countdown!
+    // Step 6 (#247): one press of Next question opens question 2 at once, with NO countdown:
+    // the big screen and the phone get it together and the phone can answer.
     await waitFor(() => expect(within(host.container).getByRole('button', { name: 'Next question' })).toBeEnabled(), { timeout: 2000 });
     fireEvent.click(within(host.container).getByRole('button', { name: 'Next question' }));
     await waitFor(async () => {
       const st = await db.get<EmojiGameState>(eventPath('games/emoji', EVENT));
-      expect(emojiPhaseOf(st?.status)).toBe('shown');
+      expect(emojiPhaseOf(st?.status)).toBe('open');
       expect(st?.currentQuestionId).toBe('eq2');
-      expect(st?.question).toBeUndefined();
+      expect(st?.question?.id).toBe('eq2');
     });
     await waitFor(() => {
-      expect(within(phone.container).getByText('Look at the big screen')).toBeInTheDocument();
+      expect(within(phone.container).getByTestId('emoji-panel-emojis')).toBeInTheDocument();
     });
+    expect(within(phone.container).queryByText('Look at the big screen')).toBeNull();
 
     // Finish Q2 and End game
     await emojiGame.startAnswers(db, EVENT);
@@ -290,12 +292,13 @@ describe('T48 host step-by-step flow', () => {
       expect(within(phone.container).getByTestId('feud-total')).toHaveTextContent('Team total: 26 point(s)');
     });
 
-    // Step 6: Next question -> Step 2 ('shown') with NO countdown
+    // Step 6 (#247): Next question opens question 2 at once, with NO countdown
     const next = await feudGame.nextQuestion(db, EVENT);
     expect(next.ok).toBe(true);
-    const st2 = await db.get<FeudGameState>(eventPath('games/family-feud', EVENT));
-    expect(feudPhaseOf(st2?.status)).toBe('shown');
+    const st2 = await db.get<FeudGameState & { questionText?: string }>(eventPath('games/family-feud', EVENT));
+    expect(feudPhaseOf(st2?.status)).toBe('open');
     expect(st2?.questionId).toBe('fq2');
+    expect(st2?.questionText).toBeTruthy();
   });
 
   it('Points are written once with two host pages racing AND after reload mid-reveal (Emoji & Family Feud)', async () => {
