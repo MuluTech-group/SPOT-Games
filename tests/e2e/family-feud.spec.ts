@@ -143,3 +143,31 @@ test('family feud: start, countdown, answers open by themselves, Submit, lock, m
   }
   expect(errors).toEqual([]);
 });
+
+test('family feud: a phone with the same answer in two boxes can not submit until it is fixed (#259)', async ({ browser, eventId }, testInfo) => {
+  const errors: string[] = [];
+  const [team] = await seedTeams(eventId, 1);
+  const opensAt = Date.now();
+  await dbPut(ev(eventId, 'games/family-feud'), {
+    status: 'open', questionId: 'q1', questionText: 'Fake question', boxCount: 3, opensAt, endsAt: opensAt + 600_000,
+  });
+  const phone = await openDevice(browser, eventId, '/t/' + team.code, { width: 360, height: 740, errors });
+  const box = (n: number) => phone.getByLabel('Answer ' + n, { exact: true });
+  await box(1).fill('Fake one');
+  await box(3).fill('fake ONE.');
+  await box(3).blur();
+  await expect(phone.getByText('You already wrote this in box 1.')).toBeVisible();
+  await phone.getByRole('button', { name: 'Submit answers', exact: true }).click();
+  await expect(phone.getByTestId('feud-repeats')).toContainText('Boxes 1 and 3 have the same answer.');
+  await expect(phone.getByRole('button', { name: 'Yes, submit', exact: true })).toHaveCount(0);
+  expect(await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await phone.screenshot({ path: testInfo.outputPath('repeat.png'), fullPage: true });
+  await box(3).fill('Fake two');
+  await phone.getByRole('button', { name: 'Submit answers', exact: true }).click();
+  await phone.getByRole('button', { name: 'Yes, submit', exact: true }).click();
+  await expect(phone.getByTestId('feud-save-status')).toHaveText('Your answers are in.');
+  await expect
+    .poll(async () => (await dbGet<{ boxes?: string[]; submittedAt?: number } | null>(ev(eventId, 'submissions/family-feud/q1/' + team.id)))?.boxes)
+    .toEqual(['Fake one', '', 'Fake two']);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
