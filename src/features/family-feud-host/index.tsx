@@ -14,6 +14,7 @@ import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
 import { useNow } from '../../lib/db/useNow';
 import { BigTimer } from '../../components/BigTimer';
+import { SoundBlockedNotice } from '../../components/SoundBlockedNotice';
 import { answerPoints } from '../../lib/domain/feudMatch';
 import { compareTeams } from '../../lib/domain/teams';
 import { readSpeedBonus } from '../../lib/domain/bonusPoints';
@@ -266,6 +267,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   return (
     <section className="page feud-host">
       <h1>Family Feud host</h1>
+      <SoundBlockedNotice db={db} eventId={eventId} />
       <NightPlanBackLink db={db} eventId={eventId} currentPath="/host/family-feud" />
       <BonusCard db={db} eventId={eventId} />
       <p className="host-projector-warning" data-testid="host-projector-warning">

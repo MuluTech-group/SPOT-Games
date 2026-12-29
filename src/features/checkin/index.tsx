@@ -44,13 +44,19 @@ import {
   colorOf,
   guestList,
   memberCounts,
+  newestTeamsFirst,
   openTeams,
   searchGuests,
   teamLink,
   teamList,
   teamSizeOf,
 } from './checkinData';
+import { LeaderDialog } from './LeaderDialog';
+import { MemberDialog } from './MemberDialog';
 import { PacketEditor } from './PacketEditor';
+import { PacketGrid } from './PacketGrid';
+import { PacketsContext } from './packetsContext';
+import { useSteadyScroll } from './useSteadyScroll';
 import TeamLabel from '../../components/TeamLabel';
 import { useNicknames } from '../../components/useNicknames';
 import { formatTeamLabel } from '../../lib/domain/nickname';
@@ -123,6 +129,19 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [qr, setQr] = useState<QrTarget | null>(null);
+  /** The member whose pop-up is open. */
+  const [createdTeam, setCreatedTeam] = useState<string | null>(null);
+  const [memberId, setMemberId] = useState<string | null>(null);
+  /** The team without a leader whose pop-up is open. */
+  const [leaderFor, setLeaderFor] = useState<string | null>(null);
+  // The last removal is kept in sessionStorage so "Undo removal of ..." survives
+  // leaving /checkin and coming back (client-side navigation or reload).
+  const undoKey = 'spot-checkin-last-removed:' + eventId;
+  const [lastRemoved, setLastRemovedState] = useState<{ id: string; name: string } | null>(() => readLastRemoved(undoKey));
+  function setLastRemoved(value: { id: string; name: string } | null) {
+    setLastRemovedState(value);
+    writeLastRemoved(undoKey, value);
+  }
   const syncingEarly = useRef(false);
   const resyncEarly = useRef(false);
   const inFlightMutations = useRef(0);
@@ -234,6 +253,11 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   // The packet belongs to the team, so it is only asked for when the team has none yet,
   // and not after Game 1 started, when it no longer counts.
   const packetsLocked = useValue<unknown>(db, eventPath('games/verse/status', eventId)).value === 'locked';
+  const packets = {
+    count: readPacketCount(settings?.packetCount),
+    teams,
+    labelOf: (t: TeamWithId) => formatTeamLabel(t, placeNicknames.of(t.id), { on: placeNicknames.on }),
+  };
   const askPacket = leaderIndex !== null && choiceTeam?.packetNumber == null && !packetsLocked;
 
   const openCount = teams.filter((t) => (counts[t.id] ?? 0) < teamSize).length;
@@ -297,6 +321,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         if (!selectedColor) throw new Error('Choose a team color first.');
         const created = await createTeam(db, selectedColor, eventId);
         targetId = created.teamId;
+        setCreatedTeam(created.teamId);
         targetName = displayTeamName(created.team);
       }
       const { guestIds, earlyArrival: award } = await addGuests(db, entries.map((e) => e.name), targetId, eventId).catch((err) => {
@@ -347,6 +372,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
     try {
       const created = await createTeam(db, selectedColor, eventId);
       setChoice(created.teamId);
+      setCreatedTeam(created.teamId);
       setNotice('Created team ' + displayTeamName(created.team) + '.');
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -362,6 +388,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   }
 
   return (
+    <PacketsContext value={packets}>
     <section className="page checkin">
       <h1>Check-in</h1>
       {!dataLoaded ? <p className="muted">Loading…</p> : null}
@@ -460,6 +487,12 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
                 {packetError}
               </p>
             ) : null}
+            <PacketGrid
+              onPick={(n) => {
+                setPacketDraft(String(n));
+                setPacketError(null);
+              }}
+            />
           </div>
         ) : null}
         <button type="button" onClick={addNameField} disabled={names.length >= MAX_GROUP_SIZE}>
@@ -546,6 +579,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         <TeamQrPanel
           db={db}
           eventId={eventId}
+          target={qr}
           team={qrTeam}
           leadership={leadershipRaw?.[qrTeam.id] ?? null}
           guestsRaw={guestsRaw}
@@ -556,6 +590,11 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
           onClose={() => setQr(null)}
         />
       ) : null}
+
+      <details className="checkin-card checkin-packets" open>
+        <summary>Packets</summary>
+        <PacketGrid />
+      </details>
 
       <TeamsOverview
         db={db}
@@ -569,6 +608,9 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         colors={colors}
         scoreLog={scoreLog}
         onShowQr={(teamId) => setQr({ teamId })}
+        onMember={setMemberId}
+        onChooseLeader={setLeaderFor}
+        createdTeam={createdTeam}
       />
 
       <GuestList
@@ -586,8 +628,54 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         onError={setError}
         runMutation={runMutation}
         nameProblem={nameProblem}
+        lastRemoved={lastRemoved}
+        setLastRemoved={setLastRemoved}
       />
+
+      {leaderFor && teamsById.has(leaderFor) ? (
+        <LeaderDialog
+          key={leaderFor}
+          db={db}
+          eventId={eventId}
+          team={teamsById.get(leaderFor)!}
+          teamLabel={formatTeamLabel(teamsById.get(leaderFor), placeNicknames.of(leaderFor), { on: placeNicknames.on })}
+          members={guests.filter((g) => g.teamId === leaderFor)}
+          packetsLocked={packetsLocked}
+          onLeader={makeLeader}
+          onShowQr={(teamId) => setQr({ teamId })}
+          onClose={(message) => {
+            setLeaderFor(null);
+            if (message) setNotice(message);
+          }}
+        />
+      ) : null}
+      {memberId ? (
+        <MemberDialog
+          key={memberId}
+          db={db}
+          eventId={eventId}
+          guestId={memberId}
+          guestsRaw={guestsRaw}
+          leadership={leadershipRaw}
+          teams={teams}
+          counts={counts}
+          teamSize={teamSize}
+          packetsLocked={packetsLocked}
+          nicknames={placeNicknames}
+          nameProblem={nameProblem}
+          onLeader={makeLeader}
+          onShowQr={(teamId) => setQr({ teamId })}
+          onRemoved={setLastRemoved}
+          runMutation={runMutation}
+          onClose={(message) => {
+            // An action that ends late must not close the pop-up of the next member.
+            setMemberId((open) => (open === memberId ? null : open));
+            if (message) setNotice(message);
+          }}
+        />
+      ) : null}
     </section>
+    </PacketsContext>
   );
 }
 
@@ -604,6 +692,7 @@ function labelFor(
 function TeamQrPanel({
   db,
   eventId,
+  target,
   team,
   leadership,
   guestsRaw,
@@ -615,6 +704,8 @@ function TeamQrPanel({
 }: {
   db: Db;
   eventId: string;
+  /** A new object each time the QR code is asked for. */
+  target: QrTarget | null;
   team: TeamWithId;
   leadership: TeamLeadership | null;
   guestsRaw: Record<string, Guest> | null;
@@ -625,12 +716,17 @@ function TeamQrPanel({
   onClose: () => void;
 }) {
   const qrNicknames = useNicknames(db, eventId);
+  const panel = useRef<HTMLElement>(null);
+  // It is often asked for far down the page.
+  useEffect(() => {
+    panel.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [target]);
   const link = teamLink(team.code);
   const color = colorOf(colors, team.color);
   const hasLeader = Boolean(effectiveLeaderId(team, leadership, guestsRaw));
   const qrTeamLabel = formatTeamLabel(team, qrNicknames.of(team.id), { on: qrNicknames.on });
   return (
-    <section className="checkin-card checkin-qr" aria-label={'Team QR for ' + qrTeamLabel} data-testid="qr-panel">
+    <section ref={panel} className="checkin-card checkin-qr" aria-label={'Team QR for ' + qrTeamLabel} data-testid="qr-panel">
       <h2>
         <TeamLabel team={team} nickname={qrNicknames.of(team.id)} on={qrNicknames.on} /> {count}/{teamSize}
       </h2>
@@ -693,6 +789,9 @@ function TeamsOverview({
   colors,
   scoreLog,
   onShowQr,
+  onMember,
+  onChooseLeader,
+  createdTeam,
 }: {
   db: Db;
   eventId: string;
@@ -705,6 +804,12 @@ function TeamsOverview({
   teamSize: number;
   colors: TeamColor[];
   onShowQr: (teamId: string) => void;
+  /** Opens the pop-up of one member. */
+  onMember: (guestId: string) => void;
+  /** Opens the pop-up that chooses the leader of a team without one. */
+  onChooseLeader: (teamId: string) => void;
+  /** The last team this device created. It is scrolled into view. */
+  createdTeam: string | null;
 }) {
   const overviewNicknames = useNicknames(db, eventId);
   const presence = useValue<Record<string, unknown>>(db, eventPath('presence', eventId)).value;
@@ -712,6 +817,25 @@ function TeamsOverview({
   const now = useNow(db, 5000);
   const [confirmRetire, setConfirmRetire] = useState<string | null>(null);
   const [retireMessage, setRetireMessage] = useState<string | null>(null);
+  const { list, remember: rememberScroll } = useSteadyScroll<HTMLUListElement>();
+  const newestFirst = useMemo(() => newestTeamsFirst(teams), [teams]);
+  const createdIsHere = createdTeam !== null && teams.some((t) => t.id === createdTeam);
+  useEffect(() => {
+    // Only this section scrolls: the form stays where it is.
+    if (!createdIsHere) return;
+    list.current?.scrollTo?.(0, 0);
+    rememberScroll();
+  }, [createdTeam, createdIsHere, list, rememberScroll]);
+  const withoutLeader = newestFirst.filter(
+    (t) => (counts[t.id] ?? 0) > 0 && !effectiveLeaderId(t, leadership?.[t.id], guestsRaw),
+  );
+
+  function goToFirstWithoutLeader() {
+    const button = list.current?.querySelector<HTMLElement>('.checkin-choose-leader');
+    button?.closest('li')?.scrollIntoView?.({ block: 'center' });
+    rememberScroll();
+    button?.focus({ preventScroll: true });
+  }
 
   async function retire(t: TeamWithId) {
     try {
@@ -728,33 +852,76 @@ function TeamsOverview({
     <section className="checkin-card" aria-labelledby="checkin-teams-title">
       <h2 id="checkin-teams-title"><Icon name="users" size={20} /> Teams</h2>
       {retireMessage ? <p role="status">{retireMessage}</p> : null}
+      {withoutLeader.length > 0 ? (
+        <button type="button" className="checkin-no-leader-count" onClick={goToFirstWithoutLeader}>
+          <Icon name="alert" size={18} />{' '}
+          {withoutLeader.length === 1 ? '1 team has no leader' : withoutLeader.length + ' teams have no leader'}
+        </button>
+      ) : null}
       {teams.length === 0 ? (
         <p className="muted">No teams yet.</p>
       ) : (
-        <ul className="checkin-teams" data-testid="team-list">
-          {teams.map((t) => {
+        <ul
+          className="checkin-teams checkin-teams-scroll"
+          data-testid="team-list"
+          ref={list}
+          onScroll={rememberScroll}
+          aria-label="Teams, newest first"
+          // Keyboards can only scroll a section that takes the focus.
+          tabIndex={0}
+        >
+          {newestFirst.map((t) => {
             const members = guests.filter((g) => g.teamId === t.id);
             const leaderId = effectiveLeaderId(t, leadership?.[t.id], guestsRaw);
             const leader = members.find((g) => g.id === leaderId);
             const color = colorOf(colors, t.color);
             const count = counts[t.id] ?? 0;
+            const noLeader = members.length > 0 && !leaderId;
             const teamLabel = formatTeamLabel(t, overviewNicknames.of(t.id), { on: overviewNicknames.on });
             return (
-              <li key={t.id} data-testid={'team-' + t.name}>
+              <li key={t.id} data-testid={'team-' + t.name} className={noLeader ? 'has-no-leader' : undefined}>
                 <div className="checkin-team-head">
                   <span className="checkin-swatch" style={{ backgroundColor: color?.hex ?? 'var(--surface-soft)' }} aria-hidden="true" />
                   <strong><TeamLabel team={t} nickname={overviewNicknames.of(t.id)} on={overviewNicknames.on} /></strong> {count}/{teamSize}
                   {count >= teamSize ? ' (full)' : ''}
                 </div>
-                <div className="muted">Leader: {leader ? leader.fullName : 'none'}</div>
-                <div className="muted" data-testid="leader-phone-status">
-                  {isCurrentLeaderPhoneConnected(presence?.[t.id], leaderPhones?.[t.id], leaderId, now)
-                    ? 'Leader phone connected'
-                    : 'not connected'}
-                </div>
+                {noLeader ? (
+                  <div className="checkin-no-leader">
+                    <strong>
+                      <Icon name="alert" size={18} /> No leader yet
+                    </strong>
+                    <button
+                      type="button"
+                      className="btn-small btn-primary checkin-choose-leader"
+                      aria-haspopup="dialog"
+                      aria-label={'Choose leader for ' + teamLabel}
+                      onClick={() => onChooseLeader(t.id)}
+                    >
+                      Choose leader
+                    </button>
+                  </div>
+                ) : (
+                  <div className="muted">{members.length === 0 ? 'No members yet' : 'Leader: ' + (leader?.fullName ?? 'none')}</div>
+                )}
+                {leader ? (
+                  <div className="muted" data-testid="leader-phone-status">
+                    {isCurrentLeaderPhoneConnected(presence?.[t.id], leaderPhones?.[t.id], leaderId, now)
+                      ? 'Leader phone connected'
+                      : 'not connected'}
+                  </div>
+                ) : null}
                 <PacketEditor db={db} eventId={eventId} team={t} showTeamName={Boolean(overviewNicknames.on && overviewNicknames.of(t.id))} />
                 {members.length > 0 ? (
-                  <div className="checkin-team-members">{members.map((m) => m.fullName + (m.id === leaderId ? ' (leader)' : '')).join(', ')}</div>
+                  <ul className="checkin-members" aria-label={'Members of ' + teamLabel}>
+                    {members.map((m) => (
+                      <li key={m.id}>
+                        <button type="button" aria-haspopup="dialog" onClick={() => onMember(m.id)}>
+                          <span>{m.fullName}</span>
+                          {m.id === leaderId ? <span className="checkin-leader-tag">Leader</span> : null}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
                 ) : null}
                 {leaderId ? (
                   <button type="button" className="btn-small" onClick={() => onShowQr(t.id)}>
@@ -824,6 +991,8 @@ function GuestList({
   onError,
   runMutation,
   nameProblem,
+  lastRemoved,
+  setLastRemoved,
 }: {
   db: Db;
   eventId: string;
@@ -840,6 +1009,8 @@ function GuestList({
   runMutation: <T>(fn: () => Promise<T>) => Promise<T>;
   /** Why a guest can't have this name, or null when the name is free. */
   nameProblem: (name: string, exceptGuestId?: string) => string | null;
+  lastRemoved: { id: string; name: string } | null;
+  setLastRemoved: (value: { id: string; name: string } | null) => void;
 }) {
   const uid = useId();
   const [query, setQuery] = useState('');
@@ -850,15 +1021,7 @@ function GuestList({
   /** Guest who was just made leader of a team without a packet: ask for the number they drew. */
   const [packetFor, setPacketFor] = useState<string | null>(null);
   const packetsLocked = useValue<unknown>(db, eventPath('games/verse/status', eventId)).value === 'locked';
-  // The last removal is kept in sessionStorage so "Undo removal of ..." survives
-  // leaving /checkin and coming back (client-side navigation or reload).
-  const undoKey = 'spot-checkin-last-removed:' + eventId;
-  const [lastRemoved, setLastRemovedState] = useState<{ id: string; name: string } | null>(() => readLastRemoved(undoKey));
   const removedGuests = useValue<Record<string, unknown>>(db, eventPath('removedGuests', eventId));
-  function setLastRemoved(value: { id: string; name: string } | null) {
-    setLastRemovedState(value);
-    writeLastRemoved(undoKey, value);
-  }
   // Only offer undo while the removed guest record still exists in removedGuests.
   const undoTarget =
     lastRemoved && removedGuests.loaded && removedGuests.value != null && lastRemoved.id in removedGuests.value

@@ -9,6 +9,8 @@ import { db } from '../../lib/db';
 import type { MemoryDb } from '../../lib/db/memoryDb';
 import { EVENT_ID } from '../../lib/db/event';
 import { defaultSettings } from '../../lib/domain/seed';
+import { newestTeamsFirst } from './checkinData';
+import type { TeamWithId } from '../../lib/domain/teams';
 import { addGuest, createTeam, earlyArrivalEntryId, setPacketNumber } from '../../lib/domain/teams';
 import type { Guest, ScoreEntry, Team } from '../../lib/domain/types';
 import { hashPin, markUnlocked } from '../auth/pin';
@@ -249,6 +251,13 @@ describe('check-in page', () => {
     // A name that is saved already is still reported with its team.
     await user.type(field(1), 'other guest');
     expect(field(1)).toHaveAccessibleDescription(/is already checked in/);
+  });
+
+  it('lists the newest team first, and a team without a creation time last', () => {
+    const team = (id: string, teamNumber: number, createdAt?: number) =>
+      ({ id, teamNumber, name: 'Red-' + teamNumber, color: 'red', code: id, leaderGuestId: null, number: 1, createdAt }) as unknown as TeamWithId;
+    const list = [team('a', 1), team('b', 2, 50), team('c', 3, 90), team('d', 4, 90), team('e', 5)];
+    expect(newestTeamsFirst(list).map((t) => t.id)).toEqual(['d', 'c', 'b', 'e', 'a']);
   });
 
   it('has no score controls', async () => {

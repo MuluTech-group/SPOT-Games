@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { TimerSoundContext } from '../lib/domain/timerSound';
 import { createMemoryDb, type MemoryDb } from '../lib/db/memoryDb';
 import { seedDemoEvent } from '../lib/domain/seed';
 import { setSimplePoints } from '../test/simplePoints';
@@ -144,99 +144,39 @@ describe('T42 big screen timer', () => {
     expect(await screen.findByTestId('big-timer-answered')).toHaveTextContent('1 of 4 teams submitted');
   });
 
-  it('sound is off by default; with sound off nothing plays and nothing breaks', async () => {
+  it('has no sound button and makes no sound outside the big screen (#266)', async () => {
     const ctor = vi.fn();
     vi.stubGlobal('AudioContext', ctor);
     await openQuestion(db, EVENT, 'fake-1');
     render(<EmojiProjectorView db={db} eventId={EVENT} />);
-    const btn = await screen.findByTestId('big-timer-sound');
-    expect(btn).toHaveTextContent('Sound on');
-    expect(btn).toHaveAttribute('aria-pressed', 'false');
+    expect(await screen.findByTestId('big-timer')).not.toHaveTextContent(/sound/i);
+    expect(within(screen.getByTestId('big-timer')).queryByRole('button')).toBeNull();
     setDeviceClock(SERVER + 21_000, 0);
     await tick();
     expect(screen.getByTestId('big-timer-number')).toHaveTextContent("Time's up");
     expect(ctor).not.toHaveBeenCalled();
   });
 
-  it('with sound blocked or missing, turning sound on shows no error and the timer keeps working', async () => {
-    vi.stubGlobal(
-      'AudioContext',
-      class {
-        constructor() {
-          throw new Error('blocked');
-        }
-      },
+  it('on the big screen: a soft tick in the last 5 seconds and one tone at 0', async () => {
+    const play = vi.fn();
+    await openQuestion(db, EVENT, 'fake-1');
+    render(
+      <TimerSoundContext value={play}>
+        <EmojiProjectorView db={db} eventId={EVENT} />
+      </TimerSoundContext>,
     );
-    await openQuestion(db, EVENT, 'fake-1');
-    render(<EmojiProjectorView db={db} eventId={EVENT} />);
-    const btn = await screen.findByTestId('big-timer-sound');
-    const user = userEvent.setup();
-    await act(async () => {
-      await user.click(btn);
-    });
-    expect(btn).toHaveTextContent('Sound off');
-    setDeviceClock(SERVER + 21_000, 0);
-    await tick();
-    expect(screen.getByTestId('big-timer-number')).toHaveTextContent("Time's up");
-    expect(screen.queryByRole('alert')).toBeNull();
-    cleanup();
-
-    vi.stubGlobal('AudioContext', undefined);
-    render(<EmojiProjectorView db={db} eventId={EVENT} />);
-    const btn2 = await screen.findByTestId('big-timer-sound');
-    await act(async () => {
-      await user.click(btn2);
-    });
-    expect(btn2).toHaveTextContent('Sound off');
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-
-  it('with sound on: a soft tick in the last 5 seconds and one tone at 0, made with the Web Audio API', async () => {
-    const started: number[] = [];
-    class FakeCtx {
-      state = 'running';
-      currentTime = 0;
-      destination = {};
-      resume() {
-        return Promise.resolve();
-      }
-      createOscillator() {
-        return {
-          type: 'sine',
-          frequency: { value: 0 },
-          connect() {},
-          start() {
-            started.push(1);
-          },
-          stop() {},
-        };
-      }
-      createGain() {
-        return {
-          gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
-          connect() {},
-        };
-      }
-    }
-    vi.stubGlobal('AudioContext', FakeCtx);
-    await openQuestion(db, EVENT, 'fake-1');
-    render(<EmojiProjectorView db={db} eventId={EVENT} />);
-    const btn = await screen.findByTestId('big-timer-sound');
-    const user = userEvent.setup();
-    await act(async () => {
-      await user.click(btn);
-    });
-    expect(started.length).toBe(0);
+    await screen.findByTestId('big-timer');
+    expect(play).not.toHaveBeenCalled();
     for (const s of [15, 16, 17, 18, 19]) {
       setDeviceClock(SERVER + s * 1000, 0);
       await tick();
     }
-    expect(started.length).toBe(5);
+    expect(play).toHaveBeenCalledTimes(5);
     setDeviceClock(SERVER + 20_000, 0);
     await tick();
-    expect(started.length).toBe(6);
+    expect(play).toHaveBeenCalledTimes(6);
     await tick(1000);
-    expect(started.length).toBe(6);
+    expect(play).toHaveBeenCalledTimes(6);
   });
 
   it('respects reduce motion: no growing in the last seconds', async () => {

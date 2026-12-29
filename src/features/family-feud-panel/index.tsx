@@ -6,6 +6,7 @@ import type { Db } from '../../lib/db/types';
 import { db as appDb } from '../../lib/db';
 import { getPhoneSession, phoneTag } from '../../lib/domain/leaderPhone';
 import { useNow } from '../../lib/db/useNow';
+import { repeatedBoxes, repeatKey, repeatsMessage } from '../../lib/domain/feudRepeats';
 import { useWordList } from '../../lib/domain/wordLists';
 import {
   PRACTICE_LABEL,
@@ -113,6 +114,12 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
   /** Submit pressed on this phone. `sent` once the database has it. */
   const [submitTap, setSubmitTap] = useState<{ loadKey: string | null; at: number; sent: boolean } | null>(null);
   const [confirming, setConfirming] = useState(false);
+  /** #259: boxes marked as a repeat, for the question and team of `loadKey`, and if Submit was refused for it. */
+  const [repeats, setRepeats] = useState<{ loadKey: string | null; marked: number[]; refused: boolean }>({
+    loadKey: null,
+    marked: [],
+    refused: false,
+  });
   const saveTimer = useRef<number | null>(null);
   /** Where the boxes on screen belong, so unsaved text is flushed to the right team if the team changes. */
   const owner = useRef<{ path: string; key: string; tag: { leaderPhoneAt?: number } } | null>(null);
@@ -258,10 +265,38 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
       });
   };
 
+  const marks = repeats.loadKey === loadKey ? repeats : { loadKey, marked: [], refused: false };
+
+  /** #259: the team left a box or chose a suggestion. Marks it when another box has the same answer. */
+  const checkRepeat = (index: number, value: string) => {
+    if (!editable || !boxes || loadedFor !== loadKey) return;
+    const group = repeatedBoxes(boxes.map((b, i) => (i === index ? value : b))).find((g) => g.includes(index));
+    const others = marks.marked.filter((i) => i !== index);
+    // One box of a pair is marked, not both.
+    const needed = group !== undefined && group.filter((i) => others.includes(i)).length < group.length - 1;
+    setRepeats({ ...marks, marked: needed ? [...others, index] : others });
+  };
+
+  /** #259: false when two boxes have the same answer. Then nothing is submitted, and the boxes are named. */
+  const noRepeats = (): boolean => {
+    const groups = repeatedBoxes(boxes ?? []);
+    if (groups.length === 0) return true;
+    setConfirming(false);
+    const marked = groups.flatMap((g) => {
+      const already = g.filter((n) => marks.marked.includes(n));
+      return already.length >= g.length - 1 ? already : g.slice(1);
+    });
+    setRepeats({ loadKey, refused: true, marked });
+    return false;
+  };
+
   const change = (index: number, value: string) => {
     if (!editable || !boxes || loadedFor !== loadKey) return;
     const next = boxes.map((b, i) => (i === index ? value : b));
     setBoxes(next);
+    // While typing, "John" on the way to "John the Baptist" is no repeat: only leaving the box checks it again.
+    const repeated = repeatedBoxes(next).flat();
+    setRepeats({ loadKey, refused: false, marked: marks.marked.filter((i) => i !== index && repeated.includes(i)) });
     latest.current = { boxes: next };
     dirty.current = true;
     writeLocal(localKey, { boxes: next, at: db.now(), ...phoneTag(db, eventId, team.id) });
@@ -276,7 +311,7 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
   // The boxes go together with the Submit time in one write, so the last typed word is never left behind.
   const submit = () => {
     setConfirming(false);
-    if (!editable || !boxes || loadedFor !== loadKey) return;
+    if (!editable || !boxes || loadedFor !== loadKey || !noRepeats()) return;
     if (saveTimer.current !== null) {
       window.clearTimeout(saveTimer.current);
       saveTimer.current = null;
@@ -349,6 +384,7 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
       : Array.from({ length: boxCount }, () => '');
   const empty = values.every((v) => v.trim() === '');
   const bonus = result?.bonus ?? 0;
+  const repeatGroups = editable ? repeatedBoxes(values) : [];
 
   return (
     <div className="game-panel feud-panel" data-testid="feud-panel" data-phase={phase}>
@@ -388,6 +424,9 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
           <ol className="feud-boxes" aria-label="Your answers">
             {values.map((value, i) => {
               const row = rows[i];
+              const repeatOf = marks.marked.includes(i) ? repeatGroups.find((g) => g.includes(i))?.find((n) => n !== i) : undefined;
+              const errorId = repeatOf === undefined ? undefined : 'feud-box-' + team.id + '-' + i + '-repeat';
+              const taken = values.filter((v, n) => n !== i && v.trim() !== '').map(repeatKey);
               return (
                 <li key={i} className="feud-box">
                   <label htmlFor={'feud-box-' + team.id + '-' + i}>{i + 1}.</label>
@@ -399,6 +438,9 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
                       words={words}
                       disabled={!showingThisTeam}
                       ariaLabel={'Answer ' + (i + 1)}
+                      hidden={{ count: taken.length, has: (word) => taken.includes(repeatKey(word)) }}
+                      onDone={(v) => checkRepeat(i, v)}
+                      errorId={errorId}
                     />
                   ) : (
                     <input
@@ -409,8 +451,16 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
                       value={value}
                       disabled={!editable || !showingThisTeam}
                       onChange={(e) => change(i, e.target.value)}
+                      onBlur={(e) => checkRepeat(i, e.target.value)}
+                      aria-invalid={errorId ? true : undefined}
+                      aria-describedby={errorId}
                     />
                   )}
+                  {repeatOf !== undefined ? (
+                    <p id={errorId} className="feud-box-repeat" role="alert">
+                      You already wrote this in box {repeatOf + 1}.
+                    </p>
+                  ) : null}
                   {row ? (
                     <span className={'feud-row-result' + (typeof row.rank === 'number' && row.points > 0 ? ' feud-row-hit' : '')} data-testid={'feud-row-result-' + i}>
                       {typeof row.rank === 'number' && row.result !== 'duplicate'
@@ -438,11 +488,18 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
               </button>
             </div>
           ) : null}
+          {marks.refused && repeatGroups.length > 0 ? (
+            <p className="feud-repeats" role="alert" data-testid="feud-repeats">
+              {repeatsMessage(repeatGroups)}
+            </p>
+          ) : null}
           {!locked && !(editable && confirming) ? (
             <button
               type="button"
               className="btn btn-primary feud-submit"
-              onClick={() => setConfirming(true)}
+              onClick={() => {
+                if (noRepeats()) setConfirming(true);
+              }}
               disabled={!editable || empty || !showingThisTeam}
             >
               {submitted ? 'Submitted' : 'Submit answers'}

@@ -62,6 +62,18 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 10b. Tap "Add another", type "Test Guest B" in both fields and check in.
     - Expected: nobody is saved, and the second field says that it repeats name 1. After a change, both are saved.
     - Result: PASS / FAIL
+10c. In the box of a team, tap a member. Try "Make leader", "Edit name", "Move to another team" and "Remove", and close the pop-up with Escape, the ✕ and a tap outside.
+    - Expected: each member stands on their own button, and the leader has a mark. The pop-up shows the name and team. "Make leader" asks for the packet number and then opens the QR code. An error stays in the open pop-up.
+    - Result: PASS / FAIL
+10d. Check in two guests without a leader on a new team, and look at the box of the team.
+    - Expected: it has a warning border, an icon and "No leader yet". A button above the list says "1 team has no leader" and goes to it. "Choose leader" lists the members, asks for the packet number, and then the QR code opens. The warning is gone on every check-in device. A team without members says "No members yet", without a warning.
+    - Result: PASS / FAIL
+10e. Create a team, then scroll down in the team list and create a team on a second device.
+    - Expected: the newest team is on top, and the list scrolls inside its own section, so the form stays in reach. A team made on this device scrolls into view. A team made on the other device does not move what you are looking at.
+    - Result: PASS / FAIL
+10f. Look at "Packets" on `/checkin`, tap a taken packet, then tap "Add packet" for a team and tap a free number.
+    - Expected: taken packets are crossed out, and a tap shows the team. The line above says how many are taken and free. The free number is filled in, and a taken one can't be chosen. A second check-in device shows the change by itself.
+    - Result: PASS / FAIL
 11. Look at the check-in page.
     - Expected: there are no score controls on `/checkin`.
     - Result: PASS / FAIL
@@ -212,8 +224,8 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 40. Type a misspelled answer (one or two letters wrong) in a box.
     - Expected: It is matched to the right answer and scores like the correct spelling. A word that is clearly different is not matched.
     - Result: PASS / FAIL
-41. Type the same answer in two boxes.
-    - Expected: It scores once. The second box shows as a duplicate and gets 0.
+41. Type the same answer in two boxes (once with other capitals or spaces), leave the box, and tap "Submit answers". Then let the time run out in another round with a repeat still there.
+    - Expected: The second box says "You already wrote this in box 1." Submit is refused and names the boxes. Suggestions leave out what another box has. After a fix, Submit works. When the time runs out, the repeat is sent, counts once and shows "Already counted" after the reveal.
     - Result: PASS / FAIL
 42. Type answers and let the timer run out.
     - Expected: The last typed words are still counted (grace of 3 seconds after time runs out). Teams that typed nothing get 0.
@@ -403,6 +415,9 @@ Use made-up questions, facts and team names only.
     - Result: PASS / FAIL
 90. Play each game step by step and watch the boxes after a question opens, after the time ends, after a partial Family Feud reveal, after the full reveal, and after the last question.
     - Expected: "Still to win" does not change when a question opens or when only some Family Feud answers are revealed. It goes down by the points of the question only after the full reveal, when its points are given. It includes the question on screen until then, and it is 0 at the end of the game. Speed bonuses do not change it.
+    - Result: PASS / FAIL
+90c. Open `/screen`, sign in, and run a question to the end. Then reload `/screen` and touch nothing there. Then switch "Timer sound on the big screen" off on `/settings`.
+    - Expected: The big screen shows no sound button. It ticks in the last 5 seconds and gives one tone at the end. After the reload, if the browser blocks the sound, the emoji and Family Feud host pages say "The big screen has no sound yet. Click once on the big screen." until somebody clicks there. When it is switched off, the big screen is silent without a reload. Host pages and phones never make a sound.
     - Result: PASS / FAIL
 91. Refresh the host page and open a second host device during a game. Then play the practice question.
     - Expected: The two numbers stay the same after the refresh and on the second host device. Practice does not change them.

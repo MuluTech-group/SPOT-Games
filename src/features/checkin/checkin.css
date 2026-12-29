@@ -266,10 +266,218 @@
   font-variant-numeric: tabular-nums;
 }
 
-.checkin-team-members {
-  font-size: 0.92rem;
-  color: var(--text-soft);
+/* One member per chip: two columns, one on a phone. */
+.checkin-members {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+
+@media (max-width: 599px) {
+  .checkin-members {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.checkin .checkin-members button {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.25rem 0.7rem;
+  text-align: left;
+  font-weight: 500;
+}
+
+.checkin-members button > span:first-child {
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* A mouse needs less room than a finger. */
+@media (hover: hover) and (pointer: fine) {
+  .checkin .checkin-members button {
+    min-height: 34px;
+  }
+}
+
+/* All packets at a glance: two rows on a laptop. */
+.packet-grid {
+  width: 100%;
+  min-width: 0;
+}
+
+.packet-grid p {
+  margin: 0;
+}
+
+.packet-grid-count,
+.packet-grid-team {
+  font-weight: 600;
+}
+
+.packet-grid-team {
+  min-height: 1.5em;
+}
+
+.packet-grid ul {
+  list-style: none;
+  margin: 0.4rem 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr));
+  gap: 0.3rem;
+}
+
+.packet-grid li > span,
+.checkin .packet-grid button {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Inside a form there is less room than in the section of its own. */
+@media (hover: hover) and (pointer: fine) {
+  .checkin form .packet-grid ul {
+    grid-template-columns: repeat(auto-fill, minmax(1.75rem, 1fr));
+    gap: 0.25rem;
+  }
+  .checkin form .packet-grid li > span,
+  .checkin form .packet-grid button {
+    min-height: 2rem;
+  }
+}
+
+/* Crossed out, so the difference is not only a color. */
+.checkin .packet-grid button.is-taken {
+  border-style: dashed;
+  background: var(--surface-soft);
+  color: var(--text-muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+
+.checkin-packets > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-size: 1.15rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.checkin-packets > summary::before {
+  content: '▸';
+  margin-right: 0.5rem;
+}
+
+.checkin-packets[open] > summary::before {
+  content: '▾';
+}
+
+/* Its own scrolling section, so the form stays in reach. At the ends the page scrolls on. */
+.checkin-teams-scroll {
+  position: relative;
+  max-height: min(70vh, 48rem);
+  overflow-y: auto;
+  /* useSteadyScroll does this in every browser. */
+  overflow-anchor: none;
+  padding: 2px 0.35rem 2px 2px;
+}
+
+.checkin-teams > li.has-no-leader {
+  border: 2px solid var(--amber-fg);
+}
+
+.checkin-no-leader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.checkin-no-leader strong,
+.checkin .checkin-no-leader-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--amber-fg);
+}
+
+.checkin .checkin-no-leader-count {
+  justify-self: start;
+  border-color: var(--amber-fg);
+  background: var(--amber-bg);
+  font-weight: 700;
+}
+
+.member-dialog {
+  box-sizing: border-box;
+  width: min(26rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.member-dialog::backdrop {
+  background: color-mix(in srgb, var(--text) 45%, transparent);
+}
+
+.member-dialog-body,
+.member-dialog-step,
+.member-dialog form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.member-dialog-body {
+  padding: 1.1rem;
+}
+
+.member-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.member-dialog h2,
+.member-dialog p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.member-dialog-actions {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.member-dialog input,
+.member-dialog select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
 }
 
 .checkin-guest-actions,
@@ -420,6 +628,7 @@
 
   .checkin h1,
   .checkin-counters,
+  .checkin-packets,
   .checkin-notice,
   .checkin-error,
   .checkin-warning {
