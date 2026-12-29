@@ -27,7 +27,7 @@ import { shouldShowSideBoard } from './sideBoardData';
 import { useBigScreenSound } from './useBigScreenSound';
 import { readTimerSound, TimerSoundContext } from '../../lib/domain/timerSound';
 import { useDisplayWakeLock } from './useWakeLock';
-import { JoinQr } from '../../components/JoinQr';
+import { JoinQr, ScreenLostPageQrButton } from '../../components/JoinQr';
 import { BrandLogo } from '../../components/brand/BrandLogo';
 import type { Settings } from '../../lib/domain/types';
 import './screen.css';
@@ -157,6 +157,7 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
             mainView
           )}
         </div>
+      <ScreenLostPageQrButton />
       {!online ? (
         <p className="screen-offline" role="status" data-testid="screen-offline">
           {OFFLINE_BADGE_TEXT}
