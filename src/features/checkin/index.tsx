@@ -48,6 +48,7 @@ import {
   teamList,
   teamSizeOf,
 } from './checkinData';
+import { MemberDialog } from './MemberDialog';
 import { PacketEditor } from './PacketEditor';
 import TeamLabel from '../../components/TeamLabel';
 import { useNicknames } from '../../components/useNicknames';
@@ -121,6 +122,16 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [qr, setQr] = useState<QrTarget | null>(null);
+  /** The member whose pop-up is open. */
+  const [memberId, setMemberId] = useState<string | null>(null);
+  // The last removal is kept in sessionStorage so "Undo removal of ..." survives
+  // leaving /checkin and coming back (client-side navigation or reload).
+  const undoKey = 'spot-checkin-last-removed:' + eventId;
+  const [lastRemoved, setLastRemovedState] = useState<{ id: string; name: string } | null>(() => readLastRemoved(undoKey));
+  function setLastRemoved(value: { id: string; name: string } | null) {
+    setLastRemovedState(value);
+    writeLastRemoved(undoKey, value);
+  }
   const syncingEarly = useRef(false);
   const resyncEarly = useRef(false);
   const inFlightMutations = useRef(0);
@@ -567,6 +578,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         colors={colors}
         scoreLog={scoreLog}
         onShowQr={(teamId) => setQr({ teamId })}
+        onMember={setMemberId}
       />
 
       <GuestList
@@ -584,7 +596,35 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         onError={setError}
         runMutation={runMutation}
         nameProblem={nameProblem}
+        lastRemoved={lastRemoved}
+        setLastRemoved={setLastRemoved}
       />
+
+      {memberId ? (
+        <MemberDialog
+          key={memberId}
+          db={db}
+          eventId={eventId}
+          guestId={memberId}
+          guestsRaw={guestsRaw}
+          leadership={leadershipRaw}
+          teams={teams}
+          counts={counts}
+          teamSize={teamSize}
+          packetsLocked={packetsLocked}
+          nicknames={placeNicknames}
+          nameProblem={nameProblem}
+          onLeader={makeLeader}
+          onShowQr={(teamId) => setQr({ teamId })}
+          onRemoved={setLastRemoved}
+          runMutation={runMutation}
+          onClose={(message) => {
+            // An action that ends late must not close the pop-up of the next member.
+            setMemberId((open) => (open === memberId ? null : open));
+            if (message) setNotice(message);
+          }}
+        />
+      ) : null}
     </section>
   );
 }
@@ -691,6 +731,7 @@ function TeamsOverview({
   colors,
   scoreLog,
   onShowQr,
+  onMember,
 }: {
   db: Db;
   eventId: string;
@@ -703,6 +744,8 @@ function TeamsOverview({
   teamSize: number;
   colors: TeamColor[];
   onShowQr: (teamId: string) => void;
+  /** Opens the pop-up of one member. */
+  onMember: (guestId: string) => void;
 }) {
   const overviewNicknames = useNicknames(db, eventId);
   const [confirmRetire, setConfirmRetire] = useState<string | null>(null);
@@ -744,7 +787,16 @@ function TeamsOverview({
                 <div className="muted">Leader: {leader ? leader.fullName : 'none'}</div>
                 <PacketEditor db={db} eventId={eventId} team={t} showTeamName={Boolean(overviewNicknames.on && overviewNicknames.of(t.id))} />
                 {members.length > 0 ? (
-                  <div className="checkin-team-members">{members.map((m) => m.fullName + (m.id === leaderId ? ' (leader)' : '')).join(', ')}</div>
+                  <ul className="checkin-members" aria-label={'Members of ' + teamLabel}>
+                    {members.map((m) => (
+                      <li key={m.id}>
+                        <button type="button" aria-haspopup="dialog" onClick={() => onMember(m.id)}>
+                          <span>{m.fullName}</span>
+                          {m.id === leaderId ? <span className="checkin-leader-tag">Leader</span> : null}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
                 ) : null}
                 {leaderId ? (
                   <button type="button" className="btn-small" onClick={() => onShowQr(t.id)}>
@@ -814,6 +866,8 @@ function GuestList({
   onError,
   runMutation,
   nameProblem,
+  lastRemoved,
+  setLastRemoved,
 }: {
   db: Db;
   eventId: string;
@@ -830,6 +884,8 @@ function GuestList({
   runMutation: <T>(fn: () => Promise<T>) => Promise<T>;
   /** Why a guest can't have this name, or null when the name is free. */
   nameProblem: (name: string, exceptGuestId?: string) => string | null;
+  lastRemoved: { id: string; name: string } | null;
+  setLastRemoved: (value: { id: string; name: string } | null) => void;
 }) {
   const uid = useId();
   const [query, setQuery] = useState('');
@@ -840,15 +896,7 @@ function GuestList({
   /** Guest who was just made leader of a team without a packet: ask for the number they drew. */
   const [packetFor, setPacketFor] = useState<string | null>(null);
   const packetsLocked = useValue<unknown>(db, eventPath('games/verse/status', eventId)).value === 'locked';
-  // The last removal is kept in sessionStorage so "Undo removal of ..." survives
-  // leaving /checkin and coming back (client-side navigation or reload).
-  const undoKey = 'spot-checkin-last-removed:' + eventId;
-  const [lastRemoved, setLastRemovedState] = useState<{ id: string; name: string } | null>(() => readLastRemoved(undoKey));
   const removedGuests = useValue<Record<string, unknown>>(db, eventPath('removedGuests', eventId));
-  function setLastRemoved(value: { id: string; name: string } | null) {
-    setLastRemovedState(value);
-    writeLastRemoved(undoKey, value);
-  }
   // Only offer undo while the removed guest record still exists in removedGuests.
   const undoTarget =
     lastRemoved && removedGuests.loaded && removedGuests.value != null && lastRemoved.id in removedGuests.value

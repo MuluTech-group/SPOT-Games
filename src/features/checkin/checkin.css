@@ -266,10 +266,98 @@
   font-variant-numeric: tabular-nums;
 }
 
-.checkin-team-members {
-  font-size: 0.92rem;
-  color: var(--text-soft);
+/* One member per chip: two columns, one on a phone. */
+.checkin-members {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+
+@media (max-width: 599px) {
+  .checkin-members {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.checkin .checkin-members button {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.25rem 0.7rem;
+  text-align: left;
+  font-weight: 500;
+}
+
+.checkin-members button > span:first-child {
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* A mouse needs less room than a finger. */
+@media (hover: hover) and (pointer: fine) {
+  .checkin .checkin-members button {
+    min-height: 34px;
+  }
+}
+
+.member-dialog {
+  box-sizing: border-box;
+  width: min(26rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.member-dialog::backdrop {
+  background: color-mix(in srgb, var(--text) 45%, transparent);
+}
+
+.member-dialog-body,
+.member-dialog form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.member-dialog-body {
+  padding: 1.1rem;
+}
+
+.member-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.member-dialog h2,
+.member-dialog p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.member-dialog-actions {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.member-dialog input,
+.member-dialog select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
 }
 
 .checkin-guest-actions,

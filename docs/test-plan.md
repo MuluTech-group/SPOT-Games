@@ -62,6 +62,9 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 10b. Tap "Add another", type "Test Guest B" in both fields and check in.
     - Expected: nobody is saved, and the second field says that it repeats name 1. After a change, both are saved.
     - Result: PASS / FAIL
+10c. In the box of a team, tap a member. Try "Make leader", "Edit name", "Move to another team" and "Remove", and close the pop-up with Escape, the ✕ and a tap outside.
+    - Expected: each member stands on their own button, and the leader has a mark. The pop-up shows the name and team. "Make leader" asks for the packet number and then opens the QR code. An error stays in the open pop-up.
+    - Result: PASS / FAIL
 11. Look at the check-in page.
     - Expected: there are no score controls on `/checkin`.
     - Result: PASS / FAIL
