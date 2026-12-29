@@ -14,15 +14,14 @@ import { useNicknames } from '../../components/useNicknames';
 import PassLeadership from './PassLeadership';
 import { useTeamLeadershipState, type TeamLeadershipState } from './useTeamLeadership';
 import { HowToPlayGames, HowToPlaySection } from './HowToPlaySection';
+import ScoreHistory from './ScoreHistory';
 import SignedOutTeam from './SignedOutTeam';
 import { useDbValue, useOnline } from './useDbValue';
 import {
-  activityLabel,
   findTeamByCode,
   readableTextColor,
   teamColor,
   teamMembers,
-  teamScoreHistory,
   teamStanding,
   type GuestMap,
   type ScoreLogMap,
@@ -56,15 +55,6 @@ export interface TeamPageProps {
   /** Database to use (defaults to the app-wide db). */
   db?: Db;
   eventId?: string;
-}
-
-function formatTime(at: number): string {
-  if (!Number.isFinite(at)) return '';
-  return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
-
-function formatPoints(points: number): string {
-  return points > 0 ? '+' + points : String(points);
 }
 
 /** Public leader page /t/:code. No login; the code in the link identifies the team. */
@@ -179,7 +169,6 @@ function ActiveTeamPage({
 
   const members = teamMembers(guests.value as GuestMap, team, teamLeadership);
   const standing = teamStanding(teams.value as TeamMap, scoreLog.value, team.id, tieOrder.value);
-  const history = teamScoreHistory(scoreLog.value as ScoreLogMap, team.id, 10);
   const color = teamColor(settings.value?.teamColors, team.color);
   const bannerStyle = color?.hex
     ? { backgroundColor: color.hex, color: readableTextColor(color.hex) }
@@ -305,29 +294,13 @@ function ActiveTeamPage({
               <GameArea team={team} eventId={eventId} db={db} onAnyOpenChange={onAnyOpenChange} />
               <HowToPlaySection db={db} eventId={eventId} />
 
-              <section className="team-section team-history-section" aria-labelledby="team-history-title">
-                <h2 id="team-history-title">Score history</h2>
-                {history.length === 0 ? (
-                  <p className="muted">No score entries yet.</p>
-                ) : (
-                  <ol className="team-history">
-                    {history.map((e) => (
-                      <li key={e.id} className={e.undone ? 'is-undone' : undefined}>
-                        <span className={'team-history-points' + (e.points < 0 ? ' is-negative' : '')}>
-                          {formatPoints(e.points)}
-                        </span>
-                        <span className="team-history-activity">
-                          {activityLabel(settings.value?.scoring, e)}
-                          {e.undone ? <span className="team-history-undone"> (undone)</span> : null}
-                        </span>
-                        <time className="team-history-time" dateTime={new Date(e.at).toISOString()}>
-                          {formatTime(e.at)}
-                        </time>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </section>
+              <ScoreHistory
+                db={db}
+                eventId={eventId}
+                teamId={team.id}
+                scoreLog={scoreLog.value as ScoreLogMap}
+                scoring={settings.value?.scoring}
+              />
             </>
           ) : null}
 

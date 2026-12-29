@@ -8,7 +8,7 @@ import TeamPage from './index';
 import GameArea, { type GamePanelEntry } from './GameArea';
 import DemoPanel from './DemoPanel';
 import { gamePanels } from './gamePanels';
-import { findTeamByCode, teamMembers, teamScoreHistory, teamStanding } from './teamPageData';
+import { findTeamByCode, teamMembers, teamStanding } from './teamPageData';
 
 const EVENT = 'test-event';
 const base = 'events/' + EVENT;
@@ -119,16 +119,6 @@ describe('team lookup and members', () => {
     };
     const members = teamMembers(guests, { ...team('Blue', 'A'), id: 'a' });
     expect(members.map((m) => m.fullName)).toEqual(['Alice Leader', 'Zed Member']);
-  });
-
-  it('keeps the latest 10 score entries of the team, newest first', () => {
-    const log: Record<string, ScoreEntry> = {};
-    for (let i = 1; i <= 12; i++) log['s' + String(i).padStart(2, '0')] = entry('a', i, i * 100);
-    log.other = entry('b', 99, 99999);
-    const history = teamScoreHistory(log, 'a');
-    expect(history).toHaveLength(10);
-    expect(history[0].points).toBe(12);
-    expect(history[9].points).toBe(3);
   });
 });
 

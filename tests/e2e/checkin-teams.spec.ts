@@ -145,6 +145,42 @@ test("check-in: a leader's name never breaks inside a word beside the badge (#30
   expect(errors).toEqual([]);
 });
 
+test('check-in: a very long name without spaces never makes anything scroll sideways (#309)', async ({ browser, eventId }, testInfo) => {
+  const errors: string[] = [];
+  const [team] = await seedTeams(eventId, 1);
+  await dbPut(ev(eventId, 'guests'), Object.fromEntries(
+    ['A', 'B', 'C'].map((x, i) => ['g' + i, { fullName: 'Test Guest ' + x, teamId: team.id, isLeader: i === 0, checkedInAt: 100 + i }]),
+  ));
+  await dbPut(ev(eventId, 'teams/' + team.id + '/leaderGuestId'), 'g0');
+  const page = await openDevice(browser, eventId, '/checkin', { width: 360, height: 740, errors });
+  await staffSignIn(page);
+  const long = 'TestGuest' + 'Long'.repeat(7);
+  const list = page.getByTestId('guest-list');
+  const over = (at: Locator) => at.evaluate((el) => el.scrollWidth - el.clientWidth);
+  // A member and the leader, who also has a badge.
+  for (const id of ['g1', 'g0']) {
+    const row = page.getByTestId('guest-' + id);
+    await row.getByRole('button', { name: 'Rename' }).click();
+    await row.getByRole('textbox').fill(long + id);
+    await row.getByRole('button', { name: 'Save name' }).click();
+    await expect(page.getByText('Renamed to ' + long + id + '.')).toBeVisible();
+    await expect(row).toContainText(long + id);
+    for (const width of [360, 768, 1280]) {
+      await page.setViewportSize({ width, height: 740 });
+      expect.soft(await over(list), 'list at ' + width).toBeLessThanOrEqual(0);
+      expect.soft(await over(page.locator('html')), 'page at ' + width).toBeLessThanOrEqual(0);
+      await list.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: testInfo.outputPath(id + '-' + width + '.png') });
+    }
+    await page.setViewportSize({ width: 360, height: 740 });
+  }
+  // The pop-up of a member shows the name too.
+  await page.getByTestId('team-list').getByRole('button', { name: new RegExp('^' + long + 'g1') }).click();
+  expect.soft(await over(page.getByRole('dialog'))).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: testInfo.outputPath('dialog.png') });
+  expect(errors).toEqual([]);
+});
+
 test('check-in: newest team on top in its own scrolling section, which stays still for other devices (#254)', async ({ browser, eventId }, testInfo) => {
   const errors: string[] = [];
   const teams: Record<string, unknown> = {};

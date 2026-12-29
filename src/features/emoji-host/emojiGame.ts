@@ -416,7 +416,7 @@ export async function revealQuestion(
     };
   });
   if (!revealTx.committed) return { ...STALE_STEP, scoredTeamIds: [], alreadyScored: false };
-  await db.set(emojiRevealedPath(eventId, questionId), true);
+  await db.update(emojiGamePath(eventId), { ['revealed/' + questionId]: true, ['playedAt/' + questionId]: now });
   const scored = tx.committed ? correctTeamIds : [];
   // The points of this question are given now: "Still to win" drops.
   await syncGamePoints(db, eventId, 'emoji');
