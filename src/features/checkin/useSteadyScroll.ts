@@ -1,35 +1,42 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
+
+interface Anchor {
+  item: HTMLElement;
+  top: number;
+}
+
+/** The first item in view and where it is in the list. Null when the list is at the top. */
+function firstInView(box: HTMLElement | null): Anchor | null {
+  if (!box || box.scrollTop <= 0) return null;
+  const items = Array.from(box.children) as HTMLElement[];
+  const item = items.find((el) => el.offsetTop + el.offsetHeight > box.scrollTop);
+  return item ? { item, top: item.offsetTop } : null;
+}
 
 /**
  * Keeps a scrolled list still while items come and go above what staff are looking at, for example
- * when another device adds a team on top. Safari has no scroll anchoring of its own. A list that is
- * scrolled to the top stays at the top. The items are the element's children.
+ * when another device adds a team on top. Safari has no scroll anchoring of its own, and the CSS turns
+ * it off in the others (`overflow-anchor: none`). A list that is scrolled to the top stays at the top.
+ * The items are the element's children. Call `remember` on every scroll event, and right after
+ * scrolling the list from code: the event comes later, and a render before it would use the old place.
  */
-export function useSteadyScroll(list: RefObject<HTMLElement | null>): () => void {
-  /** The first item in view, and how far its top is from the top of the list. */
-  const anchor = useRef<{ item: HTMLElement; offset: number } | null>(null);
-
-  function remember() {
-    const box = list.current;
-    anchor.current = null;
-    if (!box || box.scrollTop <= 0) return;
-    for (const item of Array.from(box.children) as HTMLElement[]) {
-      if (item.offsetTop + item.offsetHeight > box.scrollTop) {
-        anchor.current = { item, offset: item.offsetTop - box.scrollTop };
-        return;
-      }
-    }
-  }
+export function useSteadyScroll<T extends HTMLElement>(): { list: RefObject<T | null>; remember: () => void } {
+  const list = useRef<T>(null);
+  const anchor = useRef<Anchor | null>(null);
+  const remember = useCallback(() => {
+    anchor.current = firstInView(list.current);
+  }, []);
 
   useLayoutEffect(() => {
     const box = list.current;
     const seen = anchor.current;
     if (box && seen && seen.item.parentElement === box) {
-      const moved = seen.item.offsetTop - box.scrollTop - seen.offset;
+      // Only what the new content moved, never how far staff scrolled since the last event.
+      const moved = seen.item.offsetTop - seen.top;
       if (moved !== 0) box.scrollBy(0, moved);
     }
     remember();
   });
 
-  return remember;
+  return { list, remember };
 }
