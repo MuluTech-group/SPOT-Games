@@ -1,14 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef } from 'react';
 import type { Db } from '../lib/db/types';
 import { useNow } from '../lib/db/useNow';
+import { TimerSoundContext } from '../lib/domain/timerSound';
 
 /** Last seconds that change color and grow slightly. */
 const URGENT_SECONDS = 10;
-/** Last seconds with a soft tick (only when sound is on). */
+/** Last seconds with a soft tick (big screen only). */
 const TICK_SECONDS = 5;
 
-const SOUND_ON_LABEL = 'Sound on';
-const SOUND_OFF_LABEL = 'Sound off';
 const TIME_UP_TEXT = "Time's up";
 const URGENT_TEXT = 'Hurry!';
 
@@ -23,34 +22,6 @@ function barFraction(opensAt: number | null, endsAt: number | null, now: number)
   if (endsAt === null) return 0;
   if (opensAt === null || endsAt <= opensAt) return now >= endsAt ? 0 : 1;
   return Math.min(1, Math.max(0, (endsAt - now) / (endsAt - opensAt)));
-}
-
-type AudioCtor = new () => AudioContext;
-
-function audioCtor(): AudioCtor | null {
-  if (typeof window === 'undefined') return null;
-  const w = window as unknown as { AudioContext?: AudioCtor; webkitAudioContext?: AudioCtor };
-  return w.AudioContext ?? w.webkitAudioContext ?? null;
-}
-
-/** Short tone made with the Web Audio API. Never throws: blocked or missing audio is ignored. */
-function playTone(ctx: AudioContext, freq: number, seconds: number, volume: number): void {
-  try {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    const t = ctx.currentTime;
-    osc.type = 'sine';
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(volume, t + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(t);
-    osc.stop(t + seconds + 0.02);
-  } catch {
-    // Sound blocked or not supported: the timer keeps working silently.
-  }
 }
 
 export interface BigTimerProps {
@@ -74,8 +45,7 @@ export function BigTimer({ db, opensAt, endsAt, running, answered, totalTeams }:
   const left = bigSecondsLeft(endsAt, now);
   const over = endsAt !== null && now >= endsAt;
 
-  const [soundOn, setSoundOn] = useState(false);
-  const ctxRef = useRef<AudioContext | null>(null);
+  const playTone = useContext(TimerSoundContext);
   const lastTickRef = useRef<number | null>(null);
   const wasOverRef = useRef<boolean>(over);
 
@@ -86,37 +56,17 @@ export function BigTimer({ db, opensAt, endsAt, running, answered, totalTeams }:
 
   // Sounds: a soft tick once per second in the last 5 seconds, one tone when time runs out.
   useEffect(() => {
-    const ctx = ctxRef.current;
-    if (soundOn && ctx) {
+    if (playTone) {
       if (active && left <= TICK_SECONDS && left >= 1 && lastTickRef.current !== left) {
-        playTone(ctx, 880, 0.06, 0.15);
+        playTone(880, 0.06, 0.15);
       }
       if (over && !wasOverRef.current) {
-        playTone(ctx, 440, 0.6, 0.25);
+        playTone(440, 0.6, 0.25);
       }
     }
     lastTickRef.current = active ? left : null;
     wasOverRef.current = over;
-  }, [soundOn, active, left, over, finished]);
-
-  const toggleSound = () => {
-    if (soundOn) {
-      setSoundOn(false);
-      return;
-    }
-    try {
-      const Ctor = audioCtor();
-      if (Ctor && !ctxRef.current) ctxRef.current = new Ctor();
-      const ctx = ctxRef.current;
-      if (ctx && ctx.state === 'suspended') {
-        ctx.resume().catch(() => undefined);
-      }
-    } catch {
-      // No audio in this browser: the button still switches, nothing plays, nothing breaks.
-    }
-    lastTickRef.current = active ? left : null;
-    setSoundOn(true);
-  };
+  }, [playTone, active, left, over, finished]);
 
   const ended = finished;
   const showCountdown = endsAt !== null;
@@ -162,15 +112,6 @@ export function BigTimer({ db, opensAt, endsAt, running, answered, totalTeams }:
       <p className="big-timer-answered" data-testid="big-timer-answered">
         {answered} of {totalTeams} teams submitted
       </p>
-      <button
-        type="button"
-        className="big-timer-sound"
-        data-testid="big-timer-sound"
-        aria-pressed={soundOn}
-        onClick={toggleSound}
-      >
-        {soundOn ? SOUND_OFF_LABEL : SOUND_ON_LABEL}
-      </button>
       </div>
     </div>
   );
@@ -246,7 +187,7 @@ const BIG_TIMER_CSS = `
   font-size: clamp(1.2rem, min(3.2cqi, 5vh), 3rem);
   font-weight: 700;
 }
-/* Wide screens: countdown and bar side by side, answered count and sound button on one line, to keep the height small on 720p projectors. */
+/* Wide screens: countdown and bar side by side, answered count under them, to keep the height small on 720p projectors. */
 @media (min-width: 700px) {
   .big-timer {
     display: grid;
@@ -287,7 +228,7 @@ const BIG_TIMER_CSS = `
   align-items: center;
   gap: 0.3rem 1rem;
 }
-/* Short screens (720p projectors): tighter gaps and a smaller sound button so the game stays on screen. */
+/* Short screens (720p projectors): tighter gaps so the game stays on screen. */
 @media (min-width: 700px) and (max-height: 820px) {
   .big-timer {
     margin: 0 auto;
@@ -299,23 +240,11 @@ const BIG_TIMER_CSS = `
   .big-timer-urgent {
     font-size: clamp(3.4rem, 16vh, 15rem);
   }
-  .big-timer-sound {
-    min-height: 28px;
-    padding: 0 0.6rem;
-    font-size: 0.8rem;
-  }
 }
 @media (min-width: 700px) and (max-height: 820px) and (prefers-reduced-motion: reduce) {
   .big-timer-urgent {
     font-size: clamp(3rem, 14vh, 12rem);
   }
-}
-.big-timer-sound {
-  min-height: 36px;
-  padding: 0.2rem 0.8rem;
-  font-size: 0.9rem;
-  border-radius: 999px;
-  opacity: 0.75;
 }
 @media (prefers-reduced-motion: reduce) {
   .big-timer-number,
