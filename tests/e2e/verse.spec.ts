@@ -22,9 +22,10 @@ const EMOJI = [
 
 test('scrambled verse: open, submit with book, chapter and verse, locked and scored when Game 1 starts, points once', async ({ browser, eventId }) => {
   const errors: string[] = [];
-  const teams = await seedTeams(eventId, 2);
+  const teams = await seedTeams(eventId, 3);
   await dbPut(ev(eventId, 'teams/' + teams[0].id + '/packetNumber'), 1);
   await dbPut(ev(eventId, 'teams/' + teams[1].id + '/packetNumber'), 2);
+  await dbPut(ev(eventId, 'teams/' + teams[2].id + '/packetNumber'), 3);
   await dbPut(ev(eventId, 'content/verse'), VERSES);
   await dbPut(ev(eventId, 'content/emoji'), EMOJI);
 
@@ -52,9 +53,10 @@ test('scrambled verse: open, submit with book, chapter and verse, locked and sco
   };
   await fillVerse(phones[0], 1); // Team 1: the right reference.
   await fillVerse(phones[1], 9); // Team 2: submitted, but wrong.
+  await fillVerse(phones[2], 6); // Team 3: packet 3 has verse 1 again, so 6 is close.
 
   const stored = async () => Object.keys((await dbGet<Record<string, unknown>>(ev(eventId, 'submissions/verse'))) ?? {}).sort();
-  await expect.poll(stored).toEqual([teams[0].id, teams[1].id].sort());
+  await expect.poll(stored).toEqual(teams.map((t) => t.id).sort());
 
   const activeEntries = async () => {
     const log = (await dbGet<Record<string, ScoreEntry>>(ev(eventId, 'scoreLog'))) ?? {};
@@ -71,17 +73,21 @@ test('scrambled verse: open, submit with book, chapter and verse, locked and sco
   await expect(status).toHaveText('Locked and scored.');
   await expect(phones[0].getByTestId('verse-panel')).toHaveCount(0);
 
-  // Correct: 10. Submitted but wrong: 2. One fixed entry per team.
-  // Early arrival (T56): both teams have a member but no place yet, so they also get places 1 and 2 when Game 1 starts.
+  // Correct: 10. Close: 7. Submitted but wrong: 2. One fixed entry per team.
+  // Early arrival (T56): the teams have a member but no place yet, so they also get places 1 to 3 when Game 1 starts.
   const expected = [
     { id: 'verse-' + teams[0].id, teamId: teams[0].id, points: 10, activityId: 'verse-correct' },
     { id: 'verse-' + teams[1].id, teamId: teams[1].id, points: 2, activityId: 'verse-tried' },
+    { id: 'verse-' + teams[2].id, teamId: teams[2].id, points: 7, activityId: 'verse-close' },
+    { id: 'early-' + teams[2].id, teamId: teams[2].id, points: 5, activityId: 'early-arrival' },
     { id: 'early-' + teams[0].id, teamId: teams[0].id, points: 5, activityId: 'early-arrival' },
     { id: 'early-' + teams[1].id, teamId: teams[1].id, points: 5, activityId: 'early-arrival' },
   ].sort((a, b) => a.teamId.localeCompare(b.teamId) || a.id.localeCompare(b.id));
   await expect.poll(activeEntries).toEqual(expected);
   await expect(phones[0].getByTestId('verse-result')).toContainText('Correct! +10 points');
   await expect(phones[1].getByTestId('verse-result')).toContainText('Not correct, but you tried: +2 points');
+  await expect(phones[2].getByTestId('verse-result')).toContainText('Close! +7 points');
+  await expect(phones[2].getByTestId('verse-result')).toContainText('The verse is Ruth 1:1.');
   // Totals include the 5 early arrival points of each team: 10 + 5 = 15, and 2 + 5 = 7.
   await expect(phones[0].getByTestId('team-score')).toHaveText('15');
   await expect(phones[1].getByTestId('team-score')).toHaveText('7');

@@ -130,6 +130,11 @@
   font-weight: 600;
 }
 
+.verse-close {
+  color: var(--amber-fg);
+  font-weight: 600;
+}
+
 .verse-wrong {
   color: var(--red-fg);
   font-weight: 600;

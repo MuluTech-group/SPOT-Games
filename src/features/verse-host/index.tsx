@@ -12,10 +12,10 @@ import { PinGate } from '../auth/PinGate';
 import { NightPlanBackLink } from '../host/NightPlanBackLink';
 import { useDbValue } from '../team-page/useDbValue';
 import {
-  VERSE_CORRECT_ACTIVITY_ID,
   VERSE_GAME_NAME,
   closeVerse,
-  isVerseCorrect,
+  gradeOfEntry,
+  gradeVerse,
   lockVerse,
   openVerse,
   overruleVerse,
@@ -29,6 +29,7 @@ import {
   versePhaseOf,
   verseSubmissionsPath,
   type ActionResult,
+  type VerseGrade,
   type VerseItem,
   type VerseOverrules,
   type VerseSubmission,
@@ -140,7 +141,7 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
             <p>
               {confirming === 'lock'
                 ? 'You only need this when Game 1 already started before the verse was opened. After it, teams cannot edit.'
-                : 'This takes back all verse points and your corrections, and teams can edit again. It locks and scores again the next time Game 1 starts.'}
+                : 'This takes back all verse points and your corrections, and teams can edit again. Their phones already showed the right references. It locks and scores again the next time Game 1 starts.'}
             </p>
             <div className="verse-actions">
               <button type="button" className="btn" onClick={() => setConfirming(null)}>
@@ -169,6 +170,7 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
               <li key={t.id}>
                 <TeamLabel team={t} nickname={nicknames.of(t.id)} on={nicknames.on} />
                 {typeof t.packetNumber === 'number' ? '' : ' (no packet number)'}
+                {phase === 'locked' ? ': No answer, 0 points' : ''}
               </li>
             ))}
           </ul>
@@ -205,6 +207,9 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
   );
 }
 
+const GRADE_TEXT: Record<VerseGrade, string> = { correct: 'Correct', close: 'Close', wrong: 'Wrong' };
+const GRADE_CLASS: Record<VerseGrade, string> = { correct: 'verse-right', close: 'verse-close', wrong: 'verse-wrong' };
+
 function AnswerRow({
   team,
   teamId,
@@ -228,7 +233,7 @@ function AnswerRow({
   overruled: boolean;
   locked: boolean;
   busy: boolean;
-  onDecide: (correct: boolean) => void;
+  onDecide: (correct: boolean | null) => void;
 }) {
   const nicknames = useNicknames(db, eventId);
   if (!locked) {
@@ -238,28 +243,42 @@ function AnswerRow({
       </li>
     );
   }
-  const referenceRight = isVerseCorrect(submission, verse);
-  const correct = entry?.activityId === VERSE_CORRECT_ACTIVITY_ID;
+  const reference = gradeVerse(submission, verse);
+  const grade = gradeOfEntry(entry) ?? 'wrong';
   return (
     <li className="verse-answer" data-testid="verse-answer">
       <p>
         <strong><TeamLabel team={team} nickname={nicknames.of(teamId)} on={nicknames.on} /></strong>{' '}
-        <span className={correct ? 'verse-right' : 'verse-wrong'} data-testid="verse-decision">
-          {correct ? 'Correct' : 'Wrong'}
+        <span className={GRADE_CLASS[grade]} data-testid="verse-decision">
+          {GRADE_TEXT[grade]}
           {entry ? `, ${entry.undone ? 0 : entry.points} points` : ''}
           {overruled ? ' (your decision)' : ''}
         </span>
       </p>
       <p>
         {formatReference(submission)}{' '}
-        <span className={referenceRight ? 'verse-right' : 'verse-wrong'}>
-          {referenceRight ? 'Reference is right' : 'Reference is wrong' + (verse ? ', it is ' + formatReference(verse) : '')}
+        <span className={GRADE_CLASS[reference]}>
+          {reference === 'correct' ? 'Reference is right' : 'Reference is ' + reference + (verse ? ', it is ' + formatReference(verse) : '')}
         </span>
       </p>
       {verse ? null : <p className="muted">This team has no packet number, so there is no verse to compare with.</p>}
-      <button type="button" className="btn" disabled={busy} onClick={() => onDecide(!correct)}>
-        {correct ? 'Mark as wrong' : 'Mark as correct'}
-      </button>
+      <div className="verse-actions">
+        {overruled ? (
+          <button type="button" className="btn" disabled={busy} onClick={() => onDecide(null)}>
+            Take back your decision
+          </button>
+        ) : null}
+        {grade === 'correct' ? null : (
+          <button type="button" className="btn" disabled={busy} onClick={() => onDecide(true)}>
+            Mark as correct
+          </button>
+        )}
+        {grade === 'wrong' ? null : (
+          <button type="button" className="btn" disabled={busy} onClick={() => onDecide(false)}>
+            Mark as wrong
+          </button>
+        )}
+      </div>
     </li>
   );
 }
