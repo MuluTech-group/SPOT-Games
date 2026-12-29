@@ -118,9 +118,8 @@ test('scrambled verse: open, submit with book, chapter and verse, locked and sco
   await expect(board.locator(`[data-testid="board-row"][data-team="${teams[1].id}"]`).getByTestId('board-points')).toHaveText('7');
 
   // Points once: the verse stays locked through the emoji question, and each team keeps its one entry.
-  await expect(emojiHost.getByTestId('emoji-status')).toHaveText('shown', { timeout: 20_000 });
-  await emojiHost.getByTestId('emoji-main-button').click(); // Start answers
-  await expect(emojiHost.getByTestId('emoji-status')).toHaveText('open');
+  // #247: after the countdown the first question opens by itself.
+  await expect(emojiHost.getByTestId('emoji-status')).toHaveText('open', { timeout: 20_000 });
   await expect(status).toHaveText('Locked and scored.');
   expect(await activeEntries()).toEqual(expected);
   expect(errors).toEqual([]);
