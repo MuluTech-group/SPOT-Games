@@ -144,3 +144,24 @@
   font-size: 1.0625rem;
   font-weight: 600;
 }
+
+/* The same answer in two boxes (#259). */
+.feud-box-repeat {
+  grid-column: 2;
+  margin: 0;
+  color: var(--red-fg);
+  font-weight: 600;
+}
+
+.feud-box input[aria-invalid='true'] {
+  border-color: var(--red-fg) !important;
+}
+
+.feud-repeats {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-control);
+  background: var(--red-bg);
+  color: var(--red-fg);
+  font-weight: 600;
+}
