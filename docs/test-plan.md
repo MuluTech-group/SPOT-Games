@@ -401,6 +401,9 @@ Use made-up questions, facts and team names only.
 90a. With fake data, let three teams answer an emoji question and a Family Feud question right, and reveal it.
     - Expected: `/screen` shows a small card "Fastest teams" at the top right of the question, with place, team color, name and bonus. It covers nothing, and the emojis and choices do not move. In practice there is no bonus. When no team was right there is no card.
     - Result: PASS / FAIL
+90b. Use a fake emoji question with 11 emojis and signs, with spaces between them.
+    - Expected: It is one line in the order it was typed, on `/screen` (with and without the side leaderboard) and on a phone of 360 px. Nothing is cut off, and it does not move on the reveal.
+    - Result: PASS / FAIL
 91. Refresh the host page and open a second host device during a game. Then play the practice question.
     - Expected: The two numbers stay the same after the refresh and on the second host device. Practice does not change them.
     - Result: PASS / FAIL
