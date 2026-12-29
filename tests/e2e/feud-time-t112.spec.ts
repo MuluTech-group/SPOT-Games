@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect, openDevice, staffSignIn, seedTeams, dbPut, dbGet, ev } from './helpers';
-import { FEUD, pressUntil } from './part2-helpers';
+import { FEUD } from './part2-helpers';
 
 async function expectUncut(page: Page, timer: Locator, projector: boolean) {
   await timer.scrollIntoViewIfNeeded();
@@ -60,8 +60,8 @@ test('T112: Family Feud defaults to 200 seconds and its timer fits projectors an
   const phone = await openDevice(browser, eventId, '/t/' + team.code, { width: 360, height: 740, errors });
 
   await host.getByTestId('feud-main-button').click();
-  await expect(host.getByTestId('feud-status')).toHaveText('shown', { timeout: 20_000 });
-  await pressUntil(host, 'feud-main-button', 'feud-status', 'open');
+  // #247: after the countdown the first question opens by itself.
+  await expect(host.getByTestId('feud-status')).toHaveText('open', { timeout: 20_000 });
   const game = await dbGet<{ opensAt: number; endsAt: number }>(ev(eventId, 'games/family-feud'));
   expect(game.endsAt - game.opensAt).toBe(200_000);
 

@@ -588,12 +588,8 @@ for (const theme of THEMES) {
         // Emoji: 6 emojis, 4 choices of 130 characters.
         const emojiStatus = emojiHost.getByTestId('emoji-status');
         await emojiHost.getByTestId('emoji-main-button').click();
-        await expect(emojiStatus).toHaveText('shown', { timeout: 20_000 });
-        await expect(screen.getByTestId('emoji-screen')).toBeVisible();
-        await check(screen, '/screen emoji shown (' + theme + ')');
-        await emojiFit('/screen emoji shown (' + theme + ')');
-        await emojiHost.getByTestId('emoji-main-button').click();
-        await expect(emojiStatus).toHaveText('open');
+        // #247: after the countdown the first question opens by itself.
+        await expect(emojiStatus).toHaveText('open', { timeout: 20_000 });
         await check(screen, '/screen emoji open (' + theme + ')');
         await emojiFit('/screen emoji open (' + theme + ')');
         await pressUntil(emojiHost, 'emoji-main-button', 'emoji-status', 'locked');
@@ -610,10 +606,8 @@ for (const theme of THEMES) {
         // Family Feud: 10 answers, shown, open, locked and revealed.
         const feudStatus = feudHost.getByTestId('feud-status');
         await feudHost.getByTestId('feud-main-button').click();
-        await expect(feudStatus).toHaveText('shown', { timeout: 20_000 });
-        await expect(screen.getByTestId('feud-screen')).toBeVisible();
-        await check(screen, '/screen feud shown (' + theme + ')');
-        await pressUntil(feudHost, 'feud-main-button', 'feud-status', 'open');
+        // #247: after the countdown the first question opens by itself.
+        await expect(feudStatus).toHaveText('open', { timeout: 20_000 });
         await check(screen, '/screen feud open (' + theme + ')');
         await pressUntil(feudHost, 'feud-main-button', 'feud-status', 'locked');
         await check(screen, '/screen feud locked (' + theme + ')');

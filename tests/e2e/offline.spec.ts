@@ -15,9 +15,8 @@ test('offline: a phone goes offline, comes back, reloads, and still has its answ
   const status = host.getByTestId('emoji-status');
   await expect(status).toHaveText('closed');
   await host.getByTestId('emoji-main-button').click();
-  await expect(status).toHaveText('shown', { timeout: 20_000 });
-  await host.getByTestId('emoji-main-button').click();
-  await expect(status).toHaveText('open');
+  // #247: after the countdown the first question opens by itself.
+  await expect(status).toHaveText('open', { timeout: 20_000 });
 
   await phone.getByRole('button', { name: /^C Fake option C1/ }).click();
   await phone.getByRole('button', { name: 'Submit answer C', exact: true }).click();

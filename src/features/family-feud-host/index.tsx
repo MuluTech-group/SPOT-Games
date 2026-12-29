@@ -68,6 +68,7 @@ import {
   type ActionResult,
 } from './feudGame';
 import './family-feud.css';
+import { useOpenAfterCountdown } from './useOpenAfterCountdown';
 
 interface PageProps {
   db?: Db;
@@ -149,6 +150,8 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   );
   const now = useNow(db, 250);
   const phase = effectivePhase(state, now);
+  // #247: after the countdown the first question (or practice) opens by itself.
+  useOpenAfterCountdown(db, eventId, state, now);
 
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
