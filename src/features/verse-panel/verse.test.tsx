@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { saveNickname, setNicknamesOn } from '../../lib/domain/nickname';
 import { MemoryRouter } from 'react-router-dom';
 import { createMemoryDb } from '../../lib/db/memoryDb';
 import type { Db } from '../../lib/db/types';
@@ -403,7 +404,7 @@ describe('host pages', () => {
 
     const rows = within(screen.getByTestId('verse-packets')).getAllByRole('row');
     expect(rows).toHaveLength(31);
-    expect(rows[3]).toHaveTextContent('31•••••');
+    expect(rows[3]).toHaveTextContent(/^3(Free|\S+-\d+)1•{5}$/);
 
     await act(async () => void (await lockVerse(db, EVENT)));
     await waitFor(() => expect(screen.getByTestId('verse-decision')).toHaveTextContent('Wrong, 2 points'));
@@ -453,6 +454,24 @@ describe('host pages', () => {
     expect(fireEvent.contextMenu(button)).toBe(false);
   });
 
+  it('shows which team has each packet, and follows every change', async () => {
+    show(<VerseHostPage db={db} eventId={EVENT} />);
+    const table = await screen.findByTestId('verse-packets');
+    const team = (packet: number) => within(table).getAllByRole('row')[packet].children[1];
+    await act(async () => void (await setPacketNumber(db, 't1', 20, EVENT)));
+    await waitFor(() => expect(team(20)).toHaveTextContent('Red-1'));
+    await act(async () => void (await setPacketNumber(db, 't1', 21, EVENT)));
+    await waitFor(() => expect(team(21)).toHaveTextContent('Red-1'));
+    expect(team(20)).toHaveTextContent('Free');
+
+    await act(async () => void (await saveNickname(db, 't1', 'Happy Lions', EVENT)));
+    await waitFor(() => expect(team(21)).toHaveTextContent(/^Happy Lions$/));
+    await act(async () => void (await setNicknamesOn(db, EVENT, false)));
+    await waitFor(() => expect(team(21)).toHaveTextContent(/^Red-1$/));
+    await act(async () => void (await setPacketNumber(db, 't1', null, EVENT)));
+    await waitFor(() => expect(team(21)).toHaveTextContent('Free'));
+  });
+
   it('prints the references after a warning, and hides them again', async () => {
     const user = userEvent.setup();
     let printed = '';
@@ -464,7 +483,7 @@ describe('host pages', () => {
     expect(screen.getByText('The printed page shows the answers.')).toBeInTheDocument();
     expect(print).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Yes, print it' }));
-    expect(printed).toContain('31Ruth 1:1');
+    expect(printed).toMatch(/3(Free|\S+-\d+)1Ruth 1:1/);
     fireEvent(window, new Event('afterprint'));
     expect(document.body.innerHTML).not.toMatch(/Ruth|Psalms/);
     print.mockRestore();
