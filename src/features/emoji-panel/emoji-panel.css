@@ -2,7 +2,8 @@
 .emoji-panel {
   container-type: inline-size;
   display: grid;
-  gap: 0.5rem;
+  /* #331: 6px between the parts, so the open question fits a 360x640 phone. */
+  gap: 0.375rem;
 }
 
 .emoji-panel-head {
@@ -69,9 +70,9 @@
 }
 
 .emoji-panel-emojis {
-  margin: 0.1rem 0;
-  /* One line, smaller when there are many emojis (#248). */
-  font-size: min(2.5rem, calc(98cqi / (var(--emoji-count) * 1.35)));
+  margin: 0;
+  /* One line, smaller when there are many emojis (#248). #331: at most 2.25rem on the phone. */
+  font-size: min(2.25rem, calc(98cqi / (var(--emoji-count) * 1.35)));
   line-height: 1.15;
   text-align: center;
   white-space: pre;
@@ -79,7 +80,7 @@
 
 .emoji-panel-choices {
   display: grid;
-  gap: 0.5rem;
+  gap: 0.375rem;
 }
 
 .emoji-choice {
@@ -171,7 +172,7 @@
 .emoji-panel .emoji-submit {
   width: 100%;
   min-height: 52px;
-  margin-top: 0.15rem;
+  margin-top: 0;
   border-radius: 16px;
   font-size: 1.0625rem;
   font-weight: 700;
@@ -244,3 +245,28 @@
     transition: none;
   }
 }
+
+/* #331: an open emoji question with the "Points in this game" and "Still to win" boxes fits a
+   360x640 phone with the four choices and Submit, without scrolling. On the phone the two boxes
+   sit side by side on one line (label beside the number), with the speed bonus note under them. */
+.emoji-panel > .game-points-phone {
+  font-size: 0.8rem;
+  margin: 0;
+}
+.emoji-panel > .game-points-phone .game-points-boxes {
+  flex-wrap: wrap;
+  gap: 0.25rem 0.4rem;
+}
+.emoji-panel > .game-points-phone .game-points-box {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 0.35em;
+  padding: 0.05em 0.55em;
+}
+.emoji-panel > .game-points-phone .game-points-value {
+  font-size: 1.35em;
+}
+.emoji-panel > .game-points-phone .game-points-note {
+  margin: 0;
+}
+

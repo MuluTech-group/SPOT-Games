@@ -14,6 +14,8 @@ function gameData(id: string, practice: boolean, teamId: string): Record<string,
       currentQuestionId: 'q1',
       opensAt: now - 1000,
       endsAt: now + 120_000,
+      // #331: the real game shows "Points in this game" and "Still to win" above the question.
+      ...(practice ? {} : { points: { inGame: 120, stillToWin: 120 } }),
       question: {
         id: 'q1',
         level: 'easy',
@@ -30,6 +32,7 @@ function gameData(id: string, practice: boolean, teamId: string): Record<string,
       questionId: 'q1',
       questionText: 'Name a made-up thing',
       boxCount: 4,
+      ...(practice ? {} : { points: { inGame: 120, stillToWin: 120 } }),
       opensAt: now - 1000,
       endsAt: now + 120_000,
     };
@@ -178,6 +181,7 @@ for (const theme of ['light', 'dark'] as const) {
         await expect(area.getByRole('heading', { name: game.label, exact: true })).toBeVisible();
         await expect(area.getByTestId(game.panel)).not.toContainText('Loading…');
         if (practice) await expect(area.getByText('Practice, no points', { exact: true })).toBeVisible();
+        if (!practice && (game.id === 'emoji' || game.id === 'family-feud')) await expect(area.getByTestId('game-points')).toBeVisible();
 
         await expectCommon(phone, theme, game.label);
 
@@ -212,6 +216,11 @@ for (const theme of ['light', 'dark'] as const) {
         }
 
         if (game.id === 'emoji' || game.id === 'bonus') await expectFits(phone);
+        if (game.id === 'emoji') {
+          // #331: Submit also stays on the screen with the 34px demo mode banner above the page.
+          const submit = await area.locator('.emoji-submit').boundingBox();
+          expect(submit!.y + submit!.height, 'Submit bottom').toBeLessThanOrEqual(640 - 34);
+        }
         await shot(phone, info, name);
 
         // Changing the team color does not change the play area.
