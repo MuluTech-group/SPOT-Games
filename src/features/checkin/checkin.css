@@ -1,4 +1,6 @@
 .checkin {
+  /* A very long name without spaces goes on the next line, also in messages (#309). */
+  overflow-wrap: break-word;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
