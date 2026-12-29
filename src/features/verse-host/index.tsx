@@ -306,6 +306,8 @@ function PacketTable({ packetCount, verses }: { packetCount: number; verses: rea
   }
 
   if (verses.length === 0) return null;
+  // The same for every row, so the dots say nothing about the length.
+  const room = Math.max(...verses.map((v) => formatReference(v).length));
   return (
     <section className="verse-host-section verse-print" aria-labelledby="verse-packets-title">
       <h2 id="verse-packets-title">Packets</h2>
@@ -329,33 +331,39 @@ function PacketTable({ packetCount, verses }: { packetCount: number; verses: rea
           Print this table
         </button>
       )}
-      <table data-testid="verse-packets">
-        <thead>
-          <tr>
-            <th scope="col">Packet</th>
-            <th scope="col">Verse</th>
-            <th scope="col">Reference</th>
-          </tr>
-        </thead>
-        <tbody>
-          {Array.from({ length: packetCount }, (_, i) => {
-            const verse = verseForPacket(i + 1, verses);
-            return verse ? (
-              <tr key={i}>
-                <td>{i + 1}</td>
-                <td>{verse.number}</td>
-                <td>
-                  {printing ? (
-                    formatReference(verse)
-                  ) : (
-                    <HoldToShow text={formatReference(verse)} label={'Hold to show the reference of packet ' + (i + 1)} />
-                  )}
-                </td>
-              </tr>
-            ) : null;
-          })}
-        </tbody>
-      </table>
+      <div className="verse-packets-scroll">
+        <table data-testid="verse-packets">
+          <thead>
+            <tr>
+              <th scope="col">Packet</th>
+              <th scope="col">Verse</th>
+              <th scope="col">Reference</th>
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: packetCount }, (_, i) => {
+              const verse = verseForPacket(i + 1, verses);
+              return verse ? (
+                <tr key={i}>
+                  <td>{i + 1}</td>
+                  <td>{verse.number}</td>
+                  <td>
+                    {printing ? (
+                      formatReference(verse)
+                    ) : (
+                      <HoldToShow
+                        text={formatReference(verse)}
+                        label={'Hold to show the reference of packet ' + (i + 1)}
+                        room={room}
+                      />
+                    )}
+                  </td>
+                </tr>
+              ) : null;
+            })}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

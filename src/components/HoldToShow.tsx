@@ -8,7 +8,16 @@ const HIDDEN_TEXT = '•'.repeat(5);
  * A secret that shows only while its eye button is held, with a mouse, a finger, or Space or Enter.
  * While hidden, the text is not in the page at all.
  */
-export function HoldToShow({ text, label }: { text: string; label: string }) {
+export function HoldToShow({
+  text,
+  label,
+  room,
+}: {
+  text: string;
+  label: string;
+  /** Characters to keep free, so the button does not move away from the finger when the text shows. */
+  room: number;
+}) {
   const [held, setHeld] = useState(false);
   const hide = () => setHeld(false);
 
@@ -38,7 +47,7 @@ export function HoldToShow({ text, label }: { text: string; label: string }) {
 
   return (
     <span className="hold-to-show">
-      <span className="hold-to-show-text">{held ? text : HIDDEN_TEXT}</span>
+      <span className="hold-to-show-text" style={{ minWidth: room + 'ch' }}>{held ? text : HIDDEN_TEXT}</span>
       <button
         type="button"
         aria-label={label}
