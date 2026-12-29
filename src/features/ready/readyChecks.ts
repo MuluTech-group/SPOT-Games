@@ -9,6 +9,7 @@ import { feudRankPointsPath, feudTimerSeconds, readRankPoints, readStoredQuestio
 import { answerPoints, matchOne, type FeudQuestion } from '../../lib/domain/feudMatch';
 import { readWordLists } from '../questions/feudBoardData';
 import { defaultChanges } from '../scoring/defaultValues';
+import { readTimerSound } from '../../lib/domain/timerSound';
 import { readComebackEnabled } from '../family-feud-host/comeback';
 import {
   GAMES,
@@ -612,6 +613,21 @@ export function checkComeback(snapshot: ReadySnapshot): ReadyCheck {
   };
 }
 
+/** #266: whether the timer sound of the big screen is on. Either choice is fine. */
+export function checkTimerSound(snapshot: ReadySnapshot): ReadyCheck {
+  return {
+    id: 'timer-sound',
+    section: 'setup',
+    label: 'Timer sound',
+    level: 'green',
+    message: readTimerSound(snapshot.settings)
+      ? 'The timer sound is on. Click once on the big screen, so its browser allows the sound.'
+      : 'The timer sound is off: the big screen is silent.',
+    fixTo: '/settings',
+    fixLabel: 'Settings',
+  };
+}
+
 /** 5a. No game is open. */
 export function checkGamesClosed(snapshot: ReadySnapshot): ReadyCheck {
   const openLabels: string[] = [];
@@ -829,6 +845,7 @@ export function evaluateReadyChecks(snapshot: ReadySnapshot, ctx: ReadyCheckCont
     checkNewTimers(snapshot),
     checkFeudTimer(snapshot),
     checkComeback(snapshot),
+    checkTimerSound(snapshot),
     checkGamesClosed(snapshot),
     checkBoardState(snapshot, ctx.expectedBoard),
     checkTeamLeaders(snapshot),

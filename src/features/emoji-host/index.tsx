@@ -16,6 +16,7 @@ import { useOpenAfterCountdown } from './useOpenAfterCountdown';
 import { readSubmissions, teamsWithoutAnswer, versePhaseOf, verseStatusPath, verseSubmissionsPath } from '../verse-panel/verseData';
 import { BigTimer } from '../../components/BigTimer';
 import { FastestTeams } from '../../components/FastestTeams';
+import { SoundBlockedNotice } from '../../components/SoundBlockedNotice';
 import type { ScoreEntry, Team, TimerSettings } from '../../lib/domain/types';
 import {
   CHOICES,
@@ -201,6 +202,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   return (
     <section className="page emoji-host">
       <h1>Emoji puzzles</h1>
+      <SoundBlockedNotice db={db} eventId={eventId} />
       <NightPlanBackLink db={db} eventId={eventId} currentPath="/host/emoji" />
       <p className="host-projector-warning" data-testid="host-projector-warning">
         <strong>{HOST_PROJECTOR_WARNING}</strong>
