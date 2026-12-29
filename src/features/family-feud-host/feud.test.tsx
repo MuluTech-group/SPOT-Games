@@ -188,7 +188,8 @@ describe('Family Feud scoring', () => {
     expect((await nextQuestion(db, EVENT)).ok).toBe(true);
     const s = await db.get<{ questionId: string; status: string }>(feudGamePath(EVENT));
     expect(s?.questionId).toBe(Q2);
-    expect(s?.status).toEqual({ status: 'shown', state: 'open' });
+    // #247: Next question opens the next question at once.
+    expect(s?.status).toBe('open');
   });
 });
 
@@ -484,16 +485,17 @@ describe('Family Feud blocking review fixes', () => {
     expect(await status()).toBe('revealed');
     expect((await gameState()).questionId).toBe(Q1);
 
-    // Single tap after 2-second cooldown moves to Q2 in Step 2 (shown), then Start answers opens Q2
+    // #247: one tap on Next question after the 2-second cooldown opens Q2 at once.
     await waitFor(() => expect(button).toBeEnabled(), { timeout: 3000 });
     await waitFor(() => expect(button).toHaveTextContent('Next question'));
-    fireEvent.click(button);
+    await doubleTap(button);
     await waitFor(async () => expect((await gameState()).questionId).toBe(Q2));
-    expect(await status()).toBe('shown');
-    await waitFor(() => expect(button).toBeEnabled(), { timeout: 3000 });
-    await waitFor(() => expect(button).toHaveTextContent('Start answers'));
-    fireEvent.click(button);
-    await waitFor(async () => expect(await status()).toBe('open'));
+    expect(await status()).toBe('open');
+    // The second tap of the double tap did not end the time early.
+    await act(async () => {
+      await sleep(300);
+    });
+    expect(await status()).toBe('open');
   }, 15000);
 
   it('two taps in the same moment, before the first write finishes, move only one step', async () => {
@@ -543,7 +545,7 @@ describe('Family Feud blocking review fixes', () => {
     expect((await gameState()).questionId).toBe(Q2);
     expect((await pressMainButton(db, EVENT, t0 + 11100, revealed)).ok).toBe(false);
     expect((await gameState()).questionId).toBe(Q2);
-    expect(await status()).toBe('shown');
+    expect(await status()).toBe('open');
   });
 
   it('two host devices: a tap on host B within 2s is disabled and refused, End time early works after 2s, and 0:00 auto-lock still works', async () => {
