@@ -403,7 +403,7 @@ describe('host pages', () => {
 
     const rows = within(screen.getByTestId('verse-packets')).getAllByRole('row');
     expect(rows).toHaveLength(31);
-    expect(rows[3]).toHaveTextContent('31Ruth 1:1');
+    expect(rows[3]).toHaveTextContent('31•••••');
 
     await act(async () => void (await lockVerse(db, EVENT)));
     await waitFor(() => expect(screen.getByTestId('verse-decision')).toHaveTextContent('Wrong, 2 points'));
@@ -418,6 +418,56 @@ describe('host pages', () => {
     await user.click(screen.getByRole('button', { name: 'Yes, unlock it' }));
     await waitFor(() => expect(screen.getByTestId('verse-game-status')).toHaveTextContent('Open'));
     expect(await totals()).toEqual({});
+  });
+
+  it('hides the references of the packets, and shows one only while its button is held', async () => {
+    show(<VerseHostPage db={db} eventId={EVENT} />);
+    const button = await screen.findByRole('button', { name: 'Hold to show the reference of packet 3' });
+    const table = screen.getByTestId('verse-packets');
+    const secret = () => /Ruth|Psalms/.test(document.body.innerHTML);
+    expect(secret()).toBe(false);
+
+    const ends: [string, () => void][] = [
+      ['release', () => fireEvent.pointerUp(button)],
+      ['leave', () => fireEvent.pointerLeave(button)],
+      ['cancel', () => fireEvent.pointerCancel(button)],
+      ['blur', () => fireEvent.blur(button)],
+      ['other window', () => fireEvent.blur(window)],
+      ['other tab', () => fireEvent(document, new Event('visibilitychange'))],
+    ];
+    for (const [name, end] of ends) {
+      fireEvent.pointerDown(button, { button: 0 });
+      expect(within(table).getAllByText('Ruth 1:1'), name).toHaveLength(1);
+      end();
+      expect(secret(), name).toBe(false);
+    }
+    for (const key of [' ', 'Enter']) {
+      fireEvent.keyDown(button, { key });
+      expect(within(table).getByText('Ruth 1:1')).toBeInTheDocument();
+      fireEvent.keyUp(button, { key });
+      expect(secret()).toBe(false);
+    }
+    fireEvent.pointerDown(button, { button: 2 });
+    expect(secret()).toBe(false);
+    // No browser menu on a long press.
+    expect(fireEvent.contextMenu(button)).toBe(false);
+  });
+
+  it('prints the references after a warning, and hides them again', async () => {
+    const user = userEvent.setup();
+    let printed = '';
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {
+      printed = screen.getByTestId('verse-packets').textContent ?? '';
+    });
+    show(<VerseHostPage db={db} eventId={EVENT} />);
+    await user.click(await screen.findByRole('button', { name: 'Print this table' }));
+    expect(screen.getByText('The printed page shows the answers.')).toBeInTheDocument();
+    expect(print).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Yes, print it' }));
+    expect(printed).toContain('31Ruth 1:1');
+    fireEvent(window, new Event('afterprint'));
+    expect(document.body.innerHTML).not.toMatch(/Ruth|Psalms/);
+    print.mockRestore();
   });
 
   it('finishes the scoring when the first device stopped halfway', async () => {
