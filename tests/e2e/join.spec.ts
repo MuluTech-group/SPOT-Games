@@ -35,43 +35,65 @@ test('a leader who closed the page signs in again with the full name and answers
   expect(errors, errors.join('\n')).toEqual([]);
 });
 
-test('the QR code for lost pages is on the welcome screen and the leaderboard, and large for staff (#264)', async ({ browser, eventId }, testInfo) => {
+test('the QR code for lost pages is on the welcome screen and opens with a button, and large for staff (#315)', async ({ browser, eventId }, testInfo) => {
   test.setTimeout(180_000);
   const errors: string[] = [];
   await seedTeams(eventId, 30);
   const screen = await openDevice(browser, eventId, '/screen', { width: 1280, height: 720, errors });
+  // Not before the staff PIN.
+  await expect(screen.getByTestId('screen-lost-qr-button')).toHaveCount(0);
   await staffSignIn(screen);
+  const button = screen.getByRole('button', { name: 'Lost page QR code' });
+  const dialog = screen.getByTestId('screen-lost-qr-dialog');
   const qr = screen.getByTestId('screen-join-qr');
+
   for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+    let buttonPlace: { x: number; y: number } | null = null;
     await screen.setViewportSize({ width, height });
+    // The welcome screen keeps its large QR code.
+    await dbPut(ev(eventId, 'display/screen'), 'welcome');
+    await expect(screen.getByTestId('screen-page')).toHaveAttribute('data-view', 'welcome');
+    await expect(qr).toContainText('Team leaders: lost your page? Scan here');
+    expect((await qr.locator('svg').boundingBox())!.width).toBeGreaterThanOrEqual(width * 0.28);
+
+    // The leaderboard never shows it by itself.
+    await dbPut(ev(eventId, 'display/screen'), 'leaderboard');
+    await expect(screen.getByTestId('screen-page')).toHaveAttribute('data-view', 'leaderboard');
+    await screen.waitForTimeout(26_000);
+    await expect(qr).toHaveCount(0);
+
     for (const view of ['welcome', 'leaderboard']) {
       await dbPut(ev(eventId, 'display/screen'), view);
       await expect(screen.getByTestId('screen-page')).toHaveAttribute('data-view', view);
-      // On the leaderboard it takes turns with the table.
-      await expect(qr).toContainText('Team leaders: lost your page? Scan here', { timeout: 30_000 });
-      const code = (await qr.locator('svg').boundingBox())!;
-      expect(code.width).toBeGreaterThanOrEqual(width * 0.28);
-      await expect(qr).toBeInViewport({ ratio: 1 });
-      await screen.screenshot({ path: testInfo.outputPath(view + '-' + width + '.png') });
+      await expect(button).toBeInViewport({ ratio: 1 });
+      const box = (await button.boundingBox())!;
+      // The same place in every view, inside the slim top bar above the game.
+      if (buttonPlace) {
+        expect(Math.abs(box.x - buttonPlace.x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(box.y - buttonPlace.y)).toBeLessThanOrEqual(1);
+      }
+      buttonPlace = { x: box.x, y: box.y };
+      const page = (await screen.getByTestId('screen-page').boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(page.y + 1);
+      const bust = (await screen.locator('.saint-paul-bust').boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(bust.x + 1);
+
+      await button.focus();
+      await screen.keyboard.press('Enter');
+      await expect(dialog).toBeVisible();
+      await expect(dialog).toContainText('Team leaders: lost your page? Scan here');
+      await expect(dialog.getByRole('button', { name: 'Close' })).toBeInViewport({ ratio: 1 });
+      const code = (await dialog.locator('svg.qr-code').boundingBox())!;
+      expect(code.width).toBeGreaterThanOrEqual(height * 0.5);
+      await expect(dialog.locator('svg.qr-code')).toBeInViewport({ ratio: 1 });
+      expect(new URL((await dialog.locator('svg.qr-code').getAttribute('data-qr-value'))!).pathname).toBe('/join');
+      await screen.screenshot({ path: testInfo.outputPath('open-' + view + '-' + width + '.png') });
+      if (view === 'welcome') await dialog.getByRole('button', { name: 'Close' }).click();
+      else await screen.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(screen.getByTestId('screen-page')).toHaveAttribute('data-view', view);
     }
   }
-  // Between questions it is the second page of the side leaderboard, so the game keeps its size.
-  const options = { A: 'Fake A', B: 'Fake B', C: 'Fake C', D: 'Fake D' };
-  const question = { id: 'q1', level: 'easy', emojis: '1 2', options };
-  await dbPut(ev(eventId, 'games/emoji'), { status: { status: 'revealed', state: 'open' }, currentQuestionId: 'q1', question, reveal: { questionId: 'q1', answer: 'B' } });
-  await dbPut(ev(eventId, 'display/screen'), 'emoji');
-  for (const [width, height] of [[1280, 720], [1920, 1080]]) {
-    await screen.setViewportSize({ width, height });
-    await expect(screen.getByTestId('side-board-pager')).toHaveText('1 of 3', { timeout: 30_000 });
-    const place = () => screen.locator('.emoji-screen').boundingBox();
-    const before = await place();
-    await expect(qr).toBeInViewport({ ratio: 1, timeout: 30_000 });
-    expect(await place()).toEqual(before);
-    expect((await qr.locator('svg').boundingBox())!.width).toBeGreaterThanOrEqual(width * 0.18);
-    await screen.screenshot({ path: testInfo.outputPath('between-' + width + '.png') });
-  }
-  await dbPut(ev(eventId, 'games/emoji/status'), 'open');
-  await expect(qr).toHaveCount(0);
 
   for (const path of ['/host', '/checkin']) {
     const staff = await openDevice(browser, eventId, path, { width: 360, height: 740, errors });
@@ -84,5 +106,58 @@ test('the QR code for lost pages is on the welcome screen and the leaderboard, a
     await staff.keyboard.press('Escape');
     await expect(staff.getByRole('dialog')).toHaveCount(0);
   }
+  expect(errors, errors.join('\n')).toEqual([]);
+});
+
+test('during an open question the lost page QR code opens and closes with the button, and the game goes on (#315)', async ({ browser, eventId }, testInfo) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  await seedTeams(eventId, 30);
+  const options = { A: 'Fake A', B: 'Fake B', C: 'Fake C', D: 'Fake D' };
+  const question = { id: 'q1', level: 'easy', emojis: '1 2', options };
+  const opensAt = Date.now();
+  await dbPut(ev(eventId, 'content/emoji'), [{ id: 'q1', level: 'easy', emojis: '1 2', options, answer: 'B', selected: true }]);
+  await dbPut(ev(eventId, 'games/emoji'), {
+    status: 'open', currentQuestionId: 'q1', opensAt, endsAt: opensAt + 600_000, question,
+  });
+  await dbPut(ev(eventId, 'display/screen'), 'emoji');
+  const screen = await openDevice(browser, eventId, '/screen', { width: 1280, height: 720, errors });
+  await staffSignIn(screen);
+  const button = screen.getByRole('button', { name: 'Lost page QR code' });
+  const dialog = screen.getByTestId('screen-lost-qr-dialog');
+  const timer = screen.getByTestId('big-timer-number').first();
+
+  for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+    await screen.setViewportSize({ width, height });
+    await expect(screen.getByTestId('side-board')).toBeVisible();
+    // The side leaderboard only turns through its team pages.
+    await expect(screen.getByTestId('side-board-pager')).toHaveText('1 of 2');
+    await expect(screen.getByTestId('screen-join-qr')).toHaveCount(0);
+    const game = () => screen.locator('.emoji-screen').boundingBox();
+    const before = await game();
+    const seconds = async () => Number((await timer.textContent())!.replace(/\D+/g, ''));
+    const t0 = await seconds();
+
+    await button.click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('svg.qr-code')).toBeInViewport({ ratio: 1 });
+    await screen.screenshot({ path: testInfo.outputPath('question-' + width + '.png') });
+    await screen.waitForTimeout(2_500);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toHaveCount(0);
+
+    // The timer went on behind the code, and the game has the same position and size.
+    expect(await seconds()).toBeLessThan(t0);
+    expect(await game()).toEqual(before);
+    await expect(screen.getByTestId('screen-page')).toHaveAttribute('data-view', 'emoji');
+    await expect(screen.getByTestId('screen-join-qr')).toHaveCount(0);
+  }
+
+  // After a reload the code does not open by itself.
+  await button.click();
+  await expect(dialog).toBeVisible();
+  await screen.reload();
+  await expect(screen.getByTestId('screen-page')).toHaveAttribute('data-view', 'emoji');
+  await expect(dialog).toHaveCount(0);
   expect(errors, errors.join('\n')).toEqual([]);
 });

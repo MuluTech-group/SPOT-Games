@@ -60,3 +60,34 @@
   margin: 1rem auto 0;
   font-size: 1.25rem;
 }
+
+/* The big screen button (#315): in the slim top bar, left of the Saint Paul picture, so it is in
+   the same place in every view and covers nothing of the game. */
+.screen-lost-qr-button {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 6px);
+  right: calc(1.25rem + var(--app-bar-height-projector) + 0.5rem);
+  z-index: 41;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 40px;
+  padding: 0.3rem 0.75rem;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+/* The big screen dialog (#315): the heading is the text for the leaders, large and readable. */
+.join-qr-dialog.is-screen .join-qr-dialog-head h2 {
+  font-size: clamp(1.5rem, 4.5vh, 3rem);
+  line-height: 1.15;
+}
+.join-qr-dialog.is-screen .join-qr-dialog-head .btn {
+  min-height: 48px;
+  padding: 0.5rem 1.5rem;
+  font-size: clamp(1.1rem, 3vh, 1.6rem);
+}
+.join-qr-dialog.is-screen .join-qr {
+  width: min(100%, 100vh - 9rem);
+  width: min(100%, 100dvh - 9rem);
+}
