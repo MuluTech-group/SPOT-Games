@@ -169,11 +169,12 @@ describe('T31: slow-connection message', () => {
     vi.useRealTimers();
   });
 
-  it('shows "Still connecting. Check the Wi-Fi" after 10 seconds and goes away when data arrives', async () => {
+  it('shows "Still connecting. Check the Wi-Fi" after 10 seconds and goes away when data arrives', () => {
     vi.useFakeTimers();
 
     // A Db whose subscribe() holds callbacks until we deliver data manually.
     const listeners = new Map<string, ((value: unknown) => void)[]>();
+    const delivered = new Map<string, unknown>();
     const pendingDb: Db = {
       get: async () => null,
       set: async () => {},
@@ -183,6 +184,8 @@ describe('T31: slow-connection message', () => {
         const list = listeners.get(path) ?? [];
         list.push(cb as (value: unknown) => void);
         listeners.set(path, list);
+        // A page that subscribes after the team page decided who leads gets the data already sent.
+        if (delivered.has(path)) (cb as (value: unknown) => void)(delivered.get(path));
         return () => {
           listeners.set(
             path,
@@ -219,6 +222,9 @@ describe('T31: slow-connection message', () => {
     // When data arrives, the slow-connection message disappears and the team page renders
     const team = makeFakeTeam();
     act(() => {
+      for (const [path, value] of Object.entries({
+        teams: { [team.id]: team }, guests: {}, scoreLog: {}, settings: {}, display: {}, leadership: null,
+      })) delivered.set('events/ev-slow/' + path, value);
       for (const cb of listeners.get('events/ev-slow/teams') ?? []) {
         cb({ [team.id]: team });
       }
