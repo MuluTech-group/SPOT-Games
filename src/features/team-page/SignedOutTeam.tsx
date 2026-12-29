@@ -1,11 +1,20 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { displayTeamName } from '../../lib/domain/teams';
 import { NAME_FORM_PROMPT, signedOutMessage } from '../../lib/domain/leadership';
 import type { Team } from '../../lib/domain/types';
 import type { TeamLeadershipState } from './useTeamLeadership';
 
 /** Shown on a phone that is no longer the team's leader phone. */
-export default function SignedOutTeam({ team, state }: { team: Team; state: TeamLeadershipState }) {
+export default function SignedOutTeam({
+  team,
+  state,
+  children,
+}: {
+  team: Team;
+  state: TeamLeadershipState;
+  /** Shown under the message, for example how to play. */
+  children?: ReactNode;
+}) {
   const uid = useId();
   const [open, setOpen] = useState(false);
   const [typedName, setTypedName] = useState('');
@@ -76,6 +85,7 @@ export default function SignedOutTeam({ team, state }: { team: Team; state: Team
           Type the current leader's full name
         </button>
       )}
+      {children}
     </section>
   );
 }

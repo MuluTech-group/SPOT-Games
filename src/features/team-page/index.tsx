@@ -13,6 +13,7 @@ import { useRankSecret } from '../bonus-host/useRankSecret';
 import { useNicknames } from '../../components/useNicknames';
 import PassLeadership from './PassLeadership';
 import { useTeamLeadershipState, type TeamLeadershipState } from './useTeamLeadership';
+import { HowToPlayGames, HowToPlaySection } from './HowToPlaySection';
 import SignedOutTeam from './SignedOutTeam';
 import { useDbValue, useOnline } from './useDbValue';
 import {
@@ -93,7 +94,11 @@ export default function TeamPage({ db = appDb, eventId = EVENT_ID }: TeamPagePro
     );
   }
   if (loadedTeam && state.phoneStatus === 'signed-out') {
-    return <SignedOutTeam key={eventId + ':' + loadedTeam.id} team={loadedTeam} state={state} />;
+    return (
+      <SignedOutTeam key={eventId + ':' + loadedTeam.id} team={loadedTeam} state={state}>
+        <HowToPlayGames db={db} eventId={eventId} />
+      </SignedOutTeam>
+    );
   }
   return <ActiveTeamPage db={db} eventId={eventId} leadershipState={state} />;
 }
@@ -298,6 +303,7 @@ function ActiveTeamPage({
           {canPlay ? (
             <>
               <GameArea team={team} eventId={eventId} db={db} onAnyOpenChange={onAnyOpenChange} />
+              <HowToPlaySection db={db} eventId={eventId} />
 
               <section className="team-section team-history-section" aria-labelledby="team-history-title">
                 <h2 id="team-history-title">Score history</h2>
@@ -324,6 +330,8 @@ function ActiveTeamPage({
               </section>
             </>
           ) : null}
+
+          {canPlay ? null : <HowToPlaySection db={db} eventId={eventId} />}
 
           <NicknameCard db={db} eventId={eventId} team={team} viewOnly={leadershipState.isViewOnly} />
         </>

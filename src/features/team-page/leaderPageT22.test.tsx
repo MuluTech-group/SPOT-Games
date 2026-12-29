@@ -47,6 +47,7 @@ function visualOrder(container: HTMLElement): string[] {
     if (el.classList.contains('team-banner')) name = 'banner';
     else if (el.classList.contains('team-members-section')) name = 'members';
     else if (el.classList.contains('game-area')) name = 'game';
+    else if (el.classList.contains('how-to-play')) name = 'how-to-play';
     else if (el.classList.contains('team-history-section')) name = 'history';
     else if (el.classList.contains('team-nickname-card')) name = 'nickname';
     const order = Number(getComputedStyle(el).order) || 0;
@@ -69,7 +70,7 @@ describe('game first while a game is open', () => {
     const db = await seededDb();
     const { container } = renderPage(db, 'AAAAAA');
     await screen.findByTestId('team-score');
-    expect(visualOrder(container)).toEqual(['banner', 'members', 'game', 'history', 'nickname']);
+    expect(visualOrder(container)).toEqual(['banner', 'members', 'game', 'how-to-play', 'history', 'nickname']);
 
     await act(async () => {
       await db.set(base + '/games/verse/status', 'open');
@@ -80,6 +81,8 @@ describe('game first while a game is open', () => {
     expect(container.querySelector('.team-page')).toHaveAttribute('data-game-open', 'true');
     const order = visualOrder(container);
     expect(order.indexOf('game')).toBe(order.indexOf('banner') + 1);
+    // How to play stays right under the game (#265).
+    expect(order.indexOf('how-to-play')).toBe(order.indexOf('game') + 1);
     expect(order.indexOf('members')).toBeGreaterThan(order.indexOf('game'));
     expect(order.indexOf('history')).toBeGreaterThan(order.indexOf('game'));
     expect(input.value).toBe('Rut');
@@ -89,7 +92,7 @@ describe('game first while a game is open', () => {
       await db.set(base + '/games/verse/status', 'closed');
     });
     expect(container.querySelector('.team-page')).toHaveAttribute('data-game-open', 'false');
-    expect(visualOrder(container)).toEqual(['banner', 'members', 'game', 'history', 'nickname']);
+    expect(visualOrder(container)).toEqual(['banner', 'members', 'game', 'how-to-play', 'history', 'nickname']);
   });
 });
 

@@ -1,0 +1,32 @@
+/* /join (#264): one field and one button, for a phone. */
+.join-page {
+  max-width: 28rem;
+  margin-inline: auto;
+}
+
+.join-page form {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+}
+
+.join-page label {
+  font-weight: 700;
+}
+
+.join-page input,
+.join-page button {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
+  font-size: 1.1rem;
+}
+
+.join-page p {
+  margin: 0;
+}
+
+.join-error {
+  color: var(--red-fg);
+  font-weight: 600;
+}

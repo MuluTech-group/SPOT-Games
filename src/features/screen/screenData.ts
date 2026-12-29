@@ -63,3 +63,7 @@ export function resolveScreenView(mode: ScreenMode, inputs: AutomaticInputs): Sc
   if (mode === 'welcome') return 'welcome';
   return automaticView(inputs);
 }
+
+/** How long the leaderboard and then the QR code for lost pages stay on the big screen (#264). */
+export const LEADERBOARD_MS = 24_000;
+export const LEADERBOARD_QR_MS = 8_000;

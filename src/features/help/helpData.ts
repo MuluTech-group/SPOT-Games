@@ -85,7 +85,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Lost or dead phone:',
-        text: 'Go back to check-in and scan your team QR code again on another phone. Your team score and answers stay saved.',
+        text: 'Scan the QR code "Team leaders: lost your page?" on the big screen between games and type your full name, or go to check-in and scan your team QR code again. The newest phone is the leader phone. Your team score and answers stay saved.',
       },
     ],
   },
@@ -106,7 +106,7 @@ export const TROUBLESHOOTING: readonly { problem: string; fix: string }[] = [
   },
   {
     problem: "Leader's phone died",
-    fix: 'On Check-in, tap "Show QR for <team>" and scan it on another phone; the team score and saved answers stay intact.',
+    fix: 'On Check-in, tap "Show QR for <team>" and scan it on another phone. Or tap "QR code for lost pages" there or on the Host page: the leader scans it and types their full name. The team score and saved answers stay intact.',
   },
   {
     problem: 'A phone went offline in the bonus round',

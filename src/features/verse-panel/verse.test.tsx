@@ -351,7 +351,6 @@ describe('leader page', () => {
       label: 'Verse',
       Panel: (p: { team: WithId<Team>; eventId: string }) => <VersePanel {...p} db={db} />,
       WhenClosed: (p: { team: WithId<Team>; eventId: string }) => <VerseResult {...p} db={db} />,
-      howToPlay: { title: 'How', steps: ['x'] },
     };
     await openVerse(db, EVENT);
     await submitVerse(db, 't1', answerOf(RUTH), EVENT);
