@@ -155,3 +155,51 @@ test('check-in: newest team on top in its own scrolling section, which stays sti
   }
   expect(errors).toEqual([]);
 });
+
+test('check-in: teams on the right, one tile for the numbers, compact packets (#301)', async ({ browser, eventId }, testInfo) => {
+  const errors: string[] = [];
+  const [team] = await seedTeams(eventId, 8);
+  const page = await openDevice(browser, eventId, '/checkin', { width: 1280, height: 800, errors });
+  await staffSignIn(page);
+  const place = async (at: Locator) => (await at.boundingBox())!;
+  const detail = page.getByRole('region', { name: 'Check-in Detail' });
+  const packets = page.locator('details.checkin-packets');
+  const form = page.locator('form', { has: page.getByRole('button', { name: 'Check in', exact: true }) });
+  const teams = page.getByRole('region', { name: 'Teams', exact: true });
+  const qr = page.getByTestId('qr-panel');
+  await expect(detail.locator('dd')).toHaveText(['8', '8', '8']);
+
+  for (const width of [1280, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [d, p, f, t] = [await place(detail), await place(packets), await place(form), await place(teams)];
+    expect(p.x).toBeGreaterThanOrEqual(d.x + d.width);
+    expect(Math.abs(p.y - d.y)).toBeLessThanOrEqual(1);
+    expect(p.width).toBeGreaterThan(d.width);
+    expect(p.height).toBeLessThan(260);
+    expect(t.x).toBeGreaterThanOrEqual(f.x + f.width);
+    expect(Math.abs(t.y - f.y)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: testInfo.outputPath('checkin-' + width + '.png') });
+  }
+
+  // The QR panel opens above the teams, in the same column.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await teams.getByTestId('team-' + team.name).first().getByRole('button', { name: /^Show QR for/ }).first().click();
+  await expect(qr).toBeVisible();
+  const [f, q, t] = [await place(form), await place(qr), await place(teams)];
+  expect(Math.abs(q.y - f.y)).toBeLessThanOrEqual(1);
+  expect(q.x).toBe(t.x);
+  expect(t.x).toBeGreaterThanOrEqual(f.x + f.width);
+  expect(t.y).toBeGreaterThanOrEqual(q.y + q.height);
+  await page.screenshot({ path: testInfo.outputPath('checkin-qr.png'), fullPage: true });
+
+  // A phone: one column, the packets closed until asked for.
+  const phone = await openDevice(browser, eventId, '/checkin', { width: 360, height: 740, errors });
+  await staffSignIn(phone);
+  const phonePackets = phone.locator('details.checkin-packets');
+  await expect(phonePackets.getByRole('listitem').first()).toBeHidden();
+  await phone.screenshot({ path: testInfo.outputPath('checkin-360.png') });
+  await phonePackets.locator('summary').click();
+  await expect(phonePackets.getByRole('listitem').first()).toBeVisible();
+  expect(await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
+});

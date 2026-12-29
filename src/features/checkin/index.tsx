@@ -132,6 +132,8 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   const [qr, setQr] = useState<QrTarget | null>(null);
   /** The member whose pop-up is open. */
   const [createdTeam, setCreatedTeam] = useState<string | null>(null);
+  // On a phone the grid would push the form far down, so it starts closed there.
+  const [packetsOpen, setPacketsOpen] = useState(() => window.matchMedia?.('(max-width: 719px)').matches !== true);
   const [memberId, setMemberId] = useState<string | null>(null);
   /** The team without a leader whose pop-up is open. */
   const [leaderFor, setLeaderFor] = useState<string | null>(null);
@@ -395,20 +397,29 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
       <JoinQrButton />
       {!dataLoaded ? <p className="muted">Loading…</p> : null}
 
-      <dl className="checkin-counters" aria-label="Check-in counters">
-        <div>
-          <dt>Guests checked in</dt>
-          <dd data-testid="count-guests">{guests.length}</dd>
-        </div>
-        <div>
-          <dt>Teams</dt>
-          <dd data-testid="count-teams">{teams.length}</dd>
-        </div>
-        <div>
-          <dt>Open teams</dt>
-          <dd data-testid="count-open">{openCount}</dd>
-        </div>
-      </dl>
+      <div className="checkin-top">
+        <section className="checkin-card checkin-detail" aria-labelledby={uid + '-detail'}>
+          <h2 id={uid + '-detail'}>Check-in Detail</h2>
+          <dl className="checkin-counters" aria-label="Check-in counters">
+            <div>
+              <dt>Guests checked in</dt>
+              <dd data-testid="count-guests">{guests.length}</dd>
+            </div>
+            <div>
+              <dt>Teams</dt>
+              <dd data-testid="count-teams">{teams.length}</dd>
+            </div>
+            <div>
+              <dt>Open teams</dt>
+              <dd data-testid="count-open">{openCount}</dd>
+            </div>
+          </dl>
+        </section>
+        <details className="checkin-card checkin-packets" open={packetsOpen} onToggle={(e) => setPacketsOpen(e.currentTarget.open)}>
+          <summary>Packets</summary>
+          <PacketGrid />
+        </details>
+      </div>
 
       {notice ? (
         <p role="status" className="checkin-notice">
@@ -577,43 +588,40 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         </button>
       </form>
 
-      {qrTeam ? (
-        <TeamQrPanel
+      <div className="checkin-side">
+        {qrTeam ? (
+          <TeamQrPanel
+            db={db}
+            eventId={eventId}
+            target={qr}
+            team={qrTeam}
+            leadership={leadershipRaw?.[qrTeam.id] ?? null}
+            guestsRaw={guestsRaw}
+            colors={colors}
+            count={counts[qrTeam.id] ?? 0}
+            teamSize={teamSize}
+            onPrint={printCard}
+            onClose={() => setQr(null)}
+          />
+        ) : null}
+
+        <TeamsOverview
           db={db}
           eventId={eventId}
-          target={qr}
-          team={qrTeam}
-          leadership={leadershipRaw?.[qrTeam.id] ?? null}
+          teams={teams}
+          guests={guests}
           guestsRaw={guestsRaw}
-          colors={colors}
-          count={counts[qrTeam.id] ?? 0}
+          leadership={leadershipRaw}
+          counts={counts}
           teamSize={teamSize}
-          onPrint={printCard}
-          onClose={() => setQr(null)}
+          colors={colors}
+          scoreLog={scoreLog}
+          onShowQr={(teamId) => setQr({ teamId })}
+          onMember={setMemberId}
+          onChooseLeader={setLeaderFor}
+          createdTeam={createdTeam}
         />
-      ) : null}
-
-      <details className="checkin-card checkin-packets" open>
-        <summary>Packets</summary>
-        <PacketGrid />
-      </details>
-
-      <TeamsOverview
-        db={db}
-        eventId={eventId}
-        teams={teams}
-        guests={guests}
-        guestsRaw={guestsRaw}
-        leadership={leadershipRaw}
-        counts={counts}
-        teamSize={teamSize}
-        colors={colors}
-        scoreLog={scoreLog}
-        onShowQr={(teamId) => setQr({ teamId })}
-        onMember={setMemberId}
-        onChooseLeader={setLeaderFor}
-        createdTeam={createdTeam}
-      />
+      </div>
 
       <GuestList
         db={db}
