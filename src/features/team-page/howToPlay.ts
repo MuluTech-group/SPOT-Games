@@ -1,9 +1,9 @@
 import { DEFAULT_BONUS_POINTS, type BonusPoints } from '../../lib/domain/bonusRound';
 
-/** The short instructions shown above a game on the leader's phone. Change the wording here. */
+/** The short instructions of one game under "How to play" on the leader's phone. Change the wording here. */
 export interface HowToPlaySteps {
-  /** Shown on the bar: "How to Play Emoji". */
-  title: string;
+  /** The name of the game on its bar. */
+  label: string;
   steps: readonly string[];
 }
 
@@ -20,7 +20,7 @@ export function bonusSteps(seconds: number, points: BonusPoints): string[] {
 
 export const HOW_TO_PLAY = {
   verse: {
-    title: 'How to Play Unscramble the Verse',
+    label: 'Unscramble the verse',
     steps: [
       'Open your packet, put the words in order and read the verse.',
       'Find where it is in the Bible, then pick the book, chapter and verse.',
@@ -29,7 +29,7 @@ export const HOW_TO_PLAY = {
     ],
   },
   emoji: {
-    title: 'How to Play Emoji',
+    label: 'Emoji puzzles',
     steps: [
       'Look at the emojis on the big screen.',
       'Tap A, B, C or D. You can change it.',
@@ -37,7 +37,7 @@ export const HOW_TO_PLAY = {
     ],
   },
   familyFeud: {
-    title: 'How to Play Family Feud',
+    label: 'Family Feud',
     steps: [
       'Type one answer in each box, in any order.',
       "Press Submit when your team is done. You can't change answers after that.",
@@ -45,11 +45,7 @@ export const HOW_TO_PLAY = {
     ],
   },
   bonus: {
-    title: 'How to Play the bonus round',
+    label: 'Bonus round',
     steps: bonusSteps(60, DEFAULT_BONUS_POINTS),
-  },
-  demo: {
-    title: 'How to Play the demo game',
-    steps: ['This game only tests the leader page.'],
   },
 } satisfies Record<string, HowToPlaySteps>;

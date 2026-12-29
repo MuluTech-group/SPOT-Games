@@ -175,8 +175,8 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Expected: 30 seconds, then 60 seconds, the same on the phone, the host page and the big screen.
     - Result: PASS / FAIL
 
-33c. On a leader's phone, open "How to Play" above each game, then close it. Do it once with a half typed Family Feud answer.
-    - Expected: Closed at first. A tap opens three short steps and turns the arrow, another tap closes it. The typed answer stays. It never opens or closes by itself.
+33c. On a leader's phone, open "How to play" before the first game, during each game and between games. Do it once with a half typed Family Feud answer, and once on a signed out phone.
+    - Expected: One section, always under the games, closed at first. Inside is one dropdown per game: Unscramble the verse, Emoji puzzles, Family Feud, Bonus round. One is open at a time. The game that is on says "Now" and opens first. It never opens or closes by itself, also not with a new question, and the typed answer stays.
     - Result: PASS / FAIL
 
 33d. On a leader's phone during an emoji question, tap A, then C, then B, and press "Submit answer B". Tap A again.

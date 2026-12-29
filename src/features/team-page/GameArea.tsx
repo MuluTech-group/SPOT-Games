@@ -2,8 +2,6 @@ import { useEffect, useRef, useState, type ComponentType } from 'react';
 import type { Db } from '../../lib/db/types';
 import type { Team } from '../../lib/domain/types';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
-import { HowToPlay } from '../../components/HowToPlay';
-import type { HowToPlaySteps } from './howToPlay';
 import type { WithId } from './teamPageData';
 import { gamePanels } from './gamePanels';
 import { gameStatusPath, isGameOpen } from './gameStatus';
@@ -25,12 +23,8 @@ export interface GamePanelEntry {
   Panel: ComponentType<GamePanelProps>;
   /** Shown under the games while this game is not open, for example its result. */
   WhenClosed?: ComponentType<GamePanelProps>;
-  /** The steps shown when the leader taps "How to Play". */
-  howToPlay: HowToPlaySteps;
   /** When the panel shows, from the game's stored status. Defaults to isGameOpen. */
   isOpen?: (status: unknown) => boolean;
-  /** True when the panel shows the steps itself, where they fit. */
-  ownHowToPlay?: boolean;
 }
 
 export interface GameAreaProps {
@@ -82,7 +76,6 @@ function GameSlot({ entry, team, eventId, db, online, onOpenChange }: {
           {GAME_PANEL_OFFLINE_MESSAGE}
         </p>
       ) : null}
-      {entry.ownHowToPlay ? null : <HowToPlay title={entry.howToPlay.title} steps={entry.howToPlay.steps} />}
       <ErrorBoundary>
         <Panel team={team} eventId={eventId} />
       </ErrorBoundary>
