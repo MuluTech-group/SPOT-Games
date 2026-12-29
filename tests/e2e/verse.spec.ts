@@ -37,12 +37,14 @@ test('scrambled verse: open, submit with book, chapter and verse, locked and sco
   const phones = [];
   for (const t of teams) phones.push(await openDevice(browser, eventId, '/t/' + t.code, { width: 360, height: 740, errors }));
 
+  await dbPut(ev(eventId, 'nicknames/' + teams[1].id), { text: 'Twenty Letters Names', at: 1 });
   // The laptop shows a reference only while the eye is held.
   const packets = host.getByTestId('verse-packets');
   await expect(packets.getByRole('row')).not.toHaveCount(0);
   await expect(packets).not.toContainText('Ruth');
   for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
     await host.setViewportSize(size);
+    await expect(packets).toContainText('Twenty Letters Names');
     const eye = packets.getByRole('button', { name: 'Hold to show the reference of packet 2', exact: true });
     await eye.hover();
     const before = await eye.boundingBox();
@@ -54,6 +56,10 @@ test('scrambled verse: open, submit with book, chapter and verse, locked and sco
     await expect(packets.getByText('1 Thessalonians 2:12')).toHaveCount(1);
     await host.mouse.up();
     await expect(packets).not.toContainText('Thess');
+    // On a phone the table scrolls in its own box, and the page does not.
+    const box = packets.locator('..');
+    expect(await box.evaluate((el) => el.scrollWidth > el.clientWidth + 1)).toBe(size.width === 360);
+    expect(await host.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
     // Headings stay whole.
     const heights = await packets.getByRole('columnheader').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
     expect(Math.max(...heights), String(size.width)).toBeLessThan(45);
@@ -97,25 +103,25 @@ test('scrambled verse: open, submit with book, chapter and verse, locked and sco
   await expect(phones[0].getByTestId('verse-panel')).toHaveCount(0);
 
   // Correct: 10. Close: 7. Submitted but wrong: 2. One fixed entry per team.
-  // Early arrival (T56): the teams have their leader but are not full, so each also gets 1 point when Game 1 starts.
+  // Early arrival (T56): the teams have a member but no place yet, so they also get places 1 to 3 when Game 1 starts.
   const expected = [
     { id: 'verse-' + teams[0].id, teamId: teams[0].id, points: 10, activityId: 'verse-correct' },
     { id: 'verse-' + teams[1].id, teamId: teams[1].id, points: 2, activityId: 'verse-tried' },
     { id: 'verse-' + teams[2].id, teamId: teams[2].id, points: 7, activityId: 'verse-close' },
-    { id: 'early-' + teams[2].id, teamId: teams[2].id, points: 1, activityId: 'early-arrival' },
-    { id: 'early-' + teams[0].id, teamId: teams[0].id, points: 1, activityId: 'early-arrival' },
-    { id: 'early-' + teams[1].id, teamId: teams[1].id, points: 1, activityId: 'early-arrival' },
+    { id: 'early-' + teams[2].id, teamId: teams[2].id, points: 5, activityId: 'early-arrival' },
+    { id: 'early-' + teams[0].id, teamId: teams[0].id, points: 5, activityId: 'early-arrival' },
+    { id: 'early-' + teams[1].id, teamId: teams[1].id, points: 5, activityId: 'early-arrival' },
   ].sort((a, b) => a.teamId.localeCompare(b.teamId) || a.id.localeCompare(b.id));
   await expect.poll(activeEntries).toEqual(expected);
   await expect(phones[0].getByTestId('verse-result')).toContainText('Correct! +10 points');
   await expect(phones[1].getByTestId('verse-result')).toContainText('Not correct, but you tried: +2 points');
   await expect(phones[2].getByTestId('verse-result')).toContainText('Close! +7 points');
   await expect(phones[2].getByTestId('verse-result')).toContainText('The verse is Ruth 1:1.');
-  // Totals include the 1 early arrival point of each team: 10 + 1 = 11, and 2 + 1 = 3.
-  await expect(phones[0].getByTestId('team-score')).toHaveText('11');
-  await expect(phones[1].getByTestId('team-score')).toHaveText('3');
-  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[0].id}"]`).getByTestId('board-points')).toHaveText('11');
-  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[1].id}"]`).getByTestId('board-points')).toHaveText('3');
+  // Totals include the 5 early arrival points of each team: 10 + 5 = 15, and 2 + 5 = 7.
+  await expect(phones[0].getByTestId('team-score')).toHaveText('15');
+  await expect(phones[1].getByTestId('team-score')).toHaveText('7');
+  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[0].id}"]`).getByTestId('board-points')).toHaveText('15');
+  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[1].id}"]`).getByTestId('board-points')).toHaveText('7');
 
   // Points once: the verse stays locked through the emoji question, and each team keeps its one entry.
   // #247: after the countdown the first question opens by itself.

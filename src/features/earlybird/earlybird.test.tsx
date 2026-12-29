@@ -37,7 +37,7 @@ beforeEach(async () => {
 });
 
 describe('buildEarlyArrivalView', () => {
-  it('orders full teams by place and lists teams not full yet by team name', () => {
+  it('orders teams by place and lists teams without one by team number', () => {
     const teams: Record<string, Team> = {
       t1: { number: 1, name: 'Red-1', color: 'red', code: 'AAA111', leaderGuestId: null, createdAt: 1 },
       t2: { number: 2, name: 'Blue-2', color: 'blue', code: 'BBB222', leaderGuestId: null, createdAt: 2 },
@@ -75,36 +75,34 @@ describe('buildEarlyArrivalView', () => {
       },
     };
 
-    const view = buildEarlyArrivalView(teams, guests, log, 2);
-    expect(view.fullTeams.map((r) => [r.place, r.teamName, r.points, r.undone])).toEqual([
+    const view = buildEarlyArrivalView(teams, guests, log);
+    expect(view.placedTeams.map((r) => [r.place, r.teamName, r.points, r.undone])).toEqual([
       [1, 'Blue-2', 5, false],
       [2, 'Red-1', 5, true],
     ]);
-    expect(view.notFullTeams).toEqual([
+    expect(view.waitingTeams).toEqual([
       {
         teamId: 't3',
         teamName: 'Green-3',
         memberCount: 1,
-        teamSize: 2,
-        closingPoints: null,
-        closingUndone: false,
+        points: null,
+        undone: false,
       },
     ]);
   });
 });
 
 describe('/earlybird read-only page', () => {
-  it('shows full teams with place, team, time and points, and teams not full yet, with no edit controls', async () => {
+  it('shows teams with place, team, time and points, and teams without a member, with no edit controls', async () => {
     const t1 = (await createTeam(db, RED, EVENT_ID)).teamId;
     const t2 = (await createTeam(db, BLUE, EVENT_ID)).teamId;
-    const t3 = (await createTeam(db, GREEN, EVENT_ID)).teamId;
+    await createTeam(db, GREEN, EVENT_ID);
 
-    // Fill t2 first (place 1), then t1 (place 2), leave t3 with 1 guest
+    // Team 2 gets its first member first (place 1), then team 1 (place 2). Team 3 has nobody.
     await addGuest(db, 'Guest 1', t2, EVENT_ID);
     await addGuest(db, 'Guest 2', t2, EVENT_ID);
     await addGuest(db, 'Guest 3', t1, EVENT_ID);
     await addGuest(db, 'Guest 4', t1, EVENT_ID);
-    await addGuest(db, 'Guest 5', t3, EVENT_ID);
 
     // Undo t1's entry to verify Undone tag appears
     await undoScore(db, earlyArrivalEntryId(t1), { byRole: 'staff', reason: 'Fix', eventId: EVENT_ID });
@@ -129,10 +127,10 @@ describe('/earlybird read-only page', () => {
 
     const notFullRows = within(tables[1]).getAllByRole('row');
     expect(notFullRows[1]).toHaveTextContent('Green-3');
-    expect(notFullRows[1]).toHaveTextContent('1 / 2');
+    expect(notFullRows[1]).toHaveTextContent('Green-3' + '0');
   });
 
-  it('shows closed status and closing points after Game 1 starts, and offline badge when offline', async () => {
+  it('shows the closed status after Game 1 starts, and offline badge when offline', async () => {
     const t1 = (await createTeam(db, RED, EVENT_ID)).teamId;
     await addGuest(db, 'Guest 1', t1, EVENT_ID);
     await closeEarlyArrival(db, EVENT_ID, Date.UTC(2026, 11, 31, 21, 0, 0));
@@ -141,11 +139,11 @@ describe('/earlybird read-only page', () => {
     expect(await screen.findByText(/Early arrival closed when Game 1 started/)).toBeInTheDocument();
     const table = await screen.findByRole('table');
     expect(within(table).getByText('Red-1')).toBeInTheDocument();
-    expect(within(table).getByText('+1')).toBeInTheDocument();
+    expect(within(table).getByText('+5')).toBeInTheDocument();
 
     // Verify scoreLog entry exists
     const log = await db.get<Record<string, ScoreEntry>>(scoreLogPath(EVENT_ID));
-    expect(log?.[earlyArrivalEntryId(t1)]?.points).toBe(1);
+    expect(log?.[earlyArrivalEntryId(t1)]?.points).toBe(5);
 
     // Offline badge keeps last loaded list
     expect(screen.queryByTestId('earlybird-offline')).not.toBeInTheDocument();

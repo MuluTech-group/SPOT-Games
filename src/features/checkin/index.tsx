@@ -8,12 +8,12 @@ import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
 import {
   addGuest,
-  awardEarlyArrivalIfFull,
+  awardEarlyArrival,
   createTeam,
   earlyArrivalClosedPath,
-  earlyArrivalEntryId,
   displayTeamName,
-  formatTeamFullMessage,
+  formatEarlyArrivalMessage,
+  teamsWaitingForEarlyArrival,
   moveGuest,
   packetProblem,
   placeGuests,
@@ -156,15 +156,16 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   }
 
   // When online (including after reconnecting from offline), award early arrival
-  // points for any full team that does not yet have its fixed early-{teamId} entry.
+  // points for any team with a member that does not yet have its fixed early-{teamId} entry.
   // Skip while an in-page check-in/move/restore mutation is running so it does not
   // steal the early-arrival transaction and have its notice overwritten by the form.
   useEffect(() => {
     if (!online || !dataLoaded || !closedRes.loaded || closedRes.value != null) {
       return;
     }
-    const log = scoreLog ?? {};
-    const pending = teams.filter((t) => (counts[t.id] ?? 0) >= teamSize && log[earlyArrivalEntryId(t.id)] == null);
+    const pending = teamsWaitingForEarlyArrival(teamsRaw.value, guestsRaw, scoreLog)
+      .map((teamId) => teamsById.get(teamId))
+      .filter((t) => t !== undefined);
     if (pending.length === 0) return;
     if (syncingEarly.current || inFlightMutations.current > 0) {
       resyncEarly.current = true;
@@ -181,7 +182,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
             resyncEarly.current = true;
             break;
           }
-          const award = await awardEarlyArrivalIfFull(db, t.id, eventId);
+          const award = await awardEarlyArrival(db, t.id, eventId);
           if (
             award &&
             mounted.current &&
@@ -189,7 +190,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
             latestEarlyState.current.eventId === eventId
           ) {
             const earlyNick = latestEarlyState.current.nicknames;
-            setNotice(formatTeamFullMessage(formatTeamLabel(t, earlyNick.of(t.id), { on: earlyNick.on }), award) + '.');
+            setNotice(formatEarlyArrivalMessage(formatTeamLabel(t, earlyNick.of(t.id), { on: earlyNick.on }), award) + '.');
           }
         }
       } finally {
@@ -200,7 +201,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         }
       }
     })();
-  }, [online, dataLoaded, closedRes.loaded, closedRes.value, scoreLog, teams, counts, teamSize, db, eventId, earlySyncTick]);
+  }, [online, dataLoaded, closedRes.loaded, closedRes.value, scoreLog, teamsRaw.value, guestsRaw, teamsById, db, eventId, earlySyncTick]);
 
   const selectedColor = colors.find((c) => c.id === colorId) ?? colors[0];
 
@@ -275,12 +276,12 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
       }
       const dups: string[] = [];
       let leaderGuest: string | null = null;
-      let fullAward: EarlyArrivalAward | null = null;
+      let award: EarlyArrivalAward | null = null;
       for (const e of entries) {
         const res = await addGuest(db, e.name, targetId, eventId);
         if (res.possibleDuplicate) dups.push(e.name);
         if (leaderIndex === e.index) leaderGuest = res.guestId;
-        if (res.earlyArrival) fullAward = res.earlyArrival;
+        if (res.earlyArrival) award = res.earlyArrival;
       }
       if (leaderGuest) await makeLeader(targetId, leaderGuest);
       const newWarnings = dups.map((n) => 'Possible duplicate: "' + n + '" is already checked in.');
@@ -296,7 +297,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
       const baseNotice =
         'Checked in ' + entries.length + (entries.length === 1 ? ' guest' : ' guests') +
           ' on ' + targetName + '.';
-      setNotice(fullAward ? baseNotice + ' ' + formatTeamFullMessage(targetName, fullAward) + '.' : baseNotice);
+      setNotice(award ? baseNotice + ' ' + formatEarlyArrivalMessage(targetName, award) + '.' : baseNotice);
       const team = await db.get<Team>(eventPath('teams/' + targetId, eventId));
       if (team?.leaderGuestId) setQr({ teamId: targetId });
       setNames(['']);
@@ -890,7 +891,7 @@ function GuestList({
         ? formatTeamLabel(restoredTeamObj, guestNicknames.of(restoredTeamObj.id), { on: guestNicknames.on })
         : undefined;
       setMessage(
-        r.earlyArrival && restoredTeam ? baseMsg + ' ' + formatTeamFullMessage(restoredTeam, r.earlyArrival) + '.' : baseMsg,
+        r.earlyArrival && restoredTeam ? baseMsg + ' ' + formatEarlyArrivalMessage(restoredTeam, r.earlyArrival) + '.' : baseMsg,
       );
       setLastRemoved(null);
     } catch (err) {
@@ -909,7 +910,7 @@ function GuestList({
         const targetName = targetTeam
           ? formatTeamLabel(targetTeam, guestNicknames.of(targetTeam.id), { on: guestNicknames.on })
           : 'Team';
-        setMessage(formatTeamFullMessage(targetName, moved.earlyArrival) + '.');
+        setMessage(formatEarlyArrivalMessage(targetName, moved.earlyArrival) + '.');
       }
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err));
