@@ -27,6 +27,7 @@ import {
   type EmojiGameState,
 } from '../emoji-host/emojiData';
 import { emojiLine } from '../emoji-host/emojiLayout';
+import GameWaiting from '../team-page/GameWaiting';
 import { useEmojiAnswer, type EmojiAnswerState } from './useEmojiAnswer';
 import './emoji-panel.css';
 
@@ -98,7 +99,7 @@ export default function EmojiPanel({ team, eventId, db = appDb }: EmojiPanelProp
       <GamePointsBoxes db={db} eventId={eventId} gameId="emoji" place="phone" />
       <div className="emoji-panel-head">
         <div className="emoji-panel-title-wrap">
-          <h3>Emoji Bible Puzzles</h3>
+          <h3 className="game-play-title">Emoji Bible Puzzles</h3>
           {practice && phase !== 'closed' ? (
             <p className="emoji-practice-label" data-testid="emoji-panel-practice">
               <strong>{PRACTICE_LABEL}</strong>
@@ -112,7 +113,7 @@ export default function EmojiPanel({ team, eventId, db = appDb }: EmojiPanelProp
         ) : null}
       </div>
 
-      {phase === 'closed' ? <p className="emoji-panel-message">Waiting for the next question…</p> : null}
+      {phase === 'closed' ? <GameWaiting kind="clock" className="emoji-panel-message">Waiting for the next question…</GameWaiting> : null}
 
       {phase === 'countdown' ? (
         <div className="emoji-panel-countdown" data-testid="emoji-panel-countdown">
@@ -124,7 +125,7 @@ export default function EmojiPanel({ team, eventId, db = appDb }: EmojiPanelProp
       ) : null}
 
       {phase === 'shown' ? (
-        <p className="emoji-panel-look" data-testid="emoji-panel-look">Look at the big screen</p>
+        <GameWaiting className="emoji-panel-look" testId="emoji-panel-look">Look at the big screen</GameWaiting>
       ) : null}
 
       {phase === 'open' && question ? (

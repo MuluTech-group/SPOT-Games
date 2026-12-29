@@ -21,6 +21,8 @@ export interface GamePanelEntry {
   id: string;
   label: string;
   Panel: ComponentType<GamePanelProps>;
+  /** The panel shows its own title, so the play area does not repeat the game name. */
+  hasOwnTitle?: boolean;
   /** Shown only while no game is open, for example its result. */
   WhenClosed?: ComponentType<GamePanelProps>;
   /** True when WhenClosed shows content. That content then takes the place of the empty message. */
@@ -83,6 +85,7 @@ function GameSlot({ entry, team, eventId, online }: {
   const { Panel } = entry;
   return (
     <section className="game-slot" aria-label={entry.label} data-game-id={entry.id}>
+      {!entry.hasOwnTitle ? <h3 className="game-play-title game-slot-title">{entry.label}</h3> : null}
       {!online ? (
         <p
           className="game-panel-offline"
@@ -163,7 +166,11 @@ export default function GameArea({
   }, []);
 
   return (
-    <section className="game-area" aria-labelledby="game-area-title" aria-busy={!allLoaded}>
+    <section
+      className={'game-area' + (anyOpen ? ' game-area--playing' : '')}
+      aria-labelledby="game-area-title"
+      aria-busy={!allLoaded}
+    >
       <h2 id="game-area-title">Games</h2>
       {panels.map((entry) => (
         <GameStatus key={'status-' + entry.id} entry={entry} eventId={eventId} db={db} onStatus={onStatus} />

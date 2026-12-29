@@ -15,8 +15,8 @@ import FamilyFeudPanel from '../family-feud-panel';
  */
 export const gamePanels: GamePanelEntry[] = [
   { id: 'bonus', label: 'Bonus round', Panel: BonusPanel, isOpen: isBonusOnPhones },
-  { id: DEMO_GAME_ID, label: 'Demo game', Panel: DemoPanel },
-  { id: 'emoji', label: 'Emoji Bible Puzzles', Panel: EmojiPanel },
-  { id: 'family-feud', label: 'Family Feud', Panel: FamilyFeudPanel },
-  { id: VERSE_GAME_ID, label: 'Unscramble the verse', Panel: VersePanel, WhenClosed: VerseResult, hasClosedContent: (status) => versePhaseOf(status) === 'locked' },
+  { id: DEMO_GAME_ID, label: 'Demo game', Panel: DemoPanel, hasOwnTitle: true },
+  { id: 'emoji', label: 'Emoji Bible Puzzles', Panel: EmojiPanel, hasOwnTitle: true },
+  { id: 'family-feud', label: 'Family Feud', Panel: FamilyFeudPanel, hasOwnTitle: true },
+  { id: VERSE_GAME_ID, label: 'Unscramble the verse', Panel: VersePanel, hasOwnTitle: true, WhenClosed: VerseResult, hasClosedContent: (status) => versePhaseOf(status) === 'locked' },
 ];

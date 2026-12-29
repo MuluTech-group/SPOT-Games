@@ -93,6 +93,10 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Expected: the page shows "Team not found - ask check-in".
     - Result: PASS / FAIL
 
+15a. On a leader phone at 360x640, in light and dark, open the verse, Emoji Bible Puzzles, Family Feud and the bonus round. Repeat emoji, Family Feud and the bonus round in practice. Try a White team and a Black team. Then close every game (T131).
+    - Expected: while a game is open, the play area has a purple accent border and a slightly purple background. A small header names the game once. Answers, buttons and timers keep their sizes, and an open emoji or bonus question fits without scrolling. Waiting messages show centered in a card with an icon. Nothing blinks or moves. When no game is open, the play area looks like the other cards.
+    - Result: PASS / FAIL
+
 ## 4. Scoring
 
 16. On `/score`, add points to a team for an activity and confirm.
@@ -526,6 +530,7 @@ Run locally with `npm run test:e2e` (needs Java for the Firebase emulators and `
 | Verse result card on the leader phone at 360x740, light and dark (T125) | covered by e2e (`tests/e2e/verse-result-t125.spec.ts`) |
 | Family Feud import keeps the verse word list in both import orders (T128) | covered by e2e (`tests/e2e/feud-import-t128.spec.ts`) |
 | Verse result card hides while another game or practice is open and comes back after it (T129) | covered by e2e (`tests/e2e/verse-result-hides-t129.spec.ts`) and unit tests (`src/features/team-page/gameAreaT129.test.tsx`) |
+| Play area on the leader phone stands out for all four games and practice, with one game name and waiting cards, at 360x640, light and dark (T131) | covered by e2e (`tests/e2e/play-area-t131.spec.ts`) and unit tests (`src/features/team-page/gameAreaT131.test.tsx`) |
 | No spoilers before the reveal | covered by e2e (`tests/e2e/no-spoilers.spec.ts`) |
 | Phone offline, back, reload, keeps its answer | covered by e2e (`tests/e2e/offline.spec.ts`) |
 | Refused sign-in shows the error, then recovers | covered by e2e (`tests/e2e/refused-sign-in.spec.ts`) |
