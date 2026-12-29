@@ -15,7 +15,7 @@ import {
   type FeudContentQuestion,
 } from '../family-feud-host/feudData';
 import type { Result } from './questionsData';
-import { checkFeudQuestion, feudMultiplier, statProblem } from './questionLimits';
+import { checkFeudQuestion, feudMultiplier, ruleProblem, statProblem } from './questionLimits';
 
 /**
  * Question board, Family Feud tab (T28): staff add and edit Family Feud questions
@@ -60,6 +60,8 @@ export interface FeudDraft {
   /** Optional fun fact and its source (T37). */
   fact: string;
   source: string;
+  /** Optional counting rule shown with the question (#319). */
+  rule: string;
 }
 
 export function splitList(text: string): string[] {
@@ -99,6 +101,7 @@ export function blankFeudDraft(existing: readonly FeudContentQuestion[], rankPoi
     offBoard: '',
     fact: '',
     source: '',
+    rule: '',
   };
 }
 
@@ -118,6 +121,7 @@ export function draftFromQuestion(q: FeudContentQuestion, rankPoints: readonly n
     offBoard: q.offBoard.join(', '),
     fact: q.fact ?? '',
     source: q.source ?? '',
+    rule: q.rule ?? '',
   };
 }
 
@@ -144,6 +148,7 @@ export function questionFromDraft(d: FeudDraft, order: number): FeudContentQuest
     offBoard: splitList(d.offBoard),
     ...((d.fact ?? '').trim() ? { fact: d.fact.trim() } : {}),
     ...((d.source ?? '').trim() ? { source: d.source.trim() } : {}),
+    ...((d.rule ?? '').trim() ? { rule: d.rule.trim() } : {}),
   };
 }
 
@@ -163,6 +168,8 @@ export function validateFeudQuestion(q: FeudContentQuestion, others: readonly { 
     const problem = statProblem(a.stat);
     if (problem) errors.push('Answer ' + (i + 1) + ': ' + problem);
   });
+  const ruleIssue = ruleProblem(q.rule);
+  if (ruleIssue) errors.push('Question "' + q.id + '": ' + ruleIssue);
   return errors;
 }
 
@@ -305,6 +312,7 @@ function storedQuestion(q: FeudContentQuestion): Record<string, unknown> {
     offBoard: q.offBoard,
     ...(q.fact ? { fact: q.fact } : {}),
     ...(q.source ? { source: q.source } : {}),
+    ...(q.rule ? { rule: q.rule } : {}),
   };
 }
 
@@ -472,6 +480,7 @@ export function exportFeud(questions: readonly FeudContentQuestion[], lists: Wor
         offBoard: [...q.offBoard],
         ...(q.fact ? { fact: q.fact } : {}),
         ...(q.source ? { source: q.source } : {}),
+        ...(q.rule ? { rule: q.rule } : {}),
       })),
       wordLists,
     },
@@ -565,6 +574,9 @@ export function parseFeudImport(text: string, options: { allowNoQuestions?: bool
         { skipTextAnswersAndId: true },
       ),
     );
+    const qLabel = label + (typeof q.id === 'string' || typeof q.id === 'number' ? ' ("' + String(q.id).trim() + '")' : '');
+    const ruleIssue = ruleProblem(q.rule);
+    if (ruleIssue) errors.push(qLabel + ': ' + ruleIssue);
     const order = typeof q.order === 'number' && Number.isFinite(q.order) ? q.order : i + 1;
     questions.push({
       id,
@@ -577,6 +589,7 @@ export function parseFeudImport(text: string, options: { allowNoQuestions?: bool
       offBoard: stringList(q.offBoard),
       ...(typeof q.fact === 'string' && q.fact.trim() ? { fact: q.fact.trim() } : {}),
       ...(typeof q.source === 'string' && q.source.trim() ? { source: q.source.trim() } : {}),
+      ...(typeof q.rule === 'string' && q.rule.trim() ? { rule: q.rule.trim() } : {}),
     });
   });
 

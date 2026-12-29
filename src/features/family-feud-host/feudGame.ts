@@ -56,11 +56,12 @@ type ScoreLog = Record<string, ScoreEntry>;
 
 /** Public fields copied at Step 3 (Start answers). Never answers or aliases. */
 function publicFields(q: FeudContentQuestion) {
-  return { questionId: q.id, questionText: q.text, boxCount: boxCountOf(q), wordList: q.wordList };
+  // #319: the rule is always written (null when the question has none), so an old rule never stays with a new question.
+  return { questionId: q.id, questionText: q.text, boxCount: boxCountOf(q), wordList: q.wordList, rule: q.rule ? q.rule : null };
 }
 
 /** Clears public question fields so phones cannot read question text, box count or word list before Step 3. */
-const CLEARED_PUBLIC = { questionText: null, boxCount: null, wordList: null } as const;
+const CLEARED_PUBLIC = { questionText: null, boxCount: null, wordList: null, rule: null } as const;
 
 /** Public reveal fields, cleared whenever the game leaves the revealed step. */
 const CLEARED_REVEAL = { board: null, fact: null, source: null, resultsShown: null, practiceBoard: null } as const;
@@ -194,7 +195,7 @@ export async function startAnswers(
 
   const seconds = feudTimerSeconds(await db.get<TimerSettings>(eventPath('settings/timers', eventId)));
   const pub = practice
-    ? { questionId: PRACTICE_ID, questionText: PRACTICE_FEUD_QUESTION.text, boxCount: PRACTICE_BOX_COUNT, wordList: null }
+    ? { questionId: PRACTICE_ID, questionText: PRACTICE_FEUD_QUESTION.text, boxCount: PRACTICE_BOX_COUNT, wordList: null, rule: null }
     : publicFields(q);
   const comeback = practice ? null : await buildComebackSnapshot(db, eventId, q.id);
 
@@ -824,7 +825,7 @@ export async function openAfterCountdown(
   const id = practice ? PRACTICE_ID : state.questionId!;
   const seconds = feudTimerSeconds(await db.get<TimerSettings>(eventPath('settings/timers', eventId)));
   const pub = practice
-    ? { questionId: PRACTICE_ID, questionText: PRACTICE_FEUD_QUESTION.text, boxCount: PRACTICE_BOX_COUNT, wordList: null }
+    ? { questionId: PRACTICE_ID, questionText: PRACTICE_FEUD_QUESTION.text, boxCount: PRACTICE_BOX_COUNT, wordList: null, rule: null }
     : publicFields(q as FeudContentQuestion);
   const comeback = practice ? null : await buildComebackSnapshot(db, eventId, id);
 

@@ -836,3 +836,31 @@ body:has(.feud-screen) {
 .feud-screen-board:has(> li:nth-child(7)) li .feud-slot-text.is-long {
   font-size: 0.72em;
 }
+
+/* #319: the counting rule under the Family Feud question. Smaller than the question, readable in both themes.
+   On the big screen it sits inside the question element, so the open-phase grid layout does not change. */
+.feud-screen .feud-screen-rule {
+  display: block;
+  margin: 0.6vh auto 0;
+  max-width: 90%;
+  font-size: max(22px, min(2.4cqi, 3.4vh));
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+}
+.feud-host .feud-host-rule {
+  margin: 0.25rem 0 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+}
+/* #319: with the answer board on screen, the rule is compact (about two lines for 160 characters),
+   so the answer cards keep their room and nothing is cut off. */
+.feud-screen:has(.feud-screen-board) .feud-screen-rule {
+  margin-top: 0.2vh;
+  font-size: max(18px, min(1.6cqi, 2.5vh));
+  line-height: 1.1;
+}

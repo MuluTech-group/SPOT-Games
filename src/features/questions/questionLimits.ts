@@ -43,6 +43,17 @@ export function feudMultiplier(value: unknown): number | null {
   return typeof value === 'number' && FEUD_MULTIPLIERS.includes(value) ? value : null;
 }
 
+/** Longest counting rule shown with a Family Feud question (#319). */
+export const MAX_RULE_LENGTH = 160;
+
+/** What is wrong with a question's "rule" (#319), or null. Missing, null or empty means no rule. */
+export function ruleProblem(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') return '"rule" must be text, got ' + show(value) + '.';
+  const length = value.trim().length;
+  return length > MAX_RULE_LENGTH ? '"rule" can have at most ' + MAX_RULE_LENGTH + ' characters, this one has ' + length + '.' : null;
+}
+
 /** What is wrong with an answer's "stat" (#261), or null. Text, because the units differ. */
 export function statProblem(value: unknown): string | null {
   if (value === undefined || value === null) return null;
@@ -106,6 +117,8 @@ export function checkStoredFeud(raw: unknown, where = 'Family Feud'): string[] {
       continue;
     }
     const id = Array.isArray(raw) ? (typeof value.id === 'string' ? value.id : '') : key;
+    const ruleIssue = ruleProblem(value.rule);
+    if (ruleIssue) errors.push(label + ': ' + ruleIssue);
     const answers = toList<unknown>(value.answers)
       .map((a) => (typeof a === 'string' ? { text: a.trim() } : a))
       .filter((a): a is Record<string, unknown> => isObject(a) && typeof a.text === 'string' && a.text.trim() !== '')

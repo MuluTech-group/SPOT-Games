@@ -96,6 +96,9 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
   const game = useValue<Partial<FeudGameState>>(db, feudGamePath(eventId));
   const state = normalizeGameState(game.value);
   const practice = isPractice(game.value);
+  // #319: the counting rule, published together with the question text. Practice never has one.
+  const rawRule = (game.value as { rule?: unknown } | null)?.rule;
+  const panelRule = !practice && typeof rawRule === 'string' ? rawRule.trim() : '';
   const practiceRound = practiceRoundOf(game.value);
   const questionId = state.questionId;
   const subPath = questionId ? feudSubmissionPath(eventId, questionId, team.id) : feudSubmissionPath(eventId, '_none', '_none');
@@ -414,12 +417,21 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
       {phase === 'locked' ? (
         <div data-testid="feud-panel-locked">
           <p role="status">Answers locked. Watch the big screen.</p>
+          {panelRule ? (
+            <>
+              <p className="feud-question" data-testid="feud-locked-question">{state.questionText}</p>
+              <p className="feud-panel-rule" data-testid="feud-panel-rule">{panelRule}</p>
+            </>
+          ) : null}
           {submitUnsent ? <p role="alert">{SUBMIT_NOT_SENT}</p> : null}
         </div>
       ) : null}
       {questionId && (phase === 'open' || phase === 'revealed') ? (
         <>
           <p className="feud-question" data-testid="feud-question">{state.questionText}</p>
+          {panelRule ? (
+            <p className="feud-panel-rule" data-testid="feud-panel-rule">{panelRule}</p>
+          ) : null}
           {phase === 'open' && !locked ? (
             <p className="feud-timer" data-testid="feud-timer">{secondsLeft(state.endsAt, now)} s</p>
           ) : null}

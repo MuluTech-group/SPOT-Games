@@ -115,6 +115,8 @@ const LONG_EMOJI = [
 const LONG_FEUD = {
   id: 'e2e-feud-long',
   text: 'Fake feud question with ten answers for the layout test',
+  // #319: a counting rule of 160 characters, shown under the question.
+  rule: 'Fake rule for the layout test: fake words that are not counted here fake words that are not counted here fake words that are not counted here fake words that ar',
   order: 1,
   ready: true,
   multiplier: 1,
