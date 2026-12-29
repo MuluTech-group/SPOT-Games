@@ -223,7 +223,7 @@ describe('Pass leadership (T46)', () => {
     await waitFor(() => expect(screen.getByTestId('team-signed-out')).toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: "Type the current leader's full name" }));
     await user.type(screen.getByLabelText(NAME_FORM_PROMPT), 'Alex Rivera');
-    await user.click(screen.getByTestId('leadership-claim-submit'));
+    await user.click(screen.getByRole('button', { name: 'Become team leader' }));
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Games' })).toBeInTheDocument());
     const stored = await db.get<TeamLeadership>('events/' + EVENT_ID + '/leadership/t1');
     expect(stored?.current?.guestId).toBe('g1');

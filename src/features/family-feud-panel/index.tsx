@@ -4,6 +4,7 @@ import { SuggestInput } from '../../components/SuggestInput';
 import type { GamePanelProps } from '../team-page/GameArea';
 import type { Db } from '../../lib/db/types';
 import { db as appDb } from '../../lib/db';
+import { getPhoneSession, phoneTag } from '../../lib/domain/leaderPhone';
 import { useNow } from '../../lib/db/useNow';
 import { useWordList } from '../../lib/domain/wordLists';
 import {
@@ -46,6 +47,8 @@ interface LocalBoxes {
   at: number;
   /** Set once the leader pressed Submit on this phone. */
   submittedAt?: number;
+  /** #263 */
+  leaderPhoneAt?: number;
 }
 
 function readLocal(key: string): LocalBoxes | null {
@@ -57,6 +60,7 @@ function readLocal(key: string): LocalBoxes | null {
       boxes: parsed.boxes.map((b) => (typeof b === 'string' ? b : '')),
       at: typeof parsed.at === 'number' ? parsed.at : 0,
       ...(typeof parsed.submittedAt === 'number' ? { submittedAt: parsed.submittedAt } : {}),
+      ...(typeof parsed.leaderPhoneAt === 'number' ? { leaderPhoneAt: parsed.leaderPhoneAt } : {}),
     };
   } catch {
     return null;
@@ -103,13 +107,15 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
   const [boxes, setBoxes] = useState<string[] | null>(null);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const dirty = useRef(false);
+  /** This panel's user typed or submitted since the boxes were loaded. */
+  const [editedHere, setEditedHere] = useState(false);
   const latest = useRef<FeudDraft>({ boxes: [] });
   /** Submit pressed on this phone. `sent` once the database has it. */
   const [submitTap, setSubmitTap] = useState<{ loadKey: string | null; at: number; sent: boolean } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const saveTimer = useRef<number | null>(null);
   /** Where the boxes on screen belong, so unsaved text is flushed to the right team if the team changes. */
-  const owner = useRef<{ path: string; key: string } | null>(null);
+  const owner = useRef<{ path: string; key: string; tag: { leaderPhoneAt?: number } } | null>(null);
 
   // Each practice round gets its own copy on the phone, so a new practice starts empty.
   // #150: practice answers carry the id of the round they were typed in.
@@ -151,14 +157,38 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
     const local = readLocal(localKey);
     const remoteAt = typeof effectiveSub?.updatedAt === 'number' ? effectiveSub.updatedAt : 0;
     // A submitted answer is final; an unsent Submit on this phone comes before saved typing.
+    const remotePhone = effectiveSub?.leaderPhoneAt;
+    const oldPhoneCopy =
+      local?.leaderPhoneAt !== undefined &&
+      remotePhone !== undefined &&
+      remotePhone > local.leaderPhoneAt;
     const useLocal =
-      local !== null && !isSubmitted(effectiveSub) && (local.submittedAt !== undefined || local.at > remoteAt);
+      local !== null &&
+      !oldPhoneCopy &&
+      !isSubmitted(effectiveSub) &&
+      (local.submittedAt !== undefined || local.at > remoteAt);
     const start = Array.from({ length: boxCount }, (_, i) => (useLocal ? local?.boxes[i] ?? '' : remote[i] ?? ''));
     setLoadedFor(loadKey);
     setBoxes(start);
     setRestoreLocal(useLocal);
     setConfirming(false);
     setSubmitTap(useLocal && local?.submittedAt !== undefined ? { loadKey, at: local.submittedAt, sent: false } : null);
+  }
+
+  // #263: an earlier phone's typed answer that arrives after this phone opened the question
+  // is shown too, as long as this phone has not typed here.
+  const remoteSyncKey = effectiveSub
+    ? loadKey + '|' + String(effectiveSub.leaderPhoneAt ?? '') + '|' + String(effectiveSub.updatedAt ?? '')
+    : null;
+  const [seenRemote, setSeenRemote] = useState<string | null>(null);
+  if (!canLoad && loadedFor !== null && loadedFor === loadKey && remoteSyncKey !== seenRemote) {
+    setSeenRemote(remoteSyncKey);
+    if (seenRemote !== null && effectiveSub && !editedHere && !isSubmitted(effectiveSub)) {
+      const mine = phoneTag(db, eventId, team.id).leaderPhoneAt;
+      if (mine !== undefined && effectiveSub.leaderPhoneAt !== mine) {
+        setBoxes(readBoxes(effectiveSub, boxCount));
+      }
+    }
   }
 
   // When a different team (or question) is shown on the same mounted panel, save any unsaved text
@@ -172,7 +202,7 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
     }
     const prev = owner.current;
     if (dirty.current && prev && prev.path !== subPath) {
-      void db.update(prev.path, { ...latest.current, ...(practice ? { practiceRound } : {}), updatedAt: db.now() }).catch(() => {
+      void db.update(prev.path, { ...latest.current, ...(practice ? { practiceRound } : {}), ...prev.tag, updatedAt: db.now() }).catch(() => {
         // Offline: the previous team's copy on the phone keeps the text.
       });
     }
@@ -186,7 +216,7 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
       saveTimer.current = null;
     }
     latest.current = { boxes: boxes ?? [], ...(submitTap ? { submittedAt: submitTap.at } : {}) };
-    owner.current = { path: subPath, key: localKey };
+    owner.current = { path: subPath, key: localKey, tag: phoneTag(db, eventId, team.id) };
     dirty.current = restoreLocal;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadedFor]);
@@ -216,7 +246,7 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
     // #150: an update keeps children it does not name, so a Submit left by an earlier practice
     // round is removed unless this draft is submitted itself.
     const clearOldSubmit = otherRoundRef.current && draft.submittedAt === undefined ? { submittedAt: null } : {};
-    db.update(subPath, { ...draft, ...roundTag(), ...clearOldSubmit, updatedAt: db.now() })
+    db.update(subPath, { ...draft, ...roundTag(), ...clearOldSubmit, ...phoneTag(db, eventId, team.id), updatedAt: db.now() })
       .then(() => {
         // Typed again (or submitted) while this was on its way: the newer draft still has to be sent.
         if (latest.current !== draft) return;
@@ -234,7 +264,8 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
     setBoxes(next);
     latest.current = { boxes: next };
     dirty.current = true;
-    writeLocal(localKey, { boxes: next, at: db.now() });
+    writeLocal(localKey, { boxes: next, at: db.now(), ...phoneTag(db, eventId, team.id) });
+    setEditedHere(true);
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(() => {
       saveTimer.current = null;
@@ -253,7 +284,8 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
     const at = db.now();
     latest.current = { boxes, submittedAt: at };
     dirty.current = true;
-    writeLocal(localKey, { boxes, at, submittedAt: at });
+    writeLocal(localKey, { boxes, at, submittedAt: at, ...phoneTag(db, eventId, team.id) });
+    setEditedHere(true);
     setSubmitTap({ loadKey, at, sent: false });
     save(latest.current);
   };
@@ -273,6 +305,21 @@ export default function FamilyFeudPanel({ team, eventId, db = appDb }: FeudPanel
     return () => window.clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locked, questionId, loadedFor]);
+
+  // #263: when this phone leaves the game (for example it is signed out), send typed text that
+  // is still waiting, so the team keeps it.
+  const flushOnLeave = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    flushOnLeave.current = () => {
+      if (!dirty.current) return;
+      if (saveTimer.current !== null) {
+        window.clearTimeout(saveTimer.current);
+        saveTimer.current = null;
+      }
+      if (getPhoneSession(db, eventId, team.id)) save(latest.current);
+    };
+  });
+  useEffect(() => () => flushOnLeave.current(), []);
 
   // #150: a queued write from an earlier practice round can land late and overwrite this team's
   // answer on the shared practice path. While this round is open, save this round's answer again.

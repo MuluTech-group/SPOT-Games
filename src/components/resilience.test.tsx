@@ -169,7 +169,7 @@ describe('T31: slow-connection message', () => {
     vi.useRealTimers();
   });
 
-  it('shows "Still connecting. Check the Wi-Fi" after 10 seconds and goes away when data arrives', () => {
+  it('shows "Still connecting. Check the Wi-Fi" after 10 seconds and goes away when data arrives', async () => {
     vi.useFakeTimers();
 
     // A Db whose subscribe() holds callbacks until we deliver data manually.
@@ -226,6 +226,13 @@ describe('T31: slow-connection message', () => {
       for (const cb of listeners.get('events/ev-slow/scoreLog') ?? []) cb({});
       for (const cb of listeners.get('events/ev-slow/settings') ?? []) cb({});
       for (const cb of listeners.get('events/ev-slow/display') ?? []) cb({});
+      for (const cb of listeners.get('events/ev-slow/leadership') ?? []) cb(null);
+    });
+    act(() => {
+      const phone = window.localStorage.getItem('spot-games:phone-id');
+      for (const cb of listeners.get('events/ev-slow/leaderPhones/team-1') ?? []) {
+        cb({ phone, guestId: 'g-1', at: Date.now() });
+      }
     });
 
     expect(screen.queryByText(SLOW_CONNECTION_MESSAGE)).not.toBeInTheDocument();

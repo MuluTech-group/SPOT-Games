@@ -1,6 +1,8 @@
 import type { Db } from '../db/types';
 import { EVENT_ID } from '../db/event';
 import { earlyArrivalPointsFor, readEarlyArrival } from './bonusPoints';
+import type { LeaderPhone } from './leadership';
+import { effectiveLeaderId } from './leadership';
 import type { Guest, ScoreEntry, Team, TeamColor, TeamLeadership } from './types';
 
 /** A team record together with its id (the key under /events/{eventId}/teams). */
@@ -304,6 +306,38 @@ export async function moveGuest(
   return earlyArrival ? { earlyArrival } : {};
 }
 
+async function markLeaderChange(
+  db: Db,
+  teamId: string,
+  newGuestId: string,
+  guests: Record<string, Guest>,
+  updates: Record<string, unknown>,
+): Promise<void> {
+  const base = `events/${EVENT_ID}`;
+  try {
+    const record = await db.get<LeaderPhone>(`${base}/leaderPhones/${teamId}`);
+    if (!record) return;
+    const [team, leadership] = await Promise.all([
+      db.get<Team>(`${base}/teams/${teamId}`),
+      db.get<TeamLeadership>(`${base}/leadership/${teamId}`),
+    ]);
+    if (effectiveLeaderId(team, leadership, guests, teamId) === newGuestId) {
+      // The same guest stays the leader: keep the phone.
+      return;
+    }
+    updates[`presence/${teamId}`] = null;
+    // No phone is the leader phone until a phone scans or types the new leader's name.
+    // Writing a phone id that no phone has keeps the old phone signed out, also if the leader changes back.
+    updates[`leaderPhones/${teamId}`] = {
+      phone: 'none',
+      guestId: newGuestId,
+      at: Math.max(Math.round(db.now()), record.at + 1),
+    } satisfies LeaderPhone;
+  } catch {
+    // Keep the check-in change possible.
+  }
+}
+
 /** Makes a guest the leader of a team that has no leader yet. */
 export async function setLeader(db: Db, teamId: string, guestId: string): Promise<void> {
   const base = `events/${EVENT_ID}`;
@@ -319,6 +353,8 @@ export async function setLeader(db: Db, teamId: string, guestId: string): Promis
   for (const [id, g] of Object.entries(guests)) {
     if (id !== guestId && g.teamId === teamId && g.isLeader) updates[`guests/${id}/isLeader`] = false;
   }
+  // #263: check-in shows the connection of the current leader phone only.
+  await markLeaderChange(db, teamId, guestId, guests, updates);
   await db.update(base, updates);
 }
 
@@ -347,6 +383,7 @@ export async function swapLeader(db: Db, teamId: string, newGuestId: string): Pr
   for (const [id, g] of Object.entries(guests)) {
     if (id !== newGuestId && g.teamId === teamId && g.isLeader) updates[`guests/${id}/isLeader`] = false;
   }
+  await markLeaderChange(db, teamId, newGuestId, guests, updates);
   await db.update(base, updates);
 }
 

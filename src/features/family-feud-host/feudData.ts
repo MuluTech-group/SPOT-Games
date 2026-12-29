@@ -149,6 +149,8 @@ export interface FeudSubmission {
   result?: { rows: FeudResultRow[]; total: number; bonus?: number; scoredAt: number };
   /** Practice only (#150): the id of the practice round this answer was saved in. */
   practiceRound?: number;
+  /** #263: time of the leader phone record that saved this answer. */
+  leaderPhoneAt?: number;
 }
 
 export const feudContentPath = (eventId: string) => eventPath('content/feud', eventId);
