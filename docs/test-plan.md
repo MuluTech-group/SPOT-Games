@@ -434,7 +434,7 @@ Use made-up questions, facts and team names only.
 92c. On `/host/questions`, Family Feud tab, import a question with a "stat" on some answers (fake, for example `"stat": "1064"`), then play it and reveal one answer at a time.
     - Expected: the number appears on `/screen` together with its answer, under it, in grey beside the points. An answer without one shows nothing extra. Phones show it in their own rows after all answers are revealed. A stat of 21 characters, or one that is not text, refuses the file and names the question and the answer.
     - Result: PASS / FAIL
-92d. Close a leader's team page. Scan the QR code on the welcome screen or the leaderboard of `/screen` with another phone, and sign in with the leader's full name. Then try a member who is no leader, a first name alone, and 5 wrong names in a row.
+92d. Close a leader's team page. Scan the QR code on the welcome screen or the leaderboard of `/screen` (or, after a revealed answer, on the last page of the side leaderboard) with another phone, and sign in with the leader's full name. Then try a member who is no leader, a first name alone, and 5 wrong names in a row.
     - Expected: The leader is on the team page at once and can answer, and the old phone is signed out. The others read "Only team leaders sign in here...", without a hint whether the name is a guest. After 5 wrong names the page waits 30 seconds. `/checkin` and `/host` show the same QR code in full size with "QR code for lost pages". On the next visit to `/join`, the leader phone goes to its team by itself.
     - Result: PASS / FAIL
 93. On a team phone, check what the phone can read (for example with `npm run test:rules`).
