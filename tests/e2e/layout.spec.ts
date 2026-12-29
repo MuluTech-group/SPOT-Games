@@ -947,3 +947,60 @@ for (const size of [
     },
   );
 }
+
+/** #327: a long question without a counting rule keeps all 10 revealed answer cards readable. */
+const T327_QUESTION =
+  'Name something that Test Guest A and Test Guest B might find outside in a large garden on a sunny summer afternoon when they visit their friends and family together';
+
+for (const size of [
+  { width: 1280, height: 720 },
+  { width: 1920, height: 1080 },
+]) {
+  test(
+    'layout: projector Family Feud with a long question without a rule, 10 revealed answers and the side leaderboard at ' + size.width + 'x' + size.height + ' (#327)',
+    async ({ browser, eventId }, testInfo) => {
+      const errors: string[] = [];
+      const answers = LONG_FEUD.answers.map((a, i) => ({ ...a, points: 100 - i * 10 }));
+      const feud = { ...Object.fromEntries(Object.entries(LONG_FEUD).filter(([k]) => k !== 'rule')), id: LONG_FEUD.id, text: T327_QUESTION, answers };
+      await seedLongTeams(eventId, 30);
+      for (const n of [1, 2, 3]) await dbPut(ev(eventId, 'nicknames/team-' + n), { text: 'Fake Team ' + n, at: 1 });
+      await longTimers(eventId);
+      await dbPut(ev(eventId, 'content/feud'), { [feud.id]: feud });
+      await dbPut(ev(eventId, 'display/sideBoard'), true);
+
+      const host = await openDevice(browser, eventId, '/host/family-feud', { errors });
+      await staffSignIn(host);
+      const screen = await openProjector(browser, eventId, '/screen', size.width, size.height, errors);
+      const status = host.getByTestId('feud-status');
+      await host.getByTestId('feud-main-button').click();
+      await expect(status).toHaveText('open', { timeout: 20_000 });
+      await expect(screen.getByTestId('side-board')).toBeVisible();
+      for (const n of [1, 2, 3]) {
+        await dbPut(ev(eventId, 'submissions/family-feud/' + feud.id + '/team-' + n), {
+          boxes: feud.answers.slice(n - 1, 3).map((a) => a.text),
+          submittedAt: Date.now() + n,
+        });
+      }
+      await pressUntil(host, 'feud-main-button', 'feud-status', 'locked');
+      await host.getByTestId('feud-reveal-all').click();
+      await expect(status).toHaveText('revealed');
+      await expect(screen.locator('.feud-screen-board li[data-shown="true"]')).toHaveCount(10);
+      await expect(screen.getByTestId('feud-screen-question')).toHaveText(T327_QUESTION);
+      await expect(screen.getByTestId('feud-screen-rule')).toHaveCount(0);
+      await settled(screen);
+      for (const [i, a] of feud.answers.entries()) {
+        await expect(screen.locator('.feud-screen-board li').nth(i).locator('.feud-slot-text')).toHaveText(a.text);
+      }
+
+      const problems = [
+        ...(await projectorProblems(screen, size.width, size.height)),
+        ...(await feudRuleFitProblems(screen, size.width, size.height)),
+      ];
+      await screen.screenshot({ path: testInfo.outputPath('revealed-no-rule.png') });
+      const unique = Array.from(new Set(problems));
+      expect(unique, unique.join('\n')).toEqual([]);
+      expect(errors, errors.join('\n')).toEqual([]);
+    },
+  );
+}
+
