@@ -67,6 +67,11 @@ export function NicknameControls({
         On by default. Turn it off to hide every team nickname on every page, for example on the projector. Team names
         then show as before.
       </p>
+      {nicknames.loaded && !nicknames.on ? (
+        <p className="host-nicknames-off" role="status">
+          <strong>Nicknames are off.</strong> No page shows them, also not the teams&apos; phones.
+        </p>
+      ) : null}
       {error ? <p role="alert">{error}</p> : null}
       {list.length === 0 ? <p className="muted">No teams yet.</p> : null}
       <ul className="host-nickname-list">

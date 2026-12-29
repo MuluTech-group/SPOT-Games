@@ -20,12 +20,13 @@ import VerseResult from './VerseResult';
 import {
   FAKE_VERSES,
   VERSE_LOCKED_MESSAGE,
-  isVerseCorrect,
+  gradeVerse,
   lockVerse,
   openVerse,
   overruleVerse,
   readVerses,
   saveVerseDraft,
+  scoreVerse,
   submitVerse,
   verseDraftKey,
   verseForPacket,
@@ -99,19 +100,23 @@ describe('packets', () => {
 });
 
 describe('scoring', () => {
-  it('gives 10, 2 or 0 points, and a team that edits is scored on its last answer', async () => {
-    expect(versePoints(null)).toEqual({ correct: 10, tried: 2 });
+  it('gives 10, 7, 2 or 0 points, and a team that edits is scored on its last answer', async () => {
+    expect(versePoints(null)).toEqual({ correct: 10, close: 7, tried: 2 });
     await openVerse(db, EVENT);
     expect(await submitVerse(db, 't1', answerOf(RUTH, { verse: 2 }), EVENT)).toEqual({ ok: true });
     await submitVerse(db, 't1', answerOf(RUTH), EVENT);
     await submitVerse(db, 't2', answerOf(PSALM), EVENT);
-    await submitVerse(db, 't2', answerOf(PSALM, { verse: 2 }), EVENT);
+    await submitVerse(db, 't2', answerOf(PSALM, { verse: 9 }), EVENT);
     // Packet 3 has the first verse again.
-    await submitVerse(db, 't3', answerOf(RUTH), EVENT);
+    await submitVerse(db, 't3', answerOf(RUTH, { verse: 6 }), EVENT);
     expect(await log()).toEqual([]);
 
-    await lockVerse(db, EVENT);
-    expect(await totals()).toEqual({ t1: 10, t2: 2, t3: 10 });
+    expect((await lockVerse(db, EVENT)).message).toBe('Verse scored: 1 of 3 answers correct, 1 close.');
+    expect(await totals()).toEqual({ t1: 10, t2: 2, t3: 7 });
+    // Scoring again, also after a change of the points, replaces the entry.
+    await scoreVerse(db, EVENT);
+    expect(await totals()).toEqual({ t1: 10, t2: 2, t3: 7 });
+    expect(await log()).toHaveLength(3);
   });
 
   it('Game 1 locks and scores 30 teams once, also with two devices or a double tap', async () => {
@@ -148,18 +153,38 @@ describe('scoring', () => {
 
   it('only the reference decides, in either numbering', async () => {
     const at = 1;
-    expect(isVerseCorrect(answerOf(PSALM), PSALM)).toBe(true);
-    expect(isVerseCorrect({ ...answerOf(PSALM), chapter: 11 }, PSALM)).toBe(true);
-    expect(isVerseCorrect({ ...answerOf(PSALM), chapter: 12 }, PSALM)).toBe(false);
-    expect(isVerseCorrect(answerOf(PSALM), null)).toBe(false);
+    expect(gradeVerse(answerOf(PSALM), PSALM)).toBe('correct');
+    expect(gradeVerse({ ...answerOf(PSALM), chapter: 11 }, PSALM)).toBe('correct');
+    expect(gradeVerse({ ...answerOf(PSALM), chapter: 17 }, PSALM)).toBe('wrong');
+    expect(gradeVerse(answerOf(PSALM), null)).toBe('wrong');
 
     // Answers saved by an older version have other text, and an old setting made the words decide.
     await db.set(base + '/settings/verseReferenceRequired', false);
     await openVerse(db, EVENT);
     await db.set(base + '/submissions/verse/t1', { ...answerOf(RUTH), text: 'wrong words', at });
-    await db.set(base + '/submissions/verse/t2', { ...answerOf(PSALM), chapter: 12, text: PSALM.text, at });
+    await db.set(base + '/submissions/verse/t2', { ...answerOf(PSALM), chapter: 17, text: PSALM.text, at });
     await lockVerse(db, EVENT);
     expect(await totals()).toEqual({ t1: 10, t2: 2 });
+  });
+
+  it('close is the right book, with chapter and verse each at most 5 away', () => {
+    const verse: VerseItem = { number: 1, book: 'Genesis', chapter: 20, verse: 9, text: 'x', alsoAccept: [], translation: 'Fake' };
+    const grade = (chapter: number, v: number, book = 'Genesis') => gradeVerse({ book, chapter, verse: v }, verse);
+    expect(grade(20, 9)).toBe('correct');
+    for (const [c, v] of [[15, 9], [25, 9], [20, 4], [20, 14], [15, 4], [25, 14], [15, 14], [25, 4]]) expect(grade(c, v)).toBe('close');
+    for (const [c, v] of [[14, 9], [26, 9], [20, 3], [20, 15], [26, 14], [25, 15]]) expect(grade(c, v)).toBe('wrong');
+    expect(grade(20, 9, 'Exodus')).toBe('wrong');
+
+    const low: VerseItem = { ...verse, chapter: 1, verse: 2 };
+    expect(gradeVerse({ book: 'Genesis', chapter: 6, verse: 7 }, low)).toBe('close');
+    expect(gradeVerse({ book: 'Genesis', chapter: 1, verse: 8 }, low)).toBe('wrong');
+
+    // The second numbering of a Psalm counts too, and the best result wins.
+    const psalm: VerseItem = { ...verse, book: 'Psalms', chapter: 40, verse: 3, alsoAccept: [{ book: 'Psalms', chapter: 41, verse: 4 }] };
+    const inPsalms = (chapter: number, v: number) => gradeVerse({ book: 'Psalms', chapter, verse: v }, psalm);
+    expect(inPsalms(41, 4)).toBe('correct');
+    expect(inPsalms(46, 9)).toBe('close');
+    expect(inPsalms(47, 4)).toBe('wrong');
   });
 
   it('saves the reference as the text, because the database rules need one', async () => {
@@ -171,7 +196,7 @@ describe('scoring', () => {
   it('the host can overrule and unlock, and the total stays right', async () => {
     await openVerse(db, EVENT);
     await submitVerse(db, 't1', answerOf(RUTH), EVENT);
-    await submitVerse(db, 't2', answerOf(PSALM, { verse: 2 }), EVENT);
+    await submitVerse(db, 't2', answerOf(PSALM, { verse: 9 }), EVENT);
     expect((await overruleVerse(db, 't2', true, EVENT)).ok).toBe(false);
     await lockVerse(db, EVENT);
     await db.push(base + '/scoreLog', { teamId: 't1', points: 7, categoryId: 'games', activityId: 'emoji-extreme' });
@@ -186,9 +211,20 @@ describe('scoring', () => {
     // Unlock: only the verse points go, the corrections too, and answers stay.
     await openVerse(db, EVENT);
     expect(await totals()).toEqual({ t1: 7 });
-    expect((await submitVerse(db, 't2', answerOf(PSALM, { verse: 3 }), EVENT)).ok).toBe(true);
+    expect((await submitVerse(db, 't2', answerOf(PSALM, { verse: 8 }), EVENT)).ok).toBe(true);
     await lockVerse(db, EVENT);
     expect(await totals()).toEqual({ t1: 17, t2: 2 });
+  });
+
+  it('the host can take a decision back, and a close answer gets its points again', async () => {
+    await openVerse(db, EVENT);
+    await submitVerse(db, 't1', answerOf(RUTH, { verse: 3 }), EVENT);
+    await lockVerse(db, EVENT);
+    for (const [decision, points] of [[true, 10], [false, 2], [null, 7]] as const) {
+      expect((await overruleVerse(db, 't1', decision, EVENT)).ok).toBe(true);
+      expect(await totals()).toEqual({ t1: points });
+    }
+    expect(await log()).toHaveLength(1);
   });
 
   it('refuses an answer and a new packet number after the lock', async () => {
@@ -331,6 +367,15 @@ describe('leader page', () => {
     expect(screen.queryByTestId('verse-too-late')).toBeNull();
   });
 
+  it('says close with the points and the right reference', async () => {
+    await openVerse(db, EVENT);
+    await submitVerse(db, 't1', answerOf(RUTH, { verse: 3 }), EVENT);
+    await lockVerse(db, EVENT);
+    render(<VerseResult team={team1} eventId={EVENT} db={db} />);
+    expect(await screen.findByText('Close! +7 points')).toBeInTheDocument();
+    expect(screen.getByTestId('verse-right-reference')).toHaveTextContent('The verse is Ruth 1:1.');
+  });
+
   it('says so when changes on the phone were not submitted before the lock', async () => {
     await openVerse(db, EVENT);
     await lockVerse(db, EVENT);
@@ -351,7 +396,7 @@ describe('host pages', () => {
     show(<VerseHostPage db={db} eventId={EVENT} />);
     await user.click(await screen.findByRole('button', { name: 'Open the verse' }));
     await waitFor(() => expect(screen.getByTestId('verse-game-status')).toHaveTextContent('Open'));
-    await act(async () => void (await submitVerse(db, 't2', answerOf(PSALM, { verse: 2 }), EVENT)));
+    await act(async () => void (await submitVerse(db, 't2', answerOf(PSALM, { verse: 9 }), EVENT)));
     await waitFor(() => expect(screen.getByTestId('verse-missing')).toHaveTextContent('Not submitted (3)'));
     expect(screen.getByTestId('verse-missing')).not.toHaveTextContent('Red-2');
     expect(screen.getByTestId('verse-answer')).toHaveTextContent(/^Red-2 submitted$/);
@@ -362,9 +407,12 @@ describe('host pages', () => {
 
     await act(async () => void (await lockVerse(db, EVENT)));
     await waitFor(() => expect(screen.getByTestId('verse-decision')).toHaveTextContent('Wrong, 2 points'));
-    expect(screen.getByTestId('verse-answer')).toHaveTextContent('Psalms 10:2 Reference is wrong, it is Psalms 10:1');
+    expect(screen.getByTestId('verse-answer')).toHaveTextContent('Psalms 10:9 Reference is wrong, it is Psalms 10:1');
     await user.click(screen.getByRole('button', { name: 'Mark as correct' }));
     await waitFor(() => expect(screen.getByTestId('verse-decision')).toHaveTextContent('Correct, 10 points (your decision)'));
+    await user.click(screen.getByRole('button', { name: 'Take back your decision' }));
+    await waitFor(() => expect(screen.getByTestId('verse-decision')).toHaveTextContent(/^Wrong, 2 points$/));
+    expect(screen.getByTestId('verse-missing')).toHaveTextContent('Red-1: No answer, 0 points');
 
     await user.click(screen.getByRole('button', { name: 'Unlock the verse' }));
     await user.click(screen.getByRole('button', { name: 'Yes, unlock it' }));

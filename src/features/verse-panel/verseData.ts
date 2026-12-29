@@ -12,6 +12,7 @@ export const VERSE_GAME_NAME = 'Unscramble the verse';
 
 const GAMES_CATEGORY_ID = 'games';
 export const VERSE_CORRECT_ACTIVITY_ID = 'verse-correct';
+export const VERSE_CLOSE_ACTIVITY_ID = 'verse-close';
 export const VERSE_TRIED_ACTIVITY_ID = 'verse-tried';
 
 /** Id of the Bible words that an import file for the verses may hold. */
@@ -200,10 +201,13 @@ export function teamsWithoutAnswer(
 // ---------------------------------------------------------------------------
 
 /** Defaults when the scoring settings have no verse activities. */
-export const DEFAULT_VERSE_POINTS = { correct: 10, tried: 2 };
+export const DEFAULT_VERSE_POINTS = { correct: 10, close: 7, tried: 2 };
 
-/** Points for a right answer, and for one that was submitted but is wrong. */
-export function versePoints(scoring: Partial<ScoringSettings> | null | undefined): { correct: number; tried: number } {
+/** A close answer has the right book, and a chapter and a verse at most this far away. */
+export const VERSE_CLOSE_DISTANCE = 5;
+
+/** Points for a right answer, for a close one, and for one that was submitted but is wrong. */
+export function versePoints(scoring: Partial<ScoringSettings> | null | undefined): typeof DEFAULT_VERSE_POINTS {
   const activities = toList(scoring?.categories).flatMap((c) => toList((c as { activities?: unknown })?.activities));
   const find = (id: string, fallback: number) => {
     const points = (activities as ({ id?: unknown; points?: unknown } | null)[]).find((a) => a?.id === id)?.points;
@@ -211,22 +215,43 @@ export function versePoints(scoring: Partial<ScoringSettings> | null | undefined
   };
   return {
     correct: find(VERSE_CORRECT_ACTIVITY_ID, DEFAULT_VERSE_POINTS.correct),
+    close: find(VERSE_CLOSE_ACTIVITY_ID, DEFAULT_VERSE_POINTS.close),
     tried: find(VERSE_TRIED_ACTIVITY_ID, DEFAULT_VERSE_POINTS.tried),
   };
 }
 
-/** True when the team found the book, chapter and verse of its packet. */
-export function isVerseCorrect(submission: BibleReference, verse: VerseItem | null): boolean {
-  return verse !== null && [verse, ...verse.alsoAccept].some((ref) => sameReference(ref, submission));
+export type VerseGrade = 'correct' | 'close' | 'wrong';
+
+/** Compares the team's reference with the verse of its packet, in either numbering. The best result counts. */
+export function gradeVerse(submission: BibleReference, verse: VerseItem | null): VerseGrade {
+  if (verse === null) return 'wrong';
+  const accepted = [verse, ...verse.alsoAccept];
+  if (accepted.some((ref) => sameReference(ref, submission))) return 'correct';
+  const book = findBook(submission.book);
+  const near = (a: number, b: number) => Math.abs(a - b) <= VERSE_CLOSE_DISTANCE;
+  return accepted.some(
+    (ref) => book !== null && findBook(ref.book) === book && near(ref.chapter, submission.chapter) && near(ref.verse, submission.verse),
+  )
+    ? 'close'
+    : 'wrong';
+}
+
+/** How each result is scored: the points it gets, the activity it is saved under, and the reason in the log. */
+const GRADES = {
+  correct: { points: 'correct', activityId: VERSE_CORRECT_ACTIVITY_ID, reason: ': correct' },
+  close: { points: 'close', activityId: VERSE_CLOSE_ACTIVITY_ID, reason: ': close' },
+  wrong: { points: 'tried', activityId: VERSE_TRIED_ACTIVITY_ID, reason: ': submitted' },
+} as const;
+
+/** The result that a verse entry in the score log stands for. Null when it is not a verse entry. */
+export function gradeOfEntry(entry: ScoreEntry | null | undefined): VerseGrade | null {
+  const grades = Object.keys(GRADES) as VerseGrade[];
+  return grades.find((g) => GRADES[g].activityId === entry?.activityId) ?? null;
 }
 
 /** Fixed score entry id, so a team can never get its verse points twice. */
 export function verseEntryId(teamId: string): string {
   return 'verse-' + teamId;
-}
-
-function isVerseEntry(entry: ScoreEntry | null | undefined): boolean {
-  return entry?.activityId === VERSE_CORRECT_ACTIVITY_ID || entry?.activityId === VERSE_TRIED_ACTIVITY_ID;
 }
 
 export interface ActionResult {
@@ -243,7 +268,7 @@ export async function openVerse(db: Db, eventId: string = EVENT_ID): Promise<Act
   await db.runTransaction<Record<string, ScoreEntry>>(scoreLogPath(eventId), (log) => {
     // Null makes Firebase load the log and call again.
     if (log === null) return log as unknown as Record<string, ScoreEntry>;
-    const rest = Object.entries(log).filter(([, entry]) => !isVerseEntry(entry));
+    const rest = Object.entries(log).filter(([, entry]) => gradeOfEntry(entry) === null);
     return rest.length === Object.keys(log).length ? undefined : Object.fromEntries(rest);
   });
   await syncGamePoints(db, eventId, 'verse');
@@ -277,21 +302,24 @@ export async function scoreVerse(db: Db, eventId: string = EVENT_ID): Promise<Ac
   const points = versePoints(scoring);
   const at = db.now();
   const entries: Record<string, ScoreEntry> = {};
-  let right = 0;
+  const count = { correct: 0, close: 0, wrong: 0 };
   for (const [teamId, submission] of submissions) {
     const verse = verseForPacket(teams?.[teamId].packetNumber, verses);
-    const correct = overrules?.[teamId] ?? isVerseCorrect(submission, verse);
-    if (correct) right += 1;
+    const decided = overrules?.[teamId];
+    const grade = decided === undefined || decided === null ? gradeVerse(submission, verse) : decided ? 'correct' : 'wrong';
+    count[grade] += 1;
     entries[verseEntryId(teamId)] = {
       teamId,
-      points: correct ? points.correct : points.tried,
+      points: points[GRADES[grade].points],
       categoryId: GAMES_CATEGORY_ID,
-      activityId: correct ? VERSE_CORRECT_ACTIVITY_ID : VERSE_TRIED_ACTIVITY_ID,
-      reason: VERSE_GAME_NAME + (correct ? ': correct' : ': submitted'),
+      activityId: GRADES[grade].activityId,
+      reason: VERSE_GAME_NAME + GRADES[grade].reason,
       at,
       byRole: 'host',
       undone: false,
       undoOf: null,
+      // Phones can't read the verses. After the lock the team may see what was right.
+      ...(verse ? { reference: formatReference(verse) } : {}),
     };
   }
   if (submissions.length > 0) {
@@ -304,7 +332,7 @@ export async function scoreVerse(db: Db, eventId: string = EVENT_ID): Promise<Ac
   await db.set(verseGamePath(eventId) + '/scored', true);
   // The verse points are given now: "Still to win" drops to 0.
   await syncGamePoints(db, eventId, 'verse');
-  return { ok: true, message: `Verse scored: ${right} of ${submissions.length} answers correct.` };
+  return { ok: true, message: `Verse scored: ${count.correct} of ${submissions.length} answers correct, ${count.close} close.` };
 }
 
 /**
@@ -322,11 +350,11 @@ export async function lockVerse(db: Db, eventId: string = EVENT_ID): Promise<Act
   return scoreVerse(db, eventId);
 }
 
-/** The host decides that a team's answer is correct or wrong. The points follow at once. */
+/** The host decides that a team's answer is correct or wrong, or takes that back (null). The points follow at once. */
 export async function overruleVerse(
   db: Db,
   teamId: string,
-  correct: boolean,
+  correct: boolean | null,
   eventId: string = EVENT_ID,
 ): Promise<ActionResult> {
   if (versePhaseOf(await db.get<unknown>(verseStatusPath(eventId))) !== 'locked') {
@@ -334,7 +362,8 @@ export async function overruleVerse(
   }
   await db.set(verseGamePath(eventId) + '/overrules/' + teamId, correct);
   const result = await scoreVerse(db, eventId);
-  return result.ok ? { ok: true, message: correct ? 'Marked as correct.' : 'Marked as wrong.' } : result;
+  if (!result.ok) return result;
+  return { ok: true, message: correct === null ? 'Your decision was taken back.' : correct ? 'Marked as correct.' : 'Marked as wrong.' };
 }
 
 // ---------------------------------------------------------------------------
