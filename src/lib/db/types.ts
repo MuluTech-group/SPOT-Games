@@ -34,7 +34,7 @@ export interface Db {
   /** Adds a child with a unique key under a path and returns the new key. */
   push<T>(path: string, value: T): Promise<string>;
   /** Calls the listener with the current value and on every change. Returns an unsubscribe function. */
-  subscribe<T>(path: string, listener: DbListener<T>): Unsubscribe;
+  subscribe<T>(path: string, listener: DbListener<T>, onRefused?: (error: unknown) => void): Unsubscribe;
   /** Atomically reads, transforms and writes the value at a path. */
   runTransaction<T>(path: string, updater: TransactionUpdater<T>): Promise<TransactionResult<T>>;
   /** Subscribes to the connection state (true = connected to the backend). */

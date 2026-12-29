@@ -35,7 +35,9 @@ import {
   type GuestWithId,
   type TeamWithId,
 } from '../../lib/domain/teams';
-import { effectiveLeaderId, type LeadershipMap } from '../../lib/domain/leadership';
+import { effectiveLeaderId, leaderPhonePath, type LeaderPhone, type LeadershipMap } from '../../lib/domain/leadership';
+import { useNow } from '../../lib/db/useNow';
+import { isCurrentLeaderPhoneConnected } from '../team-page/leaderPresence';
 import type { Guest, ScoreEntry, Settings, Team, TeamColor, TeamLeadership } from '../../lib/domain/types';
 import {
   MAX_GROUP_SIZE,
@@ -810,6 +812,9 @@ function TeamsOverview({
   createdTeam: string | null;
 }) {
   const overviewNicknames = useNicknames(db, eventId);
+  const presence = useValue<Record<string, unknown>>(db, eventPath('presence', eventId)).value;
+  const leaderPhones = useValue<Record<string, LeaderPhone>>(db, leaderPhonePath(eventId)).value;
+  const now = useNow(db, 5000);
   const [confirmRetire, setConfirmRetire] = useState<string | null>(null);
   const [retireMessage, setRetireMessage] = useState<string | null>(null);
   const { list, remember: rememberScroll } = useSteadyScroll<HTMLUListElement>();
@@ -898,6 +903,13 @@ function TeamsOverview({
                 ) : (
                   <div className="muted">{members.length === 0 ? 'No members yet' : 'Leader: ' + (leader?.fullName ?? 'none')}</div>
                 )}
+                {leader ? (
+                  <div className="muted" data-testid="leader-phone-status">
+                    {isCurrentLeaderPhoneConnected(presence?.[t.id], leaderPhones?.[t.id], leaderId, now)
+                      ? 'Leader phone connected'
+                      : 'not connected'}
+                  </div>
+                ) : null}
                 <PacketEditor db={db} eventId={eventId} team={t} showTeamName={Boolean(overviewNicknames.on && overviewNicknames.of(t.id))} />
                 {members.length > 0 ? (
                   <ul className="checkin-members" aria-label={'Members of ' + teamLabel}>
