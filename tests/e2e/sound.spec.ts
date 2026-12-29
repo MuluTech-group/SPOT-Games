@@ -14,7 +14,7 @@ test('big screen sound: no button, on by default, and a blocked browser asks the
   await screen.addInitScript(() => {
     const state = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, 'state')!.get!;
     let clicked = false;
-    window.addEventListener('pointerdown', () => (clicked = true), true);
+    window.addEventListener('pointerup', () => (clicked = true), true);
     Object.defineProperty(BaseAudioContext.prototype, 'state', {
       get() {
         return clicked ? (state.call(this) as string) : 'suspended';

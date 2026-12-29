@@ -9,6 +9,9 @@ function audioCtor(): AudioCtor | null {
   return w.AudioContext ?? w.webkitAudioContext ?? null;
 }
 
+/** A mouse counts from pointerdown, a finger only when it leaves the screen (pointerup, click). */
+const FIRST_USE = ['pointerdown', 'pointerup', 'click', 'keydown'] as const;
+
 /**
  * The sound of the big screen (#266). Browsers allow sound only after a tap or a key press on the
  * page: the PIN sign-in counts, and else the first tap or key press turns it on. Guests see nothing.
@@ -43,14 +46,12 @@ export function useBigScreenSound(db: Db, eventId: string, on: boolean): PlayTon
     const first = window.setTimeout(check, 1000);
     const timer = window.setInterval(check, SOUND_BLOCKED_EVERY_MS);
     ctx.addEventListener?.('statechange', check);
-    window.addEventListener('pointerdown', wake);
-    window.addEventListener('keydown', wake);
+    for (const type of FIRST_USE) window.addEventListener(type, wake);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(timer);
       ctx.removeEventListener?.('statechange', check);
-      window.removeEventListener('pointerdown', wake);
-      window.removeEventListener('keydown', wake);
+      for (const type of FIRST_USE) window.removeEventListener(type, wake);
       tell(false);
       audio.current = null;
       ctx.close?.().catch(() => undefined);

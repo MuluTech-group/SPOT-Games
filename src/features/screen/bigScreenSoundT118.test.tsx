@@ -76,6 +76,16 @@ describe('timer sound of the big screen (#266)', () => {
     expect(tones).toBe(1);
   });
 
+  it.each(['pointerDown', 'pointerUp', 'click', 'keyDown'] as const)('one %s is enough, a finger counts when it leaves the screen', async (type) => {
+    const { result } = renderHook(() => useBigScreenSound(db, EVENT, true));
+    contexts[0].allowed = true;
+    act(() => void fireEvent[type](window));
+    await waitFor(() => {
+      act(() => result.current(440, 0.1, 0.1));
+      expect(tones).toBeGreaterThan(0);
+    });
+  });
+
   it('is silent when switched off, also while the screen is open, and clears the note', async () => {
     const { result, rerender } = renderHook(({ on }) => useBigScreenSound(db, EVENT, on), { initialProps: { on: true } });
     await waitFor(async () => expect(await blocked()).toEqual(expect.any(Number)), { timeout: 3000 });
