@@ -236,12 +236,29 @@ export function guestsSharingAName(guests: readonly GuestWithId[]): GuestWithId[
 
 /** What staff read when a name is taken. `teamLabel` is the team of the guest who has it. */
 export function nameTakenMessage(name: string, teamLabel: string | null): string {
+  return differentNameMessage(name, `is already checked in${teamLabel ? ' (' + teamLabel + ')' : ''}`);
+}
+
+/** What staff read when a name of the group is already in name field `place` of the same form. */
+export function nameRepeatedMessage(name: string, place: number): string {
+  return differentNameMessage(name, 'is the same as name ' + place);
+}
+
+function differentNameMessage(name: string, problem: string): string {
   const words = name.trim().replace(/\s+/g, ' ').split(' ');
   const example = [words[0], 'A.', ...words.slice(1)].join(' ');
   return (
-    `"${words.join(' ')}" is already checked in${teamLabel ? ' (' + teamLabel + ')' : ''}. Make the name different: ` +
+    `"${words.join(' ')}" ${problem}. Make the name different: ` +
     `add a last name, a middle name, the full name, or an initial, such as "${example}".`
   );
+}
+
+/** For each name of a group, the place in the list of the earlier name that it repeats, or null. */
+export function repeatedNames(names: readonly string[]): (number | null)[] {
+  return names.map((name, i) => {
+    const first = names.findIndex((other) => leaderNamesMatch(other, name));
+    return first >= 0 && first < i ? first : null;
+  });
 }
 
 /** Thrown when a guest would get the full name of another guest. Nothing was saved. */
