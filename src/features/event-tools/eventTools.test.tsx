@@ -178,11 +178,9 @@ describe('event tools page', () => {
 });
 
 describe('start fresh after a played event (#218)', () => {
-  async function fillTeam() {
+  async function firstMember() {
     const { teamId } = await createTeam(db, DEFAULT_TEAM_COLORS[0], EVENT);
-    let last: Awaited<ReturnType<typeof addGuest>> | null = null;
-    for (let i = 1; i <= 10; i++) last = await addGuest(db, 'Demo Person ' + i, teamId, EVENT);
-    return last;
+    return addGuest(db, 'Demo Person', teamId, EVENT);
   }
 
   beforeEach(async () => {
@@ -194,13 +192,13 @@ describe('start fresh after a played event (#218)', () => {
     expect(await db.get(base + '/earlyArrival/closedAt')).not.toBeNull();
   });
 
-  it('opens early arrival again: the first full team gets place 1 and 5 points', async () => {
-    expect((await fillTeam())?.earlyArrival).toBeUndefined();
+  it('opens early arrival again: the first team with a member gets place 1 and 5 points', async () => {
+    expect((await firstMember()).earlyArrival).toBeUndefined();
     const before = await db.get(base + '/earlyArrival');
     const r = await startFresh(db, EVENT, 11_000);
     expect(await db.get(base + '/earlyArrival')).toBeNull();
     expect(await db.get('events/' + r.archiveEventId + '/earlyArrival')).toEqual(before);
-    expect((await fillTeam())?.earlyArrival).toMatchObject({ place: 1, points: 5 });
+    expect((await firstMember()).earlyArrival).toMatchObject({ place: 1, points: 5 });
   });
 
   it('archives and clears the frozen winners, and a backup brings both back', async () => {

@@ -19,7 +19,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Group & early arrival:',
-        text: 'Tap "Add another" for each extra person in the group, check "Team leader" on one person if needed, and tap "Check in". When a team reaches the team size from settings, early arrival points are given automatically by the order teams fill up: 5 points for places 1 to 10, 3 for places 11 to 15, and 1 for later places (check /earlybird for the read-only list).',
+        text: 'Tap "Add another" for each extra person in the group, check "Team leader" on one person if needed, and tap "Check in". When the first member of a team is checked in, the team gets early arrival points automatically, by the order in which teams get their first member: 5 points for places 1 to 10, 3 for places 11 to 15, and 1 for later places (check /earlybird for the read-only list).',
       },
       {
         lead: 'Choose or change the leader:',
@@ -42,7 +42,7 @@ export const GUIDES: readonly Guide[] = [
     steps: [
       {
         lead: 'Follow the night plan:',
-        text: 'Start on the Host page to check what is next, control the big screen (including "Big screen look: Light / Dark", which stays light until you switch it), and jump into each game. Use the sun/moon button in the top bar to switch staff pages between light and dark; printed guides always print in light. Starting Game 1 (Emoji) for real (not practice) gives 1 point to teams with guests that never filled up and closes early arrival (/earlybird is read-only).' + ' Family Feud gives the teams ' + DEFAULT_FEUD_TIMER_SECONDS + ' seconds for each question by default. Change the time on the scoring settings (/score/settings), or use "Load the new default points and timers" there to put it back to ' + DEFAULT_FEUD_TIMER_SECONDS + ' seconds. The ready check (/host/ready) shows the time and warns when it is more than 300 seconds.',
+        text: 'Start on the Host page to check what is next, control the big screen (including "Big screen look: Light / Dark", which stays light until you switch it), and jump into each game. Use the sun/moon button in the top bar to switch staff pages between light and dark; printed guides always print in light. Starting Game 1 (Emoji) for real (not practice) closes early arrival (/earlybird is read-only): a team whose first member checks in after that gets no early arrival points.' + ' Family Feud gives the teams ' + DEFAULT_FEUD_TIMER_SECONDS + ' seconds for each question by default. Change the time on the scoring settings (/score/settings), or use "Load the new default points and timers" there to put it back to ' + DEFAULT_FEUD_TIMER_SECONDS + ' seconds. The ready check (/host/ready) shows the time and warns when it is more than 300 seconds.',
       },
       {
         lead: 'Run each game step by step:',

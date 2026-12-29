@@ -34,7 +34,7 @@ There is a single active event id in `VITE_EVENT_ID` (default `nye-2026`). All d
 - `timers` (`TimerSettings`): `{ timers: [{ id, name, seconds }] }`. Extreme emoji questions use the timer `emoji-extreme`, all other levels use `emoji`. The Family Feud timer (`family-feud`) defaults to 200 seconds (`DEFAULT_FEUD_TIMER_SECONDS`, also used when the saved setting is missing); the ready check (`/host/ready`) shows it and warns when it is over 300 seconds
 - `feudRankPoints`: Family Feud points by rank
 - `speedBonus`: extra points for the first, second and third correct team
-- `earlyArrival` (`EarlyArrivalPoints`): points by the place in which a team filled up
+- `earlyArrival` (`EarlyArrivalPoints`): points by the place in which a team got its first member
 
 ### `/events/{eventId}/teams/{teamId}`
 
