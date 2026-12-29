@@ -151,7 +151,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Result: PASS / FAIL
 
 33a. On `/score/settings` of an event that was set up before Dec 24, tap "Load the new default points and timers", read the list, and confirm.
-    - Expected: Emoji gives 2, 3, 5, 7, 3 and 3 points (easy, medium, hard, extreme, riddle, orthodox). Family Feud gives 20, 16, 14, 12, 10, 8, 6, 4, 2 and 1 by rank. The emoji timer is 30 seconds, and 60 for extreme. The PIN, colors, team size and points already given do not change.
+    - Expected: Emoji gives 2, 3, 5, 7, 3 and 3 points (easy, medium, hard, extreme, riddle, orthodox). Family Feud gives 20, 16, 14, 12, 10, 8, 6, 4, 2 and 1 by rank. The emoji timer is 30 seconds, and 60 for extreme. The Family Feud timer is 200 seconds (also when an older event had 600 or 90 saved). The PIN, colors, team size and points already given do not change.
     - Result: PASS / FAIL
 33b. Start answers for an easy and for an extreme question.
     - Expected: 30 seconds, then 60 seconds, the same on the phone, the host page and the big screen.
@@ -498,7 +498,7 @@ The other numbered items in this plan stay **by hand** until an end to end test 
 Use made-up nicknames only.
 
 1. On a leader page, find the "Team nickname" card. Type a nickname of 2 to 20 characters and tap Save.
-   - Expected: the page asks "Save this nickname? You can't change it later". After confirming, the nickname is saved and the text box goes away. The leader cannot change or remove it.
+   - Expected: a pop-up asks "Save "Lions" as your team name? You can't change it later.". After confirming, the nickname is saved and the text box goes away. The leader cannot change or remove it.
    - Result: PASS / FAIL
 2. Try a nickname shorter than 2 or longer than 20 characters, a name that looks like a team name ("Blue", "Blue-2", "Team 7"), and a nickname another team already has (ignoring case, spaces and accents).
    - Expected: each is refused with a clear message. A taken name says "Team name is already taken. Please pick another name."

@@ -1,4 +1,4 @@
-/* Church branding (T44, updated T66). Sacred art is never cropped, stretched, recolored or rotated. */
+/* Church branding (T44, updated T66). Sacred art is never stretched, recolored or rotated. */
 
 .brand-logo {
   display: block;
@@ -25,6 +25,25 @@
   height: auto;
   object-fit: contain;
   max-width: 100%;
+}
+
+/* Head and shoulders (#267): the frame shows a square of the icon, 71% of its width, from the top of the halo.
+   The picture keeps its proportions. It stands on the bottom edge of the bar. */
+.saint-paul-bust {
+  position: relative;
+  flex: 0 0 auto;
+  align-self: flex-end;
+  width: calc(var(--app-bar-height) - 4px);
+  height: calc(var(--app-bar-height) - 4px);
+  margin-left: auto;
+  overflow: hidden;
+}
+.saint-paul-bust .saint-paul {
+  position: absolute;
+  top: 0;
+  left: -19.5%;
+  width: 141%;
+  max-width: none;
 }
 
 /* Header: logo, divider and "SPOT Games", one row even at 360px. */
