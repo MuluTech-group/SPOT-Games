@@ -260,6 +260,9 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 49. In the Family Feud tab, open Word lists. Add a list, import a lists file and export the lists.
     - Expected: The lists are saved, the import adds lists without erasing others, and a file without questions still imports lists.
     - Result: PASS / FAIL
+49b. On the verse tab, import a verse file with `wordLists.verse`. On the Family Feud tab, import a file with its own `wordLists`. Repeat in the other order.
+    - Expected: In both orders, the verse list and the new Family Feud lists are saved. Old Family Feud lists that are not in the new file are removed. If the Family Feud file itself has a list `verse`, that list replaces the saved verse list.
+    - Result: PASS / FAIL
 50. Use the suggestion word lists on a Family Feud question.
     - Expected: Words from the list are added to "Not on the board". Words that match a real answer ask for confirmation first.
     - Result: PASS / FAIL
@@ -521,6 +524,7 @@ Run locally with `npm run test:e2e` (needs Java for the Firebase emulators and `
 | Family Feud: same steps, answers revealed in a mixed order | covered by e2e (`tests/e2e/family-feud.spec.ts`) |
 | Unscramble the verse: open, submit with book, chapter and verse, locked and scored when Game 1 starts, points once | covered by e2e (`tests/e2e/verse.spec.ts`) |
 | Verse result card on the leader phone at 360x740, light and dark (T125) | covered by e2e (`tests/e2e/verse-result-t125.spec.ts`) |
+| Family Feud import keeps the verse word list in both import orders (T128) | covered by e2e (`tests/e2e/feud-import-t128.spec.ts`) |
 | Verse result card hides while another game or practice is open and comes back after it (T129) | covered by e2e (`tests/e2e/verse-result-hides-t129.spec.ts`) and unit tests (`src/features/team-page/gameAreaT129.test.tsx`) |
 | No spoilers before the reveal | covered by e2e (`tests/e2e/no-spoilers.spec.ts`) |
 | Phone offline, back, reload, keeps its answer | covered by e2e (`tests/e2e/offline.spec.ts`) |

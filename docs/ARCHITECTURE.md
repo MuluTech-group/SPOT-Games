@@ -47,7 +47,7 @@ There is a single active event id in `VITE_EVENT_ID` (default `nye-2026`). All d
 ### Content and games
 
 - `content/emoji`, `content/verse`, `content/feud`: the questions staff keep on the question board.
-- `wordLists/{id}`: `{ label, words }` suggestion word lists for Family Feud.
+- `wordLists/{id}`: `{ label, words }` suggestion word lists for Family Feud. `wordLists/verse` holds the suggestion words of the verse game; a Family Feud import keeps it unless the file has its own `verse` list.
 - `games/{gameId}/status` (and `endsAt`, `lockedAt`, `questionId` for Family Feud): the state of each game. Leaders may read `status` only.
 - `submissions/emoji/{questionId}/{teamId}`, `submissions/family-feud/{questionId}/{teamId}`, `submissions/verse/{teamId}`: what leader phones send.
 - `settings/feudRankPoints`: points by rank for Family Feud. An answer's own `points` is stored only when it differs from this setting.
