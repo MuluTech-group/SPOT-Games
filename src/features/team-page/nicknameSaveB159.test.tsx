@@ -49,7 +49,7 @@ describe('#159 nickname Save button on a narrow phone', () => {
     await userEvent.type(screen.getByTestId('nickname-input'), 'Bright Lantern Lions');
     await userEvent.click(save);
     const confirm = await screen.findByTestId('nickname-confirm');
-    expect(confirm).toHaveTextContent("Save this nickname? You can't change it later");
+    expect(confirm).toHaveTextContent('Save "Bright Lantern Lions" as your team name? You can\'t change it later.');
     expect(screen.getByTestId('nickname-confirm-yes')).toHaveTextContent('Yes, save');
     expect(confirm.querySelectorAll('button')).toHaveLength(2);
   });

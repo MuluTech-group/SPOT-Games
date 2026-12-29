@@ -1,5 +1,4 @@
 import { GamePointsBoxes } from '../../components/GamePointsBoxes';
-import { NextGameLine } from './NextGameLine';
 import { useState } from 'react';
 import { useBigScreenTheme, useThemeManagedByApp } from '../../lib/theme';
 import { PinGate } from '../auth/PinGate';
@@ -8,9 +7,10 @@ import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
 import { useDbValue, useOnline } from '../board/useBoard';
 import { VERSE_GAME_NAME, readSubmissions, verseSubmissionsPath } from '../verse-panel/verseData';
-import { BoardView } from '../board';
 import { EmojiProjectorView } from '../emoji-host';
 import { FeudProjectorView } from '../family-feud-host';
+import { phaseOf as emojiPhaseOf } from '../emoji-host/emojiData';
+import { phaseOf as feudPhaseOf } from '../family-feud-host/feudData';
 import { WinnersScreen } from '../winners';
 import { bonusGamePath } from '../bonus-host/bonusData';
 import { useBonusRunner } from '../bonus-host/bonusRunner';
@@ -21,9 +21,13 @@ import {
   resolveScreenView,
   type ScreenView,
 } from './screenData';
+import { LeaderboardScreen } from './LeaderboardScreen';
 import { SideLeaderboard } from './SideLeaderboard';
 import { shouldShowSideBoard } from './sideBoardData';
+import { useBigScreenSound } from './useBigScreenSound';
+import { readTimerSound, TimerSoundContext } from '../../lib/domain/timerSound';
 import { useDisplayWakeLock } from './useWakeLock';
+import { JoinQr } from '../../components/JoinQr';
 import { BrandLogo } from '../../components/brand/BrandLogo';
 import type { Settings } from '../../lib/domain/types';
 import './screen.css';
@@ -56,13 +60,16 @@ function WelcomeScreen({ db, eventId }: { db: Db; eventId: string }) {
   const eventName = typeof settings.value?.name === 'string' ? settings.value.name : '';
   return (
     <section className="screen-welcome" data-testid="screen-welcome">
-      <BrandLogo tone="auto" className="brand-logo-welcome" />
-      <h1 className="screen-welcome-title">SPOT Games</h1>
-      {eventName ? (
-        <p className="screen-welcome-event" data-testid="screen-welcome-event">
-          {eventName}
-        </p>
-      ) : null}
+      <div className="screen-welcome-text">
+        <BrandLogo tone="auto" className="brand-logo-welcome" />
+        <h1 className="screen-welcome-title">SPOT Games</h1>
+        {eventName ? (
+          <p className="screen-welcome-event" data-testid="screen-welcome-event">
+            {eventName}
+          </p>
+        ) : null}
+      </div>
+      <JoinQr testId="screen-join-qr" />
     </section>
   );
 }
@@ -83,6 +90,8 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
   useBigScreenTheme(db, eventId, !managedByApp);
   const online = useOnline(db);
   useDisplayWakeLock(true);
+  const settings = useDbValue<unknown>(db, eventPath('settings', eventId));
+  const playTone = useBigScreenSound(db, eventId, settings.loaded && readTimerSound(settings.value));
 
   const loaded = mode.loaded && emoji.loaded && feud.loaded && verse.loaded && winners.loaded && bonus.loaded;
   const target = resolveScreenView(normalizeScreenMode(mode.value), {
@@ -99,23 +108,20 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
   const view = shown;
 
   const showSideBoard = shouldShowSideBoard(view, display.value?.sideBoard);
-  const timerStatus = view === 'emoji' ? emoji.value : view === 'family-feud' ? feud.value : null;
+  const timerStatus = view === 'emoji' ? emojiPhaseOf(emoji.value) : view === 'family-feud' ? feudPhaseOf(feud.value) : null;
   const timerEndsAt = view === 'emoji' ? emojiEndsAt.value : view === 'family-feud' ? feudEndsAt.value : null;
 
   const mainView = (
     <>
       {view === null ? <p className="screen-loading muted">Loading…</p> : null}
       {view === 'bonus' ? <BonusRace db={db} eventId={eventId} /> : null}
-      {view === 'emoji' ? <EmojiProjectorView db={db} eventId={eventId} /> : null}
-      {view === 'family-feud' ? <FeudProjectorView db={db} eventId={eventId} /> : null}
+      <TimerSoundContext value={playTone}>
+        {view === 'emoji' ? <EmojiProjectorView db={db} eventId={eventId} /> : null}
+        {view === 'family-feud' ? <FeudProjectorView db={db} eventId={eventId} /> : null}
+      </TimerSoundContext>
       {view === 'verse' ? <VerseScreen db={db} eventId={eventId} /> : null}
       {view === 'winners' ? <WinnersScreen db={db} eventId={eventId} /> : null}
-      {view === 'leaderboard' ? (
-        <div className="screen-leaderboard-wrap" data-testid="screen-leaderboard-wrap">
-          <NextGameLine db={db} eventId={eventId} />
-          <BoardView db={db} eventId={eventId} />
-        </div>
-      ) : null}
+      {view === 'leaderboard' ? <LeaderboardScreen db={db} eventId={eventId} /> : null}
       {view === 'welcome' ? <WelcomeScreen db={db} eventId={eventId} /> : null}
       {view === 'blank' ? <div className="screen-blank" data-testid="screen-blank" aria-hidden="true" /> : null}
     </>

@@ -5,7 +5,7 @@ import { usePersonalTheme } from '../lib/theme';
 import { staffHelpHref } from '../features/help/helpData';
 import { ConnectionBadge } from './ConnectionBadge';
 import { Icon, type IconName } from './Icon';
-import { BrandLogo } from './brand/BrandLogo';
+import { BrandLogo, SaintPaulBust } from './brand/BrandLogo';
 
 /** Staff links in the bar (staff pages only). */
 const STAFF_LINKS: readonly { to: string; label: string; icon: IconName; newTab?: boolean }[] = [
@@ -38,7 +38,7 @@ type BarKind = 'staff' | 'projector' | 'team';
 
 /** Projector pages show the audience: /screen, /board, /winners and any page with ?view=screen. */
 function barKind(pathname: string, screenView: boolean): BarKind {
-  if (matchPath('/t/:code', pathname)) return 'team';
+  if (matchPath('/t/:code', pathname) || matchPath('/join', pathname)) return 'team';
   if (screenView) return 'projector';
   if (matchPath('/screen', pathname) || matchPath('/board', pathname) || matchPath('/winners', pathname)) {
     return 'projector';
@@ -51,7 +51,8 @@ function barKind(pathname: string, screenView: boolean): BarKind {
  * the SPOT logo, a thin divider and "SPOT Games" on the left, which together are one link to /.
  * Staff pages also get the staff links with icons (in a "Menu" icon button below 800px), the
  * connection badge and the theme toggle button. Projector pages get a slim bar with only the logo
- * and the app name. The team page (/t/:code) gets the logo, the app name, the badge and the theme
+ * and the app name; the big screen (/screen) also has Saint Paul at the far right (T119). The team page (/t/:code) and
+ * /join get the logo, the app name, the badge and the theme
  * toggle button, and no staff links; there the logo link goes to the top of the team page.
  */
 export function AppHeader({ db }: { db: Pick<Db, 'subscribeConnection' | 'subscribeError'> }) {
@@ -181,6 +182,7 @@ export function AppHeader({ db }: { db: Pick<Db, 'subscribeConnection' | 'subscr
             {themeButton}
           </div>
         ) : null}
+        {matchPath('/screen', pathname) ? <SaintPaulBust /> : null}
       </header>
     </div>
   );

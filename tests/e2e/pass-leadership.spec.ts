@@ -58,9 +58,8 @@ test('pass leadership: wrong name refused, right name accepted, old phone view o
   await staffSignIn(host);
   const status = host.getByTestId('emoji-status');
   await host.getByTestId('emoji-main-button').click();
-  await expect(status).toHaveText('shown', { timeout: 20_000 });
-  await host.getByTestId('emoji-main-button').click();
-  await expect(status).toHaveText('open');
+  // #247: after the countdown the first question opens by itself.
+  await expect(status).toHaveText('open', { timeout: 20_000 });
   await expect(second.getByTestId('emoji-panel')).toBeVisible();
   await expect(leader.getByTestId('emoji-panel')).toHaveCount(0);
   await second.getByRole('button', { name: /^B Fake option B1/ }).click();

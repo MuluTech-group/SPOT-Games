@@ -6,7 +6,7 @@
  * dependency) with the repo's database.rules.json and a demo- project id, then plays a whole
  * night with the new rules, with 30 teams through the app's own functions and FirebaseDb:
  *   30 teams created by two check-in devices at the same time, packets drawn at random,
- *   early arrival by the order teams fill up, with two teams that never fill up,
+ *   early arrival by the order teams get their first member, with two teams that stay small,
  *   Unscramble the verse with correct, wrong, edited and missing answers, the practice question,
  *   15 emoji questions (one extreme), 10 Family Feud questions with Comeback on, then a tie of 2 teams
  *   for place 1 and of 3 teams for place 3, the bonus round that breaks both, and the winners.
@@ -258,11 +258,12 @@ async function allowed(device, path, value) {
 const NEW_POINTS = {
   emoji: { easy: 2, medium: 3, hard: 5, extreme: 7, riddle: 3, orthodox: 3 },
   verseCorrect: 10,
+  verseClose: 7,
   verseTried: 2,
   feudRanks: [20, 16, 14, 12, 10, 8, 6, 4, 2, 1],
   speedBonus: [3, 2, 1],
-  early: { firstTeams: 10, firstPoints: 5, nextTeams: 5, nextPoints: 3, restPoints: 1, notFull: 1 },
-  timers: { emoji: 30, extreme: 60, feud: 90 },
+  early: { firstTeams: 10, firstPoints: 5, nextTeams: 5, nextPoints: 3, restPoints: 1 },
+  timers: { emoji: 30, extreme: 60, feud: 200 },
 };
 const LEVEL_POINTS = NEW_POINTS.emoji;
 const SPEED_BONUS = NEW_POINTS.speedBonus;
@@ -296,6 +297,7 @@ function fakeSettings() {
             { id: 'emoji-riddle', name: 'Emoji puzzle riddle', points: 3 },
             { id: 'emoji-orthodox', name: 'Emoji puzzle orthodox', points: 3 },
             { id: 'verse-correct', name: 'Unscramble the verse correct', points: 10 },
+            { id: 'verse-close', name: 'Unscramble the verse close', points: 7 },
             { id: 'verse-tried', name: 'Unscramble the verse tried', points: 2 },
           ],
         },
@@ -305,7 +307,7 @@ function fakeSettings() {
       timers: [
         { id: 'emoji', name: 'Emoji puzzle', seconds: 30 },
         { id: 'emoji-extreme', name: 'Emoji puzzle extreme', seconds: 60 },
-        { id: 'family-feud', name: 'Family Feud', seconds: 90 },
+        { id: 'family-feud', name: 'Family Feud', seconds: NEW_POINTS.timers.feud },
         { id: 'bonus', name: 'Bonus round', seconds: BONUS_SECONDS },
       ],
     },
@@ -505,18 +507,17 @@ async function runNight(ports) {
     for (const id of teamIds) expected[id] = emptyRow();
     const names = Object.fromEntries(teamIds.map((id) => [id, teamsMap[id].name]));
 
-    // Guests: every team gets a leader. Two teams (drawn at random) never fill up.
-    const notFull = new Set(shuffled(teamIds, random).slice(0, 2));
+    // Guests: every team gets a leader. Two teams (drawn at random) stay small.
+    const small = new Set(shuffled(teamIds, random).slice(0, 2));
     let guestCountWanted = 0;
-    // Guests arrive in a random order of teams. Each team is filled by one check-in device, and the
-    // devices take turns, so the order in which teams fill up is the order below.
+    // Guests arrive in a random order of teams. The devices take turns, so the order in which
+    // teams get their first member is the order below.
     const arrival = shuffled(teamIds, random);
-    const fillOrderExpected = [];
     for (let a = 0; a < arrival.length; a++) {
       const teamId = arrival[a];
       const t = teamIds.indexOf(teamId);
       const client = staff[a % STAFF_CLIENTS];
-      const size = notFull.has(teamId) ? TEAM_SIZE - 4 : TEAM_SIZE;
+      const size = small.has(teamId) ? TEAM_SIZE - 4 : TEAM_SIZE;
       let first = null;
       for (let k = 0; k < size; k++) {
         const name = 'Test Guest ' + String(t * TEAM_SIZE + k + 1).padStart(3, '0');
@@ -524,43 +525,18 @@ async function runNight(ports) {
         if (!first) first = res.guestId;
       }
       if (first) await client.call('setLeader', { teamId, guestId: first });
-      if (!notFull.has(teamId)) fillOrderExpected.push(teamId);
     }
-    for (const id of teamIds) guestCountWanted += notFull.has(id) ? TEAM_SIZE - 4 : TEAM_SIZE;
+    for (const id of teamIds) guestCountWanted += small.has(id) ? TEAM_SIZE - 4 : TEAM_SIZE;
 
-    // Early arrival places follow the order in which the full teams filled up. The order is read
-    // from the time saved with each early arrival entry, and the points are worked out here.
+    // Early arrival places follow the order in which the teams got their first member. A small team
+    // gets its place like any other. The points are worked out here.
     const logAfterCheckin = (await adminGet(ports.dbPort, ev('scoreLog'))) ?? {};
-    const fullTeams = teamIds.filter((id) => !notFull.has(id));
-    const placeOf = {};
-    fillOrderExpected.forEach((id, i) => {
-      placeOf[id] = i + 1;
+    arrival.forEach((id, i) => {
+      const saved = /place\s+(\d+)/i.exec(logAfterCheckin['early-' + id]?.reason ?? '');
+      if (!saved) failures.push('Team ' + names[id] + ' has members but got no early arrival place.');
+      else if (Number(saved[1]) !== i + 1) failures.push('Team ' + names[id] + ' has place ' + saved[1] + ' but got its first member at place ' + (i + 1) + '.');
+      add(id, 'early-arrival', earlyPointsForPlace(i + 1));
     });
-    for (const id of teamIds) {
-      const entry = logAfterCheckin['early-' + id];
-      if (notFull.has(id)) {
-        if (entry) failures.push('Team ' + names[id] + ' never filled up but got early arrival points at check-in.');
-        continue;
-      }
-      if (!entry) {
-        failures.push('Team ' + names[id] + ' filled up during check-in but got no early arrival entry.');
-        continue;
-      }
-      add(id, 'early-arrival', earlyPointsForPlace(placeOf[id]));
-    }
-    // Places in the saved reasons must be 1 to 28, each once.
-    const savedPlaces = fullTeams.map((id) => {
-      const m = /place\s+(\d+)/i.exec(logAfterCheckin['early-' + id]?.reason ?? '');
-      return m ? Number(m[1]) : 0;
-    });
-    const placeSet = new Set(savedPlaces);
-    if (placeSet.size !== fullTeams.length || Math.min(...savedPlaces) !== 1 || Math.max(...savedPlaces) !== fullTeams.length) {
-      failures.push('Early arrival places of the full teams are not 1 to ' + fullTeams.length + ': ' + savedPlaces.join(','));
-    }
-    for (const id of fullTeams) {
-      const m = /place\s+(\d+)/i.exec(logAfterCheckin['early-' + id]?.reason ?? '');
-      if (m && Number(m[1]) !== placeOf[id]) failures.push('Team ' + names[id] + ' has place ' + m[1] + ' but filled up at place ' + placeOf[id] + '.');
-    }
 
     // Packets drawn at random: each leader draws a sealed packet, so the numbers are shuffled.
     const packets = shuffled(Array.from({ length: TEAMS }, (_, i) => i + 1), random);
@@ -575,7 +551,7 @@ async function runNight(ports) {
       failures.push('Packet numbers are not 1 to ' + TEAMS + ', each once: ' + storedPackets.join(','));
     }
     timings.checkin = Date.now() - t0;
-    log('Check-in done: ' + teamIds.length + ' teams from ' + STAFF_CLIENTS + ' check-in devices, ' + fullTeams.length + ' filled up, ' + notFull.size + ' never full, packets drawn at random.');
+    log('Check-in done: ' + teamIds.length + ' teams from ' + STAFF_CLIENTS + ' check-in devices, ' + small.size + ' of them small, packets drawn at random.');
 
     // ---- 30 anonymous leader clients connect.
     for (let i = 0; i < teamIds.length; i++) mk('leader-' + (i + 1), leaders);
@@ -588,20 +564,21 @@ async function runNight(ports) {
 
     // ---- verse: open early in the evening, one packet per team
     const verseOf = (i) => VERSES[(packetOf[teamIds[i]] - 1) % VERSES.length];
-    const verseAnswer = (i, wrong) => {
-      const { book, chapter, verse, text } = verseOf(i);
-      return { book, chapter, verse, text: wrong ? 'fake wrong words for this team' : text };
+    const verseAnswer = (i, offset) => {
+      const { book, chapter, verse } = verseOf(i);
+      return { book, chapter, verse: verse + offset };
     };
-    // correct, wrong, edited (wrong then correct), edited (correct then wrong), missing
-    const verseKind = (i) => ['correct', 'wrong', 'edited-right', 'edited-wrong', 'missing'][i % 5];
+    // edited-right: wrong, then correct. edited-wrong: correct, then wrong.
+    const verseKind = (i) => ['correct', 'wrong', 'edited-right', 'edited-wrong', 'missing', 'close'][i % 6];
     const verseExpected = (i) => {
       const k = verseKind(i);
       if (k === 'missing') return 0;
       if (k === 'wrong' || k === 'edited-wrong') return NEW_POINTS.verseTried;
+      if (k === 'close') return NEW_POINTS.verseClose;
       return NEW_POINTS.verseCorrect;
     };
     const verseMine = ev('submissions/verse/' + teamIds[0]);
-    const storedVerse = { ...verseAnswer(0, false), at: await admin.call('now') };
+    const storedVerse = { ...verseAnswer(0, 0), text: 'Fake reference', at: await admin.call('now') };
     if (await allowed(leaders[0], verseMine, storedVerse)) failures.push('A phone could answer the verse before it opened.');
     await hostA.call('verseOpen');
     for (const [ok, what, value] of [
@@ -621,16 +598,16 @@ async function runNight(ports) {
       leaders.map((d, i) => {
         const k = verseKind(i);
         if (k === 'missing') return null;
-        const wrong = k === 'wrong' || k === 'edited-right';
-        return d.call('verseSubmit', { teamId: teamIds[i], answer: verseAnswer(i, wrong) });
+        const offset = k === 'wrong' || k === 'edited-right' ? 10 : k === 'close' ? 5 : 0;
+        return d.call('verseSubmit', { teamId: teamIds[i], answer: verseAnswer(i, offset) });
       }),
     );
     // Edited answers: the second Submit replaces the first.
     const edited = await Promise.all(
       leaders.map((d, i) => {
         const k = verseKind(i);
-        if (k === 'edited-right') return d.call('verseSubmit', { teamId: teamIds[i], answer: verseAnswer(i, false) });
-        if (k === 'edited-wrong') return d.call('verseSubmit', { teamId: teamIds[i], answer: verseAnswer(i, true) });
+        if (k === 'edited-right') return d.call('verseSubmit', { teamId: teamIds[i], answer: verseAnswer(i, 0) });
+        if (k === 'edited-wrong') return d.call('verseSubmit', { teamId: teamIds[i], answer: verseAnswer(i, 10) });
         return null;
       }),
     );
@@ -647,8 +624,9 @@ async function runNight(ports) {
     if (!practice.ok) throw new Error('practice start failed: ' + practice.message);
     await sleep(5200);
     await waitForStepCooldown('emoji');
-    const practiceOpen = await hostA.call('emojiStartAnswers');
-    if (!practiceOpen.ok) throw new Error('practice startAnswers failed: ' + practiceOpen.message);
+    // #247: after the countdown the practice question opens by itself (done by the host page).
+    const practiceOpen = await hostA.call('emojiOpenAfterCountdown');
+    if (!practiceOpen.ok) throw new Error('practice openAfterCountdown failed: ' + practiceOpen.message);
     await sleep(300);
     await Promise.all(leaders.map((d, i) => d.call('emojiAnswer', { questionId: 'practice', teamId: teamIds[i], choice: i % 2 ? 'B' : 'A' })));
     await waitForStepCooldown('emoji');
@@ -687,24 +665,23 @@ async function runNight(ports) {
         if (await allowed(leaders[0], verseMine, storedVerse)) failures.push('A phone could change the verse after Game 1 started.');
         // The host corrects one team, and changes their mind.
         const wrongIndex = teamIds.findIndex((_, i) => verseKind(i) === 'wrong');
-        for (const correct of [true, false]) await hostB.call('verseOverrule', { teamId: teamIds[wrongIndex], correct });
-        // The two teams that never filled up get 1 point now.
+        for (const correct of [true, false, null]) await hostB.call('verseOverrule', { teamId: teamIds[wrongIndex], correct });
+        // Every team has its place already, so closing early arrival adds nothing.
         const logNow = (await adminGet(ports.dbPort, ev('scoreLog'))) ?? {};
-        for (const id of notFull) {
-          const entry = logNow['early-' + id];
-          if (!entry) failures.push('Team ' + names[id] + ' never filled up and got no point when Game 1 started.');
-          add(id, 'early-arrival', NEW_POINTS.early.notFull);
-        }
+        const early = Object.keys(logNow).filter((id) => id.startsWith('early-'));
+        if (early.length !== TEAMS) failures.push('Early arrival has ' + early.length + ' entries after Game 1 started, not ' + TEAMS + '.');
         const cdState = await admin.call('get', { path: ev('games/emoji') });
         if (cdState.question) failures.push('Emoji leaked question during countdown.');
         await sleep(5200);
+        await waitForStepCooldown('emoji');
+        // #247: after the countdown the first question opens by itself (done by the host page).
+        const opened = await hostA.call('emojiOpenAfterCountdown');
+        if (!opened.ok) throw new Error('emoji openAfterCountdown failed: ' + opened.message);
       } else {
-        const shownState = await admin.call('get', { path: ev('games/emoji') });
-        if (shownState.question) failures.push('Emoji leaked question during step 2 (shown) for ' + q.id);
+        // #247: "Next question" opened this question at once, with no "shown" step.
+        const nextState = await admin.call('get', { path: ev('games/emoji') });
+        if (nextState.status !== 'open') failures.push('Emoji ' + q.id + ' was not open right after Next question.');
       }
-      await waitForStepCooldown('emoji');
-      const opened = await hostA.call('emojiStartAnswers');
-      if (!opened.ok) throw new Error('emoji startAnswers failed: ' + opened.message);
       const state = await admin.call('get', { path: ev('games/emoji') });
       const qid = state.currentQuestionId;
       if (qid !== q.id) throw new Error('emoji opened ' + qid + ', expected ' + q.id);
@@ -844,11 +821,6 @@ async function runNight(ports) {
           failures.push('Family Feud leaked public question fields during countdown.');
         }
         await sleep(5200);
-      } else {
-        const shownState = await admin.call('get', { path: ev('games/family-feud') });
-        if (shownState.questionText || shownState.boxCount || shownState.wordList) {
-          failures.push('Family Feud leaked public question fields during step 2 (shown) for ' + q.id);
-        }
       }
       // Comeback is fixed at Start answers: work out the bottom half now, from the expected totals so far.
       const isLastThree = qi >= FEUD.length - COMEBACK_LAST;
@@ -856,9 +828,16 @@ async function runNight(ports) {
       const ranks = ranksOf(teamIds, before, names);
       const doubledExpected = new Set(isLastThree ? teamIds.filter((id) => ranks[id] > teamIds.length / 2) : []);
 
-      await waitForStepCooldown('feud');
-      const open = await hostA.call('feudPress');
-      if (!open.ok) throw new Error('feud startAnswers failed: ' + open.message);
+      if (qi === 0) {
+        await waitForStepCooldown('feud');
+        // #247: after the countdown the first question opens by itself (done by the host page).
+        const open = await hostA.call('feudOpenAfterCountdown');
+        if (!open.ok) throw new Error('feud openAfterCountdown failed: ' + open.message);
+      } else {
+        // #247: "Next question" opened this question at once, with no "shown" step.
+        const nextState = await admin.call('get', { path: ev('games/family-feud') });
+        if (nextState.status !== 'open') failures.push('Family Feud ' + q.id + ' was not open right after Next question.');
+      }
       const state = await admin.call('get', { path: ev('games/family-feud') });
       if (state.questionId !== q.id) throw new Error('feud opened ' + state.questionId + ', expected ' + q.id);
       const n = q.answers.length;

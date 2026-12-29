@@ -46,6 +46,7 @@ interface SubscriptionEntry {
   stopped: boolean;
   refused: boolean;
   inner?: Unsubscribe;
+  onRefused?: (error: unknown) => void;
 }
 
 /** Removes keys whose value is undefined (Realtime Database rejects undefined). */
@@ -236,6 +237,17 @@ export class FirebaseDb implements Db {
       },
       (error) => {
         if (entry.stopped) return;
+        if (entry.onRefused) {
+          entry.inner?.();
+          entry.inner = undefined;
+          entry.refused = true;
+          if (!this.isSignedIn()) {
+            this.setDataUnreachable(true);
+            this.scheduleAnonymousRetry();
+          }
+          entry.onRefused(error);
+          return;
+        }
         console.error('Firebase subscription failed', entry.path, error);
         // Never report an error as empty data: keep the last value on screen,
         // or stay in the loading state if no value has arrived yet.
@@ -286,12 +298,13 @@ export class FirebaseDb implements Db {
     return child.key as string;
   }
 
-  subscribe<T>(path: string, listener: DbListener<T>): Unsubscribe {
+  subscribe<T>(path: string, listener: DbListener<T>, onRefused?: (error: unknown) => void): Unsubscribe {
     const entry: SubscriptionEntry = {
       path,
       listener: listener as DbListener<unknown>,
       stopped: false,
       refused: false,
+      ...(onRefused ? { onRefused } : {}),
     };
     this.subscriptions.add(entry);
 

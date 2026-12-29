@@ -59,9 +59,16 @@ describe('T52 menu bar on every route', () => {
       expect(within(header).getByText('SPOT Games')).toBeInTheDocument();
       expect(header.querySelector('.brand-logo-header')).not.toBeNull();
       expect(document.querySelector('.app-topbar .pattern-band')).toBeNull();
-      // No Saint Paul icon in the bar.
-      expect(header.querySelector('.saint-paul')).toBeNull();
-      const teamPage = path.startsWith('/t/');
+      // Saint Paul is in the bar of the big screen only (#267), as decoration at the far right.
+      const paul = header.querySelector('.saint-paul-bust');
+      if (path.startsWith('/screen')) {
+        expect(header.lastElementChild).toBe(paul);
+        expect(paul!.closest('a')).toBeNull();
+        expect(paul!.querySelector('img')).toHaveAttribute('alt', '');
+      } else {
+        expect(header.querySelector('.saint-paul')).toBeNull();
+      }
+      const teamPage = path.startsWith('/t/') || path === '/join';
       const homeLinks = header.querySelectorAll('.app-header-brand[href="/"]');
       if (teamPage) {
         expect(homeLinks.length).toBe(0);

@@ -16,7 +16,6 @@ import {
   PRACTICE_FEUD_QUESTION,
   PRACTICE_ID,
   REVEALED_STATUS,
-  SHOWN_STATUS,
   boxCountOf,
   effectivePhase,
   feudContentPath,
@@ -170,7 +169,9 @@ export async function startGame(
 }
 
 /**
- * Step 2 -> Step 3: Starts answers for the current shown question (real or practice).
+ * Fallback for Step 2 -> Step 3 (#247): Starts answers for a question that is still in the
+ * "shown" step: the host page was closed or offline when the countdown ended, or the game
+ * was in the old "shown" step when the new version was published (real or practice).
  * Publishes questionText, boxCount and wordList so phones unlock.
  */
 export async function startAnswers(
@@ -401,6 +402,7 @@ function buildBoardEntry(
     text: ans.text,
     points: pts,
     teamCount: counts[rank - 1] ?? 0,
+    ...(ans.stat ? { stat: ans.stat } : {}),
   };
 }
 
@@ -745,8 +747,10 @@ export function revealProgress(raw: unknown, answerCount: number): { shown: numb
 }
 
 /**
- * Step 5 -> Step 2 (or End game after the last question):
- * Moves directly to the next question in Step 2 ("shown"), with NO countdown and NO public question leaked.
+ * Step 5 -> next question open (or End game after the last question) (#247):
+ * One press opens the next question at once, in one transaction: status open, opensAt now,
+ * endsAt from the Family Feud timer, and the public question fields. Everything startAnswers
+ * does also happens here, including the Comeback teams fixed at the moment the question opens.
  */
 export async function nextQuestion(
   db: Db,
@@ -765,23 +769,27 @@ export async function nextQuestion(
   if (!next) {
     return endGame(db, eventId, now, expected);
   }
+  const seconds = feudTimerSeconds(await db.get<TimerSettings>(eventPath('settings/timers', eventId)));
+  const comeback = await buildComebackSnapshot(db, eventId, next.id);
   let stale = false;
   const tx = await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
     stale = false;
     const c = (current ?? {}) as Record<string, unknown>;
     const s = normalizeGameState(c as Partial<FeudGameState>);
-    if (effectivePhase(s, now) !== 'revealed' || !stepAllowed(s, now, expected)) {
+    if (effectivePhase(s, now) !== 'revealed' || s.questionId !== state.questionId || !stepAllowed(s, now, expected)) {
       stale = true;
       return undefined;
     }
+    const stored = (c.comeback && typeof c.comeback === 'object' ? { ...(c.comeback as Record<string, unknown>) } : {}) as Record<string, unknown>;
+    if (stored[next.id] == null) stored[next.id] = comeback;
     return {
       ...c,
-      status: { ...SHOWN_STATUS },
-      questionId: next.id,
-      ...CLEARED_PUBLIC,
+      comeback: stored,
+      status: 'open',
+      ...publicFields(next),
       countdownEndsAt: null,
-      opensAt: null,
-      endsAt: null,
+      opensAt: now,
+      endsAt: now + seconds * 1000,
       lockedAt: null,
       stepChangedAt: now,
       ...CLEARED_REVEAL,
@@ -789,7 +797,60 @@ export async function nextQuestion(
   });
   if (!tx.committed) return stale ? STALE_STEP : { ok: false, message: 'Could not move to the next question.' };
   await syncGamePoints(db, eventId, 'family-feud');
-  return { ok: true, message: 'Next question shown on the big screen. Press Start answers.' };
+  return { ok: true, message: 'Next question open for ' + seconds + ' seconds. Phones can answer now.' };
+}
+
+/**
+ * After the 5 second countdown of "Start game" (or "Start practice"), the host page opens the
+ * question by itself (#247), with its full time, and does everything startAnswers does (the
+ * Comeback teams are fixed at this moment). Only a stored countdown that has ended is opened,
+ * in one guarded transaction, so two host devices open it once and the timer starts once.
+ * A stored "shown" step (a game from the old flow) is left for the fallback "Start answers" button.
+ */
+export async function openAfterCountdown(
+  db: Db,
+  eventId: string,
+  now: number = db.now(),
+): Promise<ActionResult> {
+  const raw = await db.get<Record<string, unknown>>(feudGamePath(eventId));
+  const practice = isPractice(raw);
+  const state = normalizeGameState(raw as Partial<FeudGameState> | null);
+  const ended = state.status === 'countdown' && state.countdownEndsAt !== null && now >= state.countdownEndsAt;
+  if (!ended) return { ok: false, message: 'The countdown is not finished.' };
+  const q = practice
+    ? PRACTICE_FEUD_QUESTION
+    : (await readQuestions(db, eventId)).find((x) => x.id === state.questionId);
+  if (!q) return { ok: false, message: 'The current question was not found.' };
+  const id = practice ? PRACTICE_ID : state.questionId!;
+  const seconds = feudTimerSeconds(await db.get<TimerSettings>(eventPath('settings/timers', eventId)));
+  const pub = practice
+    ? { questionId: PRACTICE_ID, questionText: PRACTICE_FEUD_QUESTION.text, boxCount: PRACTICE_BOX_COUNT, wordList: null }
+    : publicFields(q as FeudContentQuestion);
+  const comeback = practice ? null : await buildComebackSnapshot(db, eventId, id);
+
+  const tx = await db.runTransaction<Record<string, unknown>>(feudGamePath(eventId), (current) => {
+    const c = (current ?? {}) as Record<string, unknown>;
+    const s = normalizeGameState(c as Partial<FeudGameState>);
+    if (s.status !== 'countdown' || s.countdownEndsAt === null || now < s.countdownEndsAt) return undefined;
+    if (s.questionId !== id || isPractice(c) !== practice) return undefined;
+    const stored = (c.comeback && typeof c.comeback === 'object' ? { ...(c.comeback as Record<string, unknown>) } : {}) as Record<string, unknown>;
+    if (comeback && stored[id] == null) stored[id] = comeback;
+    return {
+      ...c,
+      ...(comeback ? { comeback: stored } : {}),
+      status: 'open',
+      ...pub,
+      countdownEndsAt: null,
+      opensAt: now,
+      endsAt: now + seconds * 1000,
+      lockedAt: null,
+      stepChangedAt: now,
+      ...CLEARED_REVEAL,
+    };
+  });
+  if (!tx.committed) return { ok: false, message: 'The question is already open.' };
+  if (!practice) await syncGamePoints(db, eventId, 'family-feud');
+  return { ok: true, message: (practice ? 'Practice answers' : 'Answers') + ' open for ' + seconds + ' seconds.' };
 }
 
 /** Ends the game and returns the big screen to the leaderboard. */

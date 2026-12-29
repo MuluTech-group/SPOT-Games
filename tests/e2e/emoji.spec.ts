@@ -1,5 +1,5 @@
 import { test, expect, openDevice, staffSignIn, seedTeams, dbPut, dbGet, ev } from './helpers';
-import { longTimers, pressUntil } from './part2-helpers';
+import { longTimers } from './part2-helpers';
 
 type ScoreEntry = { teamId: string; points: number; activityId?: string; undone?: boolean };
 
@@ -24,7 +24,7 @@ const EMOJI = [
   },
 ];
 
-test('emoji: start, countdown, shown, answers, Submit, lock, reveal, points, next question', async ({ browser, eventId }) => {
+test('emoji: start, countdown, answers open by themselves, Submit, lock, reveal, points, next question', async ({ browser, eventId }) => {
   const errors: string[] = [];
   const teams = await seedTeams(eventId, 2);
   await dbPut(ev(eventId, 'content/emoji'), EMOJI);
@@ -39,9 +39,9 @@ test('emoji: start, countdown, shown, answers, Submit, lock, reveal, points, nex
   const main = host.getByTestId('emoji-main-button');
   await expect(host.getByTestId('emoji-status')).toHaveText('closed');
   await main.click(); // Start game -> countdown
-  await expect(host.getByTestId('emoji-status')).toHaveText('shown', { timeout: 20_000 });
-  await main.click(); // Start answers
-  await expect(host.getByTestId('emoji-status')).toHaveText('open');
+  // #247: after the countdown the first question opens by itself, and a phone can answer.
+  await expect(host.getByTestId('emoji-status')).toHaveText('open', { timeout: 20_000 });
+  await expect(phones[0].getByRole('button', { name: /^B Fake option B1/ })).toBeEnabled();
 
   // A tap only saves the choice. It counts for the speed bonus only after Submit.
   await phones[0].getByRole('button', { name: /^B Fake option B1/ }).click();
@@ -66,7 +66,7 @@ test('emoji: start, countdown, shown, answers, Submit, lock, reveal, points, nex
   await main.click(); // Reveal answer
   await expect(host.getByTestId('emoji-status')).toHaveText('revealed');
 
-  // Early arrival (T56): both teams have their leader but are not full, so each gets 1 point when Game 1 starts.
+  // Early arrival (T56): both teams have a member but no place yet, so they get places 1 and 2 when Game 1 starts.
   await expect
     .poll(async () => {
       const log = (await dbGet<Record<string, ScoreEntry>>(ev(eventId, 'scoreLog'))) ?? {};
@@ -76,8 +76,8 @@ test('emoji: start, countdown, shown, answers, Submit, lock, reveal, points, nex
         .sort((a, b) => a.teamId.localeCompare(b.teamId));
     })
     .toEqual([
-      { id: 'early-' + teams[0].id, teamId: teams[0].id, points: 1 },
-      { id: 'early-' + teams[1].id, teamId: teams[1].id, points: 1 },
+      { id: 'early-' + teams[0].id, teamId: teams[0].id, points: 5 },
+      { id: 'early-' + teams[1].id, teamId: teams[1].id, points: 5 },
     ]);
 
   // Easy is 1 point. Team 1 is the only correct team that submitted, so it also gets the first speed bonus (3).
@@ -95,21 +95,25 @@ test('emoji: start, countdown, shown, answers, Submit, lock, reveal, points, nex
     ]);
   await expect(phones[0].getByTestId('emoji-panel-result')).toContainText('Correct! +1 point, +3 speed bonus');
   await expect(phones[1].getByTestId('emoji-panel-result')).toContainText('Wrong. You answered A.');
-  // Totals include the 1 early arrival point of each team: 1 + 3 + 1 = 5, and 0 + 1 = 1.
-  await expect(phones[0].getByTestId('team-score')).toHaveText('5');
-  await expect(phones[1].getByTestId('team-score')).toHaveText('1');
-  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[0].id}"]`).getByTestId('board-points')).toHaveText('5');
-  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[1].id}"]`).getByTestId('board-points')).toHaveText('1');
+  // Totals include the 5 early arrival points of each team: 1 + 3 + 5 = 9, and 0 + 5 = 5.
+  await expect(phones[0].getByTestId('team-score')).toHaveText('9');
+  await expect(phones[1].getByTestId('team-score')).toHaveText('5');
+  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[0].id}"]`).getByTestId('board-points')).toHaveText('9');
+  await expect(board.locator(`[data-testid="board-row"][data-team="${teams[1].id}"]`).getByTestId('board-points')).toHaveText('5');
 
   await expect(main).toHaveText('Next question');
-  await main.click(); // Next question -> shown. The host ignores a press within 700 ms of the last one.
-  try {
-    await expect(host.getByTestId('emoji-status')).toHaveText('shown', { timeout: 2000 });
-  } catch {
-    await main.click();
-  }
-  await expect(host.getByTestId('emoji-status')).toHaveText('shown', { timeout: 20_000 });
+  // #247: one press of Next question opens question 2 at once, on the big screen and on every phone.
+  await main.click();
+  await expect(host.getByTestId('emoji-status')).toHaveText('open', { timeout: 20_000 });
   await expect(host.getByText('Question 2 of 2')).toBeVisible();
+  await expect(host.getByTestId('emoji-main-button')).toHaveText('End time early');
+  for (const phone of phones) {
+    await expect(phone.getByTestId('emoji-panel-emojis')).toBeVisible();
+    await expect(phone.getByTestId('emoji-panel-look')).toHaveCount(0);
+  }
+  const q2 = await dbGet<{ opensAt: number; endsAt: number; currentQuestionId: string }>(ev(eventId, 'games/emoji'));
+  expect(q2.currentQuestionId).toBe('e2e-emoji-2');
+  expect(q2.endsAt - q2.opensAt).toBe(6_000); // the e2e emoji timer is 6 seconds
   await expect(screen.locator('body')).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -136,7 +140,8 @@ for (const [width, height] of [
     await phone.evaluate(() => window.scrollTo(0, 40));
     await host.getByTestId('emoji-main-button').click();
     await expect(phone.locator('.team-page')).toHaveAttribute('data-game-open', 'true');
-    await pressUntil(host, 'emoji-main-button', 'emoji-status', 'open');
+    // #247: the question opens by itself after the countdown.
+    await expect(host.getByTestId('emoji-status')).toHaveText('open', { timeout: 20_000 });
     const submit = phone.locator('.emoji-submit');
     await expect(submit).toBeVisible();
     const box = await phone.evaluate(() => {

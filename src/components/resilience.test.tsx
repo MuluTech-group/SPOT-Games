@@ -1,5 +1,4 @@
 import { Suspense, useRef } from 'react';
-import { HOW_TO_PLAY } from '../features/team-page/howToPlay';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -82,11 +81,10 @@ describe('T31: ErrorBoundary', () => {
     await db.set('events/' + eventId + '/games/healthy/status', 'open');
 
     const panels: GamePanelEntry[] = [
-      { id: 'broken', label: 'Broken game', Panel: Boom, howToPlay: HOW_TO_PLAY.demo },
+      { id: 'broken', label: 'Broken game', Panel: Boom },
       {
         id: 'healthy',
         label: 'Healthy game',
-        howToPlay: HOW_TO_PLAY.demo,
         Panel: ({ team: t }) => <p data-testid="healthy-panel">Playing as {t.name}</p>,
       },
     ];
@@ -174,6 +172,7 @@ describe('T31: slow-connection message', () => {
 
     // A Db whose subscribe() holds callbacks until we deliver data manually.
     const listeners = new Map<string, ((value: unknown) => void)[]>();
+    const delivered = new Map<string, unknown>();
     const pendingDb: Db = {
       get: async () => null,
       set: async () => {},
@@ -183,6 +182,8 @@ describe('T31: slow-connection message', () => {
         const list = listeners.get(path) ?? [];
         list.push(cb as (value: unknown) => void);
         listeners.set(path, list);
+        // A page that subscribes after the team page decided who leads gets the data already sent.
+        if (delivered.has(path)) (cb as (value: unknown) => void)(delivered.get(path));
         return () => {
           listeners.set(
             path,
@@ -219,6 +220,9 @@ describe('T31: slow-connection message', () => {
     // When data arrives, the slow-connection message disappears and the team page renders
     const team = makeFakeTeam();
     act(() => {
+      for (const [path, value] of Object.entries({
+        teams: { [team.id]: team }, guests: {}, scoreLog: {}, settings: {}, display: {}, leadership: null,
+      })) delivered.set('events/ev-slow/' + path, value);
       for (const cb of listeners.get('events/ev-slow/teams') ?? []) {
         cb({ [team.id]: team });
       }
@@ -226,6 +230,13 @@ describe('T31: slow-connection message', () => {
       for (const cb of listeners.get('events/ev-slow/scoreLog') ?? []) cb({});
       for (const cb of listeners.get('events/ev-slow/settings') ?? []) cb({});
       for (const cb of listeners.get('events/ev-slow/display') ?? []) cb({});
+      for (const cb of listeners.get('events/ev-slow/leadership') ?? []) cb(null);
+    });
+    act(() => {
+      const phone = window.localStorage.getItem('spot-games:phone-id');
+      for (const cb of listeners.get('events/ev-slow/leaderPhones/team-1') ?? []) {
+        cb({ phone, guestId: 'g-1', at: Date.now() });
+      }
     });
 
     expect(screen.queryByText(SLOW_CONNECTION_MESSAGE)).not.toBeInTheDocument();
@@ -285,7 +296,7 @@ describe('T31: offline message on game panels', () => {
     await db.set('events/' + eventId + '/games/demo/status', 'open');
 
     const panels: GamePanelEntry[] = [
-      { id: 'demo', label: 'Demo game', Panel: () => <p>Panel body</p>, howToPlay: HOW_TO_PLAY.demo },
+      { id: 'demo', label: 'Demo game', Panel: () => <p>Panel body</p> },
     ];
 
     render(<GameArea team={team} eventId={eventId} db={db} panels={panels} />);

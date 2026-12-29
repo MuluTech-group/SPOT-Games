@@ -46,6 +46,8 @@ import { useBonusRunner } from '../bonus-host/bonusRunner';
 import { NightPlanCard } from './NightPlanCard';
 import { NicknameControls } from './NicknameControls';
 import TeamLabel from '../../components/TeamLabel';
+import { SoundBlockedNotice } from '../../components/SoundBlockedNotice';
+import { JoinQrButton } from '../../components/JoinQr';
 import { Icon } from '../../components/Icon';
 import { useNicknames } from '../../components/useNicknames';
 import { formatTeamLabel } from '../../lib/domain/nickname';
@@ -130,10 +132,12 @@ function HostContent({
   return (
     <section className="page host-page" data-testid="host-page">
       <h1 className="host-title"><Icon name="microphone" size={28} /> Host</h1>
+      <SoundBlockedNotice db={db} eventId={eventId} />
       <nav className="host-quick-links" aria-label="Host pages">
         <Link to="/host/ready"><Icon name="flag" size={18} /> Ready for tonight</Link>
         <Link to="/host/questions"><Icon name="help" size={18} /> Question board</Link>
         <Link to="/host/rehearsal"><Icon name="clapper" size={18} /> Rehearsal mode</Link>
+        <JoinQrButton />
       </nav>
       {error ? (
         <p role="alert" className="host-error">

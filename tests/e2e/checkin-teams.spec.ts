@@ -1,0 +1,157 @@
+import type { Locator } from '@playwright/test';
+import { dbPut, ev, expect, openDevice, seedTeams, staffSignIn, test } from './helpers';
+
+const LONG = 'Bartholomew-Alexander Featherstonehaugh-Montgomery';
+
+test('check-in: a team of 12 with long names fits, and the member pop-up works with the keyboard (#252)', async ({ browser, eventId }, testInfo) => {
+  const errors: string[] = [];
+  const [team] = await seedTeams(eventId, 2);
+  const guests = Object.fromEntries(
+    Array.from({ length: 12 }, (_, i) => [
+      'long-' + i,
+      { fullName: i % 3 === 0 ? LONG + ' ' + (i + 1) : 'Test Guest ' + (i + 1), teamId: team.id, isLeader: false, checkedInAt: 100 + i },
+    ]),
+  );
+  await dbPut(ev(eventId, 'guests'), guests);
+  await dbPut(ev(eventId, 'teams/' + team.id + '/leaderGuestId'), 'long-0');
+  const page = await openDevice(browser, eventId, '/checkin', { width: 1280, height: 800, errors });
+  await staffSignIn(page);
+  const members = page.getByTestId('team-list').getByRole('list').first();
+  await expect(members.getByRole('button')).toHaveCount(12);
+  const sideways = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  const member = members.getByRole('button', { name: LONG + ' 4' });
+
+  for (const width of [390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await sideways(), String(width)).toBeLessThanOrEqual(0);
+    await member.focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('button', { name: 'Make leader' })).toBeFocused();
+    await expect(dialog.getByRole('button', { name: 'Remove' })).toBeInViewport({ ratio: 1 });
+    // The focus stays inside a modal pop-up.
+    for (let i = 0; i < 7; i++) {
+      await page.keyboard.press('Tab');
+      expect(await page.evaluate(() => document.activeElement === document.body || !!document.activeElement?.closest('dialog'))).toBe(true);
+    }
+    await page.screenshot({ path: testInfo.outputPath('member-' + width + '.png') });
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect(member).toBeFocused();
+  }
+  // A tap outside closes it too.
+  await member.click();
+  await page.mouse.click(5, 5);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await member.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath('list-1280.png') });
+  expect(errors).toEqual([]);
+});
+
+test('check-in: a team without a leader stands out, and choosing one opens the QR code (#253)', async ({ browser, eventId }) => {
+  const errors: string[] = [];
+  const [first, second] = await seedTeams(eventId, 2);
+  await dbPut(ev(eventId, 'teams/' + second.id + '/leaderGuestId'), null);
+  await dbPut(ev(eventId, 'guests/guest-2/isLeader'), false);
+  const page = await openDevice(browser, eventId, '/checkin', { width: 390, height: 800, errors });
+  await staffSignIn(page);
+  await expect(page.getByTestId('team-' + first.name)).not.toContainText('No leader yet');
+  await page.getByRole('button', { name: '1 team has no leader' }).click();
+  const choose = page.getByRole('button', { name: /^Choose leader for/ });
+  await expect(choose).toBeInViewport({ ratio: 1 });
+  await expect(choose).toBeFocused();
+  await choose.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Fake Leader 2' }).click();
+  await page.getByRole('dialog').getByLabel(/Packet number/).fill('6');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save packet' }).click();
+  await expect(page.getByTestId('team-code')).toHaveText(second.code);
+  await expect(page.getByTestId('qr-panel')).toBeInViewport();
+  await expect(page.getByText('No leader yet')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('check-in: newest team on top in its own scrolling section, which stays still for other devices (#254)', async ({ browser, eventId }, testInfo) => {
+  const errors: string[] = [];
+  const teams: Record<string, unknown> = {};
+  const guests: Record<string, unknown> = {};
+  for (let i = 1; i <= 30; i++) {
+    teams['t' + i] = { name: 'Red-' + i, color: 'red', teamNumber: i, code: 'E2T' + String(100 + i), leaderGuestId: 'g' + i + '-0', createdAt: 1000 + i, packetNumber: i % 3 ? i : null };
+    for (let k = 0; k < 12; k++) guests['g' + i + '-' + k] = { fullName: 'Test Guest ' + i + ' ' + k, teamId: 't' + i, isLeader: k === 0, checkedInAt: i * 100 + k };
+  }
+  await dbPut(ev(eventId, 'teams'), teams);
+  await dbPut(ev(eventId, 'guests'), guests);
+  const page = await openDevice(browser, eventId, '/checkin', { width: 1280, height: 800, errors });
+  await staffSignIn(page);
+  const list = page.getByTestId('team-list');
+  const boxes = list.locator(':scope > li');
+  await expect(boxes).toHaveCount(30);
+  await expect(boxes.first()).toContainText('Red-30');
+  await expect(boxes.last()).toContainText('Red-1');
+
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    expect(await list.evaluate((el) => el.clientHeight < window.innerHeight && el.scrollHeight > 3 * el.clientHeight)).toBe(true);
+    await list.scrollIntoViewIfNeeded();
+    // The packet grid has at most three rows on a laptop, and can be closed.
+    const packets = page.locator('details.checkin-packets');
+    if (width === 1280) {
+      const tops = await packets.getByRole('listitem').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
+      expect(tops).toHaveLength(30);
+      expect(new Set(tops).size).toBeLessThanOrEqual(3);
+    } else {
+      await packets.locator('summary').click();
+      await expect(packets.getByRole('listitem').first()).toBeHidden();
+      await packets.locator('summary').click();
+    }
+    await packets.screenshot({ path: testInfo.outputPath('packets-' + width + '.png') });
+    await page.screenshot({ path: testInfo.outputPath('teams-' + width + '.png') });
+  }
+  // The two smaller grids inside forms keep to three rows on a laptop too.
+  const rowsOf = async (form: Locator) =>
+    new Set(await form.locator('.packet-grid li').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)))).size;
+  await page.getByRole('button', { name: 'Add packet for Red-30' }).click();
+  const editor = page.getByRole('form', { name: 'Packet for Red-30' });
+  expect(await rowsOf(editor)).toBeLessThanOrEqual(3);
+  await page.getByRole('checkbox', { name: 'Team leader' }).first().check();
+  const adding = page.locator('form', { has: page.getByRole('button', { name: 'Check in', exact: true }) });
+  expect(await rowsOf(adding)).toBeLessThanOrEqual(3);
+  await page.screenshot({ path: testInfo.outputPath('pickers.png') });
+  await page.getByRole('checkbox', { name: 'Team leader' }).first().uncheck();
+  await editor.getByRole('button', { name: 'Cancel' }).click();
+
+  // The keyboard scrolls it.
+  await list.focus();
+  await page.keyboard.press('End');
+  await expect.poll(() => list.evaluate((el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 2)).toBe(true);
+
+  // Another device adds a team on top: what staff look at does not move.
+  await list.evaluate((el) => el.scrollTo(0, 2000));
+  const box = list.getByTestId('team-Red-26');
+  await expect(box).toBeInViewport();
+  const top = () => box.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  const before = await top();
+  await dbPut(ev(eventId, 'teams/t31'), { name: 'Red-31', color: 'red', teamNumber: 31, code: 'E2T131', leaderGuestId: null, createdAt: 5000 });
+  await expect(boxes).toHaveCount(31);
+  expect(Math.abs((await top()) - before)).toBeLessThanOrEqual(1);
+
+  // A team of this device comes into view.
+  await page.getByRole('button', { name: 'Create new team in this color' }).click();
+  await expect(boxes).toHaveCount(32);
+  await expect(boxes.first()).toContainText('No members yet');
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(0);
+
+  // The same for a team made by the check-in form.
+  for (const n of [1, 2]) {
+    await list.evaluate((el) => el.scrollTo(0, 1200));
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(1000);
+    await page.getByLabel('Full name', { exact: true }).fill('Fake Newcomer ' + n);
+    await page.getByRole('radio', { name: /^New team/ }).check();
+    await page.getByRole('button', { name: 'Check in', exact: true }).click();
+    await expect(boxes).toHaveCount(32 + n);
+    await expect(boxes.first()).toContainText('Fake Newcomer ' + n);
+    await page.waitForTimeout(500);
+    expect(await list.evaluate((el) => el.scrollTop)).toBe(0);
+  }
+  expect(errors).toEqual([]);
+});

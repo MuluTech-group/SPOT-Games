@@ -110,6 +110,16 @@ a {
   color: var(--text-muted);
 }
 
+/* Host pages: the big screen needs one click for its sound (#266). */
+.sound-blocked-notice {
+  margin: 0.75rem 0;
+  padding: 0.55rem 0.8rem;
+  border-radius: var(--radius-control);
+  background: var(--amber-bg);
+  color: var(--amber-fg);
+  font-weight: 600;
+}
+
 /* ------------------------------------------------------------------
    T27 look and feel: shared church theme (ivory, emerald, crimson, gold).
    Looks only. Mobile first (360px).
@@ -391,6 +401,7 @@ th {
 .home-tile-green { background: var(--green-bg); color: var(--green-fg); }
 .home-tile-orange { background: var(--orange-bg); color: var(--orange-fg); }
 .home-tile-grey { background: var(--grey-bg); color: var(--grey-fg); }
+.home-tile-teal { background: var(--teal-bg); color: var(--teal-fg); }
 
 .home-card-body {
   display: flex;

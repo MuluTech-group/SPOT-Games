@@ -1,3 +1,5 @@
+import { DEFAULT_FEUD_TIMER_SECONDS } from '../family-feud-host/feudData';
+
 export interface Guide {
   id: string;
   title: string;
@@ -17,7 +19,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Group & early arrival:',
-        text: 'Tap "Add another" for each extra person in the group, check "Team leader" on one person if needed, and tap "Check in". When a team reaches the team size from settings, early arrival points are given automatically by the order teams fill up: 5 points for places 1 to 10, 3 for places 11 to 15, and 1 for later places (check /earlybird for the read-only list).',
+        text: 'Tap "Add another" for each extra person in the group, check "Team leader" on one person if needed, and tap "Check in". When the first member of a team is checked in, the team gets early arrival points automatically, by the order in which teams get their first member: 5 points for places 1 to 10, 3 for places 11 to 15, and 1 for later places (check /earlybird for the read-only list).',
       },
       {
         lead: 'Choose or change the leader:',
@@ -25,11 +27,11 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Show the QR:',
-        text: 'The QR card opens once a team has a leader. To open it again later, tap "Show QR for <team>" in the teams list or "Show QR again".',
+        text: 'A team with members and no leader has a warning border and "No leader yet": tap "Choose leader", pick the member, and type the packet number. The QR card opens once a team has a leader. To open it again later, tap "Show QR for <team>" in the teams list or "Show QR again".',
       },
       {
         lead: 'Fix a mistake:',
-        text: 'Tap "Rename" to fix a spelling, or "Remove" then "Yes, remove" (tap "Undo removal of <guest name>" if needed). Tap "Retire empty team <team>" to remove an empty team.',
+        text: 'Tap a member in the box of their team: the pop-up has "Make leader", "Edit name", "Move to another team" and "Remove". The guest list has the same: tap "Rename" to fix a spelling, or "Remove" then "Yes, remove" (tap "Undo removal of <guest name>" if needed). Tap "Retire empty team <team>" to remove an empty team. Every guest needs a different full name: when a name is taken, add a last name, a middle name or an initial.',
       },
     ],
   },
@@ -40,11 +42,11 @@ export const GUIDES: readonly Guide[] = [
     steps: [
       {
         lead: 'Follow the night plan:',
-        text: 'Start on the Host page to check what is next, control the big screen (including "Big screen look: Light / Dark", which stays light until you switch it), and jump into each game. Use the sun/moon button in the top bar to switch staff pages between light and dark; printed guides always print in light. Starting Game 1 (Emoji) for real (not practice) gives 1 point to teams with guests that never filled up and closes early arrival (/earlybird is read-only).',
+        text: 'Start on the Host page to check what is next, control the big screen (including "Big screen look: Light / Dark", which stays light until you switch it), and jump into each game. Use the sun/moon button in the top bar to switch staff pages between light and dark; printed guides always print in light. Starting Game 1 (Emoji) for real (not practice) closes early arrival (/earlybird is read-only): a team whose first member checks in after that gets no early arrival points.' + ' Family Feud gives the teams ' + DEFAULT_FEUD_TIMER_SECONDS + ' seconds for each question by default. Change the time on the scoring settings (/score/settings), or use "Load the new default points and timers" there to put it back to ' + DEFAULT_FEUD_TIMER_SECONDS + ' seconds. The ready check (/host/ready) shows the time and warns when it is more than 300 seconds.',
       },
       {
         lead: 'Run each game step by step:',
-        text: 'Share /screen on the projector (never share the host page). For emoji and Family Feud, tap the main button step by step: "Start game" (5-second countdown, then question appears on the big screen only), "Start answers" (unlocks phones and starts the timer), wait for 0:00 or tap "End time early", then reveal ("Reveal answer" for Emoji, or reveal Family Feud answers in any order with "Reveal" / "Reveal all the rest"), then "Next question" (no countdown between questions) or "End game". "Comeback questions" on /settings and /host is off by default. When it is on, the bottom half gets double points on the last Family Feud questions, fixed when you tap "Start answers". During each game, the big screen and every team phone show two boxes at the top: "Points in this game" and "Still to win". Both are what one team can earn: the points of all selected emoji questions, the full board of every ready Family Feud question with its multiplier, or 10 for Unscramble the verse. "Still to win" goes down when a question is fully revealed and its points are given, and it is 0 at the end of the game. Speed bonuses are not included ("plus speed bonuses", for emoji and Family Feud only). If you change the question list during a game, the numbers follow at the next step. Between games, the leaderboard on the big screen shows the next game, for example "Next: Family Feud, up to 840 points". Unscramble the verse: tap "Open the verse" early in the evening. It locks and scores by itself when you start the emoji game, which first shows the teams that have not submitted. Correct a decision with "Mark as correct" or "Mark as wrong". A correct verse gives 10 points, a submitted but wrong verse 2, and nothing submitted 0. Before guests arrive, open "Ready for tonight" (/host/ready): it checks 10 verses, a packet number for every team with a leader, the new points, timers of 30 and 60 seconds, and whether Comeback questions are on or off.',
+        text: 'Share /screen on the projector (never share the host page). For emoji and Family Feud, tap the main button step by step: "Start game" (5-second countdown, then the first question opens by itself on the big screen and on every phone, and the timer starts), wait for 0:00 or tap "End time early", then reveal ("Reveal answer" for Emoji, or reveal Family Feud answers in any order with "Reveal" / "Reveal all the rest"), then "Next question" (one press: the next question opens at once on the big screen and on every phone, with no countdown, and the timer starts) or "End game". If this page was closed or offline when the countdown ended, the button "Start answers" appears so you can open the question yourself. "Comeback questions" on /settings and /host is off by default. When it is on, the bottom half gets double points on the last Family Feud questions, fixed when the question opens. During each game, the big screen and every team phone show two boxes at the top: "Points in this game" and "Still to win". Both are what one team can earn: the points of all selected emoji questions, the full board of every ready Family Feud question with its multiplier, or 10 for Unscramble the verse. "Still to win" goes down when a question is fully revealed and its points are given, and it is 0 at the end of the game. Speed bonuses are not included ("plus speed bonuses", for emoji and Family Feud only). If you change the question list during a game, the numbers follow at the next step. Between games, the leaderboard on the big screen shows the next game, for example "Next: Family Feud, up to 840 points". Unscramble the verse: tap "Open the verse" early in the evening. It locks and scores by itself when you start the emoji game, which first shows the teams that have not submitted. Correct a decision with "Mark as correct" or "Mark as wrong". "Take back your decision" undoes that. A correct verse gives 10 points, a close one 7 (right book, and chapter and verse within 5), a submitted but wrong verse 2, and nothing submitted 0.  Before guests arrive, open "Ready for tonight" (/host/ready): it checks 10 verses, a packet number for every team with a leader, the new points, timers of 30 and 60 seconds, and whether Comeback questions are on or off.',
       },
       {
         lead: 'Hide the board before winners:',
@@ -71,11 +73,11 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Keep the page open:',
-        text: 'On your team page, the "Team nickname" card lets your team pick a nickname of 2 to 20 characters. Tap Save, then confirm "Save this nickname? You can\'t change it later". You can save only once, so choose carefully. A nickname that another team already has, or that looks like a team name such as "Blue" or "Team 7", is refused. With a nickname, screens show your team as only its nickname, "Lions", and your team page shows "Blue-7" in small text under it; the wristband color name stays for check-in and scoring. A phone that is view only after passing leadership cannot set it. Leave your team page open during the night (use the sun/moon button in the top bar to switch between light and dark). Your score, rank, and every game appear here automatically. At the top of each game, two boxes show "Points in this game" and "Still to win": how much one team can earn in this game, and how much is still left, including the question on screen. They go down after a question is fully revealed, and speed bonuses come on top.',
+        text: 'On your team page, the "Team nickname" card lets your team pick a nickname of 2 to 20 characters. Tap Save, then "Yes, save" in the pop-up: nothing is saved before that. You can save only once, so choose carefully. A nickname that another team already has, or that looks like a team name such as "Blue" or "Team 7", is refused. With a nickname, screens show your team as only its nickname, "Lions", and your team page shows "Blue-7" in small text under it; the wristband color name stays for check-in and scoring. A phone that is view only after passing leadership cannot set it. Leave your team page open during the night (use the sun/moon button in the top bar to switch between light and dark). Your score, rank, and every game appear here automatically. At the top of each game, two boxes show "Points in this game" and "Still to win": how much one team can earn in this game, and how much is still left, including the question on screen. They go down after a question is fully revealed, and speed bonuses come on top.',
       },
       {
         lead: 'Answers save automatically:',
-        text: 'Tap your choice and "Submit" before the timer ends. Family Feud boxes save automatically as you type; tap "Submit answers" when your team is done, because the first three teams with a right answer get bonus points. You can\'t change your answers after that. For Unscramble the verse, pick the book, chapter and verse, type the words in order and tap "Submit"; you can edit it until Game 1 starts. Bonus round: if your team is tied for a top 3 place after Family Feud, your phone calls you to a bonus round. Tap "We\'re ready" and wait for the start. You get 60 seconds: one tap answers and brings the next question, and you can\'t go back. A right answer gives 3, a wrong one takes 1. Your score is on the big screen, not on your phone, until the end.',
+        text: 'Tap your choice and "Submit" before the timer ends. Family Feud boxes save automatically as you type; tap "Submit answers" when your team is done, because the first three teams with a right answer get bonus points. You can\'t change your answers after that. For Unscramble the verse, put the words in your packet in order, then pick the book, chapter and verse it is from and tap "Submit"; you can edit it until Game 1 starts. Close counts too: right book, and chapter and verse within 5. Bonus round: if your team is tied for a top 3 place after Family Feud, your phone calls you to a bonus round. Tap "We\'re ready" and wait for the start. You get 60 seconds: one tap answers and brings the next question, and you can\'t go back. A right answer gives 3, a wrong one takes 1. Your score is on the big screen, not on your phone, until the end.',
       },
       {
         lead: 'Pass leadership:',
@@ -83,7 +85,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Lost or dead phone:',
-        text: 'Go back to check-in and scan your team QR code again on another phone. Your team score and answers stay saved.',
+        text: 'Scan the QR code "Team leaders: lost your page?" on the big screen between games and type your full name, or go to check-in and scan your team QR code again. The newest phone is the leader phone. Your team score and answers stay saved.',
       },
     ],
   },
@@ -100,11 +102,11 @@ export const TROUBLESHOOTING: readonly { problem: string; fix: string }[] = [
   },
   {
     problem: 'Team without a leader',
-    fix: 'The QR code stays hidden until a leader is chosen. On Check-in, tap "Make leader" next to a member of that team.',
+    fix: 'The QR code stays hidden until a leader is chosen. On Check-in, tap "Choose leader" in the box of that team.',
   },
   {
     problem: "Leader's phone died",
-    fix: 'On Check-in, tap "Show QR for <team>" and scan it on another phone; the team score and saved answers stay intact.',
+    fix: 'On Check-in, tap "Show QR for <team>" and scan it on another phone. Or tap "QR code for lost pages" there or on the Host page: the leader scans it and types their full name. The team score and saved answers stay intact.',
   },
   {
     problem: 'A phone went offline in the bonus round',

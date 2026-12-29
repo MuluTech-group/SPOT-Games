@@ -92,6 +92,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* #297: keep the number beside the input, above any suggestion list. */
+.feud-panel .feud-box > label:has(+ .suggest-input) {
+  align-self: start;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+
 .feud-box input {
   width: 100%;
   min-height: 44px;
@@ -142,5 +150,26 @@
   background: var(--surface-soft);
   color: var(--text);
   font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+/* The same answer in two boxes (#259). */
+.feud-box-repeat {
+  grid-column: 2;
+  margin: 0;
+  color: var(--red-fg);
+  font-weight: 600;
+}
+
+.feud-box input[aria-invalid='true'] {
+  border-color: var(--red-fg) !important;
+}
+
+.feud-repeats {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius-control);
+  background: var(--red-bg);
+  color: var(--red-fg);
   font-weight: 600;
 }

@@ -1,5 +1,8 @@
 import { useEffect } from 'react';
 import type { Db } from '../../lib/db/types';
+import type { LeaderPhone } from '../../lib/domain/leadership';
+import { getPhoneSession } from '../../lib/domain/leaderPhone';
+
 
 /** How often the leader page writes its presence time. */
 export const PRESENCE_INTERVAL_MS = 30_000;
@@ -27,14 +30,69 @@ export function writePresence(db: Db, eventId: string, teamId: string): Promise<
   }
 }
 
+/** Writes presence only while this phone is still the leader phone, naming that phone. */
+export function writePhonePresence(db: Db, eventId: string, teamId: string, record: LeaderPhone): Promise<void> {
+  const current = getPhoneSession(db, eventId, teamId);
+  if (!current || !current.active || current.phone !== record.phone || current.at !== record.at) {
+    return Promise.resolve();
+  }
+  try {
+    return Promise.resolve(
+      db.set(presencePath(eventId, teamId), {
+        at: db.now(),
+        phone: record.phone,
+        leaderPhoneAt: record.at,
+      }),
+    ).then(
+      () => undefined,
+      () => undefined,
+    );
+  } catch {
+    return Promise.resolve();
+  }
+}
+
 /** While the leader page is open, writes presence now and then about every 30 seconds. */
-export function useLeaderPresence(db: Db, eventId: string, teamId: string | null): void {
+export function useLeaderPresence(
+  db: Db,
+  eventId: string,
+  teamId: string | null,
+  record: LeaderPhone | null = null,
+): void {
+  const phone = record?.phone ?? null;
+  const guestId = record?.guestId ?? null;
+  const at = record?.at ?? null;
   useEffect(() => {
     if (!teamId) return;
-    void writePresence(db, eventId, teamId);
-    const timer = window.setInterval(() => void writePresence(db, eventId, teamId), PRESENCE_INTERVAL_MS);
+    const write = () =>
+      phone !== null && guestId !== null && at !== null
+        ? writePhonePresence(db, eventId, teamId, { phone, guestId, at })
+        : writePresence(db, eventId, teamId);
+    void write();
+    const timer = window.setInterval(() => void write(), PRESENCE_INTERVAL_MS);
     return () => window.clearInterval(timer);
-  }, [db, eventId, teamId]);
+  }, [db, eventId, teamId, phone, guestId, at]);
+}
+
+/** True when check-in should show the current leader phone as connected. */
+export function isCurrentLeaderPhoneConnected(
+  presence: unknown,
+  record: LeaderPhone | null | undefined,
+  leaderId: string | null,
+  now: number,
+): boolean {
+  if (!record) {
+    // Before the new rules are published, or for an older page: the presence of the team as before.
+    return typeof presence === 'number' && presence > 0 && now - presence <= PRESENCE_CONNECTED_MS;
+  }
+  if (!leaderId || record.guestId !== leaderId || !presence || typeof presence !== 'object') return false;
+  const p = presence as { at?: unknown; phone?: unknown; leaderPhoneAt?: unknown };
+  return (
+    p.phone === record.phone &&
+    p.leaderPhoneAt === record.at &&
+    typeof p.at === 'number' &&
+    now - p.at <= PRESENCE_CONNECTED_MS
+  );
 }
 
 interface WakeLockLike {

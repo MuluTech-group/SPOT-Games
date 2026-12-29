@@ -172,3 +172,20 @@ body:has(.screen-root) {
   border: 1px solid var(--red-fg);
   opacity: 1;
 }
+
+/* The QR code for lost pages takes turns with the leaderboard (#264). */
+.screen-leaderboard-wrap {
+  position: relative;
+}
+.screen-leaderboard-qr {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+}
+.screen-leaderboard-qr > .join-qr {
+  width: min(64vh, 80vw);
+  font-size: clamp(1.1rem, 4.4vh, 3.4rem);
+}

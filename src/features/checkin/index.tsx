@@ -7,45 +7,57 @@ import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
 import {
-  addGuest,
-  awardEarlyArrivalIfFull,
+  addGuests,
+  awardEarlyArrival,
   createTeam,
   earlyArrivalClosedPath,
-  earlyArrivalEntryId,
   displayTeamName,
-  formatTeamFullMessage,
+  formatEarlyArrivalMessage,
+  guestWithName,
+  guestsSharingAName,
+  nameRepeatedMessage,
+  nameTakenMessage,
+  NameTakenError,
+  teamsWaitingForEarlyArrival,
   moveGuest,
   packetProblem,
   placeGuests,
   readPacketCount,
   removeGuest,
   renameGuest,
+  repeatedNames,
   restoreGuest,
   retireBlockedReason,
   retireTeam,
   setLeader,
   setPacketNumber,
   swapLeader,
-  type EarlyArrivalAward,
   type GuestWithId,
   type TeamWithId,
 } from '../../lib/domain/teams';
-import { effectiveLeaderId, type LeadershipMap } from '../../lib/domain/leadership';
+import { effectiveLeaderId, leaderPhonePath, type LeaderPhone, type LeadershipMap } from '../../lib/domain/leadership';
+import { useNow } from '../../lib/db/useNow';
+import { isCurrentLeaderPhoneConnected } from '../team-page/leaderPresence';
 import type { Guest, ScoreEntry, Settings, Team, TeamColor, TeamLeadership } from '../../lib/domain/types';
 import {
   MAX_GROUP_SIZE,
   colorOf,
   guestList,
-  isPossibleDuplicate,
   memberCounts,
-  normalizeName,
+  newestTeamsFirst,
   openTeams,
   searchGuests,
   teamLink,
   teamList,
   teamSizeOf,
 } from './checkinData';
+import { LeaderDialog } from './LeaderDialog';
+import { MemberDialog } from './MemberDialog';
 import { PacketEditor } from './PacketEditor';
+import { PacketGrid } from './PacketGrid';
+import { PacketsContext } from './packetsContext';
+import { JoinQrButton } from '../../components/JoinQr';
+import { useSteadyScroll } from './useSteadyScroll';
 import TeamLabel from '../../components/TeamLabel';
 import { useNicknames } from '../../components/useNicknames';
 import { formatTeamLabel } from '../../lib/domain/nickname';
@@ -118,6 +130,19 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [qr, setQr] = useState<QrTarget | null>(null);
+  /** The member whose pop-up is open. */
+  const [createdTeam, setCreatedTeam] = useState<string | null>(null);
+  const [memberId, setMemberId] = useState<string | null>(null);
+  /** The team without a leader whose pop-up is open. */
+  const [leaderFor, setLeaderFor] = useState<string | null>(null);
+  // The last removal is kept in sessionStorage so "Undo removal of ..." survives
+  // leaving /checkin and coming back (client-side navigation or reload).
+  const undoKey = 'spot-checkin-last-removed:' + eventId;
+  const [lastRemoved, setLastRemovedState] = useState<{ id: string; name: string } | null>(() => readLastRemoved(undoKey));
+  function setLastRemoved(value: { id: string; name: string } | null) {
+    setLastRemovedState(value);
+    writeLastRemoved(undoKey, value);
+  }
   const syncingEarly = useRef(false);
   const resyncEarly = useRef(false);
   const inFlightMutations = useRef(0);
@@ -154,15 +179,16 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   }
 
   // When online (including after reconnecting from offline), award early arrival
-  // points for any full team that does not yet have its fixed early-{teamId} entry.
+  // points for any team with a member that does not yet have its fixed early-{teamId} entry.
   // Skip while an in-page check-in/move/restore mutation is running so it does not
   // steal the early-arrival transaction and have its notice overwritten by the form.
   useEffect(() => {
     if (!online || !dataLoaded || !closedRes.loaded || closedRes.value != null) {
       return;
     }
-    const log = scoreLog ?? {};
-    const pending = teams.filter((t) => (counts[t.id] ?? 0) >= teamSize && log[earlyArrivalEntryId(t.id)] == null);
+    const pending = teamsWaitingForEarlyArrival(teamsRaw.value, guestsRaw, scoreLog)
+      .map((teamId) => teamsById.get(teamId))
+      .filter((t) => t !== undefined);
     if (pending.length === 0) return;
     if (syncingEarly.current || inFlightMutations.current > 0) {
       resyncEarly.current = true;
@@ -179,7 +205,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
             resyncEarly.current = true;
             break;
           }
-          const award = await awardEarlyArrivalIfFull(db, t.id, eventId);
+          const award = await awardEarlyArrival(db, t.id, eventId);
           if (
             award &&
             mounted.current &&
@@ -187,7 +213,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
             latestEarlyState.current.eventId === eventId
           ) {
             const earlyNick = latestEarlyState.current.nicknames;
-            setNotice(formatTeamFullMessage(formatTeamLabel(t, earlyNick.of(t.id), { on: earlyNick.on }), award) + '.');
+            setNotice(formatEarlyArrivalMessage(formatTeamLabel(t, earlyNick.of(t.id), { on: earlyNick.on }), award) + '.');
           }
         }
       } finally {
@@ -198,7 +224,23 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         }
       }
     })();
-  }, [online, dataLoaded, closedRes.loaded, closedRes.value, scoreLog, teams, counts, teamSize, db, eventId, earlySyncTick]);
+  }, [online, dataLoaded, closedRes.loaded, closedRes.value, scoreLog, teamsRaw.value, guestsRaw, teamsById, db, eventId, earlySyncTick]);
+
+  /** The error beside a name field, or null when the name is free. */
+  function nameProblem(name: string, exceptGuestId?: string): string | null {
+    const other = guestWithName(name, guestsRaw, exceptGuestId);
+    if (!other) return null;
+    const team = teamsById.get(other.teamId);
+    const label = team ? formatTeamLabel(team, placeNicknames.of(team.id), { on: placeNicknames.on }) : null;
+    return nameTakenMessage(name, label);
+  }
+
+  const repeats = repeatedNames(names);
+  /** The error beside each name field of the group. */
+  const problems = names.map((name, i) => {
+    const repeated = repeats[i];
+    return nameProblem(name) ?? (repeated === null ? null : nameRepeatedMessage(name, repeated + 1));
+  });
 
   const selectedColor = colors.find((c) => c.id === colorId) ?? colors[0];
 
@@ -212,6 +254,11 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   // The packet belongs to the team, so it is only asked for when the team has none yet,
   // and not after Game 1 started, when it no longer counts.
   const packetsLocked = useValue<unknown>(db, eventPath('games/verse/status', eventId)).value === 'locked';
+  const packets = {
+    count: readPacketCount(settings?.packetCount),
+    teams,
+    labelOf: (t: TeamWithId) => formatTeamLabel(t, placeNicknames.of(t.id), { on: placeNicknames.on }),
+  };
   const askPacket = leaderIndex !== null && choiceTeam?.packetNumber == null && !packetsLocked;
 
   const openCount = teams.filter((t) => (counts[t.id] ?? 0) < teamSize).length;
@@ -244,6 +291,12 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
       setError('Enter at least one full name.');
       return;
     }
+    const taken = entries.find((e) => problems[e.index] !== null);
+    if (taken) {
+      // The reason stands beside the field. The button is far below it on a phone.
+      document.getElementById(uid + '-name-' + taken.index)?.focus();
+      return;
+    }
     const packet = askPacket && packetDraft.trim() !== '' ? Number(packetDraft) : null;
     if (packet !== null) {
       const problem = packetProblem(packet, teamId, teamsRaw.value, readPacketCount(settings?.packetCount));
@@ -269,19 +322,17 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         if (!selectedColor) throw new Error('Choose a team color first.');
         const created = await createTeam(db, selectedColor, eventId);
         targetId = created.teamId;
+        setCreatedTeam(created.teamId);
         targetName = displayTeamName(created.team);
       }
-      const dups: string[] = [];
-      let leaderGuest: string | null = null;
-      let fullAward: EarlyArrivalAward | null = null;
-      for (const e of entries) {
-        const res = await addGuest(db, e.name, targetId, eventId);
-        if (res.possibleDuplicate) dups.push(e.name);
-        if (leaderIndex === e.index) leaderGuest = res.guestId;
-        if (res.earlyArrival) fullAward = res.earlyArrival;
-      }
+      const { guestIds, earlyArrival: award } = await addGuests(db, entries.map((e) => e.name), targetId, eventId).catch((err) => {
+        // Another device was faster with the name. A team made for this group waits for it.
+        if (err instanceof NameTakenError && teamId === null) setChoice(targetId);
+        throw err;
+      });
+      const leaderGuest = guestIds[entries.findIndex((e) => e.index === leaderIndex)] ?? null;
       if (leaderGuest) await makeLeader(targetId, leaderGuest);
-      const newWarnings = dups.map((n) => 'Possible duplicate: "' + n + '" is already checked in.');
+      const newWarnings: string[] = [];
       if (leaderGuest && packet !== null) {
         try {
           await setPacketNumber(db, targetId, packet, eventId);
@@ -294,7 +345,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
       const baseNotice =
         'Checked in ' + entries.length + (entries.length === 1 ? ' guest' : ' guests') +
           ' on ' + targetName + '.';
-      setNotice(fullAward ? baseNotice + ' ' + formatTeamFullMessage(targetName, fullAward) + '.' : baseNotice);
+      setNotice(award ? baseNotice + ' ' + formatEarlyArrivalMessage(targetName, award) + '.' : baseNotice);
       const team = await db.get<Team>(eventPath('teams/' + targetId, eventId));
       if (team?.leaderGuestId) setQr({ teamId: targetId });
       setNames(['']);
@@ -322,6 +373,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
     try {
       const created = await createTeam(db, selectedColor, eventId);
       setChoice(created.teamId);
+      setCreatedTeam(created.teamId);
       setNotice('Created team ' + displayTeamName(created.team) + '.');
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -337,8 +389,10 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
   }
 
   return (
+    <PacketsContext value={packets}>
     <section className="page checkin">
       <h1>Check-in</h1>
+      <JoinQrButton />
       {!dataLoaded ? <p className="muted">Loading…</p> : null}
 
       <dl className="checkin-counters" aria-label="Check-in counters">
@@ -375,7 +429,9 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
       <form className="checkin-card" onSubmit={onSubmit} aria-labelledby={uid + '-add'}>
         <h2 id={uid + '-add'}><Icon name="check-in" size={20} /> Add guests</h2>
         <ol className="checkin-names">
-          {names.map((name, i) => (
+          {names.map((name, i) => {
+            const problem = problems[i];
+            return (
             <li key={i}>
               <label htmlFor={uid + '-name-' + i}>{i === 0 ? 'Full name' : 'Full name ' + (i + 1)}</label>
               <div className="checkin-name-row">
@@ -385,6 +441,8 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
                   autoComplete="off"
                   value={name}
                   onChange={(e) => updateName(i, e.target.value)}
+                  aria-invalid={problem !== null}
+                  aria-describedby={problem ? uid + '-name-error-' + i : undefined}
                 />
                 {names.length > 1 ? (
                   <button type="button" className="btn-small" onClick={() => removeNameField(i)} aria-label={'Remove name ' + (i + 1)}>
@@ -400,13 +458,14 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
                 />{' '}
                 Team leader
               </label>
-              {name.trim() && isPossibleDuplicate(name, guestsRaw) ? (
-                <p className="checkin-warning" role="alert">
-                  Possible duplicate: "{name.trim()}" is already checked in.
+              {problem ? (
+                <p className="checkin-error" role="alert" id={uid + '-name-error-' + i}>
+                  {problem}
                 </p>
               ) : null}
             </li>
-          ))}
+            );
+          })}
         </ol>
         {askPacket ? (
           <div className="checkin-packet-new">
@@ -430,6 +489,12 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
                 {packetError}
               </p>
             ) : null}
+            <PacketGrid
+              onPick={(n) => {
+                setPacketDraft(String(n));
+                setPacketError(null);
+              }}
+            />
           </div>
         ) : null}
         <button type="button" onClick={addNameField} disabled={names.length >= MAX_GROUP_SIZE}>
@@ -516,6 +581,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         <TeamQrPanel
           db={db}
           eventId={eventId}
+          target={qr}
           team={qrTeam}
           leadership={leadershipRaw?.[qrTeam.id] ?? null}
           guestsRaw={guestsRaw}
@@ -526,6 +592,11 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
           onClose={() => setQr(null)}
         />
       ) : null}
+
+      <details className="checkin-card checkin-packets" open>
+        <summary>Packets</summary>
+        <PacketGrid />
+      </details>
 
       <TeamsOverview
         db={db}
@@ -539,6 +610,9 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         colors={colors}
         scoreLog={scoreLog}
         onShowQr={(teamId) => setQr({ teamId })}
+        onMember={setMemberId}
+        onChooseLeader={setLeaderFor}
+        createdTeam={createdTeam}
       />
 
       <GuestList
@@ -555,8 +629,55 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         onLeader={makeLeader}
         onError={setError}
         runMutation={runMutation}
+        nameProblem={nameProblem}
+        lastRemoved={lastRemoved}
+        setLastRemoved={setLastRemoved}
       />
+
+      {leaderFor && teamsById.has(leaderFor) ? (
+        <LeaderDialog
+          key={leaderFor}
+          db={db}
+          eventId={eventId}
+          team={teamsById.get(leaderFor)!}
+          teamLabel={formatTeamLabel(teamsById.get(leaderFor), placeNicknames.of(leaderFor), { on: placeNicknames.on })}
+          members={guests.filter((g) => g.teamId === leaderFor)}
+          packetsLocked={packetsLocked}
+          onLeader={makeLeader}
+          onShowQr={(teamId) => setQr({ teamId })}
+          onClose={(message) => {
+            setLeaderFor(null);
+            if (message) setNotice(message);
+          }}
+        />
+      ) : null}
+      {memberId ? (
+        <MemberDialog
+          key={memberId}
+          db={db}
+          eventId={eventId}
+          guestId={memberId}
+          guestsRaw={guestsRaw}
+          leadership={leadershipRaw}
+          teams={teams}
+          counts={counts}
+          teamSize={teamSize}
+          packetsLocked={packetsLocked}
+          nicknames={placeNicknames}
+          nameProblem={nameProblem}
+          onLeader={makeLeader}
+          onShowQr={(teamId) => setQr({ teamId })}
+          onRemoved={setLastRemoved}
+          runMutation={runMutation}
+          onClose={(message) => {
+            // An action that ends late must not close the pop-up of the next member.
+            setMemberId((open) => (open === memberId ? null : open));
+            if (message) setNotice(message);
+          }}
+        />
+      ) : null}
     </section>
+    </PacketsContext>
   );
 }
 
@@ -573,6 +694,7 @@ function labelFor(
 function TeamQrPanel({
   db,
   eventId,
+  target,
   team,
   leadership,
   guestsRaw,
@@ -584,6 +706,8 @@ function TeamQrPanel({
 }: {
   db: Db;
   eventId: string;
+  /** A new object each time the QR code is asked for. */
+  target: QrTarget | null;
   team: TeamWithId;
   leadership: TeamLeadership | null;
   guestsRaw: Record<string, Guest> | null;
@@ -594,12 +718,17 @@ function TeamQrPanel({
   onClose: () => void;
 }) {
   const qrNicknames = useNicknames(db, eventId);
+  const panel = useRef<HTMLElement>(null);
+  // It is often asked for far down the page.
+  useEffect(() => {
+    panel.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [target]);
   const link = teamLink(team.code);
   const color = colorOf(colors, team.color);
   const hasLeader = Boolean(effectiveLeaderId(team, leadership, guestsRaw));
   const qrTeamLabel = formatTeamLabel(team, qrNicknames.of(team.id), { on: qrNicknames.on });
   return (
-    <section className="checkin-card checkin-qr" aria-label={'Team QR for ' + qrTeamLabel} data-testid="qr-panel">
+    <section ref={panel} className="checkin-card checkin-qr" aria-label={'Team QR for ' + qrTeamLabel} data-testid="qr-panel">
       <h2>
         <TeamLabel team={team} nickname={qrNicknames.of(team.id)} on={qrNicknames.on} /> {count}/{teamSize}
       </h2>
@@ -662,6 +791,9 @@ function TeamsOverview({
   colors,
   scoreLog,
   onShowQr,
+  onMember,
+  onChooseLeader,
+  createdTeam,
 }: {
   db: Db;
   eventId: string;
@@ -674,10 +806,38 @@ function TeamsOverview({
   teamSize: number;
   colors: TeamColor[];
   onShowQr: (teamId: string) => void;
+  /** Opens the pop-up of one member. */
+  onMember: (guestId: string) => void;
+  /** Opens the pop-up that chooses the leader of a team without one. */
+  onChooseLeader: (teamId: string) => void;
+  /** The last team this device created. It is scrolled into view. */
+  createdTeam: string | null;
 }) {
   const overviewNicknames = useNicknames(db, eventId);
+  const presence = useValue<Record<string, unknown>>(db, eventPath('presence', eventId)).value;
+  const leaderPhones = useValue<Record<string, LeaderPhone>>(db, leaderPhonePath(eventId)).value;
+  const now = useNow(db, 5000);
   const [confirmRetire, setConfirmRetire] = useState<string | null>(null);
   const [retireMessage, setRetireMessage] = useState<string | null>(null);
+  const { list, remember: rememberScroll } = useSteadyScroll<HTMLUListElement>();
+  const newestFirst = useMemo(() => newestTeamsFirst(teams), [teams]);
+  const createdIsHere = createdTeam !== null && teams.some((t) => t.id === createdTeam);
+  useEffect(() => {
+    // Only this section scrolls: the form stays where it is.
+    if (!createdIsHere) return;
+    list.current?.scrollTo?.(0, 0);
+    rememberScroll();
+  }, [createdTeam, createdIsHere, list, rememberScroll]);
+  const withoutLeader = newestFirst.filter(
+    (t) => (counts[t.id] ?? 0) > 0 && !effectiveLeaderId(t, leadership?.[t.id], guestsRaw),
+  );
+
+  function goToFirstWithoutLeader() {
+    const button = list.current?.querySelector<HTMLElement>('.checkin-choose-leader');
+    button?.closest('li')?.scrollIntoView?.({ block: 'center' });
+    rememberScroll();
+    button?.focus({ preventScroll: true });
+  }
 
   async function retire(t: TeamWithId) {
     try {
@@ -694,28 +854,76 @@ function TeamsOverview({
     <section className="checkin-card" aria-labelledby="checkin-teams-title">
       <h2 id="checkin-teams-title"><Icon name="users" size={20} /> Teams</h2>
       {retireMessage ? <p role="status">{retireMessage}</p> : null}
+      {withoutLeader.length > 0 ? (
+        <button type="button" className="checkin-no-leader-count" onClick={goToFirstWithoutLeader}>
+          <Icon name="alert" size={18} />{' '}
+          {withoutLeader.length === 1 ? '1 team has no leader' : withoutLeader.length + ' teams have no leader'}
+        </button>
+      ) : null}
       {teams.length === 0 ? (
         <p className="muted">No teams yet.</p>
       ) : (
-        <ul className="checkin-teams" data-testid="team-list">
-          {teams.map((t) => {
+        <ul
+          className="checkin-teams checkin-teams-scroll"
+          data-testid="team-list"
+          ref={list}
+          onScroll={rememberScroll}
+          aria-label="Teams, newest first"
+          // Keyboards can only scroll a section that takes the focus.
+          tabIndex={0}
+        >
+          {newestFirst.map((t) => {
             const members = guests.filter((g) => g.teamId === t.id);
             const leaderId = effectiveLeaderId(t, leadership?.[t.id], guestsRaw);
             const leader = members.find((g) => g.id === leaderId);
             const color = colorOf(colors, t.color);
             const count = counts[t.id] ?? 0;
+            const noLeader = members.length > 0 && !leaderId;
             const teamLabel = formatTeamLabel(t, overviewNicknames.of(t.id), { on: overviewNicknames.on });
             return (
-              <li key={t.id} data-testid={'team-' + t.name}>
+              <li key={t.id} data-testid={'team-' + t.name} className={noLeader ? 'has-no-leader' : undefined}>
                 <div className="checkin-team-head">
                   <span className="checkin-swatch" style={{ backgroundColor: color?.hex ?? 'var(--surface-soft)' }} aria-hidden="true" />
                   <strong><TeamLabel team={t} nickname={overviewNicknames.of(t.id)} on={overviewNicknames.on} /></strong> {count}/{teamSize}
                   {count >= teamSize ? ' (full)' : ''}
                 </div>
-                <div className="muted">Leader: {leader ? leader.fullName : 'none'}</div>
+                {noLeader ? (
+                  <div className="checkin-no-leader">
+                    <strong>
+                      <Icon name="alert" size={18} /> No leader yet
+                    </strong>
+                    <button
+                      type="button"
+                      className="btn-small btn-primary checkin-choose-leader"
+                      aria-haspopup="dialog"
+                      aria-label={'Choose leader for ' + teamLabel}
+                      onClick={() => onChooseLeader(t.id)}
+                    >
+                      Choose leader
+                    </button>
+                  </div>
+                ) : (
+                  <div className="muted">{members.length === 0 ? 'No members yet' : 'Leader: ' + (leader?.fullName ?? 'none')}</div>
+                )}
+                {leader ? (
+                  <div className="muted" data-testid="leader-phone-status">
+                    {isCurrentLeaderPhoneConnected(presence?.[t.id], leaderPhones?.[t.id], leaderId, now)
+                      ? 'Leader phone connected'
+                      : 'not connected'}
+                  </div>
+                ) : null}
                 <PacketEditor db={db} eventId={eventId} team={t} showTeamName={Boolean(overviewNicknames.on && overviewNicknames.of(t.id))} />
                 {members.length > 0 ? (
-                  <div className="checkin-team-members">{members.map((m) => m.fullName + (m.id === leaderId ? ' (leader)' : '')).join(', ')}</div>
+                  <ul className="checkin-members" aria-label={'Members of ' + teamLabel}>
+                    {members.map((m) => (
+                      <li key={m.id}>
+                        <button type="button" aria-haspopup="dialog" onClick={() => onMember(m.id)}>
+                          <span>{m.fullName}</span>
+                          {m.id === leaderId ? <span className="checkin-leader-tag">Leader</span> : null}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
                 ) : null}
                 {leaderId ? (
                   <button type="button" className="btn-small" onClick={() => onShowQr(t.id)}>
@@ -784,6 +992,9 @@ function GuestList({
   onLeader,
   onError,
   runMutation,
+  nameProblem,
+  lastRemoved,
+  setLastRemoved,
 }: {
   db: Db;
   eventId: string;
@@ -798,6 +1009,10 @@ function GuestList({
   onLeader: (teamId: string, guestId: string) => Promise<void>;
   onError: (msg: string | null) => void;
   runMutation: <T>(fn: () => Promise<T>) => Promise<T>;
+  /** Why a guest can't have this name, or null when the name is free. */
+  nameProblem: (name: string, exceptGuestId?: string) => string | null;
+  lastRemoved: { id: string; name: string } | null;
+  setLastRemoved: (value: { id: string; name: string } | null) => void;
 }) {
   const uid = useId();
   const [query, setQuery] = useState('');
@@ -808,20 +1023,17 @@ function GuestList({
   /** Guest who was just made leader of a team without a packet: ask for the number they drew. */
   const [packetFor, setPacketFor] = useState<string | null>(null);
   const packetsLocked = useValue<unknown>(db, eventPath('games/verse/status', eventId)).value === 'locked';
-  // The last removal is kept in sessionStorage so "Undo removal of ..." survives
-  // leaving /checkin and coming back (client-side navigation or reload).
-  const undoKey = 'spot-checkin-last-removed:' + eventId;
-  const [lastRemoved, setLastRemovedState] = useState<{ id: string; name: string } | null>(() => readLastRemoved(undoKey));
   const removedGuests = useValue<Record<string, unknown>>(db, eventPath('removedGuests', eventId));
-  function setLastRemoved(value: { id: string; name: string } | null) {
-    setLastRemovedState(value);
-    writeLastRemoved(undoKey, value);
-  }
   // Only offer undo while the removed guest record still exists in removedGuests.
   const undoTarget =
     lastRemoved && removedGuests.loaded && removedGuests.value != null && lastRemoved.id in removedGuests.value
       ? lastRemoved
       : null;
+  /** A new name for the removed guest, asked for when someone else got the old one. */
+  const [undoName, setUndoName] = useState<string | null>(null);
+  const undoProblem = undoTarget ? nameProblem(undoName ?? undoTarget.name, undoTarget.id) : null;
+  const sameName = useMemo(() => guestsSharingAName(guests), [guests]);
+  const sameNameIds = new Set(sameName.flat().map((g) => g.id));
   const [message, setMessage] = useState<string | null>(null);
   const guestNicknames = useNicknames(db, eventId);
   const matches = searchGuests(
@@ -837,10 +1049,8 @@ function GuestList({
     if (!editing) return;
     try {
       onError(null);
-      const r = await renameGuest(db, g.id, editing.name, eventId);
-      setMessage(
-        'Renamed to ' + editing.name.trim() + '.' + (r.possibleDuplicate ? ' Warning: another guest has the same name.' : ''),
-      );
+      await renameGuest(db, g.id, editing.name, eventId);
+      setMessage('Renamed to ' + editing.name.trim() + '.');
       setEditing(null);
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err));
@@ -852,6 +1062,7 @@ function GuestList({
       onError(null);
       const r = await removeGuest(db, g.id, eventId);
       setLastRemoved({ id: g.id, name: g.fullName });
+      setUndoName(null);
       const team = teamsById.get(r.teamId);
       setMessage(
         g.fullName + ' was removed.' + (r.wasLeader ? ' They were the leader of ' + (team ? formatTeamLabel(team, guestNicknames.of(team.id), { on: guestNicknames.on }) : 'their team') + ': a new leader is needed.' : ''),
@@ -865,10 +1076,10 @@ function GuestList({
 
   async function undoRemove() {
     if (!undoTarget) return;
-    const lastRemoved = undoTarget;
+    const lastRemoved = { ...undoTarget, name: undoName?.trim() || undoTarget.name };
     try {
       onError(null);
-      const r = await runMutation(() => restoreGuest(db, lastRemoved.id, eventId));
+      const r = await runMutation(() => restoreGuest(db, lastRemoved.id, eventId, lastRemoved.name));
       // A former leader comes back as a normal member; when they are back on
       // their team, staff are reminded they can choose the leader again.
       const baseMsg =
@@ -880,9 +1091,10 @@ function GuestList({
         ? formatTeamLabel(restoredTeamObj, guestNicknames.of(restoredTeamObj.id), { on: guestNicknames.on })
         : undefined;
       setMessage(
-        r.earlyArrival && restoredTeam ? baseMsg + ' ' + formatTeamFullMessage(restoredTeam, r.earlyArrival) + '.' : baseMsg,
+        r.earlyArrival && restoredTeam ? baseMsg + ' ' + formatEarlyArrivalMessage(restoredTeam, r.earlyArrival) + '.' : baseMsg,
       );
       setLastRemoved(null);
+      setUndoName(null);
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err));
     }
@@ -899,7 +1111,7 @@ function GuestList({
         const targetName = targetTeam
           ? formatTeamLabel(targetTeam, guestNicknames.of(targetTeam.id), { on: guestNicknames.on })
           : 'Team';
-        setMessage(formatTeamFullMessage(targetName, moved.earlyArrival) + '.');
+        setMessage(formatEarlyArrivalMessage(targetName, moved.earlyArrival) + '.');
       }
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err));
@@ -922,11 +1134,43 @@ function GuestList({
       <label htmlFor={uid + '-search'}>Search guests</label>
       <input id={uid + '-search'} type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
       {message ? <p role="status">{message}</p> : null}
-      {undoTarget ? (
+      {undoTarget && undoProblem === null && undoName === null ? (
         <p>
           <button type="button" className="btn-small" onClick={undoRemove}>
             Undo removal of {undoTarget.name}
           </button>
+        </p>
+      ) : null}
+      {undoTarget && (undoProblem !== null || undoName !== null) ? (
+        <form
+          className="checkin-rename"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (undoProblem === null) void undoRemove();
+          }}
+        >
+          <label htmlFor={uid + '-undo-name'}>To undo the removal of {undoTarget.name}, enter a different name</label>
+          <input
+            id={uid + '-undo-name'}
+            autoComplete="off"
+            value={undoName ?? undoTarget.name}
+            onChange={(e) => setUndoName(e.target.value)}
+            aria-invalid={undoProblem !== null}
+            aria-describedby={undoProblem ? uid + '-undo-error' : undefined}
+          />
+          <button type="submit" className="btn-small" disabled={undoProblem !== null || undoName?.trim() === ''}>
+            Put back
+          </button>
+          {undoProblem ? (
+            <p className="checkin-error" role="alert" id={uid + '-undo-error'}>
+              {undoProblem}
+            </p>
+          ) : null}
+        </form>
+      ) : null}
+      {sameName.length > 0 ? (
+        <p className="checkin-warning" data-testid="same-names">
+          <strong>Same name, please edit:</strong> {sameName.map((group) => group[0].fullName + ' (' + group.length + ' guests)').join(', ')}
         </p>
       ) : null}
       {limited ? (
@@ -944,6 +1188,7 @@ function GuestList({
           {shown.map((g) => {
             const team = teamsById.get(g.teamId);
             const isLeader = team ? effectiveLeaderId(team, leadership?.[team.id], guestsRaw) === g.id : false;
+            const editProblem = editing?.id === g.id ? nameProblem(editing.name, g.id) : null;
             return (
               <li key={g.id} data-testid={'guest-' + g.id}>
                 <div className="checkin-guest-name">
@@ -961,20 +1206,19 @@ function GuestList({
                       <input
                         id={uid + '-rename-' + g.id}
                         value={editing.name}
+                        aria-invalid={editProblem !== null}
+                        aria-describedby={editProblem ? uid + '-rename-error' : undefined}
                         onChange={(e) => setEditing({ id: g.id, name: e.target.value })}
                       />
-                      <button type="submit" className="btn-small" disabled={!editing.name.trim()}>
+                      <button type="submit" className="btn-small" disabled={!editing.name.trim() || editProblem !== null}>
                         Save name
                       </button>
                       <button type="button" className="btn-small" onClick={() => setEditing(null)}>
                         Cancel
                       </button>
-                      {editing.name.trim() &&
-                      guests.some(
-                        (o) => o.id !== g.id && normalizeName(o.fullName ?? '') === normalizeName(editing.name),
-                      ) ? (
-                        <p className="checkin-warning" role="alert">
-                          Possible duplicate: "{editing.name.trim()}" is already checked in.
+                      {editProblem ? (
+                        <p className="checkin-error" role="alert" id={uid + '-rename-error'}>
+                          {editProblem}
                         </p>
                       ) : null}
                     </form>
@@ -982,6 +1226,7 @@ function GuestList({
                     <>
                       <strong>{g.fullName}</strong> <span className="muted">{team ? <TeamLabel team={team} nickname={guestNicknames.of(team.id)} on={guestNicknames.on} /> : 'no team'}</span>
                       {isLeader ? <span className="checkin-leader-tag">Leader</span> : null}
+                      {sameNameIds.has(g.id) ? <span className="checkin-same-name">Same name, please edit</span> : null}
                     </>
                   )}
                 </div>

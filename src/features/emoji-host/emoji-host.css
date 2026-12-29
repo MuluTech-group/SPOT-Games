@@ -6,14 +6,6 @@
   margin: 12px 0;
   background: var(--surface);
 }
-.emoji-emojis,
-.emoji-panel-emojis {
-  margin: 0.25rem 0;
-  font-size: 2.5rem;
-  line-height: 1.2;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
 .emoji-options,
 .emoji-screen-options {
   list-style: none;
@@ -100,11 +92,6 @@
   font-size: 0.9rem;
   text-align: center;
 }
-.emoji-screen-fastest {
-  margin: 0.6vh 0 0;
-  font-size: clamp(1.1rem, min(2.6vw, 4vh), 2.6rem);
-  font-weight: 700;
-}
 .emoji-panel-timer {
   margin: 0.25rem 0 0.4rem;
   text-align: center;
@@ -151,9 +138,7 @@ body:has(.emoji-screen) {
 }
 /*
  * Sized by the number of emojis (--emoji-count, set by EmojiProjectorView) so
- * the row fits in about 90% of the width, and by the height. Rows of more than
- * 8 emojis use two lines at about 11vh. If a line is still too wide it wraps
- * instead of being cut off.
+ * the puzzle fits in about 90% of the width on one line, and by the height.
  */
 .emoji-screen-emojis {
   --emoji-count: 6;
@@ -163,14 +148,7 @@ body:has(.emoji-screen) {
   margin: 0.8vh 0;
   max-width: 94vw;
   max-width: 94cqi;
-  white-space: normal;
-}
-.emoji-screen-emojis-two {
-  font-size: min(11vh, calc(90vw / (var(--emoji-count) * 1.35)));
-  font-size: min(11vh, calc(90cqi / (var(--emoji-count) * 1.35)));
-}
-.emoji-screen-emoji-row {
-  display: block;
+  white-space: pre;
 }
 .emoji-screen-timer {
   font-size: min(7vw, 9vh);
@@ -295,9 +273,6 @@ body:has(.emoji-screen) {
 :is(.emoji-screen[data-phase='revealed']:has(.brand-chrome), .screen-page:has(.brand-chrome) .emoji-screen[data-phase='revealed']) .emoji-screen-emojis {
   font-size: min(10vh, calc(90vw / (var(--emoji-count) * 1.35)));
   margin: 0.3vh 0;
-}
-:is(.emoji-screen[data-phase='revealed']:has(.brand-chrome), .screen-page:has(.brand-chrome) .emoji-screen[data-phase='revealed']) .emoji-screen-emojis-two {
-  font-size: min(7.5vh, calc(90vw / (var(--emoji-count) * 1.35)));
 }
 :is(.emoji-screen[data-phase='revealed']:has(.brand-chrome), .screen-page:has(.brand-chrome) .emoji-screen[data-phase='revealed']) .emoji-screen-options {
   margin-top: 0.4vh;
@@ -516,9 +491,6 @@ body:has(.emoji-screen) {
 .emoji-screen .emoji-screen-answer {
   color: var(--text);
 }
-.emoji-screen-fastest {
-  color: var(--text-soft);
-}
 
 .emoji-choice-text {
   text-align: left;
@@ -586,9 +558,6 @@ body:has(.emoji-screen) {
     text-align: center;
     font-size: min(13.5vh, calc(88cqi / (var(--emoji-count) * 1.35)));
   }
-  .emoji-screen.emoji-screen-question > .emoji-screen-emojis-two {
-    font-size: min(8vh, calc(88cqi / (var(--emoji-count) * 1.35)));
-  }
   .emoji-screen.emoji-screen-question > .emoji-screen-options.emoji-screen-options {
     grid-row: 7;
     align-self: stretch;
@@ -631,13 +600,6 @@ body:has(.emoji-screen) {
     line-height: 1.1;
     text-align: center;
     font-size: min(2.8cqi, 3.8vh);
-  }
-  /* The fastest teams use the free rows of the timer. */
-  .emoji-screen.emoji-screen-question > .emoji-screen-fastest {
-    grid-row: 4 / span 2;
-    margin: 0;
-    line-height: 1.1;
-    font-size: min(2.1cqi, 2.8vh);
   }
   .emoji-screen.emoji-screen-question:has(> .emoji-screen-options[data-choice-size='long']) > .emoji-screen-answer {
     font-size: min(2cqi, 2.6vh);

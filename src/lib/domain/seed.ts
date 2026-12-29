@@ -2,6 +2,7 @@ import type { Db } from '../db/types';
 import { teamNameFor } from './teams';
 import { EVENT_ID } from '../db/event';
 import type { Guest, ScoreEntry, Settings, Team, TeamColor } from './types';
+import { DEFAULT_FEUD_TIMER_SECONDS } from '../../features/family-feud-host/feudData';
 
 /** Options for {@link seedDemoEvent}. */
 export interface SeedOptions {
@@ -56,6 +57,7 @@ export function defaultSettings(): Settings {
             { id: 'emoji-riddle', name: 'Emoji puzzle riddle', points: 3 },
             { id: 'emoji-orthodox', name: 'Emoji puzzle orthodox', points: 3 },
             { id: 'verse-correct', name: 'Unscramble the verse correct', points: 10 },
+            { id: 'verse-close', name: 'Unscramble the verse close', points: 7 },
             { id: 'verse-tried', name: 'Unscramble the verse tried', points: 2 },
             { id: 'family-feud', name: 'Family Feud per answer', points: 0 },
           ],
@@ -71,7 +73,7 @@ export function defaultSettings(): Settings {
       timers: [
         { id: 'emoji', name: 'Emoji puzzle', seconds: 30 },
         { id: 'emoji-extreme', name: 'Emoji puzzle extreme', seconds: 60 },
-        { id: 'family-feud', name: 'Family Feud', seconds: 90 },
+        { id: 'family-feud', name: 'Family Feud', seconds: DEFAULT_FEUD_TIMER_SECONDS },
         { id: 'bonus', name: 'Bonus round', seconds: 60 },
       ],
     },

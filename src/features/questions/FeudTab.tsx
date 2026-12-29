@@ -3,6 +3,7 @@ import type { Db } from '../../lib/db/types';
 import { useDbValue } from '../team-page/useDbValue';
 import type { WordList } from '../../lib/domain/wordLists';
 import {
+  MAX_STAT_LENGTH,
   feudContentPath,
   feudGamePath,
   feudRankPointsPath,
@@ -436,6 +437,14 @@ function FeudForm({
               min={0}
               value={a.points}
               onChange={(e) => setAnswer(i, { points: e.target.value })}
+            />
+            <label htmlFor={'qb-feud-stat-' + i}>Number shown {i + 1} (optional, like 38%, not points)</label>
+            <input
+              id={'qb-feud-stat-' + i}
+              value={a.stat}
+              maxLength={MAX_STAT_LENGTH}
+              autoComplete="off"
+              onChange={(e) => setAnswer(i, { stat: e.target.value })}
             />
             {a.points.trim() !== '' && Number(a.points) !== (rankPoints[i] ?? 0) ? (
               <span className="qb-feud-edited" data-testid={'qb-feud-edited-' + i}>

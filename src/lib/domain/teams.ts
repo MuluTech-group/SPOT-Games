@@ -1,6 +1,8 @@
 import type { Db } from '../db/types';
 import { EVENT_ID } from '../db/event';
 import { earlyArrivalPointsFor, readEarlyArrival } from './bonusPoints';
+import type { LeaderPhone } from './leadership';
+import { effectiveLeaderId, leaderNamesMatch, nameKeys } from './leadership';
 import type { Guest, ScoreEntry, Team, TeamColor, TeamLeadership } from './types';
 
 /** A team record together with its id (the key under /events/{eventId}/teams). */
@@ -31,8 +33,6 @@ export interface CreatedTeam {
 /** Result of {@link addGuest}. */
 export interface AddedGuest {
   guestId: string;
-  /** True when another guest with the same full name already exists. */
-  possibleDuplicate: boolean;
   /** Set when adding this guest filled the team and awarded early arrival points. */
   earlyArrival?: EarlyArrivalAward;
 }
@@ -210,8 +210,92 @@ async function readGuests(db: Db, eventId: string): Promise<GuestMap> {
   return (await db.get<GuestMap>(`events/${eventId}/guests`)) ?? {};
 }
 
-function normalizeName(name: string): string {
-  return name.trim().replace(/\s+/g, ' ').toLowerCase();
+/** The guest who already has this full name, by the same rule as the leader name check. */
+export function guestWithName(
+  name: string,
+  guests: Record<string, Guest | null> | null | undefined,
+  exceptGuestId?: string,
+): GuestWithId | null {
+  const found = Object.entries(guests ?? {}).find(
+    ([id, g]) => g != null && id !== exceptGuestId && leaderNamesMatch(name, g.fullName ?? ''),
+  );
+  return found ? { ...(found[1] as Guest), id: found[0] } : null;
+}
+
+/** Groups of guests that share a full name, from before names had to be different. */
+export function guestsSharingAName(guests: readonly GuestWithId[]): GuestWithId[][] {
+  const groups = new Map<string, GuestWithId[]>();
+  for (const guest of guests) {
+    for (const key of nameKeys(guest.fullName ?? '')) groups.set(key, [...(groups.get(key) ?? []), guest]);
+  }
+  const seen = new Set<string>();
+  return [...groups.values()].filter((group) => {
+    const ids = group.map((g) => g.id).join();
+    return group.length > 1 && !seen.has(ids) && seen.add(ids);
+  });
+}
+
+/** What staff read when a name is taken. `teamLabel` is the team of the guest who has it. */
+export function nameTakenMessage(name: string, teamLabel: string | null): string {
+  return differentNameMessage(name, `is already checked in${teamLabel ? ' (' + teamLabel + ')' : ''}`);
+}
+
+/** What staff read when a name of the group is already in name field `place` of the same form. */
+export function nameRepeatedMessage(name: string, place: number): string {
+  return differentNameMessage(name, 'is the same as name ' + place);
+}
+
+function differentNameMessage(name: string, problem: string): string {
+  const words = name.trim().replace(/\s+/g, ' ').split(' ');
+  const example = [words[0], 'A.', ...words.slice(1)].join(' ');
+  return (
+    `"${words.join(' ')}" ${problem}. Make the name different: ` +
+    `add a last name, a middle name, the full name, or an initial, such as "${example}".`
+  );
+}
+
+/** For each name of a group, the place in the list of the earlier name that it repeats, or null. */
+export function repeatedNames(names: readonly string[]): (number | null)[] {
+  return names.map((name, i) => {
+    const first = names.findIndex((other) => leaderNamesMatch(other, name));
+    return first >= 0 && first < i ? first : null;
+  });
+}
+
+/** Thrown when a guest would get the full name of another guest. Nothing was saved. */
+export class NameTakenError extends Error {}
+
+/**
+ * Changes the guests in one transaction, so two devices can never save the same name at the
+ * same moment. `change` returns the new guests, and calls `take` for each name it gives out.
+ */
+async function changeGuests(
+  db: Db,
+  eventId: string,
+  change: (guests: GuestMap, take: (name: string, guestId: string) => void) => GuestMap,
+): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    let taken: { name: string; by: Guest } | null = null;
+    try {
+      await db.runTransaction<GuestMap>(`events/${eventId}/guests`, (current) => {
+        taken = null;
+        const guests = { ...(current ?? {}) };
+        const next = change(guests, (name, guestId) => {
+          const by = guestWithName(name, guests, guestId);
+          if (by) taken ??= { name, by };
+        });
+        return taken ? undefined : next;
+      });
+    } catch (err) {
+      // Firebase cancels a transaction with the error "set" when this device writes to a guest at the same moment.
+      if (attempt < 4 && err instanceof Error && err.message === 'set') continue;
+      throw err;
+    }
+    const problem = taken as { name: string; by: Guest } | null;
+    if (!problem) return;
+    const team = problem.by.teamId ? await db.get<Team>(`events/${eventId}/teams/${problem.by.teamId}`) : null;
+    throw new NameTakenError(nameTakenMessage(problem.name, team ? displayTeamName(team) : null));
+  }
 }
 
 /**
@@ -233,27 +317,45 @@ export function placeGuests(openTeams: readonly OpenTeam[], groupSize: number, t
   return { needsNewTeam: true };
 }
 
-/**
- * Adds a checked-in guest to a team. Duplicate full names are allowed; the
- * result flags `possibleDuplicate` when the same full name already exists.
- */
+/** Adds one checked-in guest to a team. See {@link addGuests}. */
 export async function addGuest(db: Db, fullName: string, teamId: string, eventId: string = EVENT_ID): Promise<AddedGuest> {
-  const name = fullName.trim();
-  const guests = await readGuests(db, eventId);
-  const key = normalizeName(name);
-  const possibleDuplicate = Object.values(guests).some((g) => g != null && normalizeName(g.fullName ?? '') === key);
-  const guest: Guest = { fullName: name, teamId, isLeader: false, checkedInAt: Date.now() };
-  const guestId = newKey('guest-');
+  const { guestIds, earlyArrival } = await addGuests(db, [fullName], teamId, eventId);
+  return earlyArrival ? { guestId: guestIds[0], earlyArrival } : { guestId: guestIds[0] };
+}
+
+/**
+ * Adds a group that arrived together to one team. All of them or nobody: when one full name is
+ * taken, nothing is saved and it throws a {@link NameTakenError}.
+ */
+export async function addGuests(
+  db: Db,
+  fullNames: readonly string[],
+  teamId: string,
+  eventId: string = EVENT_ID,
+): Promise<{ guestIds: string[]; earlyArrival?: EarlyArrivalAward }> {
+  const now = Date.now();
+  const added = fullNames.map((fullName, i) => ({
+    id: newKey('guest-'),
+    // The lists show guests in check-in order.
+    guest: { fullName: fullName.trim().replace(/\s+/g, ' '), teamId, isLeader: false, checkedInAt: now + i } satisfies Guest,
+  }));
+  const guestIds = added.map((a) => a.id);
   // Write first, then check again: if the team is being retired at the same
   // moment, either this check sees the team gone, or the retire's second check
   // sees this guest. At worst both are refused, never a guest on a missing team.
-  await db.set(`events/${eventId}/guests/${guestId}`, guest);
+  await changeGuests(db, eventId, (guests, take) => {
+    for (const { id, guest } of added) {
+      take(guest.fullName, id);
+      guests[id] = guest;
+    }
+    return guests;
+  });
   if ((await db.get<Team>(`events/${eventId}/teams/${teamId}`)) == null) {
-    await db.set(`events/${eventId}/guests/${guestId}`, null);
+    await db.update(eventBase(eventId), Object.fromEntries(guestIds.map((id) => ['guests/' + id, null])));
     throw new Error(TEAM_GONE_MESSAGE);
   }
   const earlyArrival = await tryAwardEarlyArrival(db, teamId, eventId);
-  return earlyArrival ? { guestId, possibleDuplicate, earlyArrival } : { guestId, possibleDuplicate };
+  return earlyArrival ? { guestIds, earlyArrival } : { guestIds };
 }
 
 /** Moves a guest to another team (and clears their leader flag if they led the old team). */
@@ -304,6 +406,38 @@ export async function moveGuest(
   return earlyArrival ? { earlyArrival } : {};
 }
 
+async function markLeaderChange(
+  db: Db,
+  teamId: string,
+  newGuestId: string,
+  guests: Record<string, Guest>,
+  updates: Record<string, unknown>,
+): Promise<void> {
+  const base = `events/${EVENT_ID}`;
+  try {
+    const record = await db.get<LeaderPhone>(`${base}/leaderPhones/${teamId}`);
+    if (!record) return;
+    const [team, leadership] = await Promise.all([
+      db.get<Team>(`${base}/teams/${teamId}`),
+      db.get<TeamLeadership>(`${base}/leadership/${teamId}`),
+    ]);
+    if (effectiveLeaderId(team, leadership, guests, teamId) === newGuestId) {
+      // The same guest stays the leader: keep the phone.
+      return;
+    }
+    updates[`presence/${teamId}`] = null;
+    // No phone is the leader phone until a phone scans or types the new leader's name.
+    // Writing a phone id that no phone has keeps the old phone signed out, also if the leader changes back.
+    updates[`leaderPhones/${teamId}`] = {
+      phone: 'none',
+      guestId: newGuestId,
+      at: Math.max(Math.round(db.now()), record.at + 1),
+    } satisfies LeaderPhone;
+  } catch {
+    // Keep the check-in change possible.
+  }
+}
+
 /** Makes a guest the leader of a team that has no leader yet. */
 export async function setLeader(db: Db, teamId: string, guestId: string): Promise<void> {
   const base = `events/${EVENT_ID}`;
@@ -319,6 +453,8 @@ export async function setLeader(db: Db, teamId: string, guestId: string): Promis
   for (const [id, g] of Object.entries(guests)) {
     if (id !== guestId && g.teamId === teamId && g.isLeader) updates[`guests/${id}/isLeader`] = false;
   }
+  // #263: check-in shows the connection of the current leader phone only.
+  await markLeaderChange(db, teamId, guestId, guests, updates);
   await db.update(base, updates);
 }
 
@@ -347,6 +483,7 @@ export async function swapLeader(db: Db, teamId: string, newGuestId: string): Pr
   for (const [id, g] of Object.entries(guests)) {
     if (id !== newGuestId && g.teamId === teamId && g.isLeader) updates[`guests/${id}/isLeader`] = false;
   }
+  await markLeaderChange(db, teamId, newGuestId, guests, updates);
   await db.update(base, updates);
 }
 
@@ -359,28 +496,17 @@ function eventBase(eventId: string | undefined): string {
   return 'events/' + (eventId ?? EVENT_ID);
 }
 
-/**
- * Renames a guest. Flags possibleDuplicate when another checked-in guest has
- * the same full name (ignoring case and extra spaces), like adding a guest.
- */
-export async function renameGuest(
-  db: Db,
-  guestId: string,
-  fullName: string,
-  eventId: string = EVENT_ID,
-): Promise<{ possibleDuplicate: boolean }> {
-  const base = eventBase(eventId);
+/** Renames a guest. Throws a {@link NameTakenError} when another guest has the name. */
+export async function renameGuest(db: Db, guestId: string, fullName: string, eventId: string = EVENT_ID): Promise<void> {
   const name = fullName.trim().replace(/\s+/g, ' ');
   if (!name) throw new Error('Enter a name.');
-  const guest = await db.get<Guest>(base + '/guests/' + guestId);
-  if (!guest) throw new Error('Guest ' + guestId + ' not found');
-  const guests = (await db.get<Record<string, Guest>>(base + '/guests')) ?? {};
-  const key = normalizeName(name);
-  const possibleDuplicate = Object.entries(guests).some(
-    ([id, g]) => id !== guestId && g != null && normalizeName(g.fullName ?? '') === key,
-  );
-  await db.update(base, { ['guests/' + guestId + '/fullName']: name });
-  return { possibleDuplicate };
+  if (!(await db.get<Guest>(eventBase(eventId) + '/guests/' + guestId))) throw new Error('Guest ' + guestId + ' not found');
+  await changeGuests(db, eventId, (guests, take) => {
+    // Removed on another device in the meantime: do not bring back half a guest.
+    if (!guests[guestId]) return guests;
+    take(name, guestId);
+    return { ...guests, [guestId]: { ...guests[guestId], fullName: name } };
+  });
 }
 
 export interface RemovedGuest extends Guest {
@@ -450,9 +576,15 @@ export interface RestoreGuestResult {
  * and removedGuests/{guestId}: null, and never writes under teams/, so it cannot
  * recreate a retired team. After the write, the team is read again; if it is
  * gone, the guest is kept without a team. Staff can choose the leader again
- * with the leader button on the guest's row.
+ * with the leader button on the guest's row. When another guest got the full name in the
+ * meantime it throws a {@link NameTakenError}; pass `newName` to put the guest back with that one.
  */
-export async function restoreGuest(db: Db, guestId: string, eventId: string = EVENT_ID): Promise<RestoreGuestResult> {
+export async function restoreGuest(
+  db: Db,
+  guestId: string,
+  eventId: string = EVENT_ID,
+  newName?: string,
+): Promise<RestoreGuestResult> {
   const base = eventBase(eventId);
   const removed = await db.get<RemovedGuest>(base + '/removedGuests/' + guestId);
   if (!removed) return { restored: false, wasLeader: false, teamId: '' };
@@ -460,10 +592,12 @@ export async function restoreGuest(db: Db, guestId: string, eventId: string = EV
   void _removedAt;
   const wasLeader = wasLeaderOf != null && wasLeaderOf === removed.teamId;
   const teamId = removed.teamId || '';
-  await db.update(base, {
-    ['guests/' + guestId]: { ...guest, teamId, isLeader: false },
-    ['removedGuests/' + guestId]: null,
+  const fullName = newName?.trim().replace(/\s+/g, ' ') || guest.fullName;
+  await changeGuests(db, eventId, (guests, take) => {
+    take(fullName, guestId);
+    return { ...guests, [guestId]: { ...guest, fullName, teamId, isLeader: false } };
   });
+  await db.set(base + '/removedGuests/' + guestId, null);
   // Write first, then check again (see addGuest): if the team was retired while
   // the guest was being put back, keep the guest without a team.
   if (teamId && (await db.get<Team>(base + '/teams/' + teamId)) == null) {
@@ -486,13 +620,16 @@ export function retireBlockedReason(
 ): string | null {
   const members = Object.values(guests ?? {}).filter((g) => g != null && g.teamId === teamId).length;
   if (members > 0) return 'This team still has members.';
-  const scores = Object.values(scoreLog ?? {}).filter((e) => e != null && e.teamId === teamId).length;
-  if (scores > 0) return 'This team has score entries.';
+  // Its first member gave it early arrival points. They are undone with the team, so a team made by mistake can be retired.
+  const scores = Object.entries(scoreLog ?? {}).some(
+    ([id, e]) => e != null && e.teamId === teamId && id !== earlyArrivalEntryId(teamId),
+  );
+  if (scores) return 'This team has score entries.';
   return null;
 }
 
 /**
- * Retires an empty team (no members and no score entries) by moving it to
+ * Retires an empty team (no members, and no points except early arrival) by moving it to
  * /events/{eventId}/removedTeams/{teamId} in one multi-path update.
  */
 export async function retireTeam(
@@ -505,13 +642,18 @@ export async function retireTeam(
   const team = await db.get<Team>(base + '/teams/' + teamId);
   if (!team) throw new Error('Team ' + teamId + ' not found');
   const guests = (await db.get<GuestMap>(base + '/guests')) ?? {};
-  const scoreLog = await db.get<Record<string, { teamId?: string }>>(base + '/scoreLog');
+  const scoreLog = await db.get<Record<string, ScoreEntry>>(base + '/scoreLog');
   const blocked = retireBlockedReason(teamId, guests, scoreLog);
   if (blocked) throw new Error(blocked);
   const removed: RemovedTeam = { ...team, removedAt: now };
+  // The early arrival entry stays, undone: it gives no points, but its place is never given again.
+  const early = scoreLog?.[earlyArrivalEntryId(teamId)];
+  const setEarlyUndone = (undone: boolean) =>
+    early ? { ['scoreLog/' + earlyArrivalEntryId(teamId) + '/undone']: undone } : {};
   await db.update(base, {
     ['teams/' + teamId]: null,
     ['removedTeams/' + teamId]: removed,
+    ...setEarlyUndone(true),
   });
   // Write first, then check again (see addGuest): a guest added, moved or put
   // back onto the team at the same moment is seen here, and the team is put back.
@@ -520,6 +662,7 @@ export async function retireTeam(
     await db.update(base, {
       ['teams/' + teamId]: team,
       ['removedTeams/' + teamId]: null,
+      ...setEarlyUndone(early?.undone === true),
     });
     throw new Error('This team still has members.');
   }
@@ -592,7 +735,6 @@ export const EARLY_ARRIVAL_ACTIVITY_ID = 'early-arrival';
 /** Default team size when settings.teamSize is missing or invalid. */
 export const DEFAULT_TEAM_SIZE = 10;
 /** Reason recorded when a team with guests never filled up before Game 1 started. */
-export const EARLY_ARRIVAL_NOT_FULL_REASON = 'Early arrival: not full when Game 1 started';
 
 /** Fixed score log entry id for a team's early arrival points. */
 export function earlyArrivalEntryId(teamId: string): string {
@@ -627,7 +769,7 @@ export function readTeamSize(raw: unknown): number {
   return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : DEFAULT_TEAM_SIZE;
 }
 
-/** Parses the place number from an early arrival score entry's reason, or null if not a full-team entry. */
+/** Parses the place number from an early arrival score entry's reason, or null if it has none (older events). */
 export function parseEarlyArrivalPlace(reason: string | undefined): number | null {
   if (!reason) return null;
   const m = /place\s+(\d+)/i.exec(reason);
@@ -645,10 +787,10 @@ export interface EarlyArrivalAward {
   at: number;
 }
 
-/** Short check-in notice when a team fills up, e.g. "Blue-7 is full: place 4, +5 points". */
-export function formatTeamFullMessage(teamName: string, award: Pick<EarlyArrivalAward, 'place' | 'points'>): string {
+/** Short check-in notice when a team gets its first member, e.g. "Early arrival for Blue-7: place 4, +5 points". */
+export function formatEarlyArrivalMessage(teamName: string, award: Pick<EarlyArrivalAward, 'place' | 'points'>): string {
   const unit = award.points === 1 ? 'point' : 'points';
-  return `${teamName} is full: place ${award.place}, +${award.points} ${unit}`;
+  return `Early arrival for ${teamName}: place ${award.place}, +${award.points} ${unit}`;
 }
 
 /** Result of {@link closeEarlyArrival}. */
@@ -668,7 +810,6 @@ export function earlyArrivalPath(eventId: string = EVENT_ID): string {
  * - `closedAt`: when early arrival closed.
  * - `snapshot`: true when the lists below were saved together with `closedAt`.
  * - `withGuests`: teams that had at least one guest when it closed.
- * - `full`: teams that were full (team size reached) when it closed.
  * - `done`: true once every closing point is written. Saved last, so a failed
  *   write leaves it unset and the host page finishes the close later.
  */
@@ -676,7 +817,6 @@ export interface EarlyArrivalCloseRecord {
   closedAt?: number;
   snapshot?: boolean;
   withGuests?: Record<string, true>;
-  full?: Record<string, true>;
   done?: boolean;
 }
 
@@ -685,14 +825,56 @@ export function earlyArrivalCloseDone(record: EarlyArrivalCloseRecord | null | u
   return record != null && record.closedAt != null && record.done === true;
 }
 
+/** The next place to give. A place is never given again, also when its team was retired or its entry undone. */
+function nextEarlyArrivalPlace(log: Record<string, ScoreEntry>): number {
+  let last = 0;
+  for (const [id, entry] of Object.entries(log)) {
+    if (!entry || !id.startsWith(EARLY_ARRIVAL_PREFIX)) continue;
+    last = Math.max(last, parseEarlyArrivalPlace(entry.reason) ?? 0);
+  }
+  return last + 1;
+}
+
+function earlyArrivalEntry(teamId: string, place: number, points: number, at: number): ScoreEntry {
+  return {
+    teamId,
+    points,
+    categoryId: GATHERING_CATEGORY_ID,
+    activityId: EARLY_ARRIVAL_ACTIVITY_ID,
+    reason: 'Early arrival: place ' + place,
+    at,
+    byRole: 'system',
+    undone: false,
+    undoOf: null,
+  };
+}
+
+/** The time each team got its first member: the earliest check-in time among its members. */
+export function firstArrivals(guests: GuestMap | null | undefined): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const g of Object.values(guests ?? {})) {
+    if (g == null || !g.teamId) continue;
+    const at = typeof g.checkedInAt === 'number' ? g.checkedInAt : Number.MAX_SAFE_INTEGER;
+    out.set(g.teamId, Math.min(out.get(g.teamId) ?? Number.MAX_SAFE_INTEGER, at));
+  }
+  return out;
+}
+
+/** Sorts team ids by their first member's check-in time, then by team number. */
+export function byFirstArrival(teams: TeamMap, arrivals: Map<string, number>): (a: string, b: string) => number {
+  return (a, b) =>
+    (arrivals.get(a) ?? Number.MAX_SAFE_INTEGER) - (arrivals.get(b) ?? Number.MAX_SAFE_INTEGER) ||
+    (teams[a] && teams[b] ? compareTeams(teams[a], teams[b]) : a.localeCompare(b));
+}
+
 /**
- * Awards early arrival points once when a team reaches `settings.teamSize`.
- * Uses fixed score log entry id `early-{teamId}` in a transaction that counts
- * the places already given, so concurrent devices always assign distinct places
+ * Awards early arrival points once, as soon as a team has its first member (#249).
+ * Uses fixed score log entry id `early-{teamId}` in a transaction that reads the
+ * places already given, so concurrent devices always assign distinct places
  * and never double-award (even after guests leave or an entry is undone).
- * Returns null if the team is not full, already has an entry, or early arrival closed.
+ * Returns null if the team has no member, already has an entry, or early arrival closed.
  */
-export async function awardEarlyArrivalIfFull(
+export async function awardEarlyArrival(
   db: Db,
   teamId: string,
   eventId: string = EVENT_ID,
@@ -700,49 +882,27 @@ export async function awardEarlyArrivalIfFull(
 ): Promise<EarlyArrivalAward | null> {
   if (!teamId) return null;
   const base = eventBase(eventId);
-  if (await earlyArrivalIsClosed(db, eventId)) return null;
-
-  const [guests, rawTeamSize, rawEarly] = await Promise.all([
+  const entryId = earlyArrivalEntryId(teamId);
+  // Every later member of the team stops here, without a transaction on the whole log.
+  if ((await db.get<ScoreEntry>(base + '/scoreLog/' + entryId)) != null) return null;
+  const [guests, rawEarly] = await Promise.all([
     readGuests(db, eventId),
-    db.get<unknown>(base + '/settings/teamSize'),
     db.get<unknown>(base + '/settings/earlyArrival'),
   ]);
-  const teamSize = readTeamSize(rawTeamSize);
-  let memberCount = 0;
-  for (const g of Object.values(guests)) {
-    if (g != null && g.teamId === teamId) memberCount++;
-  }
-  if (memberCount < teamSize) return null;
+  if (!Object.values(guests).some((g) => g != null && g.teamId === teamId)) return null;
   if (await earlyArrivalIsClosed(db, eventId)) return null;
 
   const earlySettings = readEarlyArrival(rawEarly);
-  const entryId = earlyArrivalEntryId(teamId);
   let awarded: EarlyArrivalAward | null = null;
 
   const tx = await db.runTransaction<Record<string, ScoreEntry>>(base + '/scoreLog', (current) => {
     awarded = null;
     const log = current ?? {};
     if (log[entryId] != null) return undefined;
-    let placesGiven = 0;
-    for (const [id, entry] of Object.entries(log)) {
-      if (!entry || !id.startsWith(EARLY_ARRIVAL_PREFIX)) continue;
-      if (parseEarlyArrivalPlace(entry.reason) != null) placesGiven++;
-    }
-    const place = placesGiven + 1;
+    const place = nextEarlyArrivalPlace(log);
     const points = earlyArrivalPointsFor(place, earlySettings);
-    const entry: ScoreEntry = {
-      teamId,
-      points,
-      categoryId: GATHERING_CATEGORY_ID,
-      activityId: EARLY_ARRIVAL_ACTIVITY_ID,
-      reason: 'Early arrival: place ' + place,
-      at: now,
-      byRole: 'system',
-      undone: false,
-      undoOf: null,
-    };
     awarded = { teamId, entryId, place, points, at: now };
-    return { ...log, [entryId]: entry };
+    return { ...log, [entryId]: earlyArrivalEntry(teamId, place, points, now) };
   });
 
   return tx.committed ? awarded : null;
@@ -750,45 +910,43 @@ export async function awardEarlyArrivalIfFull(
 
 async function tryAwardEarlyArrival(db: Db, teamId: string, eventId: string): Promise<EarlyArrivalAward | null> {
   try {
-    return await awardEarlyArrivalIfFull(db, teamId, eventId);
+    return await awardEarlyArrival(db, teamId, eventId);
   } catch {
     // If offline or the transaction cannot run right now, the guest is still saved;
-    // reconnecting check-in will award any full team via awardEarlyArrivalForFullTeams.
+    // check-in awards the team later (see teamsWaitingForEarlyArrival).
     return null;
   }
 }
 
-/**
- * Checks all full teams that do not yet have an `early-{teamId}` entry and awards
- * early arrival points for them. Safe to call after a device reconnects from offline.
- */
-export async function awardEarlyArrivalForFullTeams(
+/** Ids of the teams that have a member and no `early-{teamId}` entry yet, in the order they got their first member. */
+export function teamsWaitingForEarlyArrival(
+  teams: TeamMap | null | undefined,
+  guests: GuestMap | null | undefined,
+  scoreLog: Record<string, ScoreEntry> | null | undefined,
+): string[] {
+  const arrivals = firstArrivals(guests);
+  return Object.entries(teams ?? {})
+    .filter(([id, t]) => t != null && arrivals.has(id) && scoreLog?.[earlyArrivalEntryId(id)] == null)
+    .map(([id]) => id)
+    .sort(byFirstArrival(teams ?? {}, arrivals));
+}
+
+/** Awards every waiting team. Safe to call after a device reconnects from offline. */
+export async function awardEarlyArrivalForWaitingTeams(
   db: Db,
   eventId: string = EVENT_ID,
   now: number = db.now(),
 ): Promise<EarlyArrivalAward[]> {
   const base = eventBase(eventId);
   if (await earlyArrivalIsClosed(db, eventId)) return [];
-  const [teams, guests, scoreLog, rawTeamSize] = await Promise.all([
-    (db.get<TeamMap>(base + '/teams').then((v) => v ?? {})),
+  const [teams, guests, scoreLog] = await Promise.all([
+    db.get<TeamMap>(base + '/teams'),
     readGuests(db, eventId),
     db.get<Record<string, ScoreEntry>>(base + '/scoreLog'),
-    db.get<unknown>(base + '/settings/teamSize'),
   ]);
-  const teamSize = readTeamSize(rawTeamSize);
-  const counts: Record<string, number> = {};
-  for (const g of Object.values(guests)) {
-    if (g != null && g.teamId) counts[g.teamId] = (counts[g.teamId] ?? 0) + 1;
-  }
-  const log = scoreLog ?? {};
-  const candidates = Object.entries(teams)
-    .filter(([id, t]) => t != null && (counts[id] ?? 0) >= teamSize && log[earlyArrivalEntryId(id)] == null)
-    .map(([id, t]) => ({ ...t, id }))
-    .sort(compareTeams);
-
   const awards: EarlyArrivalAward[] = [];
-  for (const team of candidates) {
-    const award = await awardEarlyArrivalIfFull(db, team.id, eventId, now);
+  for (const teamId of teamsWaitingForEarlyArrival(teams, guests, scoreLog)) {
+    const award = await awardEarlyArrival(db, teamId, eventId, now);
     if (award) awards.push(award);
   }
   return awards;
@@ -796,13 +954,12 @@ export async function awardEarlyArrivalForFullTeams(
 
 /**
  * Closes early arrival when Game 1 (Emoji) starts for real (not practice).
- * Every team that had at least one guest when it closed and has no
- * `early-{teamId}` entry yet gets 1 point. A team that was full when it closed
- * but never got its entry (for example its guests were written straight into the
- * database) gets the points for the next place instead.
+ * A team that had at least one guest when it closed but never got its entry (for
+ * example its guests were written straight into the database) gets the next place,
+ * in the order the teams got their first member. A team without guests gets nothing.
  * After this, no more early arrival points are given.
  *
- * The close time and the teams that had guests (and were full) at that moment are
+ * The close time and the teams that had guests at that moment are
  * saved together. The points are written after that, and `done` is saved last.
  * Safe to call more than once, also from two host devices at the same time: once
  * `done` is set it does nothing, and before that it finishes the close from the
@@ -823,31 +980,23 @@ export async function closeEarlyArrival(
   let firstClose = false;
   if (record == null || record.closedAt == null) {
     // Read the teams and guests before saving the close, so the lists match the close time.
-    const [teams, guests, rawTeamSize] = await Promise.all([
+    const [teams, guests] = await Promise.all([
       db.get<TeamMap>(base + '/teams').then((v) => v ?? {}),
       readGuests(db, eventId),
-      db.get<unknown>(base + '/settings/teamSize'),
     ]);
-    const teamSize = readTeamSize(rawTeamSize);
     // When this close happens after Game 1 started (the first close failed and this is
     // a retry), guests checked in after the start do not count.
     const startedAt = await db.get<number>(gameOneStartedPath(eventId));
     const late = typeof startedAt === 'number' && now > startedAt;
-    const counts: Record<string, number> = {};
+    const withGuests: Record<string, true> = {};
     for (const g of Object.values(guests)) {
       if (g == null || !g.teamId || teams[g.teamId] == null) continue;
       if (late && typeof g.checkedInAt === 'number' && g.checkedInAt > (startedAt as number)) continue;
-      counts[g.teamId] = (counts[g.teamId] ?? 0) + 1;
-    }
-    const withGuests: Record<string, true> = {};
-    const full: Record<string, true> = {};
-    for (const [teamId, count] of Object.entries(counts)) {
-      withGuests[teamId] = true;
-      if (count >= teamSize) full[teamId] = true;
+      withGuests[g.teamId] = true;
     }
     const closedTx = await db.runTransaction<EarlyArrivalCloseRecord>(path, (current) => {
       if (current != null && current.closedAt != null) return undefined;
-      return { ...(current ?? {}), closedAt: now, snapshot: true, withGuests, full };
+      return { ...(current ?? {}), closedAt: now, snapshot: true, withGuests };
     });
     firstClose = closedTx.committed;
     record = (await db.get<EarlyArrivalCloseRecord>(path)) ?? closedTx.value;
@@ -865,14 +1014,11 @@ export async function closeEarlyArrival(
     db.get<unknown>(base + '/settings/earlyArrival'),
   ]);
   let withGuests: Set<string>;
-  let full: Set<string>;
   if (record.snapshot === true) {
     withGuests = new Set(Object.keys(record.withGuests ?? {}));
-    full = new Set(Object.keys(record.full ?? {}));
   } else {
     // Closed by an older version that saved only closedAt: use the guests checked in by then.
     withGuests = new Set();
-    full = new Set();
     const cutoff = typeof startedAt === 'number' ? Math.min(startedAt, closedAt) : closedAt;
     for (const g of Object.values(guests)) {
       if (g != null && g.teamId && teams[g.teamId] != null && !(typeof g.checkedInAt === 'number' && g.checkedInAt > cutoff)) {
@@ -881,53 +1027,18 @@ export async function closeEarlyArrival(
     }
   }
   const earlySettings = readEarlyArrival(rawEarly);
-  const byTeamOrder = (a: string, b: string) =>
-    teams[a] && teams[b] ? compareTeams(teams[a], teams[b]) : a.localeCompare(b);
-  const fullOrdered = [...full].filter((id) => teams[id] != null).sort(byTeamOrder);
-  const partialOrdered = [...withGuests].filter((id) => teams[id] != null && !full.has(id)).sort();
+  const ordered = [...withGuests].filter((id) => teams[id] != null).sort(byFirstArrival(teams, firstArrivals(guests)));
 
   let awarded: string[] = [];
-  if (fullOrdered.length > 0 || partialOrdered.length > 0) {
+  if (ordered.length > 0) {
     await db.runTransaction<Record<string, ScoreEntry>>(base + '/scoreLog', (current) => {
       awarded = [];
-      const log = current ?? {};
-      const next = { ...log };
-      let placesGiven = 0;
-      for (const [id, entry] of Object.entries(log)) {
-        if (!entry || !id.startsWith(EARLY_ARRIVAL_PREFIX)) continue;
-        if (parseEarlyArrivalPlace(entry.reason) != null) placesGiven++;
-      }
-      for (const teamId of fullOrdered) {
+      const next = { ...(current ?? {}) };
+      for (const teamId of ordered) {
         const entryId = earlyArrivalEntryId(teamId);
-        if (log[entryId] != null) continue;
-        placesGiven++;
-        next[entryId] = {
-          teamId,
-          points: earlyArrivalPointsFor(placesGiven, earlySettings),
-          categoryId: GATHERING_CATEGORY_ID,
-          activityId: EARLY_ARRIVAL_ACTIVITY_ID,
-          reason: 'Early arrival: place ' + placesGiven,
-          at: closedAt,
-          byRole: 'system',
-          undone: false,
-          undoOf: null,
-        };
-        awarded.push(teamId);
-      }
-      for (const teamId of partialOrdered) {
-        const entryId = earlyArrivalEntryId(teamId);
-        if (log[entryId] != null) continue;
-        next[entryId] = {
-          teamId,
-          points: 1,
-          categoryId: GATHERING_CATEGORY_ID,
-          activityId: EARLY_ARRIVAL_ACTIVITY_ID,
-          reason: EARLY_ARRIVAL_NOT_FULL_REASON,
-          at: closedAt,
-          byRole: 'system',
-          undone: false,
-          undoOf: null,
-        };
+        if (next[entryId] != null) continue;
+        const place = nextEarlyArrivalPlace(next);
+        next[entryId] = earlyArrivalEntry(teamId, place, earlyArrivalPointsFor(place, earlySettings), closedAt);
         awarded.push(teamId);
       }
       return awarded.length > 0 ? next : undefined;

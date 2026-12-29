@@ -2,18 +2,20 @@ import { GamePointsBoxes } from '../../components/GamePointsBoxes';
 import { useId, useState, type FormEvent } from 'react';
 import type { Db } from '../../lib/db/types';
 import { db as appDb } from '../../lib/db';
+import { getPhoneSession } from '../../lib/domain/leaderPhone';
 import { SuggestInput } from '../../components/SuggestInput';
 import { BIBLE_BOOK_NAMES, findBook, formatReference } from '../../lib/domain/bible';
-import { useWordList } from '../../lib/domain/wordLists';
 import type { GamePanelProps } from '../team-page/GameArea';
 import { useDbValue } from '../team-page/useDbValue';
-import { WordSuggestBox } from './WordSuggestBox';
 import {
   VERSE_GAME_NAME,
-  VERSE_WORD_LIST_ID,
   loadVerseDraft,
+  loadVerseDraftOwner,
+  saveVerseDraftOwner,
   readSubmission,
+  readSharedVerseDraft,
   saveVerseDraft,
+  shareVerseDraft,
   submitVerse,
   verseSubmissionPath,
   type VerseDraft,
@@ -28,16 +30,16 @@ export interface VersePanelProps extends GamePanelProps {
   db?: Db;
 }
 
-const EMPTY_DRAFT: VerseDraft = { book: '', chapter: 0, verse: 0, text: '' };
+const EMPTY_DRAFT: VerseDraft = { book: '', chapter: 0, verse: 0 };
 
 function draftOf(submission: VerseSubmission | null): VerseDraft {
   if (!submission) return EMPTY_DRAFT;
-  const { book, chapter, verse, text } = submission;
-  return { book, chapter, verse, text };
+  const { book, chapter, verse } = submission;
+  return { book, chapter, verse };
 }
 
 function sameDraft(a: VerseDraft, b: VerseDraft): boolean {
-  return a.book === b.book && a.chapter === b.chapter && a.verse === b.verse && a.text.trim() === b.text.trim();
+  return a.book === b.book && a.chapter === b.chapter && a.verse === b.verse;
 }
 
 function numbersTo(max: number): number[] {
@@ -65,6 +67,8 @@ export default function VersePanel({ team, eventId, db = appDb }: VersePanelProp
           eventId={eventId}
           teamId={team.id}
           submission={readSubmission(stored.value)}
+          sharedDraft={readSharedVerseDraft(stored.value)}
+          raw={stored.value}
         />
       )}
     </div>
@@ -76,16 +80,44 @@ function VerseForm({
   eventId,
   teamId,
   submission,
+  sharedDraft,
+  raw,
 }: {
   db: Db;
   eventId: string;
   teamId: string;
   submission: VerseSubmission | null;
+  sharedDraft: VerseDraft | null;
+  raw: unknown;
 }) {
   const id = useId();
-  const { words } = useWordList(db, eventId, VERSE_WORD_LIST_ID);
   /** What was changed on this phone and not submitted yet. */
-  const [draft, setDraft] = useState<VerseDraft | null>(() => loadVerseDraft(teamId, eventId));
+  const [draft, setDraft] = useState<VerseDraft | null>(() => {
+    const local = loadVerseDraft(teamId, eventId);
+    const session = getPhoneSession(db, eventId, teamId);
+    if (!session) return local ?? sharedDraft;
+    if (!sharedDraft && !submission) return local;
+    const localOwner = loadVerseDraftOwner(teamId, eventId);
+    // A draft still on this phone from before another phone saved gives way to the team's copy.
+    if (local && localOwner !== null && localOwner === session.at) return local;
+    if (sharedDraft) return sharedDraft;
+    if (localOwner !== null) {
+      const remote = (raw as { leaderPhoneAt?: unknown } | null)?.leaderPhoneAt;
+      if (typeof remote === 'number' && remote > localOwner) return null;
+    }
+    return local;
+  });
+  const [editedHere, setEditedHere] = useState(false);
+  const sharedKey = sharedDraft ? JSON.stringify(sharedDraft) : '';
+  const [seenShared, setSeenShared] = useState(sharedKey);
+  if (sharedKey !== seenShared) {
+    setSeenShared(sharedKey);
+    if (!editedHere) {
+      const remote = (raw as { leaderPhoneAt?: unknown } | null)?.leaderPhoneAt;
+      const session = getPhoneSession(db, eventId, teamId);
+      if (session && remote !== session.at) setDraft(sharedDraft);
+    }
+  }
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -101,7 +133,11 @@ function VerseForm({
     if (next.chapter !== form.chapter) next.verse = 0;
     setError(null);
     setDraft(next);
+    setEditedHere(true);
     saveVerseDraft(teamId, next, eventId);
+    const session = getPhoneSession(db, eventId, teamId);
+    saveVerseDraftOwner(teamId, eventId, session ? session.at : null);
+    if (session) void shareVerseDraft(db, teamId, next, eventId).catch(() => undefined);
   }
 
   async function onSubmit(e: FormEvent) {
@@ -178,8 +214,16 @@ function VerseForm({
           </select>
         </div>
       </div>
-      <label htmlFor={id + '-text'}>The verse, in the right order</label>
-      <WordSuggestBox id={id + '-text'} value={form.text} onChange={(text) => change({ text })} words={words} />
+      <p className="verse-your-answer" aria-live="polite" data-testid="verse-your-answer">
+        {book && form.chapter > 0 && form.verse > 0 ? (
+          <>
+            Your answer for the unscrambled verse is{' '}
+            <strong>{formatReference({ ...form, book: book.name })}</strong>
+          </>
+        ) : (
+          'Choose the book, chapter and verse. Your answer shows here.'
+        )}
+      </p>
       {error ? (
         <p role="alert" className="verse-error">
           {error}

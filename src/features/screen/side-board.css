@@ -392,3 +392,11 @@
 .side-board .side-board-row.is-score-hidden {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* The page with the QR code for lost pages (#264). */
+.side-board > .join-qr {
+  flex: 1 1 auto;
+  justify-content: center;
+  min-height: 0;
+  font-size: clamp(1rem, 3.2vh, 2.4rem);
+}

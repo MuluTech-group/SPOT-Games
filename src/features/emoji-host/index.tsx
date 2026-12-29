@@ -12,8 +12,11 @@ import { readSpeedBonus } from '../../lib/domain/bonusPoints';
 import { speedBonuses } from '../../lib/domain/speedBonus';
 import { useVerseScoring } from '../verse-host/useVerseScoring';
 import { useEarlyArrivalClose } from './useEarlyArrivalClose';
+import { useOpenAfterCountdown } from './useOpenAfterCountdown';
 import { readSubmissions, teamsWithoutAnswer, versePhaseOf, verseStatusPath, verseSubmissionsPath } from '../verse-panel/verseData';
 import { BigTimer } from '../../components/BigTimer';
+import { FastestTeams } from '../../components/FastestTeams';
+import { SoundBlockedNotice } from '../../components/SoundBlockedNotice';
 import type { ScoreEntry, Team, TimerSettings } from '../../lib/domain/types';
 import {
   CHOICES,
@@ -48,7 +51,7 @@ import {
   type EmojiGameState,
   type EmojiQuestion,
 } from './emojiData';
-import { layoutEmojis } from './emojiLayout';
+import { emojiLine } from './emojiLayout';
 import {
   mainButtonLabel,
   pressMainButton,
@@ -124,6 +127,8 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
 
   const now = useNow(db, 250);
   const phase = effectivePhase(state, now);
+  // #247: after the countdown the first question (or practice) opens by itself.
+  useOpenAfterCountdown(db, eventId, state, now);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const verseOpen = versePhaseOf(useValue<unknown>(db, verseStatusPath(eventId))) === 'open';
@@ -197,6 +202,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   return (
     <section className="page emoji-host">
       <h1>Emoji puzzles</h1>
+      <SoundBlockedNotice db={db} eventId={eventId} />
       <NightPlanBackLink db={db} eventId={eventId} currentPath="/host/emoji" />
       <p className="host-projector-warning" data-testid="host-projector-warning">
         <strong>{HOST_PROJECTOR_WARNING}</strong>
@@ -414,21 +420,16 @@ function choiceSize(options: EmojiQuestion['options'] | undefined): 'short' | 'm
   return CHOICES.every((c) => (options?.[c] ?? '').trim().length <= SHORT_CHOICE_CHARS) ? 'short' : 'medium';
 }
 
-/** Displays an emoji puzzle on one line up to 8 emojis, or two balanced lines when longer. */
+/** An emoji puzzle on one line. Long ones get smaller (--emoji-count). */
 function EmojiRow({ emojis }: { emojis: string }) {
-  const { rows, count } = layoutEmojis(emojis);
-  const twoRows = rows.length > 1;
+  const { line, count } = emojiLine(emojis);
   return (
     <p
-      className={'emoji-screen-emojis' + (twoRows ? ' emoji-screen-emojis-two' : '')}
+      className="emoji-screen-emojis"
       data-testid="emoji-screen-emojis"
       style={{ '--emoji-count': String(count) } as React.CSSProperties}
     >
-      {rows.map((row, i) => (
-        <span key={i} className="emoji-screen-emoji-row">
-          {row}
-        </span>
-      ))}
+      {line}
     </p>
   );
 }
@@ -439,7 +440,6 @@ function EmojiRow({ emojis }: { emojis: string }) {
  * while phones still have no access to the question or choices.
  */
 export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string }) {
-  const nicknames = useNicknames(db, eventId);
   const { rawState, state, list, current: realCurrent } = useEmojiGame(db, eventId);
   const practice = isPractice(rawState);
   const current = practice ? PRACTICE_EMOJI_QUESTION : realCurrent;
@@ -528,11 +528,7 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
               {current.reference ? ' (' + current.reference + ')' : ''}
             </p>
           ) : null}
-          {revealed && fastest.length > 0 ? (
-            <p className="emoji-screen-fastest" data-testid="emoji-screen-fastest">
-              Fastest: {fastest.map((t) => (teams[t.teamId] ? formatTeamLabel(teams[t.teamId], nicknames.of(t.teamId), { on: nicknames.on }) : '') + (practice ? '' : ' +' + t.points)).join(', ')}
-            </p>
-          ) : null}
+          <FastestTeams db={db} eventId={eventId} fastest={fastest} teams={teams} practice={practice} testId="emoji-screen-fastest" />
         </>
       ) : null}
     </section>

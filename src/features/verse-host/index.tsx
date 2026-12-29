@@ -1,21 +1,23 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { HoldToShow } from '../../components/HoldToShow';
 import TeamLabel from '../../components/TeamLabel';
 import { useNicknames } from '../../components/useNicknames';
 import { Link } from 'react-router-dom';
 import type { Db } from '../../lib/db/types';
 import { db as appDb } from '../../lib/db';
 import { EVENT_ID, eventPath } from '../../lib/db/event';
-import { formatReference, sameReference } from '../../lib/domain/bible';
-import { compareTeams, readPacketCount } from '../../lib/domain/teams';
+import { formatReference } from '../../lib/domain/bible';
+import { compareTeams, readPacketCount, type TeamWithId } from '../../lib/domain/teams';
 import type { ScoreEntry, Team } from '../../lib/domain/types';
 import { PinGate } from '../auth/PinGate';
 import { NightPlanBackLink } from '../host/NightPlanBackLink';
 import { useDbValue } from '../team-page/useDbValue';
-import { compareVerse } from '../verse-panel/verseCheck';
 import {
-  VERSE_CORRECT_ACTIVITY_ID,
   VERSE_GAME_NAME,
   closeVerse,
+  gradeOfEntry,
+  gradeVerse,
   lockVerse,
   openVerse,
   overruleVerse,
@@ -29,6 +31,7 @@ import {
   versePhaseOf,
   verseSubmissionsPath,
   type ActionResult,
+  type VerseGrade,
   type VerseItem,
   type VerseOverrules,
   type VerseSubmission,
@@ -140,7 +143,7 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
             <p>
               {confirming === 'lock'
                 ? 'You only need this when Game 1 already started before the verse was opened. After it, teams cannot edit.'
-                : 'This takes back all verse points and your corrections, and teams can edit again. It locks and scores again the next time Game 1 starts.'}
+                : 'This takes back all verse points and your corrections, and teams can edit again. Their phones already showed the right references. It locks and scores again the next time Game 1 starts.'}
             </p>
             <div className="verse-actions">
               <button type="button" className="btn" onClick={() => setConfirming(null)}>
@@ -169,6 +172,7 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
               <li key={t.id}>
                 <TeamLabel team={t} nickname={nicknames.of(t.id)} on={nicknames.on} />
                 {typeof t.packetNumber === 'number' ? '' : ' (no packet number)'}
+                {phase === 'locked' ? ': No answer, 0 points' : ''}
               </li>
             ))}
           </ul>
@@ -200,10 +204,13 @@ function VerseHost({ db, eventId }: { db: Db; eventId: string }) {
         </ol>
       </section>
 
-      <PacketTable packetCount={packetCount} verses={verses} />
+      <PacketTable packetCount={packetCount} verses={verses} teams={teams} nicknames={nicknames} />
     </section>
   );
 }
+
+const GRADE_TEXT: Record<VerseGrade, string> = { correct: 'Correct', close: 'Close', wrong: 'Wrong' };
+const GRADE_CLASS: Record<VerseGrade, string> = { correct: 'verse-right', close: 'verse-close', wrong: 'verse-wrong' };
 
 function AnswerRow({
   team,
@@ -228,7 +235,7 @@ function AnswerRow({
   overruled: boolean;
   locked: boolean;
   busy: boolean;
-  onDecide: (correct: boolean) => void;
+  onDecide: (correct: boolean | null) => void;
 }) {
   const nicknames = useNicknames(db, eventId);
   if (!locked) {
@@ -238,74 +245,145 @@ function AnswerRow({
       </li>
     );
   }
-  const comparison = verse ? compareVerse(submission.text, verse.text) : null;
-  const referenceRight = verse !== null && [verse, ...verse.alsoAccept].some((ref) => sameReference(ref, submission));
-  const correct = entry?.activityId === VERSE_CORRECT_ACTIVITY_ID;
+  const reference = gradeVerse(submission, verse);
+  const grade = gradeOfEntry(entry) ?? 'wrong';
   return (
     <li className="verse-answer" data-testid="verse-answer">
       <p>
         <strong><TeamLabel team={team} nickname={nicknames.of(teamId)} on={nicknames.on} /></strong>{' '}
-        <span className={correct ? 'verse-right' : 'verse-wrong'} data-testid="verse-decision">
-          {correct ? 'Correct' : 'Wrong'}
+        <span className={GRADE_CLASS[grade]} data-testid="verse-decision">
+          {GRADE_TEXT[grade]}
           {entry ? `, ${entry.undone ? 0 : entry.points} points` : ''}
           {overruled ? ' (your decision)' : ''}
         </span>
       </p>
       <p>
         {formatReference(submission)}{' '}
-        <span className={referenceRight ? 'verse-right' : 'verse-wrong'}>
-          {referenceRight ? 'Reference is right' : 'Reference is wrong' + (verse ? ', it is ' + formatReference(verse) : '')}
+        <span className={GRADE_CLASS[reference]}>
+          {reference === 'correct' ? 'Reference is right' : 'Reference is ' + reference + (verse ? ', it is ' + formatReference(verse) : '')}
         </span>
       </p>
-      <p>
-        {comparison
-          ? comparison.words.map((w, i) => (
-              <span key={i}>{w.state === 'ok' ? w.raw : <mark data-word-state={w.state}>{w.raw}</mark>} </span>
-            ))
-          : submission.text}
-      </p>
-      <p className="muted">
-        {comparison ? comparison.label : 'This team has no packet number, so there is no verse to compare with.'}
-        {comparison && comparison.missing.length > 0 ? '. Missing: ' + comparison.missing.join(', ') : ''}
-      </p>
-      <button type="button" className="btn" disabled={busy} onClick={() => onDecide(!correct)}>
-        {correct ? 'Mark as wrong' : 'Mark as correct'}
-      </button>
+      {verse ? null : <p className="muted">This team has no packet number, so there is no verse to compare with.</p>}
+      <div className="verse-actions">
+        {overruled ? (
+          <button type="button" className="btn" disabled={busy} onClick={() => onDecide(null)}>
+            Take back your decision
+          </button>
+        ) : null}
+        {grade === 'correct' ? null : (
+          <button type="button" className="btn" disabled={busy} onClick={() => onDecide(true)}>
+            Mark as correct
+          </button>
+        )}
+        {grade === 'wrong' ? null : (
+          <button type="button" className="btn" disabled={busy} onClick={() => onDecide(false)}>
+            Mark as wrong
+          </button>
+        )}
+      </div>
     </li>
   );
 }
 
-/** Which verse goes in which packet. Volunteers fill the packets from this page, so it can be printed. */
-function PacketTable({ packetCount, verses }: { packetCount: number; verses: readonly VerseItem[] }) {
+/** Which verse goes in which packet, and which team has it. Volunteers fill the packets from this page, so it can be printed. */
+function PacketTable({
+  packetCount,
+  verses,
+  teams,
+  nicknames,
+}: {
+  packetCount: number;
+  verses: readonly VerseItem[];
+  teams: readonly TeamWithId[];
+  nicknames: ReturnType<typeof useNicknames>;
+}) {
+  const teamOfPacket = new Map(teams.map((t) => [t.packetNumber, t]));
+  const [confirming, setConfirming] = useState(false);
+  /** The references are in the page only while it prints. */
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    const done = () => setPrinting(false);
+    window.addEventListener('afterprint', done);
+    return () => window.removeEventListener('afterprint', done);
+  }, []);
+
+  function print() {
+    // The browser prints the page as it is at this moment.
+    flushSync(() => {
+      setConfirming(false);
+      setPrinting(true);
+    });
+    window.print();
+  }
+
   if (verses.length === 0) return null;
+  // The same for every row, so the dots say nothing about the length.
+  const room = Math.max(...verses.map((v) => formatReference(v).length));
   return (
     <section className="verse-host-section verse-print" aria-labelledby="verse-packets-title">
       <h2 id="verse-packets-title">Packets</h2>
-      <p className="verse-print-hide muted">Put this verse in each packet. Keep this list away from teams.</p>
-      <button type="button" className="btn verse-print-hide" onClick={() => window.print()}>
-        Print this table
-      </button>
-      <table data-testid="verse-packets">
-        <thead>
-          <tr>
-            <th scope="col">Packet</th>
-            <th scope="col">Verse</th>
-            <th scope="col">Reference</th>
-          </tr>
-        </thead>
-        <tbody>
-          {Array.from({ length: packetCount }, (_, i) => {
-            const verse = verseForPacket(i + 1, verses);
-            return verse ? (
-              <tr key={i}>
-                <td>{i + 1}</td>
-                <td>{verse.number}</td>
-                <td>{formatReference(verse)}</td>
-              </tr>
-            ) : null;
-          })}
-        </tbody>
-      </table>
+      <p className="verse-print-hide muted">
+        Put this verse in each packet. Keep this list away from teams. Hold the eye to see a reference.
+      </p>
+      {confirming ? (
+        <div className="verse-confirm verse-print-hide" role="group" aria-label="Print the packets">
+          <p>The printed page shows the answers.</p>
+          <div className="verse-actions">
+            <button type="button" className="btn" onClick={() => setConfirming(false)}>
+              Cancel
+            </button>
+            <button type="button" className="btn btn-primary" onClick={print}>
+              Yes, print it
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="btn verse-print-hide" onClick={() => setConfirming(true)}>
+          Print this table
+        </button>
+      )}
+      <div className="verse-packets-scroll">
+        <table data-testid="verse-packets">
+          <thead>
+            <tr>
+              <th scope="col">Packet</th>
+              <th scope="col">Team</th>
+              <th scope="col">Verse</th>
+              <th scope="col">Reference</th>
+            </tr>
+          </thead>
+          <tbody>
+            {Array.from({ length: packetCount }, (_, i) => {
+              const verse = verseForPacket(i + 1, verses);
+              const team = teamOfPacket.get(i + 1);
+              return verse ? (
+                <tr key={i}>
+                  <td>{i + 1}</td>
+                  <td className="verse-packet-team">
+                    {team ? (
+                      <TeamLabel team={team} nickname={nicknames.of(team.id)} on={nicknames.on} />
+                    ) : (
+                      <span className="muted">Free</span>
+                    )}
+                  </td>
+                  <td>{verse.number}</td>
+                  <td>
+                    {printing ? (
+                      formatReference(verse)
+                    ) : (
+                      <HoldToShow
+                        text={formatReference(verse)}
+                        label={'Hold to show the reference of packet ' + (i + 1)}
+                        room={room}
+                      />
+                    )}
+                  </td>
+                </tr>
+              ) : null;
+            })}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

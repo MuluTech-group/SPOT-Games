@@ -14,6 +14,8 @@ import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
 import { useNow } from '../../lib/db/useNow';
 import { BigTimer } from '../../components/BigTimer';
+import { FastestTeams } from '../../components/FastestTeams';
+import { SoundBlockedNotice } from '../../components/SoundBlockedNotice';
 import { answerPoints } from '../../lib/domain/feudMatch';
 import { compareTeams } from '../../lib/domain/teams';
 import { readSpeedBonus } from '../../lib/domain/bonusPoints';
@@ -68,6 +70,7 @@ import {
   type ActionResult,
 } from './feudGame';
 import './family-feud.css';
+import { useOpenAfterCountdown } from './useOpenAfterCountdown';
 
 interface PageProps {
   db?: Db;
@@ -149,6 +152,8 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   );
   const now = useNow(db, 250);
   const phase = effectivePhase(state, now);
+  // #247: after the countdown the first question (or practice) opens by itself.
+  useOpenAfterCountdown(db, eventId, state, now);
 
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -263,6 +268,7 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
   return (
     <section className="page feud-host">
       <h1>Family Feud host</h1>
+      <SoundBlockedNotice db={db} eventId={eventId} />
       <NightPlanBackLink db={db} eventId={eventId} currentPath="/host/family-feud" />
       <BonusCard db={db} eventId={eventId} />
       <p className="host-projector-warning" data-testid="host-projector-warning">
@@ -363,7 +369,8 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
                 return (
                   <li key={rank} className={'feud-reveal-row' + (isShown ? ' feud-reveal-row-shown' : '')} data-testid={'feud-answer-row-' + rank}>
                     <span className="feud-reveal-info">
-                      <strong>{rank}.</strong> {ans.text} <span className="muted">({pts} pt)</span>
+                      <strong>{rank}.</strong> {ans.text}
+                      {ans.stat ? <span className="feud-stat"> - {ans.stat}</span> : null} <span className="muted">({pts} pt)</span>
                       {canRevealAnswers || allRevealed ? (
                         <span className="feud-reveal-count" data-testid={'feud-answer-count-' + rank}>
                           {' · '}{formatTeamCount(teamCount)}
@@ -581,11 +588,14 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
               totalTeams={teamIds.length}
             />
           ) : null}
-          {fastest.length > 0 ? (
-            <p className="feud-screen-fastest" data-testid="feud-screen-fastest">
-              Fastest: {fastest.map((t) => formatTeamLabel({ name: t.name }, nicknames.of(t.id), { on: nicknames.on }) + (practice ? '' : ' +' + t.bonus)).join(', ')}
-            </p>
-          ) : null}
+          <FastestTeams
+            db={db}
+            eventId={eventId}
+            fastest={fastest.map((t) => ({ teamId: t.id, points: t.bonus, place: 1 + fastest.filter((o) => o.bonus > t.bonus).length }))}
+            teams={teams}
+            practice={practice}
+            testId="feud-screen-fastest"
+          />
           {resultsStage ? (
             <div className="feud-results-stage" data-testid="feud-results-stage">
               {fact || source ? (
@@ -622,7 +632,8 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
                     <strong>{rank}</strong>
                     {entry ? (
                       <>
-                        <span className="feud-slot-text">{entry.text}</span>
+                        <span className={'feud-slot-text' + (entry.text.length > 28 ? ' is-long' : '')}>{entry.text}</span>
+                        {entry.stat ? <span className={'feud-stat' + (entry.stat.length > 12 ? ' is-long' : '')} data-testid={'feud-screen-stat-' + rank}>{entry.stat}</span> : null}
                         <span className="feud-slot-meta">
                           {typeof entry.points === 'number' ? entry.points + ' pt' : ''}
                           {typeof entry.teamCount === 'number'

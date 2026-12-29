@@ -7,7 +7,7 @@ import type { Team, TimerSettings } from '../../lib/domain/types';
 export const FEUD_SPEED_ACTIVITY_ID = 'family-feud-speed';
 /** Game id used everywhere for Family Feud. */
 export const FEUD_GAME_ID = 'family-feud';
-export const DEFAULT_FEUD_TIMER_SECONDS = 90;
+export const DEFAULT_FEUD_TIMER_SECONDS = 200;
 export const DEFAULT_FEUD_RANK_POINTS: readonly number[] = DEFAULT_POINTS;
 export const MAX_BOXES = 10;
 /** Late saves are accepted this long after the timer ends. */
@@ -18,7 +18,12 @@ export interface FeudContentAnswer {
   text: string;
   aliases: string[];
   points?: number;
+  /** Optional short text with the real number behind the answer (#261), for example "38%". Never points. */
+  stat?: string;
 }
+
+/** Longest stat of an answer (#261). */
+export const MAX_STAT_LENGTH = 20;
 
 /** /events/{eventId}/content/feud/{questionId}. Entered at runtime by staff. Never commit real questions. */
 export interface FeudContentQuestion {
@@ -52,6 +57,7 @@ export interface FeudBoardEntry {
   text: string;
   points?: number;
   teamCount?: number;
+  stat?: string;
 }
 
 export type FeudStatus = 'closed' | 'countdown' | 'shown' | 'open' | 'locked' | 'revealed';
@@ -149,6 +155,8 @@ export interface FeudSubmission {
   result?: { rows: FeudResultRow[]; total: number; bonus?: number; scoredAt: number };
   /** Practice only (#150): the id of the practice round this answer was saved in. */
   practiceRound?: number;
+  /** #263: time of the leader phone record that saved this answer. */
+  leaderPhoneAt?: number;
 }
 
 export const feudContentPath = (eventId: string) => eventPath('content/feud', eventId);
@@ -223,6 +231,7 @@ export function readStoredQuestions(raw: unknown): FeudContentQuestion[] {
         text: str(a.text),
         aliases: toList<unknown>(a.aliases).map(str).filter(Boolean),
         points: num(a.points) ?? undefined,
+        ...(str(a.stat).trim() ? { stat: str(a.stat).trim() } : {}),
       }));
     out.push({
       id,
@@ -258,6 +267,7 @@ export function readBoard(raw: unknown): FeudBoardEntry[] {
       const tc = num(o.teamCount);
       if (pts !== null) entry.points = pts;
       if (tc !== null) entry.teamCount = tc;
+      if (typeof o.stat === 'string' && o.stat.trim()) entry.stat = o.stat.trim();
       return entry;
     })
     .filter((e): e is FeudBoardEntry => e !== null)
@@ -286,7 +296,7 @@ export function readBoxes(sub: Partial<FeudSubmission> | null | undefined, boxCo
   return Array.from({ length: boxCount }, (_, i) => stored[i] ?? '');
 }
 
-/** Timer length in seconds from settings.timers (timer id "family-feud"). Default 90. */
+/** Timer length in seconds from settings.timers (timer id "family-feud"). Uses DEFAULT_FEUD_TIMER_SECONDS when missing. */
 export function feudTimerSeconds(timers: TimerSettings | null | undefined): number {
   const list = toList<{ id?: string; name?: string; seconds?: number }>(timers?.timers);
   const found =

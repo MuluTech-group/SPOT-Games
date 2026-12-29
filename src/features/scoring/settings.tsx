@@ -359,7 +359,7 @@ function BonusPointsSection({ db, eventId }: { db: Db; eventId: string }) {
     <section className="scoring-section" aria-labelledby={id + '-title'}>
       <h2 id={id + '-title'}>Speed bonus, early arrival and bonus round</h2>
       <p className="muted">
-        The speed bonus is for Emoji and Family Feud. Early arrival points follow the order in which teams fill up.
+        The speed bonus is for Emoji and Family Feud. Early arrival points follow the order in which teams get their first member.
         The bonus round only breaks ties: its points are never added to a team's total.
       </p>
       {error ? (

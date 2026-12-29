@@ -31,10 +31,10 @@ There is a single active event id in `VITE_EVENT_ID` (default `nye-2026`). All d
 `{ name, staffPinHash, teamColors: [{id, name, hex}], teamSize, packetCount, scoring: {...}, timers: {...} }`
 
 - `scoring` (`ScoringSettings`): `{ categories: [{ id, name, activities: [{ id, name, points }] }] }`
-- `timers` (`TimerSettings`): `{ timers: [{ id, name, seconds }] }`. Extreme emoji questions use the timer `emoji-extreme`, all other levels use `emoji`
+- `timers` (`TimerSettings`): `{ timers: [{ id, name, seconds }] }`. Extreme emoji questions use the timer `emoji-extreme`, all other levels use `emoji`. The Family Feud timer (`family-feud`) defaults to 200 seconds (`DEFAULT_FEUD_TIMER_SECONDS`, also used when the saved setting is missing); the ready check (`/host/ready`) shows it and warns when it is over 300 seconds
 - `feudRankPoints`: Family Feud points by rank
 - `speedBonus`: extra points for the first, second and third correct team
-- `earlyArrival` (`EarlyArrivalPoints`): points by the place in which a team filled up
+- `earlyArrival` (`EarlyArrivalPoints`): points by the place in which a team got its first member
 
 ### `/events/{eventId}/teams/{teamId}`
 
@@ -47,12 +47,13 @@ There is a single active event id in `VITE_EVENT_ID` (default `nye-2026`). All d
 ### Content and games
 
 - `content/emoji`, `content/verse`, `content/feud`: the questions staff keep on the question board.
-- `wordLists/{id}`: `{ label, words }` suggestion word lists for Family Feud and the verse (`verse`).
+- `wordLists/{id}`: `{ label, words }` suggestion word lists for Family Feud.
 - `games/{gameId}/status` (and `endsAt`, `lockedAt`, `questionId` for Family Feud): the state of each game. Leaders may read `status` only.
 - `submissions/emoji/{questionId}/{teamId}`, `submissions/family-feud/{questionId}/{teamId}`, `submissions/verse/{teamId}`: what leader phones send.
 - `settings/feudRankPoints`: points by rank for Family Feud. An answer's own `points` is stored only when it differs from this setting.
 - `display`: what the big screen and the board show (including `display/sideBoard` and `display/theme`, which is `'light'` or `'dark'` and defaults to light).
-- `presence/{teamId}`: a number written by an open leader page.
+- `presence/{teamId}`: a number written by an open leader page, or `{ at, phone, leaderPhoneAt }` for the current leader phone.
+- `leaderPhones/{teamId}`: `{ phone, guestId, at }`, the one phone that plays for the team.
 - `removedGuests`, `removedTeams`, `archives`: removals and Start fresh keep their data here; nothing is deleted.
 
 ### `/events/{eventId}/scoreLog/{id}`
@@ -97,6 +98,7 @@ A new team gets the next `teamNumber` across all colors (1, 2, 3 ...) and is nam
 | `/winners` | Winners screen | Public, read-only |
 | `/screen` | One big-screen page that follows the night | Public, read-only |
 | `/t/:code` | Team leader page | Public, no login |
+| `/join` | A leader who lost the team page signs in with the full name | Public, no login |
 
 `/checkin`, `/score`, `/host` and `/settings` require the staff PIN; they are separate pages so check-in cannot change scores. `/board` is public read-only. `/t/:code` is the leader page and needs no login.
 
