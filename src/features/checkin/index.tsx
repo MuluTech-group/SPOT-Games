@@ -15,6 +15,7 @@ import {
   formatEarlyArrivalMessage,
   guestWithName,
   guestsSharingAName,
+  nameRepeatedMessage,
   nameTakenMessage,
   NameTakenError,
   teamsWaitingForEarlyArrival,
@@ -24,6 +25,7 @@ import {
   readPacketCount,
   removeGuest,
   renameGuest,
+  repeatedNames,
   restoreGuest,
   retireBlockedReason,
   retireTeam,
@@ -211,6 +213,13 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
     return nameTakenMessage(name, label);
   }
 
+  const repeats = repeatedNames(names);
+  /** The error beside each name field of the group. */
+  const problems = names.map((name, i) => {
+    const repeated = repeats[i];
+    return nameProblem(name) ?? (repeated === null ? null : nameRepeatedMessage(name, repeated + 1));
+  });
+
   const selectedColor = colors.find((c) => c.id === colorId) ?? colors[0];
 
   const filledNames = names.map((n) => n.trim()).filter((n) => n !== '');
@@ -255,7 +264,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
       setError('Enter at least one full name.');
       return;
     }
-    const taken = entries.find((e) => nameProblem(e.name) !== null);
+    const taken = entries.find((e) => problems[e.index] !== null);
     if (taken) {
       // The reason stands beside the field. The button is far below it on a phone.
       document.getElementById(uid + '-name-' + taken.index)?.focus();
@@ -390,7 +399,7 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         <h2 id={uid + '-add'}><Icon name="check-in" size={20} /> Add guests</h2>
         <ol className="checkin-names">
           {names.map((name, i) => {
-            const problem = nameProblem(name);
+            const problem = problems[i];
             return (
             <li key={i}>
               <label htmlFor={uid + '-name-' + i}>{i === 0 ? 'Full name' : 'Full name ' + (i + 1)}</label>
