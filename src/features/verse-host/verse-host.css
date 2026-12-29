@@ -178,8 +178,13 @@
 }
 
 .verse-print td:first-child,
-.verse-print td:nth-child(2) {
+.verse-print td:nth-child(3) {
   font-variant-numeric: tabular-nums;
+}
+
+.verse-print .verse-packet-team {
+  min-width: 7rem;
+  overflow-wrap: anywhere;
 }
 
 /*
