@@ -179,7 +179,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 
 ## 11. Unscramble the verse (`/host/verse`, leader page)
 
-34. Import at least 2 verses on the question board (tab "Unscramble the verse"). On `/host/verse` check the packet table, tap "Print this table", then tap "Open the verse".
+34. Import at least 2 verses on the question board (tab "Unscramble the verse"). On `/host/verse` check that the packet table shows dots for the references, hold an eye button to see one, tap "Print this table" and "Yes, print it", then tap "Open the verse".
     - Expected: The packets go around the list in order. The print is one page with only the table. A team without a packet number sees "Ask check-in to add your packet number."
     - Result: PASS / FAIL
 35. On a leader phone type "Ps" in Book, pick a chapter and a verse and press Submit. Pick another verse, reload the page, and press Submit again.
