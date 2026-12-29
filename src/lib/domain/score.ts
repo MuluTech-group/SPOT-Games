@@ -273,7 +273,7 @@ export const SCREEN_GAME_HEADERS: Record<ScreenGame, string> = {
  *   emoji-puzzle-<level> ids, and the speed bonus emoji-speed (#143).
  * - Family Feud: family-feud (feudGame.ts) and the speed bonus family-feud-speed (#145).
  * - Verse: verse-first, verse-second and verse-wrong-order (verse approvals and the
- *   wrong order penalty), and the packet entries verse-correct and verse-tried (#144).
+ *   wrong order penalty), and the packet entries verse-correct, verse-close and verse-tried (#144, #256).
  * - Early arrival: early-arrival (earlybirdData.ts).
  * Manual adjustments use manual and belong to no game.
  */
@@ -285,6 +285,7 @@ const KNOWN_ACTIVITY_GAMES: Record<string, ScoreGame> = {
   'verse-second': 'verse',
   'verse-wrong-order': 'verse',
   'verse-correct': 'verse',
+  'verse-close': 'verse',
   'verse-tried': 'verse',
   'early-arrival': 'early-arrival',
 };
