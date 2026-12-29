@@ -53,7 +53,10 @@ export function BrandLogo({ tone, className, decorative }: BrandLogoProps) {
   );
 }
 
-/** Saint Paul icon. Sacred art: never cropped, stretched, recolored, rotated or covered. */
+/**
+ * Saint Paul icon. Sacred art: never stretched, recolored, rotated or covered, and never cropped,
+ * except to the head and shoulders in {@link SaintPaulBust}, which the owner asked for (#267).
+ */
 export function SaintPaulIcon({ className }: { className?: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) return null;
@@ -66,5 +69,14 @@ export function SaintPaulIcon({ className }: { className?: string }) {
       draggable={false}
       onError={() => setFailed(true)}
     />
+  );
+}
+
+/** Saint Paul's head and shoulders, for the bar of the big screen, where the whole icon would be too small. */
+export function SaintPaulBust() {
+  return (
+    <span className="saint-paul-bust" aria-hidden="true">
+      <SaintPaulIcon />
+    </span>
   );
 }

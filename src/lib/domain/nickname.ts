@@ -25,7 +25,17 @@ export const NICKNAME_CHARS_MESSAGE =
 export const NICKNAME_LOCKED_MESSAGE = "This team already has a nickname. It can't be changed.";
 export const NICKNAME_BLOCKED_MESSAGE =
   "The host removed this team's nickname, so it can't set a new one until the host allows it.";
-export const NICKNAME_CONFIRM_MESSAGE = "Save this nickname? You can't change it later";
+/** The question in the pop-up after Save. Nothing is saved before "Yes, save" (#262). */
+export function nicknameConfirmMessage(text: string): string {
+  return `Save "${text}" as your team name? You can't change it later.`;
+}
+export const NICKNAME_NOT_SAVED_MESSAGE = 'Not saved yet. Tap Save, then "Yes, save".';
+export const NICKNAME_OFFLINE_MESSAGE =
+  'This phone is offline, so the nickname is not saved. Connect to the internet and try again.';
+export const NICKNAME_PENDING_MESSAGE =
+  'The connection was lost. The nickname is not saved yet. Keep this page open: it saves when the phone is online again.';
+export const NICKNAMES_OFF_MESSAGE =
+  'The host has turned nicknames off for now, so a nickname does not show on any page.';
 export const NICKNAME_SAVE_FAILED_MESSAGE = 'Could not save the nickname. Please try again.';
 
 export const DEFAULT_COLOR_NAMES = ['Red', 'Yellow', 'Blue', 'Black', 'Green', 'White'];

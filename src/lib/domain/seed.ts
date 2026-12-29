@@ -2,6 +2,7 @@ import type { Db } from '../db/types';
 import { teamNameFor } from './teams';
 import { EVENT_ID } from '../db/event';
 import type { Guest, ScoreEntry, Settings, Team, TeamColor } from './types';
+import { DEFAULT_FEUD_TIMER_SECONDS } from '../../features/family-feud-host/feudData';
 
 /** Options for {@link seedDemoEvent}. */
 export interface SeedOptions {
@@ -72,7 +73,7 @@ export function defaultSettings(): Settings {
       timers: [
         { id: 'emoji', name: 'Emoji puzzle', seconds: 30 },
         { id: 'emoji-extreme', name: 'Emoji puzzle extreme', seconds: 60 },
-        { id: 'family-feud', name: 'Family Feud', seconds: 90 },
+        { id: 'family-feud', name: 'Family Feud', seconds: DEFAULT_FEUD_TIMER_SECONDS },
         { id: 'bonus', name: 'Bonus round', seconds: 60 },
       ],
     },

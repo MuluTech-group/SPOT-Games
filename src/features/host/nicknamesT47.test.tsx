@@ -9,7 +9,7 @@ import TeamPage from '../team-page';
 import BoardPage from '../board';
 import HostPage from '../host';
 import {
-  NICKNAME_CONFIRM_MESSAGE,
+  nicknameConfirmMessage,
   NICKNAME_TAKEN_MESSAGE,
   removeNickname,
   saveNickname,
@@ -74,10 +74,11 @@ describe('team nicknames', () => {
     const input = await screen.findByTestId('nickname-input');
     await userEvent.type(input, 'Lions');
     await userEvent.click(screen.getByTestId('nickname-save'));
-    expect(await screen.findByText(NICKNAME_CONFIRM_MESSAGE)).toBeInTheDocument();
+    expect(await screen.findByText(nicknameConfirmMessage('Lions'))).toBeInTheDocument();
     expect(await db.get(base + '/nicknames/' + team.id)).toBeNull();
     await userEvent.click(screen.getByTestId('nickname-confirm-yes'));
-    expect(await screen.findByTestId('nickname-saved')).toHaveTextContent('Lions');
+    expect(await screen.findByTestId('nickname-saved')).toHaveTextContent('Saved. Your team is now Lions.');
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Lions');
     expect(screen.queryByTestId('nickname-input')).toBeNull();
     const saved = await db.get<{ text: string }>(base + '/nicknames/' + team.id);
     expect(saved?.text).toBe('Lions');
