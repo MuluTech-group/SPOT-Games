@@ -792,14 +792,15 @@ function TeamsOverview({
   const overviewNicknames = useNicknames(db, eventId);
   const [confirmRetire, setConfirmRetire] = useState<string | null>(null);
   const [retireMessage, setRetireMessage] = useState<string | null>(null);
-  const list = useRef<HTMLUListElement>(null);
-  const rememberScroll = useSteadyScroll(list);
+  const { list, remember: rememberScroll } = useSteadyScroll<HTMLUListElement>();
   const newestFirst = useMemo(() => newestTeamsFirst(teams), [teams]);
   const createdIsHere = createdTeam !== null && teams.some((t) => t.id === createdTeam);
   useEffect(() => {
     // Only this section scrolls: the form stays where it is.
-    if (createdIsHere) list.current?.scrollTo?.(0, 0);
-  }, [createdTeam, createdIsHere]);
+    if (!createdIsHere) return;
+    list.current?.scrollTo?.(0, 0);
+    rememberScroll();
+  }, [createdTeam, createdIsHere, list, rememberScroll]);
   const withoutLeader = newestFirst.filter(
     (t) => (counts[t.id] ?? 0) > 0 && !effectiveLeaderId(t, leadership?.[t.id], guestsRaw),
   );
@@ -807,6 +808,7 @@ function TeamsOverview({
   function goToFirstWithoutLeader() {
     const button = list.current?.querySelector<HTMLElement>('.checkin-choose-leader');
     button?.closest('li')?.scrollIntoView?.({ block: 'center' });
+    rememberScroll();
     button?.focus({ preventScroll: true });
   }
 

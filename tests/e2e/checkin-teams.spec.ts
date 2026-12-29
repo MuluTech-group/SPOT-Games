@@ -97,7 +97,7 @@ test('check-in: newest team on top in its own scrolling section, which stays sti
   // The keyboard scrolls it.
   await list.focus();
   await page.keyboard.press('End');
-  await expect.poll(() => list.evaluate((el) => el.scrollTop > 1000)).toBe(true);
+  await expect.poll(() => list.evaluate((el) => el.scrollTop + el.clientHeight >= el.scrollHeight - 2)).toBe(true);
 
   // Another device adds a team on top: what staff look at does not move.
   await list.evaluate((el) => el.scrollTo(0, 2000));
@@ -114,5 +114,18 @@ test('check-in: newest team on top in its own scrolling section, which stays sti
   await expect(boxes).toHaveCount(32);
   await expect(boxes.first()).toContainText('No members yet');
   await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(0);
+
+  // The same for a team made by the check-in form.
+  for (const n of [1, 2]) {
+    await list.evaluate((el) => el.scrollTo(0, 1200));
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(1000);
+    await page.getByLabel('Full name', { exact: true }).fill('Fake Newcomer ' + n);
+    await page.getByRole('radio', { name: /^New team/ }).check();
+    await page.getByRole('button', { name: 'Check in', exact: true }).click();
+    await expect(boxes).toHaveCount(32 + n);
+    await expect(boxes.first()).toContainText('Fake Newcomer ' + n);
+    await page.waitForTimeout(500);
+    expect(await list.evaluate((el) => el.scrollTop)).toBe(0);
+  }
   expect(errors).toEqual([]);
 });
