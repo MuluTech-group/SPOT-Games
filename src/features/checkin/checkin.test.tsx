@@ -280,11 +280,10 @@ describe('packet number at check-in', () => {
 });
 
 describe('early arrival notice and reconnect on check-in', () => {
-  it('keeps the full-team place and points notice after single check-in settles', async () => {
+  it('keeps the early arrival notice after single check-in settles', async () => {
     const user = userEvent.setup();
     await db.update(base + '/settings', { teamSize: 2 });
-    const { teamId } = await createTeam(db, { id: 'blue', name: 'Blue', hex: '#1d4ed8' }, EVENT_ID);
-    await addGuest(db, 'Early One', teamId, EVENT_ID);
+    await createTeam(db, { id: 'blue', name: 'Blue', hex: '#1d4ed8' }, EVENT_ID);
 
     open();
     await ready();
@@ -293,11 +292,11 @@ describe('early arrival notice and reconnect on check-in', () => {
     await waitFor(() => {
       const status = screen.getByRole('status');
       expect(status).toHaveTextContent('Checked in 1 guest on Blue-1.');
-      expect(status).toHaveTextContent('Blue-1 is full: place 1, +5 points.');
+      expect(status).toHaveTextContent('Early arrival for Blue-1: place 1, +5 points.');
     });
   });
 
-  it('keeps the full-team place and points notice when checking in a 2-guest group', async () => {
+  it('keeps the early arrival notice when checking in a 2-guest group', async () => {
     const user = userEvent.setup();
     await db.update(base + '/settings', { teamSize: 2 });
     await createTeam(db, { id: 'red', name: 'Red', hex: '#b91c1c' }, EVENT_ID);
@@ -312,17 +311,16 @@ describe('early arrival notice and reconnect on check-in', () => {
     await waitFor(() => {
       const status = screen.getByRole('status');
       expect(status).toHaveTextContent('Checked in 2 guests on Red-1.');
-      expect(status).toHaveTextContent('Red-1 is full: place 1, +5 points.');
+      expect(status).toHaveTextContent('Early arrival for Red-1: place 1, +5 points.');
     });
   });
 
-  it('shows the full-team notice in GuestList when moving a guest fills a team', async () => {
+  it('shows the notice in GuestList when a moved guest is the first member of a team', async () => {
     const user = userEvent.setup();
     await db.update(base + '/settings', { teamSize: 2 });
     const { teamId: t1 } = await createTeam(db, { id: 'red', name: 'Red', hex: '#b91c1c' }, EVENT_ID);
     const { teamId: t2 } = await createTeam(db, { id: 'blue', name: 'Blue', hex: '#1d4ed8' }, EVENT_ID);
     await addGuest(db, 'Mover Guest', t1, EVENT_ID);
-    await addGuest(db, 'Waiting Guest', t2, EVENT_ID);
 
     open();
     await ready();
@@ -333,11 +331,11 @@ describe('early arrival notice and reconnect on check-in', () => {
 
     await waitFor(() => {
       const statuses = screen.getAllByRole('status');
-      expect(statuses.some((s) => s.textContent?.includes('Blue-2 is full: place 1, +5 points.'))).toBe(true);
+      expect(statuses.some((s) => s.textContent?.includes('Early arrival for Blue-2: place 2, +5 points.'))).toBe(true);
     });
   });
 
-  it('awards early arrival points when a device comes back online after a team filled up', async () => {
+  it('awards early arrival points when a device comes back online after a team got its first member', async () => {
     await db.update(base + '/settings', { teamSize: 2 });
     const { teamId } = await createTeam(db, { id: 'red', name: 'Red', hex: '#b91c1c' }, EVENT_ID);
 
@@ -355,16 +353,16 @@ describe('early arrival notice and reconnect on check-in', () => {
       const entry = await db.get<ScoreEntry>(base + '/scoreLog/' + earlyArrivalEntryId(teamId));
       expect(entry?.points).toBe(5);
     });
-    expect(await screen.findByRole('status')).toHaveTextContent('Red-1 is full: place 1, +5 points');
+    expect(await screen.findByRole('status')).toHaveTextContent('Early arrival for Red-1: place 1, +5 points');
   });
 
-  it('awards early arrival points to all pending full teams in one pass without reopening check-in', async () => {
+  it('awards early arrival points to all pending teams in one pass without reopening check-in', async () => {
     await db.update(base + '/settings', { teamSize: 2 });
     const { teamId: t1 } = await createTeam(db, { id: 'red', name: 'Red', hex: '#b91c1c' }, EVENT_ID);
     const { teamId: t2 } = await createTeam(db, { id: 'blue', name: 'Blue', hex: '#1d4ed8' }, EVENT_ID);
     const { teamId: t3 } = await createTeam(db, { id: 'gold', name: 'Gold', hex: '#b45309' }, EVENT_ID);
 
-    // Three teams are already full without early-{teamId} entries (e.g. offline writes or preloaded data)
+    // Three teams already have members without early-{teamId} entries (e.g. offline writes or preloaded data)
     (db as MemoryDb).setOnline(false);
     await db.set(base + '/guests/g-a1', { fullName: 'Alpha One', teamId: t1, isLeader: false, checkedInAt: 100 });
     await db.set(base + '/guests/g-a2', { fullName: 'Alpha Two', teamId: t1, isLeader: false, checkedInAt: 101 });
