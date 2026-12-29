@@ -419,6 +419,9 @@ Use made-up questions, facts and team names only.
 90a. With fake data, let three teams answer an emoji question and a Family Feud question right, and reveal it.
     - Expected: `/screen` shows a small card "Fastest teams" at the top right of the question, with place, team color, name and bonus. It covers nothing, and the emojis and choices do not move. In practice there is no bonus. When no team was right there is no card.
     - Result: PASS / FAIL
+90b. Use a fake emoji question with 11 emojis and signs, with spaces between them.
+    - Expected: It is one line in the order it was typed, on `/screen` (with and without the side leaderboard) and on a phone of 360 px. Nothing is cut off, and it does not move on the reveal.
+    - Result: PASS / FAIL
 90c. Open `/screen`, sign in, and run a question to the end. Then reload `/screen` and touch nothing there. Then switch "Timer sound on the big screen" off on `/settings`.
     - Expected: The big screen shows no sound button. It ticks in the last 5 seconds and gives one tone at the end. After the reload, if the browser blocks the sound, the emoji and Family Feud host pages say "The big screen has no sound yet. Click once on the big screen." until somebody clicks there. When it is switched off, the big screen is silent without a reload. Host pages and phones never make a sound.
     - Result: PASS / FAIL
