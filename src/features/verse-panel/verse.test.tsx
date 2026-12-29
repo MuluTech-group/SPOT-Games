@@ -362,7 +362,8 @@ describe('leader page', () => {
     expect((document.body.textContent ?? '').replace(boxes, '')).not.toMatch(/correct|wrong|points/i);
 
     await act(async () => void (await lockVerse(db, EVENT)));
-    expect(await screen.findByText('Correct! +10 points')).toBeInTheDocument();
+    expect(await screen.findByTestId('verse-result-word')).toHaveTextContent('Correct!');
+    expect(screen.getByTestId('verse-result-points')).toHaveTextContent('+10 points');
     expect(screen.queryByTestId('verse-panel')).toBeNull();
     expect(screen.queryByTestId('verse-too-late')).toBeNull();
   });
@@ -372,8 +373,10 @@ describe('leader page', () => {
     await submitVerse(db, 't1', answerOf(RUTH, { verse: 3 }), EVENT);
     await lockVerse(db, EVENT);
     render(<VerseResult team={team1} eventId={EVENT} db={db} />);
-    expect(await screen.findByText('Close! +7 points')).toBeInTheDocument();
-    expect(screen.getByTestId('verse-right-reference')).toHaveTextContent('The verse is Ruth 1:1.');
+    expect(await screen.findByTestId('verse-result-word')).toHaveTextContent('Close!');
+    expect(screen.getByTestId('verse-result-points')).toHaveTextContent('+7 points');
+    expect(screen.getByTestId('verse-your-reference')).toHaveTextContent('Ruth 1:3');
+    expect(screen.getByTestId('verse-right-reference')).toHaveTextContent('Ruth 1:1');
   });
 
   it('says so when changes on the phone were not submitted before the lock', async () => {
@@ -381,7 +384,7 @@ describe('leader page', () => {
     await lockVerse(db, EVENT);
     saveVerseDraft('t1', answerOf(RUTH), EVENT);
     render(<VerseResult team={team1} eventId={EVENT} db={db} />);
-    expect(await screen.findByText('No answer was submitted.')).toBeInTheDocument();
+    expect(await screen.findByTestId('verse-result-word')).toHaveTextContent('No answer');
     expect(screen.getByTestId('verse-too-late')).toHaveTextContent('do not count');
   });
 });

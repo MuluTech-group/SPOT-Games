@@ -201,7 +201,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Expected: Chapter and Verse offer only numbers that exist. There is no box to type the verse: the page says "Your answer for the unscrambled verse is" with the book, chapter and verse. The change survives the reload. The page says "Saved. You can still edit until Game 1 starts." and never says right or wrong.
     - Result: PASS / FAIL
 36. Leave one team without an answer and one with a wrong answer. Start the emoji game.
-    - Expected: The host first sees which teams have not submitted, with "Wait" and "Start anyway". After "Start anyway" the verse disappears from the phones and the team pages show the result: 10 points for correct, 7 for close (right book, chapter and verse each at most 5 away), 2 for submitted but wrong, 0 for nothing, with the right reference. The practice question does not lock the verse.
+    - Expected: The host first sees which teams have not submitted, with "Wait" and "Start anyway". After "Start anyway" the verse disappears from the phones and the team pages show the result: 10 points for correct, 7 for close (right book, chapter and verse each at most 5 away), 2 for submitted but wrong, 0 for nothing, with the right reference. The result is a card with separate parts: the title "Unscramble the verse", the result in words with its points as the largest text ("Correct!", "Close!", "Not correct" or "No answer"), then "Your answer" with the reference the team sent and "Correct answer". Green for correct, amber for close, neutral for wrong and for no answer, never red. A team with no answer sees "Your answer: No answer", 0 points and no correct answer. At 360 px the two answers are below each other. The practice question does not lock the verse.
     - Result: PASS / FAIL
 36a. On `/host/verse` mark the wrong answer as correct, then unlock the verse.
     - Expected: The points follow the correction, once. Unlocking takes back all verse points and teams can edit again. The next start of Game 1 scores again.
@@ -520,6 +520,7 @@ Run locally with `npm run test:e2e` (needs Java for the Firebase emulators and `
 | Emoji: start, countdown, shown, answers, lock, reveal, points, next question | covered by e2e (`tests/e2e/emoji.spec.ts`) |
 | Family Feud: same steps, answers revealed in a mixed order | covered by e2e (`tests/e2e/family-feud.spec.ts`) |
 | Unscramble the verse: open, submit with book, chapter and verse, locked and scored when Game 1 starts, points once | covered by e2e (`tests/e2e/verse.spec.ts`) |
+| Verse result card on the leader phone at 360x740, light and dark (T125) | covered by e2e (`tests/e2e/verse-result-t125.spec.ts`) |
 | No spoilers before the reveal | covered by e2e (`tests/e2e/no-spoilers.spec.ts`) |
 | Phone offline, back, reload, keeps its answer | covered by e2e (`tests/e2e/offline.spec.ts`) |
 | Refused sign-in shows the error, then recovers | covered by e2e (`tests/e2e/refused-sign-in.spec.ts`) |

@@ -87,11 +87,103 @@
 }
 
 .verse-result {
-  gap: 0.25rem;
+  container-type: inline-size;
+  gap: 0.75rem;
   margin-top: 0.75rem;
-  padding: 0.65rem 0.85rem;
+  padding: 0.85rem 1rem 1rem;
+  border: 1px solid var(--line);
+  border-left: 6px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--surface-soft);
+  color: var(--text);
+  animation: verse-result-in 320ms ease-out both;
+}
+
+.verse-result.is-correct {
+  border-left-color: var(--green-fg);
+  background: var(--green-bg);
+}
+
+.verse-result.is-close {
+  border-left-color: var(--amber-fg);
+  background: var(--amber-bg);
+}
+
+.verse-result-title {
+  font-size: 0.95rem;
+  color: var(--text-soft);
+}
+
+.verse-result-outcome {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.75rem;
+  margin: 0;
+  font-size: 1.9rem;
+  font-weight: 800;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  animation: verse-result-in 320ms ease-out both;
+}
+
+.verse-result.is-correct .verse-result-outcome {
+  color: var(--green-fg);
+}
+
+.verse-result.is-close .verse-result-outcome {
+  color: var(--amber-fg);
+}
+
+.verse-result-answers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+/* Beside each other when there is room, below each other on a phone. */
+@container (min-width: 420px) {
+  .verse-result-answers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.verse-result-answer {
+  min-width: 0;
+  padding: 0.55rem 0.75rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
-  background: var(--amber-bg);
+  background: var(--surface);
   color: var(--text);
+}
+
+.verse-result-label {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+.verse-result-answer strong {
+  display: block;
+  font-size: 1.15rem;
+  overflow-wrap: anywhere;
+}
+
+@keyframes verse-result-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .verse-result,
+  .verse-result-outcome {
+    animation: none;
+  }
 }
