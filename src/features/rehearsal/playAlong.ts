@@ -131,29 +131,10 @@ export function makeFeudBoxes(
   return boxes;
 }
 
-function shuffled(words: string[], random: () => number): string[] {
-  const out = [...words];
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
-}
-
-/** A random answer: the team's own verse, right or with its words mixed up, or made-up words. */
-export function makeVerseAnswer(
-  verse: VerseItem | null,
-  random: () => number = Math.random,
-): BibleReference & { text: string } {
-  const words = (verse?.text ?? '').split(/\s+/).filter(Boolean);
-  const roll = random();
-  if (verse && roll < 0.6) {
-    const { book, chapter, verse: number } = verse;
-    return { book, chapter, verse: number, text: (roll < 0.3 ? words : shuffled(words, random)).join(' ') };
-  }
-  const fake = ['lorem', 'ipsum', 'dolor', 'sit', 'amet', 'test'];
-  const text = Array.from({ length: 3 + Math.floor(random() * 4) }, () => pick(fake, random)).join(' ');
-  return { book: 'Genesis', chapter: 1, verse: 1 + Math.floor(random() * 9), text };
+/** A random answer: the reference of the team's own verse, or a wrong one. */
+export function makeVerseAnswer(verse: VerseItem | null, random: () => number = Math.random): BibleReference {
+  if (verse && random() < 0.6) return { book: verse.book, chapter: verse.chapter, verse: verse.verse };
+  return { book: 'Genesis', chapter: 1, verse: 1 + Math.floor(random() * 9) };
 }
 
 /**

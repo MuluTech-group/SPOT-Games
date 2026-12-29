@@ -31,7 +31,7 @@ There is a single active event id in `VITE_EVENT_ID` (default `nye-2026`). All d
 `{ name, staffPinHash, teamColors: [{id, name, hex}], teamSize, packetCount, scoring: {...}, timers: {...} }`
 
 - `scoring` (`ScoringSettings`): `{ categories: [{ id, name, activities: [{ id, name, points }] }] }`
-- `timers` (`TimerSettings`): `{ timers: [{ id, name, seconds }] }`. Extreme emoji questions use the timer `emoji-extreme`, all other levels use `emoji`
+- `timers` (`TimerSettings`): `{ timers: [{ id, name, seconds }] }`. Extreme emoji questions use the timer `emoji-extreme`, all other levels use `emoji`. The Family Feud timer (`family-feud`) defaults to 200 seconds (`DEFAULT_FEUD_TIMER_SECONDS`, also used when the saved setting is missing); the ready check (`/host/ready`) shows it and warns when it is over 300 seconds
 - `feudRankPoints`: Family Feud points by rank
 - `speedBonus`: extra points for the first, second and third correct team
 - `earlyArrival` (`EarlyArrivalPoints`): points by the place in which a team got its first member
@@ -47,7 +47,7 @@ There is a single active event id in `VITE_EVENT_ID` (default `nye-2026`). All d
 ### Content and games
 
 - `content/emoji`, `content/verse`, `content/feud`: the questions staff keep on the question board.
-- `wordLists/{id}`: `{ label, words }` suggestion word lists for Family Feud and the verse (`verse`).
+- `wordLists/{id}`: `{ label, words }` suggestion word lists for Family Feud.
 - `games/{gameId}/status` (and `endsAt`, `lockedAt`, `questionId` for Family Feud): the state of each game. Leaders may read `status` only.
 - `submissions/emoji/{questionId}/{teamId}`, `submissions/family-feud/{questionId}/{teamId}`, `submissions/verse/{teamId}`: what leader phones send.
 - `settings/feudRankPoints`: points by rank for Family Feud. An answer's own `points` is stored only when it differs from this setting.

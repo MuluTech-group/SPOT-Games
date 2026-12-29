@@ -154,7 +154,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Result: PASS / FAIL
 
 33a. On `/score/settings` of an event that was set up before Dec 24, tap "Load the new default points and timers", read the list, and confirm.
-    - Expected: Emoji gives 2, 3, 5, 7, 3 and 3 points (easy, medium, hard, extreme, riddle, orthodox). Family Feud gives 20, 16, 14, 12, 10, 8, 6, 4, 2 and 1 by rank. The emoji timer is 30 seconds, and 60 for extreme. The PIN, colors, team size and points already given do not change.
+    - Expected: Emoji gives 2, 3, 5, 7, 3 and 3 points (easy, medium, hard, extreme, riddle, orthodox). Family Feud gives 20, 16, 14, 12, 10, 8, 6, 4, 2 and 1 by rank. The emoji timer is 30 seconds, and 60 for extreme. The Family Feud timer is 200 seconds (also when an older event had 600 or 90 saved). The PIN, colors, team size and points already given do not change.
     - Result: PASS / FAIL
 33b. Start answers for an easy and for an extreme question.
     - Expected: 30 seconds, then 60 seconds, the same on the phone, the host page and the big screen.
@@ -179,8 +179,8 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 34. Import at least 2 verses on the question board (tab "Unscramble the verse"). On `/host/verse` check the packet table, tap "Print this table", then tap "Open the verse".
     - Expected: The packets go around the list in order. The print is one page with only the table. A team without a packet number sees "Ask check-in to add your packet number."
     - Result: PASS / FAIL
-35. On a leader phone type "Ps" in Book, pick a chapter and a verse, type the words and press Submit. Change a word, reload the page, and press Submit again.
-    - Expected: Chapter and Verse offer only numbers that exist. Suggestions finish only the word being typed. The change survives the reload. The page says "Saved. You can still edit until Game 1 starts." and never says right or wrong.
+35. On a leader phone type "Ps" in Book, pick a chapter and a verse and press Submit. Pick another verse, reload the page, and press Submit again.
+    - Expected: Chapter and Verse offer only numbers that exist. There is no box to type the verse: the page says "Your answer for the unscrambled verse is" with the book, chapter and verse. The change survives the reload. The page says "Saved. You can still edit until Game 1 starts." and never says right or wrong.
     - Result: PASS / FAIL
 36. Leave one team without an answer and one with a wrong answer. Start the emoji game.
     - Expected: The host first sees which teams have not submitted, with "Wait" and "Start anyway". After "Start anyway" the verse disappears from the phones and the team pages show the result: 10 points for correct, 2 for submitted but wrong, 0 for nothing. The practice question does not lock the verse.

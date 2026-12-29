@@ -1,3 +1,5 @@
+import { DEFAULT_FEUD_TIMER_SECONDS } from '../family-feud-host/feudData';
+
 export interface Guide {
   id: string;
   title: string;
@@ -40,7 +42,7 @@ export const GUIDES: readonly Guide[] = [
     steps: [
       {
         lead: 'Follow the night plan:',
-        text: 'Start on the Host page to check what is next, control the big screen (including "Big screen look: Light / Dark", which stays light until you switch it), and jump into each game. Use the sun/moon button in the top bar to switch staff pages between light and dark; printed guides always print in light. Starting Game 1 (Emoji) for real (not practice) closes early arrival (/earlybird is read-only): a team whose first member checks in after that gets no early arrival points.',
+        text: 'Start on the Host page to check what is next, control the big screen (including "Big screen look: Light / Dark", which stays light until you switch it), and jump into each game. Use the sun/moon button in the top bar to switch staff pages between light and dark; printed guides always print in light. Starting Game 1 (Emoji) for real (not practice) closes early arrival (/earlybird is read-only): a team whose first member checks in after that gets no early arrival points.' + ' Family Feud gives the teams ' + DEFAULT_FEUD_TIMER_SECONDS + ' seconds for each question by default. Change the time on the scoring settings (/score/settings), or use "Load the new default points and timers" there to put it back to ' + DEFAULT_FEUD_TIMER_SECONDS + ' seconds. The ready check (/host/ready) shows the time and warns when it is more than 300 seconds.',
       },
       {
         lead: 'Run each game step by step:',
@@ -75,7 +77,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Answers save automatically:',
-        text: 'Tap your choice and "Submit" before the timer ends. Family Feud boxes save automatically as you type; tap "Submit answers" when your team is done, because the first three teams with a right answer get bonus points. You can\'t change your answers after that. For Unscramble the verse, pick the book, chapter and verse, type the words in order and tap "Submit"; you can edit it until Game 1 starts. Bonus round: if your team is tied for a top 3 place after Family Feud, your phone calls you to a bonus round. Tap "We\'re ready" and wait for the start. You get 60 seconds: one tap answers and brings the next question, and you can\'t go back. A right answer gives 3, a wrong one takes 1. Your score is on the big screen, not on your phone, until the end.',
+        text: 'Tap your choice and "Submit" before the timer ends. Family Feud boxes save automatically as you type; tap "Submit answers" when your team is done, because the first three teams with a right answer get bonus points. You can\'t change your answers after that. For Unscramble the verse, put the words in your packet in order, then pick the book, chapter and verse it is from and tap "Submit"; you can edit it until Game 1 starts. Bonus round: if your team is tied for a top 3 place after Family Feud, your phone calls you to a bonus round. Tap "We\'re ready" and wait for the start. You get 60 seconds: one tap answers and brings the next question, and you can\'t go back. A right answer gives 3, a wrong one takes 1. Your score is on the big screen, not on your phone, until the end.',
       },
       {
         lead: 'Pass leadership:',
