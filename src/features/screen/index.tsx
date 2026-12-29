@@ -23,6 +23,8 @@ import {
 } from './screenData';
 import { SideLeaderboard } from './SideLeaderboard';
 import { shouldShowSideBoard } from './sideBoardData';
+import { useBigScreenSound } from './useBigScreenSound';
+import { readTimerSound, TimerSoundContext } from '../../lib/domain/timerSound';
 import { useDisplayWakeLock } from './useWakeLock';
 import { BrandLogo } from '../../components/brand/BrandLogo';
 import type { Settings } from '../../lib/domain/types';
@@ -83,6 +85,8 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
   useBigScreenTheme(db, eventId, !managedByApp);
   const online = useOnline(db);
   useDisplayWakeLock(true);
+  const settings = useDbValue<unknown>(db, eventPath('settings', eventId));
+  const playTone = useBigScreenSound(db, eventId, settings.loaded && readTimerSound(settings.value));
 
   const loaded = mode.loaded && emoji.loaded && feud.loaded && verse.loaded && winners.loaded && bonus.loaded;
   const target = resolveScreenView(normalizeScreenMode(mode.value), {
@@ -106,8 +110,10 @@ function ScreenContent({ db, eventId }: { db: Db; eventId: string }) {
     <>
       {view === null ? <p className="screen-loading muted">Loading…</p> : null}
       {view === 'bonus' ? <BonusRace db={db} eventId={eventId} /> : null}
-      {view === 'emoji' ? <EmojiProjectorView db={db} eventId={eventId} /> : null}
-      {view === 'family-feud' ? <FeudProjectorView db={db} eventId={eventId} /> : null}
+      <TimerSoundContext value={playTone}>
+        {view === 'emoji' ? <EmojiProjectorView db={db} eventId={eventId} /> : null}
+        {view === 'family-feud' ? <FeudProjectorView db={db} eventId={eventId} /> : null}
+      </TimerSoundContext>
       {view === 'verse' ? <VerseScreen db={db} eventId={eventId} /> : null}
       {view === 'winners' ? <WinnersScreen db={db} eventId={eventId} /> : null}
       {view === 'leaderboard' ? (
