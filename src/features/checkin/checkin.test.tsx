@@ -204,13 +204,23 @@ describe('check-in page', () => {
     expect(printCss).toMatch(/:not\(:has\(\.print-card\)\)[^{]*\{[^}]*display:\s*none/);
   });
 
-  it('warns about a possible duplicate name', async () => {
+  it('does not check in a name that is taken, and keeps what was typed', async () => {
     const user = userEvent.setup();
     open();
     await ready();
     await addOne(user, 'Dana Same');
     await user.type(screen.getByLabelText('Full name'), 'dana  same');
-    expect(await screen.findByText(/Possible duplicate/)).toBeInTheDocument();
+    const field = screen.getByLabelText('Full name');
+    expect(await screen.findByText(/"dana same" is already checked in \(\w+-1\)\. Make the name different/)).toBeInTheDocument();
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    await user.click(screen.getByRole('button', { name: 'Check in' }));
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue('dana  same');
+    expect(Object.keys((await db.get<object>('events/' + EVENT_ID + '/guests')) ?? {})).toHaveLength(1);
+    await user.clear(field);
+    await user.type(field, 'Dana A. Same');
+    await user.click(screen.getByRole('button', { name: 'Check in' }));
+    await waitFor(() => expect(screen.getByTestId('count-guests')).toHaveTextContent('2'));
   });
 
   it('has no score controls', async () => {

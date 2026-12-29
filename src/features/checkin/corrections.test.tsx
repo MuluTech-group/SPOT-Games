@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter } from 'react-router-dom';
 import { AppRoutes } from '../../routes';
@@ -55,12 +55,24 @@ beforeEach(async () => {
 });
 
 describe('check-in corrections: domain', () => {
-  it('renames a guest and warns about a duplicate name', async () => {
-    const r = await renameGuest(db, ids['Demo Member'], '  Demo   Other ', EVENT_ID);
-    expect(r.possibleDuplicate).toBe(true);
-    expect((await guests())[ids['Demo Member']].fullName).toBe('Demo Other');
-    const same = await renameGuest(db, ids['Demo Member'], 'Demo Member', EVENT_ID);
-    expect(same.possibleDuplicate).toBe(false);
+  it('renames a guest, and refuses the name of another guest', async () => {
+    await expect(renameGuest(db, ids['Demo Member'], '  demo   Other ', EVENT_ID)).rejects.toThrow('"demo Other" is already checked in (Blue-2).');
+    expect((await guests())[ids['Demo Member']].fullName).toBe('Demo Member');
+    // Their own name in other capitals is fine.
+    await renameGuest(db, ids['Demo Member'], ' DEMO  Member', EVENT_ID);
+    expect((await guests())[ids['Demo Member']].fullName).toBe('DEMO Member');
+  });
+
+  it('a removed guest whose name was given away comes back only with a new name', async () => {
+    const id = ids['Demo Other'];
+    await removeGuest(db, id, EVENT_ID);
+    await addGuest(db, 'demo other', teamA);
+    await expect(restoreGuest(db, id, EVENT_ID)).rejects.toThrow('is already checked in');
+    expect((await guests())[id]).toBeUndefined();
+    expect(await db.get(base + '/removedGuests/' + id)).not.toBeNull();
+    expect((await restoreGuest(db, id, EVENT_ID, 'Demo B. Other')).restored).toBe(true);
+    expect((await guests())[id].fullName).toBe('Demo B. Other');
+    expect(await db.get(base + '/removedGuests/' + id)).toBeNull();
   });
 
   it('removes a guest to removedGuests and undo puts them back', async () => {
@@ -149,10 +161,10 @@ describe('check-in corrections: page', () => {
     await user.click(within(row).getByRole('button', { name: 'Rename' }));
     const input = within(row).getByLabelText('New name for Demo Member');
     await user.clear(input);
-    await user.type(input, 'Demo Other');
+    await user.type(input, 'Demo Renamed');
     await user.click(within(row).getByRole('button', { name: 'Save name' }));
-    await waitFor(async () => expect((await guests())[ids['Demo Member']].fullName).toBe('Demo Other'));
-    expect(await screen.findByText(/another guest has the same name/)).toBeInTheDocument();
+    await waitFor(async () => expect((await guests())[ids['Demo Member']].fullName).toBe('Demo Renamed'));
+    expect(await screen.findByText('Renamed to Demo Renamed.')).toBeInTheDocument();
 
     const leaderRow = screen.getByTestId('guest-' + ids['Demo Leader']);
     await user.click(within(leaderRow).getByRole('button', { name: 'Remove' }));
@@ -266,7 +278,7 @@ describe('check-in corrections: review fixes', () => {
     expect(next.team.code).not.toBe(b6.team.code);
   });
 
-  it('shows the duplicate warning while typing a rename, ignoring case and spaces, excluding the guest itself', async () => {
+  it('does not save a rename to a taken name, ignoring case and spaces, excluding the guest itself', async () => {
     const user = userEvent.setup();
     open();
     const row = await screen.findByTestId('guest-' + ids['Demo Member']);
@@ -274,11 +286,39 @@ describe('check-in corrections: review fixes', () => {
     const input = within(row).getByLabelText('New name for Demo Member');
     await user.clear(input);
     await user.type(input, 'DEMO   other');
-    expect(await within(row).findByText(/Possible duplicate: "DEMO other" is already checked in/)).toBeInTheDocument();
+    expect(await within(row).findByText(/"DEMO other" is already checked in \(Blue-2\)/)).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Save name' })).toBeDisabled();
     await user.clear(input);
     await user.type(input, 'demo member');
-    expect(within(row).queryByText(/Possible duplicate/)).toBeNull();
+    expect(within(row).queryByText(/already checked in/)).toBeNull();
     expect((await guests())[ids['Demo Member']].fullName).toBe('Demo Member');
+  });
+
+  it('asks for a new name when an undo finds the name taken', async () => {
+    const user = userEvent.setup();
+    open();
+    const row = await screen.findByTestId('guest-' + ids['Demo Other']);
+    await user.click(within(row).getByRole('button', { name: 'Remove' }));
+    await user.click(within(row).getByRole('button', { name: 'Yes, remove' }));
+    await screen.findByRole('button', { name: 'Undo removal of Demo Other' });
+    await act(async () => void (await addGuest(db, 'Demo Other', teamA)));
+    const input = await screen.findByLabelText('To undo the removal of Demo Other, enter a different name');
+    expect(screen.getByRole('button', { name: 'Put back' })).toBeDisabled();
+    await user.clear(input);
+    await user.type(input, 'Demo B. Other');
+    await user.click(screen.getByRole('button', { name: 'Put back' }));
+    expect(await screen.findByText('Demo B. Other was put back.')).toBeInTheDocument();
+    expect((await guests())[ids['Demo Other']].fullName).toBe('Demo B. Other');
+  });
+
+  it('marks guests who already share a name until one is changed', async () => {
+    await db.set(base + '/guests/old-1', { fullName: 'demo  member', teamId: teamB, isLeader: false, checkedInAt: 1 });
+    open();
+    expect(await screen.findByTestId('same-names')).toHaveTextContent('Same name, please edit: demo member (2 guests)');
+    for (const id of ['old-1', ids['Demo Member']]) expect(screen.getByTestId('guest-' + id)).toHaveTextContent('Same name, please edit');
+    await act(async () => renameGuest(db, 'old-1', 'Demo C. Member', EVENT_ID));
+    await waitFor(() => expect(screen.queryByTestId('same-names')).toBeNull());
+    expect(screen.queryByText('Same name, please edit')).toBeNull();
   });
 
   it('keeps "Undo removal of ..." after leaving /checkin and coming back', async () => {
