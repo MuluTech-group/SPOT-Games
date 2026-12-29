@@ -21,6 +21,12 @@ export interface SuggestInputProps {
   ariaLabel?: string;
   /** Maximum number of suggestions. Default 4. */
   maxSuggestions?: number;
+  /** Words that are not suggested. Typing them is still possible. */
+  hidden?: { count: number; has: (word: string) => boolean };
+  /** Called with the text when the person leaves the box or chooses a suggestion. */
+  onDone?: (value: string) => void;
+  /** Id of the message that says what is wrong with the text. */
+  errorId?: string;
 }
 
 const wrapStyle: CSSProperties = { position: 'relative', width: '100%', maxWidth: '100%' };
@@ -75,6 +81,9 @@ export function SuggestInput({
   placeholder,
   ariaLabel,
   maxSuggestions = DEFAULT_MAX_SUGGESTIONS,
+  hidden,
+  onDone,
+  errorId,
 }: SuggestInputProps) {
   const autoId = useId();
   const inputId = id ?? `suggest-${autoId}`;
@@ -84,7 +93,11 @@ export function SuggestInput({
   const [active, setActive] = useState(-1);
 
   const enough = typedLength(value) >= minLetters;
-  const suggestions = !disabled && enough && closedFor !== value ? suggest(value, words, maxSuggestions) : [];
+  const suggestions = !disabled && enough && closedFor !== value 
+    ? suggest(value, words, maxSuggestions + (hidden?.count ?? 0))
+        .filter((word) => !hidden?.has(word))
+        .slice(0, maxSuggestions)
+    : [];
   const open = suggestions.length > 0;
   const activeIndex = active < suggestions.length ? active : -1;
 
@@ -92,6 +105,7 @@ export function SuggestInput({
     onChange(word);
     setClosedFor(word);
     setActive(-1);
+    onDone?.(word);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -139,6 +153,9 @@ export function SuggestInput({
           onChange(event.target.value);
         }}
         onKeyDown={onKeyDown}
+        onBlur={(event) => onDone?.(event.target.value)}
+        aria-invalid={errorId ? true : undefined}
+        aria-describedby={errorId}
       />
       {open && (
         <ul id={listId} role="listbox" aria-label="Suggestions" style={listStyle}>

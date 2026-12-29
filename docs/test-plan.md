@@ -68,6 +68,12 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 10d. Check in two guests without a leader on a new team, and look at the box of the team.
     - Expected: it has a warning border, an icon and "No leader yet". A button above the list says "1 team has no leader" and goes to it. "Choose leader" lists the members, asks for the packet number, and then the QR code opens. The warning is gone on every check-in device. A team without members says "No members yet", without a warning.
     - Result: PASS / FAIL
+10e. Create a team, then scroll down in the team list and create a team on a second device.
+    - Expected: the newest team is on top, and the list scrolls inside its own section, so the form stays in reach. A team made on this device scrolls into view. A team made on the other device does not move what you are looking at.
+    - Result: PASS / FAIL
+10f. Look at "Packets" on `/checkin`, tap a taken packet, then tap "Add packet" for a team and tap a free number.
+    - Expected: taken packets are crossed out, and a tap shows the team. The line above says how many are taken and free. The free number is filled in, and a taken one can't be chosen. A second check-in device shows the change by itself.
+    - Result: PASS / FAIL
 11. Look at the check-in page.
     - Expected: there are no score controls on `/checkin`.
     - Result: PASS / FAIL
@@ -218,8 +224,8 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
 40. Type a misspelled answer (one or two letters wrong) in a box.
     - Expected: It is matched to the right answer and scores like the correct spelling. A word that is clearly different is not matched.
     - Result: PASS / FAIL
-41. Type the same answer in two boxes.
-    - Expected: It scores once. The second box shows as a duplicate and gets 0.
+41. Type the same answer in two boxes (once with other capitals or spaces), leave the box, and tap "Submit answers". Then let the time run out in another round with a repeat still there.
+    - Expected: The second box says "You already wrote this in box 1." Submit is refused and names the boxes. Suggestions leave out what another box has. After a fix, Submit works. When the time runs out, the repeat is sent, counts once and shows "Already counted" after the reveal.
     - Result: PASS / FAIL
 42. Type answers and let the timer run out.
     - Expected: The last typed words are still counted (grace of 3 seconds after time runs out). Teams that typed nothing get 0.

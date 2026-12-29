@@ -16,6 +16,11 @@ export function teamList(teams: TeamMap): TeamWithId[] {
     .sort(compareTeams);
 }
 
+/** The team that was created last comes first. A team without a creation time counts as the oldest. */
+export function newestTeamsFirst(teams: readonly TeamWithId[]): TeamWithId[] {
+  return [...teams].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0) || compareTeams(b, a));
+}
+
 /** Guests as a list, in check-in order. */
 export function guestList(guests: GuestMap): GuestWithId[] {
   return Object.entries(guests ?? {})
