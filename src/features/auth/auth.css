@@ -55,6 +55,8 @@
 
 .staff-lock-bar {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
   justify-content: flex-end;
   max-width: 960px;
   margin: 0 auto;

@@ -54,6 +54,8 @@ export interface PinGateProps {
   /** Title of the page behind the gate, shown as the page heading while locked. */
   title: string;
   children: ReactNode;
+  /** Buttons of the page that stand beside "Lock this device". */
+  actions?: ReactNode;
   /** Database to use (defaults to the app-wide db). */
   db?: Db;
   eventId?: string;
@@ -65,7 +67,7 @@ export interface PinGateProps {
  * set one. The unlocked state is kept in sessionStorage, so it lasts for the
  * browser session and ends when the tab is closed or the PIN changes.
  */
-export function PinGate({ title, children, db = appDb, eventId = EVENT_ID }: PinGateProps) {
+export function PinGate({ title, children, actions, db = appDb, eventId = EVENT_ID }: PinGateProps) {
   const staffMode = isStaffMode();
   // In staff mode the gate does not need the settings (and an anonymous visitor may not write them).
   const { settings, loading, error } = useSettings(staffMode ? NO_SETTINGS_DB : db, eventId);
@@ -95,6 +97,7 @@ export function PinGate({ title, children, db = appDb, eventId = EVENT_ID }: Pin
       return (
         <>
           <div className="staff-lock-bar">
+            {actions}
             <button type="button" className="btn" onClick={() => void lockStaffDevice()}>
               Lock this device
             </button>
@@ -134,7 +137,14 @@ export function PinGate({ title, children, db = appDb, eventId = EVENT_ID }: Pin
   const hash = settings.staffPinHash;
   const unlocked = hash !== '' && (unlockedHash === hash || isUnlockedFor(hash));
 
-  if (unlocked) return <>{children}</>;
+  if (unlocked) {
+    return (
+      <>
+        {actions && !projector ? <div className="staff-lock-bar">{actions}</div> : null}
+        {children}
+      </>
+    );
+  }
 
   return (
     <section className="page pin-gate">
