@@ -317,6 +317,8 @@ function PacketTable({
   }
 
   if (verses.length === 0) return null;
+  // The same for every row, so the dots say nothing about the length.
+  const room = Math.max(...verses.map((v) => formatReference(v).length));
   return (
     <section className="verse-host-section verse-print" aria-labelledby="verse-packets-title">
       <h2 id="verse-packets-title">Packets</h2>
@@ -369,7 +371,11 @@ function PacketTable({
                     {printing ? (
                       formatReference(verse)
                     ) : (
-                      <HoldToShow text={formatReference(verse)} label={'Hold to show the reference of packet ' + (i + 1)} />
+                      <HoldToShow
+                        text={formatReference(verse)}
+                        label={'Hold to show the reference of packet ' + (i + 1)}
+                        room={room}
+                      />
                     )}
                   </td>
                 </tr>

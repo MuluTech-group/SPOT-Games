@@ -1,3 +1,5 @@
+import { DEFAULT_FEUD_TIMER_SECONDS } from '../family-feud-host/feudData';
+
 export interface Guide {
   id: string;
   title: string;
@@ -40,7 +42,7 @@ export const GUIDES: readonly Guide[] = [
     steps: [
       {
         lead: 'Follow the night plan:',
-        text: 'Start on the Host page to check what is next, control the big screen (including "Big screen look: Light / Dark", which stays light until you switch it), and jump into each game. Use the sun/moon button in the top bar to switch staff pages between light and dark; printed guides always print in light. Starting Game 1 (Emoji) for real (not practice) gives 1 point to teams with guests that never filled up and closes early arrival (/earlybird is read-only).',
+        text: 'Start on the Host page to check what is next, control the big screen (including "Big screen look: Light / Dark", which stays light until you switch it), and jump into each game. Use the sun/moon button in the top bar to switch staff pages between light and dark; printed guides always print in light. Starting Game 1 (Emoji) for real (not practice) gives 1 point to teams with guests that never filled up and closes early arrival (/earlybird is read-only).' + ' Family Feud gives the teams ' + DEFAULT_FEUD_TIMER_SECONDS + ' seconds for each question by default. Change the time on the scoring settings (/score/settings), or use "Load the new default points and timers" there to put it back to ' + DEFAULT_FEUD_TIMER_SECONDS + ' seconds. The ready check (/host/ready) shows the time and warns when it is more than 300 seconds.',
       },
       {
         lead: 'Run each game step by step:',
@@ -71,7 +73,7 @@ export const GUIDES: readonly Guide[] = [
       },
       {
         lead: 'Keep the page open:',
-        text: 'On your team page, the "Team nickname" card lets your team pick a nickname of 2 to 20 characters. Tap Save, then confirm "Save this nickname? You can\'t change it later". You can save only once, so choose carefully. A nickname that another team already has, or that looks like a team name such as "Blue" or "Team 7", is refused. With a nickname, screens show your team as only its nickname, "Lions", and your team page shows "Blue-7" in small text under it; the wristband color name stays for check-in and scoring. A phone that is view only after passing leadership cannot set it. Leave your team page open during the night (use the sun/moon button in the top bar to switch between light and dark). Your score, rank, and every game appear here automatically. At the top of each game, two boxes show "Points in this game" and "Still to win": how much one team can earn in this game, and how much is still left, including the question on screen. They go down after a question is fully revealed, and speed bonuses come on top.',
+        text: 'On your team page, the "Team nickname" card lets your team pick a nickname of 2 to 20 characters. Tap Save, then "Yes, save" in the pop-up: nothing is saved before that. You can save only once, so choose carefully. A nickname that another team already has, or that looks like a team name such as "Blue" or "Team 7", is refused. With a nickname, screens show your team as only its nickname, "Lions", and your team page shows "Blue-7" in small text under it; the wristband color name stays for check-in and scoring. A phone that is view only after passing leadership cannot set it. Leave your team page open during the night (use the sun/moon button in the top bar to switch between light and dark). Your score, rank, and every game appear here automatically. At the top of each game, two boxes show "Points in this game" and "Still to win": how much one team can earn in this game, and how much is still left, including the question on screen. They go down after a question is fully revealed, and speed bonuses come on top.',
       },
       {
         lead: 'Answers save automatically:',

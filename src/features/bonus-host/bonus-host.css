@@ -152,3 +152,12 @@
   min-height: 44px;
   overflow-wrap: anywhere;
 }
+
+.bonus-host .bonus-status {
+  display: inline-block;
+  padding: 0.05rem 0.6rem;
+  border-radius: 999px;
+  background: var(--grey-bg);
+  color: var(--grey-fg);
+  font-weight: 700;
+}

@@ -5,6 +5,10 @@
   gap: 0.75rem;
 }
 
+.hold-to-show-text {
+  white-space: nowrap;
+}
+
 .hold-to-show button {
   flex: none;
   display: inline-grid;

@@ -160,9 +160,14 @@
   border-collapse: collapse;
 }
 
+/* On a phone the table scrolls in its own box, and its headings stay on one line. */
 .verse-packets-scroll {
   max-width: 100%;
   overflow-x: auto;
+}
+
+.verse-print th {
+  white-space: nowrap;
 }
 
 .verse-print th,
