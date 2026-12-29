@@ -25,7 +25,7 @@ const FEUD = [
   },
 ];
 
-test('family feud: start, countdown, shown, answers, Submit, lock, mixed-order reveal, points, next question', async ({ browser, eventId }) => {
+test('family feud: start, countdown, answers open by themselves, Submit, lock, mixed-order reveal, points, next question', async ({ browser, eventId }) => {
   const errors: string[] = [];
   const teams = await seedTeams(eventId, 2);
   await dbPut(ev(eventId, 'content/feud'), Object.fromEntries(FEUD.map((q) => [q.id, q])));
@@ -42,9 +42,9 @@ test('family feud: start, countdown, shown, answers, Submit, lock, mixed-order r
   const status = host.getByTestId('feud-status');
   await expect(status).toHaveText('closed');
   await main.click();
-  await expect(status).toHaveText('shown', { timeout: 20_000 });
-  await main.click();
-  await expect(status).toHaveText('open');
+  // #247: after the countdown the first question opens by itself, and a phone can answer.
+  await expect(status).toHaveText('open', { timeout: 20_000 });
+  await expect(phones[0].getByLabel('Answer 1', { exact: true })).toBeEnabled();
 
   const fill = async (phone: (typeof phones)[number], words: string[]) => {
     for (let i = 0; i < words.length; i++) await phone.getByLabel('Answer ' + (i + 1), { exact: true }).fill(words[i]);
@@ -132,13 +132,14 @@ test('family feud: start, countdown, shown, answers, Submit, lock, mixed-order r
   await expect(board.locator(`[data-testid="board-row"][data-team="${teams[1].id}"]`).getByTestId('board-points')).toHaveText('18');
 
   await expect(main).toHaveText('Next question');
+  // #247: one press of Next question opens question 2 at once, on the big screen and on every phone.
   await main.click();
-  try {
-    await expect(status).toHaveText('shown', { timeout: 2000 });
-  } catch {
-    await main.click();
-  }
-  await expect(status).toHaveText('shown', { timeout: 20_000 });
+  await expect(status).toHaveText('open', { timeout: 20_000 });
   await expect(host.getByTestId('feud-current-question')).toContainText('Fake feud question 2');
+  await expect(main).toHaveText('End time early');
+  for (const phone of phones) {
+    await expect(phone.getByTestId('feud-question')).toContainText('Fake feud question 2');
+    await expect(phone.getByTestId('feud-panel-look')).toHaveCount(0);
+  }
   expect(errors).toEqual([]);
 });
