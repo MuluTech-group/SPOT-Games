@@ -1,5 +1,5 @@
 import { test, expect, openDevice, staffSignIn, seedTeams, dbPut, dbGet, ev } from './helpers';
-import { longTimers, pressUntil } from './part2-helpers';
+import { longTimers } from './part2-helpers';
 
 type ScoreEntry = { teamId: string; points: number; activityId?: string; undone?: boolean };
 
