@@ -1,10 +1,11 @@
-import { useId, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { DEFAULT_MAX_SUGGESTIONS, DEFAULT_MIN_LETTERS, suggest, typedLength } from '../lib/domain/suggest';
 
 /**
  * Text box with suggestions under it (T19).
  * Suggestions appear after `minLetters` typed letters. Tapping one (or choosing
  * it with the arrow keys and Enter) fills the box and closes the list.
+ * Leaving the box or tapping outside also closes the list.
  * Free typing is always allowed and never blocked.
  * `words` must be a broad word list, never a question's answers.
  */
@@ -91,15 +92,30 @@ export function SuggestInput({
   // The text for which the list was closed (after a pick or Escape).
   const [closedFor, setClosedFor] = useState<string | null>(null);
   const [active, setActive] = useState(-1);
+  // Closed because the person left the box or tapped outside.
+  const [left, setLeft] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
 
   const enough = typedLength(value) >= minLetters;
-  const suggestions = !disabled && enough && closedFor !== value 
+  const suggestions = !left && !disabled && enough && closedFor !== value 
     ? suggest(value, words, maxSuggestions + (hidden?.count ?? 0))
         .filter((word) => !hidden?.has(word))
         .slice(0, maxSuggestions)
     : [];
   const open = suggestions.length > 0;
   const activeIndex = active < suggestions.length ? active : -1;
+
+  useEffect(() => {
+    if (!open) return;
+    function onOutside(event: PointerEvent) {
+      const target = event.target as Node | null;
+      if (target && wrapRef.current?.contains(target)) return;
+      setLeft(true);
+      setActive(-1);
+    }
+    document.addEventListener('pointerdown', onOutside, true);
+    return () => document.removeEventListener('pointerdown', onOutside, true);
+  }, [open]);
 
   function pick(word: string) {
     onChange(word);
@@ -129,7 +145,7 @@ export function SuggestInput({
   }
 
   return (
-    <div style={wrapStyle} className="suggest-input">
+    <div ref={wrapRef} style={wrapStyle} className="suggest-input">
       <input
         id={inputId}
         type="text"
@@ -149,11 +165,18 @@ export function SuggestInput({
         style={inputStyle}
         onChange={(event) => {
           setClosedFor(null);
+          setLeft(false);
           setActive(-1);
           onChange(event.target.value);
         }}
         onKeyDown={onKeyDown}
-        onBlur={(event) => onDone?.(event.target.value)}
+        onFocus={() => setLeft(false)}
+        onClick={() => setLeft(false)}
+        onBlur={(event) => {
+          setLeft(true);
+          setActive(-1);
+          onDone?.(event.target.value);
+        }}
         aria-invalid={errorId ? true : undefined}
         aria-describedby={errorId}
       />

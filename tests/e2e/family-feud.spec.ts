@@ -171,3 +171,40 @@ test('family feud: a phone with the same answer in two boxes can not submit unti
     .toEqual(['Fake one', '', 'Fake two']);
   expect(errors, errors.join('\n')).toEqual([]);
 });
+
+test('family feud: a suggestion list closes when the phone leaves its box (#290)', async ({ browser, eventId }) => {
+  const errors: string[] = [];
+  const [team] = await seedTeams(eventId, 1);
+  const opensAt = Date.now();
+  await dbPut(ev(eventId, 'wordLists/fake-list'), {
+    label: 'Fake list',
+    words: ['Fake apple', 'Fake apricot', 'Fake banana', 'Fake berry'],
+  });
+  await dbPut(ev(eventId, 'games/family-feud'), {
+    status: 'open', questionId: 'q1', questionText: 'Fake question', boxCount: 3, opensAt, endsAt: opensAt + 600_000,
+    wordList: 'fake-list',
+  });
+  const phone = await openDevice(browser, eventId, '/t/' + team.code, { width: 360, height: 740, errors });
+  const box = (n: number) => phone.getByLabel('Answer ' + n, { exact: true });
+  const lists = phone.getByRole('listbox', { name: 'Suggestions' });
+
+  await box(1).fill('Fake a');
+  await expect(phone.getByRole('option', { name: 'Fake apple' })).toBeVisible();
+
+  await box(2).click();
+  await expect(lists).toHaveCount(0);
+  await box(2).fill('Fake b');
+  await expect(phone.getByRole('option', { name: 'Fake banana' })).toBeVisible();
+  await expect(lists).toHaveCount(1);
+
+  await phone.getByTestId('feud-question').click();
+  await expect(lists).toHaveCount(0);
+  await expect(box(1)).toHaveValue('Fake a');
+  await expect(box(2)).toHaveValue('Fake b');
+
+  await box(1).click();
+  await phone.getByRole('option', { name: 'Fake apricot' }).click();
+  await expect(box(1)).toHaveValue('Fake apricot');
+  await expect(lists).toHaveCount(0);
+  expect(errors, errors.join('\n')).toEqual([]);
+});
