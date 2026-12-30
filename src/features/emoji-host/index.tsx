@@ -1,6 +1,6 @@
 import { Icon } from '../../components/Icon';
 import { GamePointsBoxes } from '../../components/GamePointsBoxes';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
 import { NightPlanBackLink } from '../host/NightPlanBackLink';
@@ -38,6 +38,7 @@ import {
   practiceAnswersOfRound,
   practiceRoundOf,
   levelLabel,
+  meaningOf,
   normalizeGameState,
   playOrder,
   readStoredContent,
@@ -248,6 +249,9 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
                 </li>
               ))}
             </ol>
+            {meaningOf(current) ? (
+              <p className="emoji-host-meaning" data-testid="emoji-host-meaning">Meaning: {meaningOf(current)}</p>
+            ) : null}
             {current.reference ? <p>Reference: {current.reference}</p> : null}
           </div>
         ) : (
@@ -701,9 +705,21 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
   const showQuestion = Boolean(current) && (phase === 'shown' || phase === 'open' || phase === 'locked' || phase === 'revealed');
   const currentIndex = !practice && current ? list.findIndex((q) => q.id === current.id) : -1;
   const answerRef = useRef<HTMLParagraphElement>(null);
+  // T134 (#338): only after the reveal. The meaning explains the emojis; without it, the reference.
+  const meaning = revealed && current ? meaningOf(current) : '';
+  const meaningParts = meaning ? meaning.split(' + ').map((p) => p.trim()).filter(Boolean) : [];
+  const prefix = current ? 'Answer ' + current.answer : '';
+  const answerParts = meaningParts.map(
+    (p, i) => (i === 0 ? prefix + ' - ' : '') + p + (i < meaningParts.length - 1 ? ' +' : ''),
+  );
+  const reference = revealed && current && typeof current.reference === 'string' ? current.reference.trim() : '';
   const answerText =
     revealed && current
-      ? 'Answer: ' + current.answer + '. ' + (current.options?.[current.answer] ?? '') + (current.reference ? ' (' + current.reference + ')' : '')
+      ? answerParts.length > 0
+        ? answerParts.join(' ')
+        : reference
+          ? prefix + ' - ' + reference
+          : prefix
       : '';
   useAnswerBarFit(answerRef, answerText);
 
@@ -766,7 +782,14 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
           </ol>
           {revealed ? (
             <p ref={answerRef} className="emoji-screen-answer" data-testid="emoji-screen-answer">
-              {answerText}
+              {answerParts.length > 0
+                ? answerParts.map((part, i) => (
+                    <Fragment key={i}>
+                      {i > 0 ? ' ' : null}
+                      <span>{part}</span>
+                    </Fragment>
+                  ))
+                : answerText}
             </p>
           ) : null}
           <FastestTeams db={db} eventId={eventId} fastest={fastest} teams={teams} practice={practice} testId="emoji-screen-fastest" />

@@ -245,8 +245,8 @@ describe('T48 must keep working: ?view=screen pages at each step', () => {
 
     await emojiGame.submitAnswer(db, EVENT, 'eq1', 't1', 'A');
     await emojiGame.revealQuestion(db, EVENT);
-    await waitFor(() => expect(text(view.container)).toContain('Answer: A.'));
-    await waitFor(() => expect(text(big.container)).toContain('Answer: A.'));
+    await waitFor(() => expect(text(view.container)).toContain('Answer A - Fake 1:1'));
+    await waitFor(() => expect(text(big.container)).toContain('Answer A - Fake 1:1'));
   });
 
   it('Family Feud /host/family-feud?view=screen shows the same step as /screen, including mixed reveal with team counts', async () => {
@@ -343,7 +343,7 @@ describe('T48 must keep working: refresh in each step (Emoji and Family Feud)', 
         },
         big: (c) => {
           expect(flat(c)).toContain("Time's up");
-          expect(flat(c)).not.toContain('Answer: A.');
+          expect(flat(c)).not.toContain('Answer A - Fake 1:1');
         },
       },
       {
@@ -351,7 +351,7 @@ describe('T48 must keep working: refresh in each step (Emoji and Family Feud)', 
         go: () => emojiGame.revealQuestion(db, EVENT),
         hostPhase: 'revealed',
         phone: (c) => expect(within(c).getByTestId('emoji-panel-result')).toBeInTheDocument(),
-        big: (c) => expect(flat(c)).toContain('Answer: A.'),
+        big: (c) => expect(flat(c)).toContain('Answer A - Fake 1:1'),
       },
     ];
     for (const s of steps) {
