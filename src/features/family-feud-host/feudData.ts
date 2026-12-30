@@ -7,7 +7,7 @@ import type { Team, TimerSettings } from '../../lib/domain/types';
 export const FEUD_SPEED_ACTIVITY_ID = 'family-feud-speed';
 /** Game id used everywhere for Family Feud. */
 export const FEUD_GAME_ID = 'family-feud';
-export const DEFAULT_FEUD_TIMER_SECONDS = 200;
+export const DEFAULT_FEUD_TIMER_SECONDS = 150;
 export const DEFAULT_FEUD_RANK_POINTS: readonly number[] = DEFAULT_POINTS;
 export const MAX_BOXES = 10;
 /** Late saves are accepted this long after the timer ends. */

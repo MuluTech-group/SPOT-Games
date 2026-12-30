@@ -63,59 +63,61 @@ function renderSettings() {
   );
 }
 
-describe('T112 Family Feud answer time of 200 seconds', () => {
-  it('a new event gets 200 seconds', async () => {
+describe('T112 and T132 Family Feud answer time of 150 seconds', () => {
+  it('a new event gets 150 seconds', async () => {
     await ensureEventSettings(db, EVENT);
-    expect(DEFAULT_FEUD_TIMER_SECONDS).toBe(200);
-    expect((await saved()).timers.timers.find((t) => t.id === 'family-feud')?.seconds).toBe(200);
-    expect(await playNewQuestion()).toBe(200);
+    expect(DEFAULT_FEUD_TIMER_SECONDS).toBe(150);
+    expect((await saved()).timers.timers.find((t) => t.id === 'family-feud')?.seconds).toBe(150);
+    expect(await playNewQuestion()).toBe(150);
   });
 
-  it('demo data and practice questions use 200 seconds', async () => {
+  it('demo data and practice questions use 150 seconds', async () => {
     await seedDemoEvent(db, { teams: 2, eventId: EVENT });
-    expect((await saved()).timers.timers.find((t) => t.id === 'family-feud')?.seconds).toBe(200);
+    expect((await saved()).timers.timers.find((t) => t.id === 'family-feud')?.seconds).toBe(150);
     expect((await startPractice(db, EVENT, NOW)).ok).toBe(true);
     expect((await startAnswers(db, EVENT, NOW + 6000)).ok).toBe(true);
-    expect(await duration()).toBe(200);
+    expect(await duration()).toBe(150);
   });
 
-  it('uses 200 seconds when the setting is missing', async () => {
-    expect(feudTimerSeconds(null)).toBe(200);
-    expect(feudTimerSeconds(undefined)).toBe(200);
-    expect(feudTimerSeconds({ timers: [] })).toBe(200);
-    expect(feudTimerSeconds({ timers: [{ id: 'emoji', name: 'Emoji puzzle', seconds: 30 }] })).toBe(200);
-    expect(await playNewQuestion()).toBe(200);
+  it('uses 150 seconds when the setting is missing', async () => {
+    expect(feudTimerSeconds(null)).toBe(150);
+    expect(feudTimerSeconds(undefined)).toBe(150);
+    expect(feudTimerSeconds({ timers: [] })).toBe(150);
+    expect(feudTimerSeconds({ timers: [{ id: 'emoji', name: 'Emoji puzzle', seconds: 30 }] })).toBe(150);
+    expect(await playNewQuestion()).toBe(150);
     await db.set(feudGamePath(EVENT), null);
     expect((await openQuestion(db, EVENT, Q1, NOW)).ok).toBe(true);
-    expect(await duration()).toBe(200);
-    expect(defaultPointSettings().timers?.timers?.find((t) => t.id === 'family-feud')?.seconds).toBe(200);
+    expect(await duration()).toBe(150);
+    expect(defaultPointSettings().timers?.timers?.find((t) => t.id === 'family-feud')?.seconds).toBe(150);
   });
 
-  it.each([600, 90])('the load defaults button changes a saved %i to 200', async (old) => {
+  it.each([600, 200, 90])('the load defaults button changes a saved %i to 150', async (old) => {
     const user = userEvent.setup();
     await ensureEventSettings(db, EVENT);
     await db.set(base + '/settings/timers', timers(old));
     // Saving or opening the event does not change a saved value by itself.
     await ensureEventSettings(db, EVENT);
     expect((await saved()).timers.timers.find((t) => t.id === 'family-feud')?.seconds).toBe(old);
-    expect(defaultChanges(await saved())).toContain('Timer Family Feud: ' + old + ' seconds becomes 200 seconds');
+    expect(defaultChanges(await saved())).toContain('Timer Family Feud: ' + old + ' seconds becomes 150 seconds');
+    // T132: an event that still has the old default of 200 only changes its Family Feud timer.
+    if (old === 200) expect(defaultChanges(await saved())).toEqual(['Timer Family Feud: 200 seconds becomes 150 seconds']);
     await unlock();
     renderSettings();
     await user.click(await screen.findByRole('button', { name: 'Load the new default points and timers' }));
-    expect(await screen.findByText('Timer Family Feud: ' + old + ' seconds becomes 200 seconds')).toBeInTheDocument();
+    expect(await screen.findByText('Timer Family Feud: ' + old + ' seconds becomes 150 seconds')).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Yes, load them' }));
     expect(await screen.findByText('Default points and timers loaded.')).toBeInTheDocument();
-    expect((await saved()).timers.timers.find((t) => t.id === 'family-feud')?.seconds).toBe(200);
-    expect(await playNewQuestion()).toBe(200);
+    expect((await saved()).timers.timers.find((t) => t.id === 'family-feud')?.seconds).toBe(150);
+    expect(await playNewQuestion()).toBe(150);
   });
 
-  it.each([45, 90, 150, 600])('uses %i seconds when the host typed it', async (typed) => {
+  it.each([45, 90, 200, 600])('uses %i seconds when the host typed it', async (typed) => {
     const user = userEvent.setup();
     await ensureEventSettings(db, EVENT);
     await unlock();
     renderSettings();
     const input = await screen.findByLabelText('Seconds for timer Family Feud');
-    expect(input).toHaveValue('200');
+    expect(input).toHaveValue('150');
     await user.clear(input);
     await user.type(input, String(typed));
     await user.click(screen.getByRole('button', { name: 'Save timer Family Feud' }));
@@ -129,7 +131,7 @@ describe('T112 Family Feud answer time of 200 seconds', () => {
     const expected = [
       { id: 'emoji', name: 'Emoji puzzle', seconds: 30 },
       { id: 'emoji-extreme', name: 'Emoji puzzle extreme', seconds: 60 },
-      { id: 'family-feud', name: 'Family Feud', seconds: 200 },
+      { id: 'family-feud', name: 'Family Feud', seconds: 150 },
       { id: 'bonus', name: 'Bonus round', seconds: 60 },
     ];
     expect((await saved()).timers.timers).toEqual(expected);
@@ -139,7 +141,7 @@ describe('T112 Family Feud answer time of 200 seconds', () => {
   });
 
   it.each([
-    [200, 'green'],
+    [150, 'green'],
     [45, 'green'],
     [300, 'green'],
     [301, 'yellow'],
@@ -165,7 +167,7 @@ describe('T112 Family Feud answer time of 200 seconds', () => {
     }
   });
 
-  it('the ready check shows 200 seconds when the setting is missing', async () => {
+  it('the ready check shows 150 seconds when the setting is missing', async () => {
     const { loadReadySnapshot, evaluateReadyChecks } = await import('../ready/readyChecks');
     const snap = await loadReadySnapshot(db, EVENT);
     const check = evaluateReadyChecks(snap, {
@@ -175,16 +177,16 @@ describe('T112 Family Feud answer time of 200 seconds', () => {
       expectedBoard: 'shown',
       now: NOW,
     }).find((c) => c.id === 'feud-timer');
-    expect(check).toMatchObject({ level: 'green', message: 'Family Feud runs 200 seconds.' });
+    expect(check).toMatchObject({ level: 'green', message: 'Family Feud runs 150 seconds.' });
   });
 
-  it('the help page tells the host about the 200 seconds', () => {
+  it('the help page tells the host about the 150 seconds', () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/help']}>
         <HelpPage />
       </MemoryRouter>,
     );
-    expect(container).toHaveTextContent('Family Feud gives the teams 200 seconds for each question by default.');
+    expect(container).toHaveTextContent('Family Feud gives the teams 150 seconds for each question by default.');
   });
 
   it('the big timer counts down from 200 to 0', async () => {
