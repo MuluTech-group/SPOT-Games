@@ -606,25 +606,6 @@ body:has(.emoji-screen) {
   }
 }
 
-/* T134 (#338): one part of the meaning per span, so the bar breaks only between two parts. */
-@media (min-width: 900px) {
-  .emoji-screen.emoji-screen-question.emoji-screen-question[data-phase='revealed'] > .emoji-screen-answer {
-    display: flex;
-    flex-wrap: wrap;
-    align-content: center;
-    justify-content: center;
-    column-gap: 0.3em;
-    font-size: min(3cqi, 4.2vh);
-  }
-  .emoji-screen-answer > span {
-    white-space: nowrap;
-  }
-}
-.emoji-host .emoji-host-meaning {
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-
 /* ===== T133 (#337): after the reveal, the emojis and the choices move up and the answer stands on a
    slim green bar at the bottom, so a two-line answer is fully visible below the choices. The steps
    before the reveal keep the fixed grid of T93. T134 (#338) builds on the bar. ===== */
@@ -676,6 +657,25 @@ body:has(.emoji-screen) {
   .emoji-screen.emoji-screen-question[data-phase='revealed']:has(> .fastest-teams) > .emoji-screen-options.emoji-screen-options[data-choice-size='long'] {
     font-size: min(2.4cqi, 3.2vh);
   }
+}
+
+/* T134 (#338): one part of the meaning per span, so the bar breaks only between two parts. */
+@media (min-width: 900px) {
+  .emoji-screen.emoji-screen-question.emoji-screen-question[data-phase='revealed'] > .emoji-screen-answer {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    justify-content: center;
+    column-gap: 0.3em;
+    font-size: min(3cqi, 4.2vh);
+  }
+  .emoji-screen-answer > span {
+    white-space: nowrap;
+  }
+}
+.emoji-host .emoji-host-meaning {
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 /* ===== T74 (#188): emoji host controls in the redesign look. Tokens only. Host page only (.emoji-host). ===== */
