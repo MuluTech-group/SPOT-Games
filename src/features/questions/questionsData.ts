@@ -65,14 +65,17 @@ export function validateEmojiQuestion(q: EmojiQuestion, others: readonly EmojiQu
 function normalizeEmojiQuestion(q: EmojiQuestion): EmojiQuestion {
   const options = {} as Record<Choice, string>;
   for (const c of CHOICES) options[c] = (q.options?.[c] ?? '').trim();
+  const { meaning: rawMeaning, ...rest } = q;
+  const meaning = typeof rawMeaning === 'string' ? rawMeaning.trim() : '';
   return {
-    ...q,
+    ...rest,
     id: q.id.trim(),
     level: (EMOJI_LEVELS as readonly string[]).includes(q.level) ? q.level : ('easy' as EmojiLevel),
     emojis: q.emojis.trim(),
     options,
     answer: q.answer,
     reference: (q.reference ?? '').trim(),
+    ...(meaning ? { meaning } : {}),
     selected: q.selected !== false,
   };
 }
@@ -111,6 +114,7 @@ export async function saveEmojiQuestion(
   if (live !== null && (live === originalId || live === next.id)) return { ok: false, error: LIVE_EMOJI_MESSAGE };
   const copy = [...list];
   copy[index] = { ...list[index], ...next };
+  if ('meaning' in question && !next.meaning) delete copy[index].meaning;
   await writeEmoji(db, eventId, copy);
   return { ok: true, message: 'Question saved.' };
 }
@@ -212,6 +216,8 @@ export function parseEmojiImport(text: string): EmojiImport {
   const questions = result.questions.map((q, i) => {
     const raw = rawList[i] ?? {};
     const merged = { ...raw, ...q, id: q.id } as EmojiQuestion & { optionsArray?: boolean };
+    // #338: extra fields are kept, but an empty or null meaning is not stored.
+    if ('meaning' in merged && !q.meaning) delete merged.meaning;
     // Remember that "options" came in as an array, so export can give back the same shape.
     // It stays stored as the A-D object, because the emoji game reads options by letter.
     if (Array.isArray((raw as { options?: unknown }).options)) merged.optionsArray = true;

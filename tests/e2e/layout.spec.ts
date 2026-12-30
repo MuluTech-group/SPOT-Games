@@ -607,15 +607,21 @@ for (const theme of THEMES) {
         await check(screen, '/screen leaderboard (' + theme + ')');
 
         let firstPlaces: string | undefined;
-        const emojiFit = async (where: string) => {
+        const emojiFit = async (where: string, revealed = false) => {
           await settled(screen);
           for (const f of await emojiFitProblems(screen, size.width, size.height)) problems.push(where + ': ' + f);
           for (const f of await sideBoardGapProblems(screen)) problems.push(where + ': ' + f);
           const bottom = await screen
             .locator('.emoji-screen-options')
             .evaluate((el) => Math.round(el.getBoundingClientRect().bottom));
-          if (bottom <= size.height * 0.8) problems.push(where + ': the choices end at ' + bottom + 'px, the lower part is empty');
+          // T133 (#337): after the reveal the emojis and the choices move up on purpose, and the green
+          // answer bar fills the lower part. Before the reveal they keep their place (T93).
+          const barBottom = revealed
+            ? await screen.locator('.emoji-screen-answer').evaluate((el) => Math.round(el.getBoundingClientRect().bottom))
+            : bottom;
+          if (barBottom <= size.height * 0.8) problems.push(where + ': the choices end at ' + bottom + 'px, the lower part is empty');
           const places = await emojiPlaces(screen);
+          if (revealed) return;
           firstPlaces ??= places;
           if (places !== firstPlaces) problems.push(where + ': the emojis or choices moved: ' + firstPlaces + ' to ' + places);
         };
@@ -640,7 +646,7 @@ for (const theme of THEMES) {
         await pressUntil(emojiHost, 'emoji-main-button', 'emoji-status', 'revealed');
         await expect(screen.getByTestId('emoji-screen-answer')).toBeVisible();
         await check(screen, '/screen emoji revealed (' + theme + ')');
-        await emojiFit('/screen emoji revealed (' + theme + ')');
+        await emojiFit('/screen emoji revealed (' + theme + ')', true);
         for (const f of await fastestCardProblems(screen, 'emoji-screen-fastest')) problems.push('/screen emoji revealed: ' + f);
         await screen.screenshot({ path: testInfo.outputPath('emoji-fastest.png') });
 

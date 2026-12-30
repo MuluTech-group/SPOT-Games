@@ -465,7 +465,7 @@ describe('host page', () => {
     await act(async () => {
       await revealQuestion(db, EVENT);
     });
-    expect(await screen.findByTestId('emoji-screen-answer')).toHaveTextContent('Answer: A. Fake A');
+    expect(await screen.findByTestId('emoji-screen-answer')).toHaveTextContent('Answer A - Fake 1:1');
   });
 });
 

@@ -1,5 +1,5 @@
 import { findBook, formatReference, parseReference, referenceExists, type BibleReference } from '../../lib/domain/bible';
-import { EMOJI_LEVELS, CHOICES, toList } from '../emoji-host/emojiData';
+import { EMOJI_LEVELS, CHOICES, meaningProblem, toList } from '../emoji-host/emojiData';
 import { BONUS_CHOICES } from '../../lib/domain/bonusRound';
 import { MAX_STAT_LENGTH } from '../family-feud-host/feudData';
 import { verseWords } from '../verse-panel/verseCheck';
@@ -185,6 +185,9 @@ export function checkEmojiQuestion(raw: unknown, label: string): string[] {
 
   const answer = typeof q.answer === 'string' ? q.answer.trim().toUpperCase() : '';
   if (!isChoice(answer)) errors.push(label + ': answer must be one of A, B, C, D.');
+
+  const meaningIssue = meaningProblem(q.meaning);
+  if (meaningIssue) errors.push(label + ': ' + meaningIssue);
   return errors;
 }
 

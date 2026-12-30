@@ -32,6 +32,7 @@ import {
   practiceAnswersOfRound,
   practiceRoundOf,
   levelScoring,
+  meaningOf,
   normalizeGameState,
   playOrder,
   publicQuestion,
@@ -403,7 +404,8 @@ export async function revealQuestion(
     return next;
   });
 
-  // Reveal: now the leaders may see the answer and the reference.
+  // Reveal: now the leaders may see the answer, the reference and the meaning.
+  const meaning = meaningOf(question);
   const revealTx = await db.runTransaction<Record<string, unknown>>(emojiGamePath(eventId), (current) => {
     const c = (current ?? {}) as Record<string, unknown>;
     const s = normalizeGameState(c as Partial<EmojiGameState>);
@@ -412,7 +414,12 @@ export async function revealQuestion(
       ...c,
       status: { ...REVEALED_STATUS },
       stepChangedAt: now,
-      question: { ...publicQuestion(question), answer: question.answer, reference: question.reference ?? '' },
+      question: {
+        ...publicQuestion(question),
+        answer: question.answer,
+        reference: question.reference ?? '',
+        ...(meaning ? { meaning } : {}),
+      },
     };
   });
   if (!revealTx.committed) return { ...STALE_STEP, scoredTeamIds: [], alreadyScored: false };

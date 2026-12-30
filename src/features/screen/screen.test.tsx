@@ -255,17 +255,19 @@ describe('no answer before reveal', () => {
     expect(emojiScreen).toHaveTextContent('Fake B'); // the options are shown
     expect(screen.queryByTestId('emoji-screen-answer')).not.toBeInTheDocument();
     expect(emojiScreen.textContent).not.toContain('Answer:');
+    expect(emojiScreen.textContent).not.toMatch(/Answer [A-D]/);
     expect(emojiScreen.textContent).not.toContain('Fake 1:2');
     expect(emojiScreen.querySelector('.emoji-correct')).toBeNull();
 
     await act(async () => void (await lockEmoji(db, EVENT)));
     expect(screen.queryByTestId('emoji-screen-answer')).not.toBeInTheDocument();
     expect(screen.getByTestId('emoji-screen').textContent).not.toContain('Answer:');
+    expect(screen.getByTestId('emoji-screen').textContent).not.toMatch(/Answer [A-D]/);
     expect(screen.getByTestId('emoji-screen').querySelector('.emoji-correct')).toBeNull();
 
     await act(async () => void (await revealEmoji(db, EVENT)));
     const answer = await screen.findByTestId('emoji-screen-answer');
-    expect(answer).toHaveTextContent('Answer: B. Fake B');
+    expect(answer.textContent).toBe('Answer B - Fake 1:2');
     expect(answer).toHaveTextContent('Fake 1:2');
   });
 
