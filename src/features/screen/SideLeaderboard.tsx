@@ -30,7 +30,6 @@ import {
 } from './sideBoardData';
 import { teamLabelParts } from '../../lib/domain/nickname';
 import { Icon } from '../../components/Icon';
-import { JoinQr } from '../../components/JoinQr';
 import { TeamColorSquare } from '../board/TeamColorSquare';
 import { useNicknames } from '../../components/useNicknames';
 import './side-board.css';
@@ -154,13 +153,11 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
 
   const allRows = hidden ? hiddenRows : rankedRows;
   const teamPages = pageCount(allRows.length, SIDE_BOARD_PAGE_SIZE);
-  // Between questions, and while teams work on the verse, the second page is the QR code for lost
-  // pages (#264). So nothing on the screen gets smaller for it.
-  const withQr = loaded && (game === 'verse' || timerStatus === 'revealed');
-  const totalPages = teamPages + (withQr ? 1 : 0);
+  // The side leaderboard only turns through its team pages. The QR code for lost pages is no
+  // longer one of its pages (#315); staff open it with the "Lost page QR code" button.
+  const totalPages = teamPages;
   const safePage = clampPageIndex(page, totalPages);
-  const onQrPage = withQr && safePage === 1;
-  const visibleRows = pageSlice(allRows, withQr && safePage > 1 ? safePage - 1 : safePage, SIDE_BOARD_PAGE_SIZE);
+  const visibleRows = pageSlice(allRows, safePage, SIDE_BOARD_PAGE_SIZE);
 
   const timerRef = useRef({ status: timerStatus, endsAt: timerEndsAt });
   useEffect(() => {
@@ -196,19 +193,15 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
       aria-label="Leaderboard"
       data-game={game ?? undefined}
     >
-      {onQrPage ? (
-        <JoinQr testId="screen-join-qr" />
-      ) : (
-        <header className="side-board-header">
-          <h2 className="side-board-title">Leaderboard</h2>
-        </header>
-      )}
-      {hidden && !onQrPage ? (
+      <header className="side-board-header">
+        <h2 className="side-board-title">Leaderboard</h2>
+      </header>
+      {hidden ? (
         <p className="side-board-hidden-message" data-testid="side-board-hidden-message">
           {HIDDEN_MESSAGE}
         </p>
       ) : null}
-      {onQrPage ? null : !loaded ? (
+      {!loaded ? (
         <p className="side-board-empty muted">Loading…</p>
       ) : visibleRows.length === 0 ? (
         <p className="side-board-empty muted">No teams yet.</p>

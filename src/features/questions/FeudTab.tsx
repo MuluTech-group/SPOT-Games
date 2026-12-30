@@ -476,6 +476,8 @@ function FeudForm({
       <label htmlFor="qb-feud-offboard">Not on the board (look-alikes, comma separated)</label>
       <textarea id="qb-feud-offboard" rows={2} value={d.offBoard} onChange={(e) => set({ offBoard: e.target.value })} />
 
+      <label htmlFor="qb-feud-rule">Rule shown with the question (optional, at most 160 characters)</label>
+      <input id="qb-feud-rule" value={d.rule ?? ''} autoComplete="off" onChange={(e) => set({ rule: e.target.value })} />
       <label htmlFor="qb-feud-fact">Fun fact (optional, shown on the projector after the reveal)</label>
       <textarea id="qb-feud-fact" rows={2} value={d.fact ?? ''} onChange={(e) => set({ fact: e.target.value })} />
       <label htmlFor="qb-feud-source">Fact source (optional, small print)</label>

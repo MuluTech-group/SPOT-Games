@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { db as appDb } from '../../lib/db';
 import type { Db } from '../../lib/db/types';
@@ -16,6 +16,7 @@ import {
 import { sendBonusReady } from '../bonus-host/bonusGame';
 import type { GamePanelProps } from '../team-page/GameArea';
 import { useDbValue } from '../team-page/useDbValue';
+import GameWaiting from '../team-page/GameWaiting';
 import { useBonusAnswers } from './useBonusAnswers';
 import './bonus-panel.css';
 
@@ -42,9 +43,9 @@ export default function BonusPanel({ team, eventId, db = appDb }: Props) {
       {state.teamIds.includes(team.id) && state.roundId ? (
         <InRound key={state.roundId} db={db} eventId={eventId} teamId={team.id} state={state} roundId={state.roundId} />
       ) : state.status === 'done' ? (
-        <p className="bonus-panel-text">The bonus round is over. Watch the big screen for the winners.</p>
+        <GameWaiting className="bonus-panel-text">The bonus round is over. Watch the big screen for the winners.</GameWaiting>
       ) : (
-        <p className="bonus-panel-text">Bonus round: watch the big screen!</p>
+        <GameWaiting className="bonus-panel-text">Bonus round: watch the big screen!</GameWaiting>
       )}
     </div>
   );
@@ -58,7 +59,31 @@ interface InRoundProps {
   state: BonusState;
 }
 
+/** The title of the card at the end of the round, for screen readers. Never the timer. */
+const AnnounceTitle = createContext<(title: string) => void>(() => {});
+
+function TitleAnnouncement({ title }: { title: string }) {
+  const announce = useContext(AnnounceTitle);
+  useEffect(() => {
+    announce(title);
+  }, [announce, title]);
+  return null;
+}
+
+/** A live region that is there before the cards change, so screen readers hear each title once. */
 function InRound(props: InRoundProps) {
+  const [title, setTitle] = useState('');
+  return (
+    <AnnounceTitle.Provider value={setTitle}>
+      <RoundView {...props} />
+      <p className="bonus-panel-announce" role="status" aria-live="polite" aria-atomic="true" data-testid="bonus-panel-announcement">
+        {title}
+      </p>
+    </AnnounceTitle.Provider>
+  );
+}
+
+function RoundView(props: InRoundProps) {
   const { db, state, teamId } = props;
   const now = useNow(db, 100);
   const phase = bonusPhase(state, now);
@@ -79,7 +104,8 @@ function InRound(props: InRoundProps) {
   }
   const mine = state.scores[teamId];
   return (
-    <div className="bonus-panel-card" data-testid="bonus-panel-result">
+    <div className="bonus-panel-card bonus-panel-end" data-testid="bonus-panel-result">
+      <TitleAnnouncement title="Your bonus score" />
       <p>Your bonus score</p>
       <p className="bonus-panel-big">{mine?.score ?? 0}</p>
       <p>
@@ -143,7 +169,8 @@ function Questions({
 
   if (!open) {
     return (
-      <div className="bonus-panel-card" data-testid="bonus-panel-time">
+      <div className="bonus-panel-card bonus-panel-end" data-testid="bonus-panel-time">
+        <TitleAnnouncement title="Time!" />
         <p className="bonus-panel-title">Time!</p>
         <p role="status">{answers.unsent ? 'Sending your last answers. Keep this page open.' : 'Your answers are in. Watch the big screen.'}</p>
       </div>
@@ -163,38 +190,50 @@ function Questions({
     setTapped({ question: index, choice });
   }
 
+  if (!question) {
+    return (
+      <div className="bonus-panel-card bonus-panel-end" data-testid="bonus-panel-done">
+        <TitleAnnouncement title="All done!" />
+        <p className="bonus-panel-title">
+          <span className="bonus-panel-done-icon">
+            <Icon name="check" size={24} />
+          </span>
+          <span>All done!</span>
+        </p>
+        <p className="bonus-panel-big" role="timer" aria-live="off" data-testid="bonus-panel-done-time">
+          {secondsLeft} s
+        </p>
+        <p className="bonus-panel-text" role="status">
+          {answers.unsent ? 'Sending your last answers. Keep this page open.' : 'Your answers are in. Watch the big screen.'}
+        </p>
+      </div>
+    );
+  }
+
   return (
     <>
       <div className="bonus-panel-head">
-        <p>{question ? 'Question ' + (index + 1) : 'Bonus round'}</p>
+        <p>Question {index + 1}</p>
         <p className="bonus-panel-timer" data-testid="bonus-panel-timer">
           {secondsLeft} s
         </p>
       </div>
-      {question ? (
-        <>
-          <p className="bonus-panel-question" data-testid="bonus-panel-question">
-            {question.question}
-          </p>
-          <div className="bonus-panel-choices" role="group" aria-label="Answers">
-            {BONUS_CHOICES.map((c) => (
-              <button
-                key={index + c}
-                type="button"
-                className={'bonus-choice' + (tapped?.choice === c ? ' is-tapped' : '')}
-                data-choice={c}
-                onClick={(e) => tap(c, e.timeStamp)}
-              >
-                <span className="bonus-choice-letter">{c}</span> <span className="bonus-choice-text">{question.choices[c]}</span>
-              </button>
-            ))}
-          </div>
-        </>
-      ) : (
-        <p className="bonus-panel-text" role="status">
-          You answered all of them! Watch the big screen.
-        </p>
-      )}
+      <p className="bonus-panel-question" data-testid="bonus-panel-question">
+        {question.question}
+      </p>
+      <div className="bonus-panel-choices" role="group" aria-label="Answers">
+        {BONUS_CHOICES.map((c) => (
+          <button
+            key={index + c}
+            type="button"
+            className={'bonus-choice' + (tapped?.choice === c ? ' is-tapped' : '')}
+            data-choice={c}
+            onClick={(e) => tap(c, e.timeStamp)}
+          >
+            <span className="bonus-choice-letter">{c}</span> <span className="bonus-choice-text">{question.choices[c]}</span>
+          </button>
+        ))}
+      </div>
     </>
   );
 }

@@ -611,3 +611,76 @@
 .team-nickname-saved strong {
   overflow-wrap: anywhere;
 }
+
+/* ---- Open game: the play area stands out (T131). Same fixed accent for every team. ---- */
+.game-area.game-area--playing {
+  background: var(--purple-bg);
+  color: var(--text);
+  border: 2px solid var(--purple-fg);
+  padding: calc(0.875rem - 1px) calc(1rem - 1px);
+}
+
+@media (max-width: 380px) {
+  .game-area.game-area--playing {
+    padding: calc(0.75rem - 1px) calc(0.875rem - 1px);
+  }
+}
+
+.team-page--game-first .game-area.game-area--playing {
+  padding: calc(0.65rem - 1px) calc(0.75rem - 1px);
+}
+
+/* The games name themselves; the generic heading stays for screen readers only. */
+.game-area.game-area--playing > h2#game-area-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.game-area.game-area--playing .game-slot h3.game-play-title {
+  margin: 0;
+  color: var(--purple-fg);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.game-slot > .game-slot-title {
+  order: -1;
+}
+
+.game-area.game-area--playing .game-slot h3.game-slot-title {
+  margin-bottom: 0.35rem;
+}
+
+.game-waiting,
+.emoji-panel .game-waiting,
+.feud-panel .game-waiting,
+.bonus-panel .game-waiting {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  margin: 0;
+  padding: 1.25rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.game-waiting > svg {
+  flex: none;
+  color: var(--purple-fg);
+}

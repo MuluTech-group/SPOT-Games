@@ -52,7 +52,7 @@ export default function VersePanel({ team, eventId, db = appDb }: VersePanelProp
   return (
     <div className="game-panel verse-panel" data-testid="verse-panel">
       <GamePointsBoxes db={db} eventId={eventId} gameId="verse" place="phone" />
-      <h3>{VERSE_GAME_NAME}</h3>
+      <h3 className="game-play-title">{VERSE_GAME_NAME}</h3>
       <p className="verse-lock-note">This locks when Game 1 starts.</p>
       {typeof team.packetNumber !== 'number' ? (
         <p role="status" className="verse-status" data-testid="verse-no-packet">

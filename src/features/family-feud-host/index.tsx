@@ -305,6 +305,9 @@ function HostView({ db, eventId }: { db: Db; eventId: string }) {
               {current.text}
               {current.multiplier !== 1 ? ' (x' + current.multiplier + ')' : ''}
             </p>
+            {!practice && current.rule ? (
+              <p className="feud-host-rule" data-testid="feud-host-rule">{current.rule}</p>
+            ) : null}
             {!practice ? <HostComebackNotice db={db} eventId={eventId} questionId={current.id} /> : null}
             <p className="muted">
               {boxCount} boxes · {submittedCount} of {totalTeams} teams submitted
@@ -554,6 +557,8 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
       : [];
   const resultsStage = revealed && !practice && rawGame?.resultsShown === true && Boolean(fact || source || best.length > 0);
   const questionText = current?.text || state.questionText;
+  // #319: the rule shows with the question (showQuestion), never in the countdown, and never in practice.
+  const screenRule = showQuestion && !practice && current?.rule ? current.rule : '';
 
   return (
     <section className="feud-screen" data-testid="feud-screen" data-phase={phase}>
@@ -576,7 +581,17 @@ export function FeudProjectorView({ db, eventId }: { db: Db; eventId: string }) 
           {questionLabel ? (
             <p className="feud-screen-progress" data-testid="feud-screen-progress">{questionLabel}</p>
           ) : null}
-          <p className="feud-screen-question" data-testid="feud-screen-question">{questionText}</p>
+          <p
+            className="feud-screen-question"
+            data-testid="feud-screen-question"
+            data-compact={screenRule || (questionText ?? '').length > 75 ? 'true' : undefined}
+            data-rule-long={(questionText ?? '').length > 75 ? 'true' : undefined}
+          >
+            {questionText}
+            {screenRule ? (
+              <span className="feud-screen-rule" data-testid="feud-screen-rule">{screenRule}</span>
+            ) : null}
+          </p>
           {!practice && current ? <ScreenComebackNotice db={db} eventId={eventId} questionId={current.id} /> : null}
           {phase === 'open' || (phase === 'locked' && board.length === 0) ? (
             <BigTimer

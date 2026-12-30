@@ -93,6 +93,10 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Expected: the page shows "Team not found - ask check-in".
     - Result: PASS / FAIL
 
+15a. On a leader phone at 360x640, in light and dark, open the verse, Emoji Bible Puzzles, Family Feud and the bonus round. Repeat emoji, Family Feud and the bonus round in practice. Try a White team and a Black team. Then close every game (T131).
+    - Expected: while a game is open, the play area has a purple accent border and a slightly purple background. A small header names the game once. Answers, buttons and timers keep their sizes, and an open emoji or bonus question fits without scrolling. Waiting messages show centered in a card with an icon. Nothing blinks or moves. When no game is open, the play area looks like the other cards.
+    - Result: PASS / FAIL
+
 ## 4. Scoring
 
 16. On `/score`, add points to a team for an activity and confirm.
@@ -172,7 +176,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Result: PASS / FAIL
 
 33a. On `/score/settings` of an event that was set up before Dec 24, tap "Load the new default points and timers", read the list, and confirm.
-    - Expected: Emoji gives 2, 3, 5, 7, 3 and 3 points (easy, medium, hard, extreme, riddle, orthodox). Family Feud gives 20, 16, 14, 12, 10, 8, 6, 4, 2 and 1 by rank. The emoji timer is 30 seconds, and 60 for extreme. The Family Feud timer is 200 seconds (also when an older event had 600 or 90 saved). The PIN, colors, team size and points already given do not change.
+    - Expected: Emoji gives 2, 3, 5, 7, 3 and 3 points (easy, medium, hard, extreme, riddle, orthodox). Family Feud gives 20, 16, 14, 12, 10, 8, 6, 4, 2 and 1 by rank. The emoji timer is 30 seconds, and 60 for extreme. The Family Feud timer is 150 seconds (T132; also when an older event had 600, 200 or 90 saved). The PIN, colors, team size and points already given do not change.
     - Result: PASS / FAIL
 33b. Open an easy and an extreme question (after the countdown, and with "Next question").
     - Expected: 30 seconds, then 60 seconds, the same on the phone, the host page and the big screen.
@@ -201,7 +205,7 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Expected: Chapter and Verse offer only numbers that exist. There is no box to type the verse: the page says "Your answer for the unscrambled verse is" with the book, chapter and verse. The change survives the reload. The page says "Saved. You can still edit until Game 1 starts." and never says right or wrong.
     - Result: PASS / FAIL
 36. Leave one team without an answer and one with a wrong answer. Start the emoji game.
-    - Expected: The host first sees which teams have not submitted, with "Wait" and "Start anyway". After "Start anyway" the verse disappears from the phones and the team pages show the result: 10 points for correct, 7 for close (right book, chapter and verse each at most 5 away), 2 for submitted but wrong, 0 for nothing, with the right reference. The practice question does not lock the verse.
+    - Expected: The host first sees which teams have not submitted, with "Wait" and "Start anyway". After "Start anyway" the verse disappears from the phones and the team pages show the result: 10 points for correct, 7 for close (right book, chapter and verse each at most 5 away), 2 for submitted but wrong, 0 for nothing, with the right reference. The result is a card with separate parts: the title "Unscramble the verse", the result in words with its points as the largest text ("Correct!", "Close!", "Not correct" or "No answer"), then "Your answer" with the reference the team sent and "Correct answer". Green for correct, amber for close, neutral for wrong and for no answer, never red. A team with no answer sees "Your answer: No answer", 0 points and no correct answer. At 360 px the two answers are below each other. The practice question does not lock the verse.
     - Result: PASS / FAIL
 36a. On `/host/verse` mark the wrong answer as correct, then unlock the verse.
     - Expected: The points follow the correction, once. Unlocking takes back all verse points and teams can edit again. The next start of Game 1 scores again.
@@ -259,6 +263,9 @@ Set team size to 10 on `/settings` for this section unless an item says otherwis
     - Result: PASS / FAIL
 49. In the Family Feud tab, open Word lists. Add a list, import a lists file and export the lists.
     - Expected: The lists are saved, the import adds lists without erasing others, and a file without questions still imports lists.
+    - Result: PASS / FAIL
+49b. On the verse tab, import a verse file with `wordLists.verse`. On the Family Feud tab, import a file with its own `wordLists`. Repeat in the other order.
+    - Expected: In both orders, the verse list and the new Family Feud lists are saved. Old Family Feud lists that are not in the new file are removed. If the Family Feud file itself has a list `verse`, that list replaces the saved verse list.
     - Result: PASS / FAIL
 50. Use the suggestion word lists on a Family Feud question.
     - Expected: Words from the list are added to "Not on the board". Words that match a real answer ask for confirmation first.
@@ -437,7 +444,7 @@ Use made-up questions, facts and team names only.
 92c. On `/host/questions`, Family Feud tab, import a question with a "stat" on some answers (fake, for example `"stat": "1064"`), then play it and reveal one answer at a time.
     - Expected: the number appears on `/screen` together with its answer, under it, in grey beside the points. An answer without one shows nothing extra. Phones show it in their own rows after all answers are revealed. A stat of 21 characters, or one that is not text, refuses the file and names the question and the answer.
     - Result: PASS / FAIL
-92d. Close a leader's team page. Scan the QR code on the welcome screen or the leaderboard of `/screen` (the leaderboard shows it for 8 seconds after every 24 seconds; after a revealed answer it is the second page of the side leaderboard) with another phone, and sign in with the leader's full name. Then try a member who is no leader, a first name alone, and 5 wrong names in a row.
+92d. Close a leader's team page. Scan the QR code on the welcome screen of `/screen`, or the one that the small button "Lost page QR code" on `/screen` opens (it never appears by itself on the leaderboard or the side leaderboard) with another phone, and sign in with the leader's full name. Then try a member who is no leader, a first name alone, and 5 wrong names in a row.
     - Expected: The leader is on the team page at once and can answer, and the old phone is signed out. The others read "Only team leaders sign in here...", without a hint whether the name is a guest. After 5 wrong names the page waits 30 seconds. `/checkin` and `/host` show the same QR code in full size with "QR code for lost pages". On the next visit to `/join`, the leader phone goes to its team by itself.
     - Result: PASS / FAIL
 93. On a team phone, check what the phone can read (for example with `npm run test:rules`).
@@ -520,11 +527,16 @@ Run locally with `npm run test:e2e` (needs Java for the Firebase emulators and `
 | Emoji: start, countdown, shown, answers, lock, reveal, points, next question | covered by e2e (`tests/e2e/emoji.spec.ts`) |
 | Family Feud: same steps, answers revealed in a mixed order | covered by e2e (`tests/e2e/family-feud.spec.ts`) |
 | Unscramble the verse: open, submit with book, chapter and verse, locked and scored when Game 1 starts, points once | covered by e2e (`tests/e2e/verse.spec.ts`) |
+| Verse result card on the leader phone at 360x740, light and dark (T125) | covered by e2e (`tests/e2e/verse-result-t125.spec.ts`) |
+| Family Feud import keeps the verse word list in both import orders (T128) | covered by e2e (`tests/e2e/feud-import-t128.spec.ts`) |
+| Verse result card hides while another game or practice is open and comes back after it (T129) | covered by e2e (`tests/e2e/verse-result-hides-t129.spec.ts`) and unit tests (`src/features/team-page/gameAreaT129.test.tsx`) |
+| Play area on the leader phone stands out for all four games and practice, with one game name and waiting cards, at 360x640, light and dark (T131) | covered by e2e (`tests/e2e/play-area-t131.spec.ts`) and unit tests (`src/features/team-page/gameAreaT131.test.tsx`) |
 | No spoilers before the reveal | covered by e2e (`tests/e2e/no-spoilers.spec.ts`) |
 | Phone offline, back, reload, keeps its answer | covered by e2e (`tests/e2e/offline.spec.ts`) |
 | Refused sign-in shows the error, then recovers | covered by e2e (`tests/e2e/refused-sign-in.spec.ts`) |
 | Pass leadership | covered by e2e (`tests/e2e/pass-leadership.spec.ts`) |
 | Bonus round: a tie after Family Feud, two phones play, the big screen moves, the winners page has the new order | covered by e2e (`tests/e2e/bonus.spec.ts`) |
+| Bonus round and practice: "All done!", "Time!" and "Your bonus score" cards at 360x640, light and dark (T130) | covered by e2e (`tests/e2e/bonus-done-t130.spec.ts`) |
 | Scores hidden, then winners revealed | covered by e2e (`tests/e2e/winners.spec.ts`) |
 | Every page: no browser errors, no sideways scrolling, projector overflow | covered by e2e (`tests/e2e/layout.spec.ts`) |
 
@@ -610,4 +622,7 @@ Use made-up questions only. Import at least 20 on `/host/questions`, tab "Bonus 
     - Result: PASS / FAIL
 12. Look at the phone question at 360x640 and at the race at 1280x720 and 1920x1080, in light and dark.
     - Expected: nothing is cut off and nothing scrolls.
+    - Result: PASS / FAIL
+13. Start a bonus round and answer every question on one phone before time is up. Turn another phone offline before its last answer, then bring it back online. Wait for the end of the round. Repeat with "Practice round", at 360x640 in light and dark.
+    - Expected: after the last answer the phone shows the "All done!" card with a check icon, the time left in large digits and "Your answers are in. Watch the big screen." The time shows only in the card. An unsent answer shows "Sending your last answers. Keep this page open.", which changes by itself when all answers are sent. At 0 the card says "Time!", then "Your bonus score", and the cards keep their size. No right or wrong answers show before the end. Practice keeps the "Practice, no points" label. The cards fit without scrolling, and a screen reader hears each title once, not every second.
     - Result: PASS / FAIL

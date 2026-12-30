@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { LEADERBOARD_MS, LEADERBOARD_QR_MS } from './screenData';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { createMemoryDb } from '../../lib/db/memoryDb';
 import type { Db } from '../../lib/db/types';
@@ -257,7 +256,7 @@ describe('SideLeaderboard on /screen (T49)', () => {
     expect(screen.queryByTestId('side-board-delta')).toBeNull();
   });
 
-  it('has the QR code for lost pages as the second page between questions and with the verse, not in a question (#264)', async () => {
+  it('never shows the QR code for lost pages by itself on the side leaderboard, which only turns through its team pages (#315)', async () => {
     vi.useFakeTimers();
     const db = createMemoryDb();
     await seedTeams(db, 16);
@@ -265,42 +264,99 @@ describe('SideLeaderboard on /screen (T49)', () => {
     const next = () => act(async () => void vi.advanceTimersByTime(SIDE_BOARD_PAGE_MS));
     const seen = async () => {
       const pages: string[] = [];
-      for (let i = 0; i < 3; i++) {
-        const qr = screen.queryByTestId('screen-join-qr') !== null;
-        expect(screen.queryAllByTestId('side-board-row').length > 0).toBe(!qr);
-        pages.push(screen.getByTestId('side-board-pager').textContent + (qr ? ' QR' : ''));
+      for (let i = 0; i < 4; i++) {
+        expect(screen.queryByTestId('screen-join-qr')).toBeNull();
+        expect(screen.queryAllByTestId('side-board-row').length).toBeGreaterThan(0);
+        pages.push(screen.getByTestId('side-board-pager').textContent ?? '');
         await next();
       }
       return pages;
     };
+    // While teams work on the verse.
     await act(async () => {});
-    expect(await seen()).toEqual(['1 of 3', '2 of 3 QR', '3 of 3']);
+    expect(await seen()).toEqual(['1 of 2', '2 of 2', '1 of 2', '2 of 2']);
+    // During a question.
     await act(() => openEmoji(db));
-    expect(await seen()).toEqual(['1 of 2', '2 of 2', '1 of 2']);
-    await next(); // Page 1 again.
+    expect(await seen()).toEqual(['1 of 2', '2 of 2', '1 of 2', '2 of 2']);
+    // After the answer is revealed.
     await act(() => db.set('events/' + EVENT_ID + '/games/emoji/status', { status: 'revealed', state: 'open' }));
-    const revealed = await seen();
-    expect(revealed.filter((p) => p.endsWith('QR'))).toEqual(['2 of 3 QR']);
+    expect(await seen()).toEqual(['1 of 2', '2 of 2', '1 of 2', '2 of 2']);
   });
 
-  it('the leaderboard view takes turns with the QR code for lost pages, and keeps the table (#264)', async () => {
+  it('never shows the QR code for lost pages by itself on the leaderboard view (#315)', async () => {
     vi.useFakeTimers();
     const db = createMemoryDb();
     await seedTeams(db, 16);
     await db.set('events/' + EVENT_ID + '/display/screen', 'leaderboard');
     renderScreen(db);
-    const pass = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
-    const qr = () => screen.queryByTestId('screen-join-qr');
     await act(async () => {});
     const table = screen.getByTestId('board-page');
-    expect(qr()).toBeNull();
-    await pass(LEADERBOARD_MS);
-    expect(qr()).toHaveTextContent('Team leaders: lost your page? Scan here');
+    for (let i = 0; i < 12; i++) {
+      expect(screen.queryByTestId('screen-join-qr')).toBeNull();
+      await act(async () => void vi.advanceTimersByTime(8_000));
+    }
     expect(screen.getByTestId('board-page')).toBe(table);
-    await pass(LEADERBOARD_QR_MS);
-    expect(qr()).toBeNull();
-    await pass(LEADERBOARD_MS);
-    expect(qr()).not.toBeNull();
+  });
+
+  it('opens the QR code for lost pages with the button, and "Close" or Escape closes it (#315)', async () => {
+    const db = createMemoryDb();
+    await seedTeams(db, 16);
+    await db.set('events/' + EVENT_ID + '/display/screen', 'leaderboard');
+    renderScreen(db);
+    const button = await screen.findByRole('button', { name: 'Lost page QR code' });
+    expect(screen.queryByTestId('screen-lost-qr-dialog')).toBeNull();
+    const view = screen.getByTestId('screen-page').getAttribute('data-view');
+
+    button.focus();
+    await act(async () => button.click());
+    const dialog = screen.getByTestId('screen-lost-qr-dialog');
+    expect(dialog).toHaveTextContent('Team leaders: lost your page? Scan here');
+    expect(screen.getByTestId('screen-join-qr').querySelector('svg')).not.toBeNull();
+
+    // It stays open by itself.
+    vi.useFakeTimers();
+    await act(async () => void vi.advanceTimersByTime(120_000));
+    expect(screen.getByTestId('screen-lost-qr-dialog')).toBeInTheDocument();
+    vi.useRealTimers();
+
+    await act(async () => within(dialog).getByRole('button', { name: 'Close' }).click());
+    expect(screen.queryByTestId('screen-lost-qr-dialog')).toBeNull();
+    expect(screen.queryByTestId('screen-join-qr')).toBeNull();
+    expect(screen.getByTestId('screen-page')).toHaveAttribute('data-view', view ?? '');
+    expect(document.activeElement).toBe(button);
+
+    // The keyboard opens it, and Escape closes it.
+    button.focus();
+    await act(async () => button.click());
+    const again = screen.getByTestId('screen-lost-qr-dialog');
+    await act(async () => {
+      again.dispatchEvent(new Event('cancel', { cancelable: true }));
+    });
+    expect(screen.queryByTestId('screen-lost-qr-dialog')).toBeNull();
+    expect(screen.getByTestId('screen-page')).toHaveAttribute('data-view', view ?? '');
+  });
+
+  it('has the "Lost page QR code" button in every view, and not before the staff PIN (#315)', async () => {
+    const db = createMemoryDb();
+    await seedTeams(db, 4);
+    for (const mode of ['welcome', 'leaderboard', 'blank'] as const) {
+      await db.set('events/' + EVENT_ID + '/display/screen', mode);
+      renderScreen(db);
+      await screen.findByTestId('screen-page');
+      expect(screen.getByTestId('screen-page')).toHaveAttribute('data-view', mode);
+      expect(screen.getByRole('button', { name: 'Lost page QR code' })).toBeInTheDocument();
+      cleanup();
+    }
+    // The welcome screen keeps its large QR code.
+    await db.set('events/' + EVENT_ID + '/display/screen', 'welcome');
+    renderScreen(db);
+    expect(await screen.findByTestId('screen-join-qr')).toHaveTextContent('Team leaders: lost your page? Scan here');
+    cleanup();
+
+    sessionStorage.clear();
+    renderScreen(db);
+    expect(await screen.findByLabelText('PIN')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Lost page QR code' })).toBeNull();
   });
 
   it('does not change page during the last 10 seconds of a game timer', async () => {

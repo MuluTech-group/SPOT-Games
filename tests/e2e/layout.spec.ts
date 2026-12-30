@@ -115,6 +115,8 @@ const LONG_EMOJI = [
 const LONG_FEUD = {
   id: 'e2e-feud-long',
   text: 'Fake feud question with ten answers for the layout test',
+  // #319: a counting rule of 160 characters, shown under the question.
+  rule: 'Fake rule for the layout test: fake words that are not counted here fake words that are not counted here fake words that are not counted here fake words that ar',
   order: 1,
   ready: true,
   multiplier: 1,
@@ -753,3 +755,252 @@ test('the leaderboard on a phone shows place, team and total of 30 teams without
     expect(found, 'at ' + width + ' px').toEqual([]);
   }
 });
+
+/** #319: every text of the Family Feud screen is fully visible, inside the game area and its own box. */
+async function feudRuleFitProblems(page: Page, width: number, height: number) {
+  return page.evaluate(
+    ({ width, height }) => {
+      const out: string[] = [];
+      const root = document.querySelector<HTMLElement>('[data-testid="feud-screen"]');
+      if (!root) return ['Family Feud screen is missing'];
+      const area = root.getBoundingClientRect();
+      const bounds = {
+        left: Math.max(0, area.left),
+        top: Math.max(0, area.top),
+        right: Math.min(width, area.right),
+        bottom: Math.min(height, area.bottom),
+      };
+      const inside = (a: DOMRect, b: { left: number; top: number; right: number; bottom: number }) =>
+        a.left >= b.left - 1 && a.top >= b.top - 1 && a.right <= b.right + 1 && a.bottom <= b.bottom + 1;
+
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      const textBoxes: { text: string; rects: DOMRect[]; parent: HTMLElement }[] = [];
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const value = (n.textContent ?? '').trim();
+        const parent = n.parentElement;
+        if (!value || !parent || parent.closest('[aria-hidden="true"]')) continue;
+        let hidden = false;
+        for (let p: HTMLElement | null = parent; p; p = p.parentElement) {
+          const cs = getComputedStyle(p);
+          if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) hidden = true;
+        }
+        if (hidden) continue;
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0);
+        // Range boxes include the font's ascent and descent; use the height of the drawn letters to find real overlaps.
+        const cs = getComputedStyle(parent);
+        ctx.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+        const metrics = ctx.measureText(n.textContent ?? '');
+        const ink = rects.map((r) => {
+          const ratio = r.height / (metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent || r.height);
+          const baseline = r.top + metrics.fontBoundingBoxAscent * ratio;
+          const top = baseline - metrics.actualBoundingBoxAscent * ratio;
+          const bottom = baseline + metrics.actualBoundingBoxDescent * ratio;
+          return new DOMRect(r.left, top, r.width, Math.max(0, bottom - top));
+        });
+        textBoxes.push({ text: value, rects: ink, parent });
+        for (const r of ink) {
+          if (!inside(r, bounds)) out.push('outside the Family Feud screen: "' + value + '"');
+          for (let p: HTMLElement | null = parent; p && p !== root; p = p.parentElement) {
+            const cs = getComputedStyle(p);
+            const clips = cs.overflowX !== 'visible' || cs.overflowY !== 'visible';
+            if (clips && !inside(r, p.getBoundingClientRect())) {
+              out.push('text cut off: "' + value + '" in ' + (p.className || p.tagName.toLowerCase()));
+              break;
+            }
+          }
+          for (const x of [r.left + 1, (r.left + r.right) / 2, r.right - 1]) {
+            const y = (r.top + r.bottom) / 2;
+            if (x < 0 || y < 0 || x >= width || y >= height) continue;
+            const top = document.elementFromPoint(x, y);
+            if (top && top !== parent && !parent.contains(top) && !top.contains(parent)) {
+              out.push('covered: "' + value + '" by ' + (top.className || top.tagName.toLowerCase()));
+              break;
+            }
+          }
+        }
+      }
+      for (let i = 0; i < textBoxes.length; i++) {
+        for (let j = i + 1; j < textBoxes.length; j++) {
+          const a = textBoxes[i];
+          const b = textBoxes[j];
+          if (
+            a.rects.some((x) =>
+              b.rects.some(
+                (y) => Math.min(x.right, y.right) - Math.max(x.left, y.left) > 1 && Math.min(x.bottom, y.bottom) - Math.max(x.top, y.top) > 1,
+              ),
+            )
+          ) {
+            out.push('text overlaps: "' + a.text + '" and "' + b.text + '"');
+          }
+        }
+      }
+      const cards = Array.from(root.querySelectorAll<HTMLElement>('.feud-screen-board > li'));
+      cards.forEach((card, i) => {
+        const r = card.getBoundingClientRect();
+        if (!inside(r, bounds)) out.push('answer card ' + (i + 1) + ' is outside the Family Feud screen');
+        if (card.scrollHeight > card.clientHeight + 1 || card.scrollWidth > card.clientWidth + 1) {
+          out.push('answer card ' + (i + 1) + ' cuts off its content');
+        }
+        const board = card.parentElement!.getBoundingClientRect();
+        if (!inside(r, board)) out.push('answer card ' + (i + 1) + ' is outside the answer board');
+        for (const other of cards.slice(i + 1)) {
+          const o = other.getBoundingClientRect();
+          if (Math.min(r.right, o.right) - Math.max(r.left, o.left) > 1 && Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top) > 1) {
+            out.push('answer cards ' + (i + 1) + ' and ' + other.getAttribute('data-rank') + ' overlap');
+          }
+        }
+      });
+      return Array.from(new Set(out));
+    },
+    { width, height },
+  );
+}
+
+const T127_QUESTIONS = [
+  'Name something that Test Guest A and Test Guest B might find outside in a large garden on a sunny afternoon',
+  'Name something that Test Guest A and Test Guest B might find outside in a large garden on a sunny afternoon with their family while the birds sing beside the trees.',
+];
+
+for (const size of [
+  { width: 1280, height: 720 },
+  { width: 1920, height: 1080 },
+]) {
+  test(
+    'layout: projector Family Feud with a long question, a 160-character rule and the side leaderboard at ' + size.width + 'x' + size.height + ' (T127)',
+    async ({ browser, eventId }, testInfo) => {
+      const errors: string[] = [];
+      const feud = {
+        ...LONG_FEUD,
+        text: T127_QUESTIONS[0],
+        answers: LONG_FEUD.answers.map((a, i) => ({ ...a, points: 100 - i * 10 })),
+        fact: 'Fake fun fact: in a made-up garden, Test Guest A and Test Guest B found ten different things beside the trees.',
+        source: 'Fake source book, chapter 1',
+      };
+      expect(feud.rule).toHaveLength(160);
+      expect(T127_QUESTIONS[1]).toHaveLength(164);
+      await seedLongTeams(eventId, 30);
+      for (const n of [1, 2, 3]) await dbPut(ev(eventId, 'nicknames/team-' + n), { text: 'Fake Team ' + n, at: 1 });
+      await longTimers(eventId);
+      await dbPut(ev(eventId, 'content/feud'), { [feud.id]: feud });
+      await dbPut(ev(eventId, 'display/sideBoard'), true);
+      await dbPut(ev(eventId, 'display/theme'), 'light');
+
+      const host = await openDevice(browser, eventId, '/host/family-feud', { errors });
+      await staffSignIn(host);
+      const screen = await openProjector(browser, eventId, '/screen', size.width, size.height, errors);
+      const status = host.getByTestId('feud-status');
+      await host.getByTestId('feud-main-button').click();
+      await expect(status).toHaveText('open', { timeout: 20_000 });
+      await expect(screen.getByTestId('screen-view')).toHaveAttribute('data-side-board', 'true');
+      await expect(screen.getByTestId('side-board')).toBeVisible();
+      // Three teams with different scores, so "Best this round" lists three teams.
+      for (const n of [1, 2, 3]) {
+        await dbPut(ev(eventId, 'submissions/family-feud/' + feud.id + '/team-' + n), {
+          boxes: feud.answers.slice(n - 1, 3).map((a) => a.text),
+          submittedAt: Date.now() + n,
+        });
+      }
+      await pressUntil(host, 'feud-main-button', 'feud-status', 'locked');
+      await host.getByTestId('feud-reveal-all').click();
+      await expect(status).toHaveText('revealed');
+      await expect(screen.locator('.feud-screen-board li[data-shown="true"]')).toHaveCount(10);
+
+      const problems: string[] = [];
+      const check = async (where: string, question: string) => {
+        await dbPut(ev(eventId, 'content/feud/' + feud.id + '/text'), question);
+        await expect(screen.getByTestId('feud-screen-question')).toHaveText(question + feud.rule);
+        await expect(screen.getByTestId('feud-screen-rule')).toHaveText(feud.rule);
+        await settled(screen);
+        const label = where + ' (' + question.length + '-character question)';
+        for (const f of [
+          ...(await projectorProblems(screen, size.width, size.height)),
+          ...(await feudRuleFitProblems(screen, size.width, size.height)),
+        ]) {
+          problems.push(label + ': ' + f);
+        }
+        for (const f of await contrastProblems(screen)) problems.push(label + ': ' + f);
+        await screen.screenshot({ path: testInfo.outputPath(where.replace(/\W+/g, '-') + '-' + question.length + '.png') });
+      };
+
+      for (const question of T127_QUESTIONS) {
+        await check('revealed answers', question);
+        for (const [i, a] of feud.answers.entries()) {
+          await expect(screen.locator('.feud-screen-board li').nth(i).locator('.feud-slot-text')).toHaveText(a.text);
+        }
+        problems.push(...(await fastestCardProblems(screen, 'feud-screen-fastest')));
+      }
+
+      await host.getByTestId('feud-results-toggle').click();
+      await expect(screen.getByTestId('feud-results-stage')).toBeVisible();
+      await expect(screen.getByTestId('feud-screen-best').locator('li')).toHaveCount(3);
+      await expect(screen.getByTestId('feud-screen-fact')).toContainText(feud.fact);
+      await expect(screen.getByTestId('feud-screen-source')).toHaveText(feud.source);
+      for (const question of T127_QUESTIONS) await check('fun fact and results', question);
+      problems.push(...(await fastestCardProblems(screen, 'feud-screen-fastest')));
+
+      const unique = Array.from(new Set(problems));
+      expect(unique, unique.join('\n')).toEqual([]);
+      expect(errors, errors.join('\n')).toEqual([]);
+    },
+  );
+}
+
+/** #327: a long question without a counting rule keeps all 10 revealed answer cards readable. */
+const T327_QUESTION =
+  'Name something that Test Guest A and Test Guest B might find outside in a large garden on a sunny summer afternoon when they visit their friends and family together';
+
+for (const size of [
+  { width: 1280, height: 720 },
+  { width: 1920, height: 1080 },
+]) {
+  test(
+    'layout: projector Family Feud with a long question without a rule, 10 revealed answers and the side leaderboard at ' + size.width + 'x' + size.height + ' (#327)',
+    async ({ browser, eventId }, testInfo) => {
+      const errors: string[] = [];
+      const answers = LONG_FEUD.answers.map((a, i) => ({ ...a, points: 100 - i * 10 }));
+      const feud = { ...Object.fromEntries(Object.entries(LONG_FEUD).filter(([k]) => k !== 'rule')), id: LONG_FEUD.id, text: T327_QUESTION, answers };
+      await seedLongTeams(eventId, 30);
+      for (const n of [1, 2, 3]) await dbPut(ev(eventId, 'nicknames/team-' + n), { text: 'Fake Team ' + n, at: 1 });
+      await longTimers(eventId);
+      await dbPut(ev(eventId, 'content/feud'), { [feud.id]: feud });
+      await dbPut(ev(eventId, 'display/sideBoard'), true);
+
+      const host = await openDevice(browser, eventId, '/host/family-feud', { errors });
+      await staffSignIn(host);
+      const screen = await openProjector(browser, eventId, '/screen', size.width, size.height, errors);
+      const status = host.getByTestId('feud-status');
+      await host.getByTestId('feud-main-button').click();
+      await expect(status).toHaveText('open', { timeout: 20_000 });
+      await expect(screen.getByTestId('side-board')).toBeVisible();
+      for (const n of [1, 2, 3]) {
+        await dbPut(ev(eventId, 'submissions/family-feud/' + feud.id + '/team-' + n), {
+          boxes: feud.answers.slice(n - 1, 3).map((a) => a.text),
+          submittedAt: Date.now() + n,
+        });
+      }
+      await pressUntil(host, 'feud-main-button', 'feud-status', 'locked');
+      await host.getByTestId('feud-reveal-all').click();
+      await expect(status).toHaveText('revealed');
+      await expect(screen.locator('.feud-screen-board li[data-shown="true"]')).toHaveCount(10);
+      await expect(screen.getByTestId('feud-screen-question')).toHaveText(T327_QUESTION);
+      await expect(screen.getByTestId('feud-screen-rule')).toHaveCount(0);
+      await settled(screen);
+      for (const [i, a] of feud.answers.entries()) {
+        await expect(screen.locator('.feud-screen-board li').nth(i).locator('.feud-slot-text')).toHaveText(a.text);
+      }
+
+      const problems = [
+        ...(await projectorProblems(screen, size.width, size.height)),
+        ...(await feudRuleFitProblems(screen, size.width, size.height)),
+      ];
+      await screen.screenshot({ path: testInfo.outputPath('revealed-no-rule.png') });
+      const unique = Array.from(new Set(problems));
+      expect(unique, unique.join('\n')).toEqual([]);
+      expect(errors, errors.join('\n')).toEqual([]);
+    },
+  );
+}
+
