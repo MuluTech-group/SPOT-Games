@@ -16,6 +16,12 @@ function chars(n: number, tag: string) {
   const base = 'Fake choice ' + tag + ' with made up words for the layout test ';
   return (base + 'fake word '.repeat(30)).slice(0, n).trimEnd().padEnd(n, 'y');
 }
+function longWords(tag: string) {
+  const words = ['madeupword', 'fakelongword', 'layoutword', 'sampleword', 'placeholder', 'testingword'];
+  let out = 'Fake ' + tag;
+  for (let i = 0; out.length < 110; i++) out += ' ' + words[i % words.length];
+  return out.slice(0, 110).trimEnd();
+}
 const REF75 = ('Fake Book ' + 'chapter and verse '.repeat(6)).slice(0, 75).trimEnd().padEnd(75, 'x');
 
 const QUESTIONS = [
@@ -47,6 +53,22 @@ const QUESTIONS = [
     options: { A: chars(130, 'A'), B: chars(130, 'B'), C: chars(130, 'C'), D: chars(130, 'D') },
     answer: 'B',
     reference: REF75,
+    selected: true,
+  },
+  {
+    // Review of #339: long fake words break the lines early, so a choice of about 110 characters takes 5 lines.
+    name: 'choices of about 110 characters with long words',
+    id: 'q-longwords',
+    level: 'hard',
+    emojis: '🍎 🍌 🍇 🍉 🍒 🥝',
+    options: {
+      A: longWords('A'),
+      B: longWords('B'),
+      C: longWords('C'),
+      D: longWords('D'),
+    },
+    answer: 'C',
+    reference: 'Fake 3:3',
     selected: true,
   },
   {

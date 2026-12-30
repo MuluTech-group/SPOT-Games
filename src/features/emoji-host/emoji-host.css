@@ -648,6 +648,10 @@ body:has(.emoji-screen) {
   .emoji-screen.emoji-screen-question[data-phase='revealed']:has(> .emoji-screen-options[data-choice-size='long']) > .emoji-screen-answer {
     font-size: min(2.6cqi, 3.4vh);
   }
+  /* With the fastest teams the choices have less height: long choices stay a little smaller, so 5 lines fit in a card. */
+  .emoji-screen.emoji-screen-question[data-phase='revealed']:has(> .fastest-teams) > .emoji-screen-options.emoji-screen-options[data-choice-size='long'] {
+    font-size: min(2.4cqi, 3.2vh);
+  }
 }
 
 /* ===== T74 (#188): emoji host controls in the redesign look. Tokens only. Host page only (.emoji-host). ===== */

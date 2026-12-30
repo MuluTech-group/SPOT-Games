@@ -434,12 +434,6 @@ function EmojiRow({ emojis }: { emojis: string }) {
   );
 }
 
-/**
- * Projector view of Emoji Bible Puzzles (also used by the big screen, /screen).
- * Runs behind PinGate (staff auth), so it reads content/emoji directly for step 2
- * while phones still have no access to the question or choices.
- */
-
 /** Lines of text in an element, from the tops of the text rectangles. */
 function textLines(el: Element): number {
   const range = document.createRange();
@@ -504,6 +498,12 @@ function useAnswerBarFit(ref: React.RefObject<HTMLParagraphElement | null>, key:
     };
   }, [ref, key]);
 }
+
+/**
+ * Projector view of Emoji Bible Puzzles (also used by the big screen, /screen).
+ * Runs behind PinGate (staff auth), so it reads content/emoji directly for step 2
+ * while phones still have no access to the question or choices.
+ */
 
 export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string }) {
   const { rawState, state, list, current: realCurrent } = useEmojiGame(db, eventId);
