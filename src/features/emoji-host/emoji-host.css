@@ -624,6 +624,11 @@ body:has(.emoji-screen) {
   .emoji-screen.emoji-screen-question[data-phase='revealed']:has(> .fastest-teams) > .emoji-screen-emojis {
     margin-top: 0.5vh;
   }
+  /* Review of #339: with the points boxes and the fastest teams, the choices also move up at 1280x720
+     without the side leaderboard, as in every other case. */
+  .emoji-screen.emoji-screen-question[data-phase='revealed']:has(> .game-points):has(> .fastest-teams) > .emoji-screen-emojis {
+    margin-bottom: 2vh;
+  }
   .emoji-screen.emoji-screen-question[data-phase='revealed'] > .emoji-screen-options.emoji-screen-options[data-choice-size='medium'] {
     font-size: min(3.4cqi, 4.6vh);
   }

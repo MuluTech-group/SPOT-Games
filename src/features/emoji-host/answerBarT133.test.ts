@@ -24,6 +24,24 @@ describe('T133 emoji reveal green bar', () => {
     }
   });
 
+  it('fits the choices by their own font size and never shrinks the answer for them', () => {
+    const src = readFileSync('src/features/emoji-host/index.tsx', 'utf8');
+    const start = src.indexOf('function useAnswerBarFit(');
+    const hook = src.slice(start, src.indexOf('/**\n * Projector view', start));
+    // The choices start from the CSS size and get 5% smaller per step.
+    expect(hook).toContain("options.style.fontSize = ''");
+    expect(hook).toContain('choiceSize * 0.95');
+    // The smallest choice size is the size from before the reveal.
+    expect(hook).toContain('minCqiVh(screen, 3, 4)');
+    expect(hook).toContain('minCqiVh(screen, 2.3, 2.9)');
+    // The answer never goes below its size before this change.
+    expect(hook).toContain('minCqiVh(screen, 2.8, 3.8)');
+    expect(hook).toContain('minCqiVh(screen, 2, 2.6)');
+    expect(hook).not.toContain('choicesRunIntoBar');
+    // It fits again when the points boxes or the fastest teams appear.
+    expect(hook).toContain('ResizeObserver');
+  });
+
   it('uses no fixed color in the feature CSS', () => {
     const start = css.indexOf('/* ===== T133');
     expect(start).toBeGreaterThan(0);

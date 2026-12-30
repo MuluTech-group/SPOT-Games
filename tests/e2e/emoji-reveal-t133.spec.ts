@@ -46,6 +46,17 @@ const QUESTIONS = [
     selected: true,
   },
   {
+    // Review of #339: a medium choice of 60 characters, with the 75-character reference.
+    name: 'medium choices of 60 characters',
+    id: 'q-medium60',
+    level: 'medium',
+    emojis: '🍎 🍌 🍇 🍉 🍒 🥝',
+    options: { A: chars(60, 'A'), B: chars(60, 'B'), C: chars(60, 'C'), D: chars(60, 'D') },
+    answer: 'A',
+    reference: REF75,
+    selected: true,
+  },
+  {
     name: 'choices of 130 characters',
     id: 'q-long',
     level: 'hard',
@@ -93,6 +104,8 @@ function game(q: Q, status: 'open' | 'locked' | 'revealed') {
     opensAt,
     endsAt: opensAt + 600_000,
     question: { id: q.id, level: q.level, emojis: q.emojis, options: q.options },
+    // Review of #339: a host-run game writes "Points in this game" and "Still to win".
+    points: { inGame: 120, stillToWin: 120 },
   };
 }
 
@@ -220,6 +233,46 @@ async function choiceTextSpill(page: Page) {
   });
 }
 
+/** Choice rows whose texts overlap each other (a choice in the top row and one in the bottom row). */
+async function choiceRowOverlaps(page: Page) {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    const lis = Array.from(document.querySelectorAll('.emoji-screen-options li'));
+    const texts = lis.map((li) =>
+      Array.from(li.querySelectorAll('.emoji-choice-text, .emoji-choice-letter'))
+        .map((part) => part.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.height > 0),
+    );
+    for (let i = 0; i < lis.length; i++) {
+      for (let j = i + 1; j < lis.length; j++) {
+        const a = lis[i].getBoundingClientRect();
+        const b = lis[j].getBoundingClientRect();
+        if (a.top < b.bottom - 1 && b.top < a.bottom - 1) continue;
+        const hit = texts[i].some((ra) =>
+          texts[j].some((rb) => ra.top < rb.bottom - 0.5 && rb.top < ra.bottom - 0.5 && ra.left < rb.right - 0.5 && rb.left < ra.right - 0.5),
+        );
+        if (hit) out.push('choice rows overlap: ' + (lis[i].textContent ?? '').slice(0, 12) + ' / ' + (lis[j].textContent ?? '').slice(0, 12));
+      }
+    }
+    return out;
+  });
+}
+
+/** The size of the answer before this change: min(2.8cqi, 3.8vh), or min(2cqi, 2.6vh) with long choices. */
+async function answerFloor(page: Page) {
+  return page.evaluate(() => {
+    const answer = document.querySelector('[data-testid="emoji-screen-answer"]')!;
+    const long = document.querySelector('.emoji-screen-options')?.getAttribute('data-choice-size') === 'long';
+    const [a, b] = long ? [2, 2.6] : [2.8, 3.8];
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;visibility:hidden;width:' + a + 'cqi;height:' + b + 'vh';
+    answer.parentElement!.appendChild(probe);
+    const r = probe.getBoundingClientRect();
+    probe.remove();
+    return Math.min(r.width, r.height);
+  });
+}
+
 async function pointsBoxes(page: Page) {
   return page.evaluate(() =>
     Array.from(document.querySelectorAll('.game-points-box')).map((el) => {
@@ -271,6 +324,8 @@ for (const theme of ['light', 'dark'] as const) {
 
             await dbPut(ev(eventId, 'games/emoji'), game(q, 'revealed'));
             await expect(screen.getByTestId('emoji-screen-answer')).toBeVisible();
+            await expect(screen.getByTestId('game-points-in-game')).toBeVisible();
+            await expect(screen.getByTestId('game-points-still')).toBeVisible();
             if (fastest) await expect(screen.getByTestId('emoji-screen-fastest')).toBeVisible();
             await expect.poll(async () => (await measure(screen)).answer?.lines ?? 0).toBeGreaterThan(0);
             const r = await measure(screen);
@@ -293,6 +348,11 @@ for (const theme of ['light', 'dark'] as const) {
             if (r.choicesTop < r.emojiTop) bad('the choices overlap the emojis');
             // Each choice text stays inside its own card.
             for (const m of await choiceTextSpill(screen)) bad(m);
+            for (const m of await choiceRowOverlaps(screen)) bad(m);
+            // The answer on the green bar is not smaller than before this change.
+            const floor = await answerFloor(screen);
+            if (a.font < floor - 0.1) bad('the answer is ' + a.font.toFixed(1) + 'px, smaller than before (' + floor.toFixed(1) + 'px)');
+            if (a.textTop < a.top - 0.5 || a.textBottom > a.bottom + 0.5) bad('the answer text is cut off in the bar');
             if (r.fastest) {
               const pts = await pointsBoxes(screen);
               const f = r.fastest;
@@ -337,7 +397,7 @@ test('T133 (#337): the answer on the green bar is larger than before the change'
     for (const side of [true, false]) {
       await dbPut(ev(eventId, 'display/sideBoard'), side);
       await expect(screen.getByTestId('side-board')).toHaveCount(side ? 1 : 0);
-      for (const q of [QUESTIONS[0], QUESTIONS[2]]) {
+      for (const q of QUESTIONS.filter((x) => x.id === 'q-short' || x.id === 'q-long')) {
         await dbPut(ev(eventId, 'games/emoji'), game(q, 'revealed'));
         await expect(screen.getByTestId('emoji-screen-emojis')).toHaveText(q.emojis, { useInnerText: true });
         const fonts = await screen.evaluate(() => {
