@@ -616,9 +616,13 @@ body:has(.emoji-screen) {
   .emoji-screen.emoji-screen-question[data-phase='revealed'] > .emoji-screen-emojis {
     margin: 1.5vh 0 3.5vh;
   }
-  /* The card with the fastest teams sits right of the title; the emojis start below it. */
+  /* The card with the fastest teams sits right of the title, in the rows of the title and the timer.
+     Those rows keep their height, so the card stays below the points boxes, and the emojis start below it. */
+  .emoji-screen.emoji-screen-question[data-phase='revealed']:has(> .fastest-teams) {
+    grid-template-rows: auto 10vh 6vh 2vh 4vh auto minmax(0, 1fr) auto;
+  }
   .emoji-screen.emoji-screen-question[data-phase='revealed']:has(> .fastest-teams) > .emoji-screen-emojis {
-    margin-top: 5.5vh;
+    margin-top: 0.5vh;
   }
   .emoji-screen.emoji-screen-question[data-phase='revealed'] > .emoji-screen-options.emoji-screen-options[data-choice-size='medium'] {
     font-size: min(3.4cqi, 4.6vh);

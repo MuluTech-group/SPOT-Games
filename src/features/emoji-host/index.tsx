@@ -444,6 +444,8 @@ function EmojiRow({ emojis }: { emojis: string }) {
 function textLines(el: Element): number {
   const range = document.createRange();
   range.selectNodeContents(el);
+  // jsdom has no layout and no getClientRects on a range.
+  if (typeof range.getClientRects !== 'function') return 1;
   const tops: number[] = [];
   for (const r of Array.from(range.getClientRects())) {
     if (r.width > 0 && r.height > 0 && !tops.some((t) => Math.abs(t - r.top) < 4)) tops.push(r.top);
@@ -454,12 +456,21 @@ function textLines(el: Element): number {
 /**
  * T133 (#337): after the reveal, an answer on the green bar that would take more than two lines gets a
  * smaller text size (90% of its size). If the choices would still run into the bar, it gets smaller
- * again until there is a gap of at least 1vh. The size from CSS comes back when it fits again.
+ * again until there is a gap of at least 1vh and every choice text is inside its card. The size from CSS comes back when it fits again.
  */
 function useAnswerBarFit(ref: React.RefObject<HTMLParagraphElement | null>, key: string) {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    // Long choices that no longer fit in their cards, for example when a long answer makes the bar taller.
+    const choicesOverflow = () =>
+      Array.from(el.parentElement?.querySelectorAll('.emoji-screen-options li') ?? []).some((li) => {
+        const box = li.getBoundingClientRect();
+        return Array.from(li.querySelectorAll('.emoji-choice-text, .emoji-choice-letter')).some((part) => {
+          const r = part.getBoundingClientRect();
+          return r.height > 0 && (r.bottom > box.bottom + 0.5 || r.top < box.top - 0.5);
+        });
+      });
     const choicesRunIntoBar = () => {
       const options = el.parentElement?.querySelector('.emoji-screen-options');
       if (!options) return false;
@@ -476,7 +487,7 @@ function useAnswerBarFit(ref: React.RefObject<HTMLParagraphElement | null>, key:
         el.style.fontSize = size.toFixed(2) + 'px';
       }
       for (let step = 0; step < 40; step++) {
-        if (!choicesRunIntoBar()) return;
+        if (!choicesRunIntoBar() && !choicesOverflow()) return;
         if (size <= base * 0.45) return;
         size *= 0.95;
         el.style.fontSize = size.toFixed(2) + 'px';

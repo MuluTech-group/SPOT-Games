@@ -179,6 +179,34 @@ async function measure(page: Page): Promise<Measured> {
   });
 }
 
+
+async function choiceTextSpill(page: Page) {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    for (const li of Array.from(document.querySelectorAll('.emoji-screen-options li'))) {
+      const box = li.getBoundingClientRect();
+      for (const part of Array.from(li.querySelectorAll('.emoji-choice-text, .emoji-choice-letter'))) {
+        for (const r of [part.getBoundingClientRect()]) {
+          if (r.width > 0 && (r.bottom > box.bottom + 1 || r.top < box.top - 1 || r.right > box.right + 1 || r.left < box.left - 1)) {
+            out.push('choice text sticks out of its card: ' + (li.textContent ?? '').slice(0, 12) + ' ' + part.className + ' d=' + [r.top - box.top, box.bottom - r.bottom, r.left - box.left, box.right - r.right].map((v) => v.toFixed(1)).join('/') + ' fs=' + getComputedStyle(part).fontSize);
+            break;
+          }
+        }
+      }
+    }
+    return out;
+  });
+}
+
+async function pointsBoxes(page: Page) {
+  return page.evaluate(() =>
+    Array.from(document.querySelectorAll('.game-points-box')).map((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    }),
+  );
+}
+
 for (const theme of ['light', 'dark'] as const) {
   test('T133 (#337): emoji reveal on the big screen, green answer bar, ' + theme, async ({ browser, eventId }, testInfo) => {
     test.setTimeout(300_000);
@@ -186,7 +214,7 @@ for (const theme of ['light', 'dark'] as const) {
     const teams = await seedTeams(eventId, 4);
     await dbPut(ev(eventId, 'display/theme'), theme);
     for (const n of [1, 2, 3]) await dbPut(ev(eventId, 'nicknames/team-' + n), { text: 'WWWWWWWWWW WWWWWWW ' + n, at: 1 });
-    await dbPut(ev(eventId, 'content/emoji'), QUESTIONS.map(({ name: _n, ...q }) => q));
+    await dbPut(ev(eventId, 'content/emoji'), QUESTIONS.map(({ name, ...q }) => (void name, q)));
     await dbPut(ev(eventId, 'games/emoji'), game(QUESTIONS[0], 'open'));
     const screen = await openDevice(browser, eventId, '/screen', { width: 1280, height: 720, errors });
     await staffSignIn(screen);
@@ -241,6 +269,13 @@ for (const theme of ['light', 'dark'] as const) {
             if (r.emojiLines !== 1) bad('the emojis are on ' + r.emojiLines + ' lines');
             if (r.emojiTop < r.aboveBottom - 1) bad('the emojis overlap the question number');
             if (r.choicesTop < r.emojiTop) bad('the choices overlap the emojis');
+            // Each choice text stays inside its own card.
+            for (const m of await choiceTextSpill(screen)) bad(m);
+            if (r.fastest) {
+              const pts = await pointsBoxes(screen);
+              const f = r.fastest;
+              for (const b of pts) if (b.left < f.right && b.right > f.left && b.top < f.bottom && b.bottom > f.top) bad('the fastest teams overlap a points box');
+            }
             if (r.fastest) {
               const f = r.fastest;
               const overlapX = r.emojiTextRight > f.left && r.emojiTextLeft < f.right;
@@ -271,7 +306,7 @@ test('T133 (#337): the answer on the green bar is larger than before the change'
   // Old sizes at the reveal: min(2.8cqi, 3.8vh), and min(2cqi, 2.6vh) with long choices.
   const teams = await seedTeams(eventId, 2);
   void teams;
-  await dbPut(ev(eventId, 'content/emoji'), QUESTIONS.map(({ name: _n, ...q }) => q));
+  await dbPut(ev(eventId, 'content/emoji'), QUESTIONS.map(({ name, ...q }) => (void name, q)));
   await dbPut(ev(eventId, 'games/emoji'), game(QUESTIONS[0], 'revealed'));
   const screen = await openDevice(browser, eventId, '/screen', { width: 1280, height: 720 });
   await staffSignIn(screen);
