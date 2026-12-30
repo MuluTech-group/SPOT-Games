@@ -29,6 +29,9 @@
   --grey-bg: #eceef1;    --grey-fg: #48505c;
   --teal-bg: #dcf4f1;    --teal-fg: #0b6661;
 
+  /* T133 (#337): the green answer bar on the big screen after the emoji reveal, the same in light and dark */
+  --answer-bar: #15803d; --answer-bar-top: #17853f; --answer-bar-bottom: #13713a; --on-answer-bar: #ffffff;
+
   /* answer choices A to D: tile, letter box, letter */
   --choice-a-bg: #dbe9fd; --choice-a: #1b5fc1; --on-choice-a: #ffffff;
   --choice-b-bg: #d9f1e0; --choice-b: #1a7a3e; --on-choice-b: #ffffff;

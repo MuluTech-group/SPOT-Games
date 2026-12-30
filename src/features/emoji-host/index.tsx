@@ -1,6 +1,6 @@
 import { Icon } from '../../components/Icon';
 import { GamePointsBoxes } from '../../components/GamePointsBoxes';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
 import { NightPlanBackLink } from '../host/NightPlanBackLink';
@@ -434,11 +434,246 @@ function EmojiRow({ emojis }: { emojis: string }) {
   );
 }
 
+/** Lines of text in an element, from the tops of the text rectangles. */
+function textLines(el: Element): number {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  // jsdom has no layout and no getClientRects on a range.
+  if (typeof range.getClientRects !== 'function') return 1;
+  const tops: number[] = [];
+  for (const r of Array.from(range.getClientRects())) {
+    if (r.width > 0 && r.height > 0 && !tops.some((t) => Math.abs(t - r.top) < 4)) tops.push(r.top);
+  }
+  return tops.length;
+}
+
+/** Pixels of `min(a cqi, b vh)` inside the emoji screen (a container with inline-size). */
+function minCqiVh(host: Element, a: number, b: number): number {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;width:' + a + 'cqi;height:' + b + 'vh';
+  host.appendChild(probe);
+  const r = probe.getBoundingClientRect();
+  probe.remove();
+  return Math.min(r.width, r.height);
+}
+
+/** True when a choice text or letter is outside its card, or choice rows overlap each other. */
+function choicesDoNotFit(options: Element | null | undefined): boolean {
+  if (!options) return false;
+  const lis = Array.from(options.querySelectorAll('li'));
+  const texts = lis.map((li) => {
+    const box = li.getBoundingClientRect();
+    const parts = Array.from(li.querySelectorAll('.emoji-choice-text, .emoji-choice-letter'))
+      .map((part) => part.getBoundingClientRect())
+      .filter((r) => r.width > 0 && r.height > 0);
+    for (const r of parts) {
+      if (r.bottom > box.bottom + 0.05 || r.top < box.top - 0.05 || r.right > box.right + 0.05 || r.left < box.left - 0.05) {
+        return null;
+      }
+    }
+    return parts;
+  });
+  if (texts.some((t) => t === null)) return true;
+  // Text of one choice reaching into the text of a choice in the other row.
+  for (let i = 0; i < lis.length; i++) {
+    for (let j = i + 1; j < lis.length; j++) {
+      const a = lis[i].getBoundingClientRect();
+      const b = lis[j].getBoundingClientRect();
+      const sameRow = a.top < b.bottom - 1 && b.top < a.bottom - 1;
+      if (sameRow) continue;
+      for (const ra of texts[i] ?? []) {
+        for (const rb of texts[j] ?? []) {
+          if (ra.top < rb.bottom - 0.5 && rb.top < ra.bottom - 0.5 && ra.left < rb.right - 0.5 && rb.left < ra.right - 0.5) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * T133 (#337): after the reveal on the big screen, the choices and the answer on the green bar are fitted.
+ * - The answer gets a smaller text size only when it would take more than two lines, and never smaller
+ *   than before this change (min(2.8cqi, 3.8vh), or min(2cqi, 2.6vh) with long choices).
+ * - The choice text starts at the size from CSS. While a choice text does not fit in its card, the
+ *   choices get 5% smaller, down to the size from before the reveal (min(3cqi, 4vh) medium,
+ *   min(2.3cqi, 2.9vh) long). The answer is not made smaller to make room for the choices.
+ * - If the choices still do not fit, the bar's min-height and then the margins around the emojis get smaller.
+ * It runs again when the points boxes, the fastest teams or the window change the space.
+ */
+function useAnswerBarFit(ref: React.RefObject<HTMLParagraphElement | null>, key: string) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const screen = el.parentElement;
+    const options = screen?.querySelector<HTMLElement>('.emoji-screen-options') ?? null;
+    const emojis = screen?.querySelector<HTMLElement>('.emoji-screen-emojis') ?? null;
+    const reset = () => {
+      el.style.fontSize = '';
+      el.style.minHeight = '';
+      el.style.marginTop = '';
+      el.style.marginBottom = '';
+      if (options) {
+        options.style.fontSize = '';
+        options.style.rowGap = '';
+      }
+      if (emojis) {
+        emojis.style.marginTop = '';
+        emojis.style.marginBottom = '';
+      }
+    };
+    // Our own changes (a smaller bar, smaller emoji margins) also change the height of the options.
+    // Fit again only when something else changed: the window, the screen, the options' width, the
+    // points boxes, the fastest teams or the text.
+    let lastInputs = '';
+    const inputs = () =>
+      [
+        window.innerWidth,
+        window.innerHeight,
+        screen?.clientWidth,
+        screen?.clientHeight,
+        options?.clientWidth,
+        screen?.querySelector('.game-points') ? 1 : 0,
+        screen?.querySelector('.fastest-teams') ? 1 : 0,
+        options?.textContent,
+        el.textContent,
+      ].join('|');
+    const fit = (force = false) => {
+      const now = inputs();
+      if (!force && now === lastInputs) return;
+      lastInputs = now;
+      reset();
+      if (!screen || !window.matchMedia('(min-width: 900px)').matches) return;
+      if (screen.getAttribute('data-phase') !== 'revealed') return;
+      const long = options?.getAttribute('data-choice-size') === 'long';
+
+      // The answer: smaller only for more than two lines, never below its size before this change.
+      const answerBase = parseFloat(getComputedStyle(el).fontSize);
+      const answerFloor = Math.min(answerBase, long ? minCqiVh(screen, 2, 2.6) : minCqiVh(screen, 2.8, 3.8));
+      let answerSize = answerBase;
+      if (textLines(el) > 2) {
+        // Try smaller sizes, down to the size before this change. Keep the smaller size only when it
+        // brings the answer to two lines; otherwise the answer keeps the larger size from CSS.
+        for (let step = 0; step < 20; step++) {
+          const next = Math.max(answerFloor, answerSize * 0.9);
+          if (next >= answerSize - 0.01) break;
+          answerSize = next;
+          el.style.fontSize = answerSize.toFixed(2) + 'px';
+          if (textLines(el) <= 2) break;
+        }
+        if (textLines(el) > 2) {
+          answerSize = answerBase;
+          el.style.fontSize = '';
+        }
+      }
+      // The answer text stays inside the bar: if more than two lines do not fit in it, make it smaller,
+      // never below the size before this change.
+      const answerTextFits = () => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        if (typeof range.getClientRects !== 'function') return true;
+        const rs = Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0);
+        if (!rs.length) return true;
+        const box = el.getBoundingClientRect();
+        return Math.min(...rs.map((r) => r.top)) >= box.top - 0.5 && Math.max(...rs.map((r) => r.bottom)) <= box.bottom + 0.5;
+      };
+      for (let step = 0; step < 20 && !answerTextFits(); step++) {
+        const next = Math.max(answerFloor, answerSize * 0.95);
+        if (next >= answerSize - 0.01) break;
+        answerSize = next;
+        el.style.fontSize = answerSize.toFixed(2) + 'px';
+      }
+
+      if (!options) return;
+      // The choices: 5% smaller per step while a choice does not fit in its card.
+      const choiceBase = parseFloat(getComputedStyle(options).fontSize);
+      const size = options.getAttribute('data-choice-size');
+      const preReveal = size === 'long' ? minCqiVh(screen, 2.3, 2.9) : size === 'medium' ? minCqiVh(screen, 3, 4) : choiceBase;
+      const choiceFloor = Math.min(choiceBase, preReveal);
+      let choiceSize = choiceBase;
+      for (let step = 0; step < 40 && choicesDoNotFit(options); step++) {
+        if (choiceSize <= choiceFloor + 0.01) break;
+        choiceSize = Math.max(choiceFloor, choiceSize * 0.95);
+        options.style.fontSize = choiceSize.toFixed(2) + 'px';
+      }
+
+      // Still not fitting: give the choices more room, first from the bar, then from around the emojis.
+      if (choicesDoNotFit(options)) {
+        const barBox = el.getBoundingClientRect();
+        const textHeight = (() => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const rs = typeof range.getClientRects === 'function' ? Array.from(range.getClientRects()) : [];
+          return rs.length ? Math.max(...rs.map((r) => r.bottom)) - Math.min(...rs.map((r) => r.top)) : 0;
+        })();
+        const cs = getComputedStyle(el);
+        const lowest = textHeight + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + 0.02 * window.innerHeight;
+        let minHeight = barBox.height;
+        for (let step = 0; step < 12 && choicesDoNotFit(options); step++) {
+          const next = Math.max(lowest, minHeight - 0.01 * window.innerHeight);
+          if (next >= minHeight - 0.01) break;
+          minHeight = next;
+          el.style.minHeight = minHeight.toFixed(2) + 'px';
+        }
+      }
+      // The bar is taller than its min-height when the answer has several lines: then its margins give room.
+      if (choicesDoNotFit(options)) {
+        const cs = getComputedStyle(el);
+        let top = parseFloat(cs.marginTop) || 0;
+        let bottom = parseFloat(cs.marginBottom) || 0;
+        const minGap = 0.01 * window.innerHeight;
+        for (let step = 0; step < 10 && choicesDoNotFit(options) && (top > minGap + 0.5 || bottom > 0.5); step++) {
+          top = Math.max(minGap, top * 0.8);
+          bottom *= 0.8;
+          el.style.marginTop = top.toFixed(2) + 'px';
+          el.style.marginBottom = bottom.toFixed(2) + 'px';
+        }
+      }
+      if (emojis && choicesDoNotFit(options)) {
+        const cs = getComputedStyle(emojis);
+        let top = parseFloat(cs.marginTop) || 0;
+        let bottom = parseFloat(cs.marginBottom) || 0;
+        for (let step = 0; step < 10 && choicesDoNotFit(options) && (top > 0.5 || bottom > 0.5); step++) {
+          top *= 0.8;
+          bottom *= 0.8;
+          emojis.style.marginTop = top.toFixed(2) + 'px';
+          emojis.style.marginBottom = bottom.toFixed(2) + 'px';
+        }
+      }
+      // Last, the gap between the choice rows: the cards get the space, the text keeps its size.
+      if (choicesDoNotFit(options)) {
+        let gap = parseFloat(getComputedStyle(options).rowGap) || 0;
+        for (let step = 0; step < 6 && choicesDoNotFit(options) && gap > 0.3 * window.innerHeight / 100; step++) {
+          gap = Math.max(0.3 * window.innerHeight / 100, gap * 0.7);
+          options.style.rowGap = gap.toFixed(2) + 'px';
+        }
+      }
+    };
+    fit(true);
+    const onResize = () => fit(true);
+    window.addEventListener('resize', onResize);
+    // The options keep the height of their grid row, so that height changes when the points boxes or
+    // the fastest teams appear, not when the font size changes.
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => fit());
+    observer?.observe(screen ?? el);
+    if (options) observer?.observe(options);
+    const mutations = typeof MutationObserver === 'undefined' || !screen ? null : new MutationObserver(() => fit());
+    if (screen) mutations?.observe(screen, { childList: true });
+    return () => {
+      window.removeEventListener('resize', onResize);
+      observer?.disconnect();
+      mutations?.disconnect();
+      reset();
+    };
+  }, [ref, key]);
+}
+
 /**
  * Projector view of Emoji Bible Puzzles (also used by the big screen, /screen).
  * Runs behind PinGate (staff auth), so it reads content/emoji directly for step 2
  * while phones still have no access to the question or choices.
  */
+
 export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string }) {
   const { rawState, state, list, current: realCurrent } = useEmojiGame(db, eventId);
   const practice = isPractice(rawState);
@@ -465,6 +700,13 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
       : [];
   const showQuestion = Boolean(current) && (phase === 'shown' || phase === 'open' || phase === 'locked' || phase === 'revealed');
   const currentIndex = !practice && current ? list.findIndex((q) => q.id === current.id) : -1;
+  const answerRef = useRef<HTMLParagraphElement>(null);
+  const answerText =
+    revealed && current
+      ? 'Answer: ' + current.answer + '. ' + (current.options?.[current.answer] ?? '') + (current.reference ? ' (' + current.reference + ')' : '')
+      : '';
+  useAnswerBarFit(answerRef, answerText);
+
   const questionLabel =
     !practice && currentIndex >= 0 ? `Question ${currentIndex + 1} of ${list.length}` : null;
 
@@ -523,9 +765,8 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
             ))}
           </ol>
           {revealed ? (
-            <p className="emoji-screen-answer" data-testid="emoji-screen-answer">
-              Answer: {current.answer}. {current.options?.[current.answer]}
-              {current.reference ? ' (' + current.reference + ')' : ''}
+            <p ref={answerRef} className="emoji-screen-answer" data-testid="emoji-screen-answer">
+              {answerText}
             </p>
           ) : null}
           <FastestTeams db={db} eventId={eventId} fastest={fastest} teams={teams} practice={practice} testId="emoji-screen-fastest" />
