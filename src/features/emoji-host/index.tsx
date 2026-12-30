@@ -1,6 +1,6 @@
 import { Icon } from '../../components/Icon';
 import { GamePointsBoxes } from '../../components/GamePointsBoxes';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PinGate } from '../auth/PinGate';
 import { NightPlanBackLink } from '../host/NightPlanBackLink';
@@ -439,6 +439,61 @@ function EmojiRow({ emojis }: { emojis: string }) {
  * Runs behind PinGate (staff auth), so it reads content/emoji directly for step 2
  * while phones still have no access to the question or choices.
  */
+
+/** Lines of text in an element, from the tops of the text rectangles. */
+function textLines(el: Element): number {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const tops: number[] = [];
+  for (const r of Array.from(range.getClientRects())) {
+    if (r.width > 0 && r.height > 0 && !tops.some((t) => Math.abs(t - r.top) < 4)) tops.push(r.top);
+  }
+  return tops.length;
+}
+
+/**
+ * T133 (#337): after the reveal, an answer on the green bar that would take more than two lines gets a
+ * smaller text size (90% of its size). If the choices would still run into the bar, it gets smaller
+ * again until there is a gap of at least 1vh. The size from CSS comes back when it fits again.
+ */
+function useAnswerBarFit(ref: React.RefObject<HTMLParagraphElement | null>, key: string) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const choicesRunIntoBar = () => {
+      const options = el.parentElement?.querySelector('.emoji-screen-options');
+      if (!options) return false;
+      return options.getBoundingClientRect().bottom > el.getBoundingClientRect().top - 0.01 * window.innerHeight;
+    };
+    const fit = () => {
+      el.style.fontSize = '';
+      if (!window.matchMedia('(min-width: 900px)').matches) return;
+      const base = parseFloat(getComputedStyle(el).fontSize);
+      let size = base;
+      // One step smaller is enough for the rule; after that only an overlap makes it smaller.
+      if (textLines(el) > 2) {
+        size = base * 0.9;
+        el.style.fontSize = size.toFixed(2) + 'px';
+      }
+      for (let step = 0; step < 40; step++) {
+        if (!choicesRunIntoBar()) return;
+        if (size <= base * 0.45) return;
+        size *= 0.95;
+        el.style.fontSize = size.toFixed(2) + 'px';
+      }
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    if (el.parentElement) observer?.observe(el.parentElement);
+    return () => {
+      window.removeEventListener('resize', fit);
+      observer?.disconnect();
+      el.style.fontSize = '';
+    };
+  }, [ref, key]);
+}
+
 export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string }) {
   const { rawState, state, list, current: realCurrent } = useEmojiGame(db, eventId);
   const practice = isPractice(rawState);
@@ -465,6 +520,13 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
       : [];
   const showQuestion = Boolean(current) && (phase === 'shown' || phase === 'open' || phase === 'locked' || phase === 'revealed');
   const currentIndex = !practice && current ? list.findIndex((q) => q.id === current.id) : -1;
+  const answerRef = useRef<HTMLParagraphElement>(null);
+  const answerText =
+    revealed && current
+      ? 'Answer: ' + current.answer + '. ' + (current.options?.[current.answer] ?? '') + (current.reference ? ' (' + current.reference + ')' : '')
+      : '';
+  useAnswerBarFit(answerRef, answerText);
+
   const questionLabel =
     !practice && currentIndex >= 0 ? `Question ${currentIndex + 1} of ${list.length}` : null;
 
@@ -523,9 +585,8 @@ export function EmojiProjectorView({ db, eventId }: { db: Db; eventId: string })
             ))}
           </ol>
           {revealed ? (
-            <p className="emoji-screen-answer" data-testid="emoji-screen-answer">
-              Answer: {current.answer}. {current.options?.[current.answer]}
-              {current.reference ? ' (' + current.reference + ')' : ''}
+            <p ref={answerRef} className="emoji-screen-answer" data-testid="emoji-screen-answer">
+              {answerText}
             </p>
           ) : null}
           <FastestTeams db={db} eventId={eventId} fastest={fastest} teams={teams} practice={practice} testId="emoji-screen-fastest" />

@@ -55,11 +55,10 @@ test('emoji: a puzzle with 11 emojis stays on one line on the big screen and the
       await expect(screen.getByTestId('emoji-screen')).toHaveAttribute('data-phase', 'open');
       await expect(puzzle).toBeVisible();
       expect(await lineProblems(screen, 'emoji-screen-emojis', '.emoji-screen'), width + ' ' + side).toEqual([]);
-      const before = await puzzle.boundingBox();
       await screen.screenshot({ path: testInfo.outputPath('screen-' + width + '-' + side + '.png') });
       await dbPut(ev(eventId, 'games/emoji'), { ...game, status: { status: 'revealed', state: 'open' } });
       await expect(screen.getByTestId('emoji-screen')).toHaveAttribute('data-phase', 'revealed');
-      expect(await puzzle.boundingBox()).toEqual(before);
+      // T133 (#337): after the reveal the emojis move up on purpose, so only one line and inside the screen.
       expect(await lineProblems(screen, 'emoji-screen-emojis', '.emoji-screen'), width + ' ' + side).toEqual([]);
     }
   }
