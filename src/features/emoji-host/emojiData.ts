@@ -26,7 +26,27 @@ export interface EmojiQuestion {
   options: Record<Choice, string>;
   answer: Choice;
   reference: string;
+  /** T134 (#338): optional explanation of the emojis, parts separated by " + ". Private until the reveal. */
+  meaning?: string;
   selected: boolean;
+}
+
+/** Longest meaning of an emoji question (#338). */
+export const MAX_MEANING_LENGTH = 160;
+
+/** What is wrong with a question's "meaning" (#338), or null. Missing, null or empty means no meaning. */
+export function meaningProblem(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') return '"meaning" must be text.';
+  const length = value.trim().length;
+  return length > MAX_MEANING_LENGTH
+    ? '"meaning" can have at most ' + MAX_MEANING_LENGTH + ' characters, this one has ' + length + '.'
+    : null;
+}
+
+/** The trimmed meaning of a stored question, or "" when it has none. */
+export function meaningOf(q: { meaning?: unknown }): string {
+  return typeof q.meaning === 'string' ? q.meaning.trim() : '';
 }
 
 export type EmojiStatus = 'closed' | 'countdown' | 'shown' | 'open' | 'locked' | 'revealed';
@@ -98,7 +118,7 @@ export function countdownSecondsLeft(countdownEndsAt: number | null, now: number
 /**
  * Public part of the open question, stored at games/emoji/question. Leaders
  * receive only this, never content/emoji. answer and reference are added only
- * when the question is revealed.
+ * when the question is revealed. The same holds for meaning.
  */
 export interface PublicEmojiQuestion {
   id: string;
@@ -107,6 +127,7 @@ export interface PublicEmojiQuestion {
   options: Record<Choice, string>;
   answer?: Choice;
   reference?: string;
+  meaning?: string;
 }
 
 /** /events/{eventId}/games/emoji */
@@ -182,6 +203,7 @@ export function readPublicQuestion(raw: unknown, questionId: string | null): Pub
   };
   if (isChoice(p.answer)) out.answer = p.answer;
   if (typeof p.reference === 'string') out.reference = p.reference;
+  if (phaseOf((raw as { status?: unknown }).status) === 'revealed' && meaningOf(p)) out.meaning = meaningOf(p);
   return out;
 }
 
@@ -288,6 +310,7 @@ export function validateEmojiContent(text: string): ValidationResult {
       });
     }
     const answer = typeof q.answer === 'string' ? q.answer.trim().toUpperCase() : '';
+    const meaning = meaningOf(q);
 
     questions.push({
       id,
@@ -296,6 +319,7 @@ export function validateEmojiContent(text: string): ValidationResult {
       options,
       answer: isChoice(answer) ? answer : 'A',
       reference: typeof q.reference === 'string' ? q.reference.trim() : '',
+      ...(meaning ? { meaning } : {}),
       selected: q.selected === undefined || q.selected === null ? true : q.selected !== false,
     });
   });

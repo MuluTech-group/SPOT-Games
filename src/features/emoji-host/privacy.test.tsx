@@ -4,8 +4,9 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryDb } from '../../lib/db/memoryDb';
 import type { Db } from '../../lib/db/types';
 import { seedDemoEvent } from '../../lib/domain/seed';
-import { FAKE_EMOJI_QUESTIONS } from './emojiData';
-import { lockQuestion, nextQuestion, openQuestion, revealQuestion, submitAnswer } from './emojiGame';
+import { FAKE_EMOJI_QUESTIONS, publicQuestion, readPublicQuestion } from './emojiData';
+import { lockQuestion, nextQuestion, openAfterCountdown, openQuestion, revealQuestion, startGame, submitAnswer } from './emojiGame';
+import { EmojiProjectorView } from './index';
 import EmojiPanel from '../emoji-panel';
 
 // T21: emoji answers stay off the leader phones. Fake data only.
@@ -159,5 +160,85 @@ describe('T21 public game state', () => {
     });
     const result = await screen.findByTestId('emoji-panel-result');
     expect(result).toHaveTextContent('Answer: B. Fake B');
+  });
+});
+
+describe('T134 (#338) the meaning is private until the reveal', () => {
+  const MEANING = '🍎 Fake private one + 🍌 Fake private two';
+
+  async function outsideContent(): Promise<string> {
+    const event = (await db.get<Record<string, unknown>>(base)) ?? {};
+    const { content, ...rest } = event;
+    expect(JSON.stringify(content)).toContain(MEANING);
+    return JSON.stringify(rest);
+  }
+
+  it('is missing from the public data before the reveal and present after it', async () => {
+    const first = { ...FAKE_EMOJI_QUESTIONS[0], meaning: MEANING };
+    const second = { ...FAKE_EMOJI_QUESTIONS[1], meaning: MEANING + ' + 🍇 Fake private three' };
+    await db.set(base + '/content/emoji', [first, second]);
+    expect(publicQuestion(first)).not.toHaveProperty('meaning');
+    expect(JSON.stringify(publicQuestion(first))).not.toContain('Fake private');
+
+    const hidden = async () => {
+      const text = await outsideContent();
+      expect(text).not.toContain('Fake private');
+      expect(text).not.toContain('"meaning"');
+      expect(document.body.innerHTML).not.toContain('Fake private');
+      const raw = await publicState();
+      const read = readPublicQuestion(raw, String(raw.currentQuestionId ?? ''));
+      if (read) expect(read).not.toHaveProperty('meaning');
+    };
+
+    const t0 = db.now();
+    expect((await startGame(db, EVENT, t0)).ok).toBe(true);
+    const rec = recordingDb(db);
+    render(
+      <>
+        <EmojiPanel team={team(0)} eventId={EVENT} db={rec.db} />
+        <EmojiProjectorView db={db} eventId={EVENT} />
+      </>,
+    );
+    await hidden();
+
+    expect((await openAfterCountdown(db, EVENT, t0 + 5000)).ok).toBe(true);
+    await screen.findByTestId('emoji-screen-emojis');
+    await hidden();
+
+    await act(async () => {
+      await lockQuestion(db, EVENT);
+    });
+    await hidden();
+
+    await act(async () => {
+      expect((await revealQuestion(db, EVENT)).ok).toBe(true);
+    });
+    const state = await publicState();
+    expect(state.question).toMatchObject({ id: 'fake-1', answer: 'A', reference: 'Fake 1:1', meaning: MEANING });
+    expect(readPublicQuestion(state, 'fake-1')?.meaning).toBe(MEANING);
+    expect(await screen.findByTestId('emoji-screen-answer')).toHaveTextContent('Answer A - ' + MEANING);
+    expect(rec.reads.filter(underContent)).toEqual([]);
+
+    await act(async () => {
+      expect((await nextQuestion(db, EVENT)).ok).toBe(true);
+    });
+    expect(JSON.stringify(await publicState())).toContain('fake-2');
+    await act(async () => {});
+    await hidden();
+  });
+
+  it('reveals a question without a meaning without adding the field', async () => {
+    await openQuestion(db, EVENT, 'fake-1');
+    await lockQuestion(db, EVENT);
+    await revealQuestion(db, EVENT);
+    expect((await publicState()).question).not.toHaveProperty('meaning');
+  });
+
+  it('never reads a stored meaning into the phone before the reveal', () => {
+    const q = { ...publicQuestion(FAKE_EMOJI_QUESTIONS[0]), meaning: MEANING };
+    for (const status of ['countdown', 'shown', 'open', 'locked', 'closed']) {
+      expect(readPublicQuestion({ status, question: q }, 'fake-1')).not.toHaveProperty('meaning');
+    }
+    expect(readPublicQuestion({ status: 'revealed', question: q }, 'fake-1')?.meaning).toBe(MEANING);
   });
 });
