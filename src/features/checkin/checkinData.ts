@@ -42,7 +42,7 @@ export function memberCounts(guests: GuestMap): Record<string, number> {
 /** Teams that are not full (fewer members than the team size), in arrival order. */
 export function openTeams(teams: readonly TeamWithId[], counts: Record<string, number>, teamSize: number): OpenTeam[] {
   return teams
-    .filter((t) => (counts[t.id] ?? 0) < teamSize)
+    .filter((t) => (counts[t.id] ?? 0) > 0 && (counts[t.id] ?? 0) < teamSize)
     .map((t) => ({ teamId: t.id, memberCount: counts[t.id] ?? 0 }));
 }
 

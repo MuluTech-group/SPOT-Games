@@ -334,6 +334,7 @@ describe('early arrival notice and reconnect on check-in', () => {
 
     open();
     await ready();
+    await user.click(await screen.findByRole('radio', { name: /^Blue-1 0\/2/ }));
     await addOne(user, 'Early Two');
 
     await waitFor(() => {
@@ -350,6 +351,7 @@ describe('early arrival notice and reconnect on check-in', () => {
 
     open();
     await ready();
+    await user.click(await screen.findByRole('radio', { name: /^Red-1 0\/2/ }));
     await user.type(screen.getByLabelText('Full name'), 'Group One');
     await user.click(screen.getByRole('button', { name: 'Add another' }));
     await user.type(screen.getByLabelText('Full name 2'), 'Group Two');

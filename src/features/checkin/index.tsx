@@ -327,7 +327,9 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
         setCreatedTeam(created.teamId);
         targetName = displayTeamName(created.team);
       }
-      const { guestIds, earlyArrival: award } = await addGuests(db, entries.map((e) => e.name), targetId, eventId).catch((err) => {
+      // Only a team that the page suggested itself may not go over the team size.
+      const maxSize = teamId !== null && choice !== teamId ? Math.max(teamSize, 1) : undefined;
+      const { guestIds, earlyArrival: award } = await addGuests(db, entries.map((e) => e.name), targetId, eventId, maxSize).catch((err) => {
         // Another device was faster with the name. A team made for this group waits for it.
         if (err instanceof NameTakenError && teamId === null) setChoice(targetId);
         throw err;
@@ -572,6 +574,8 @@ function CheckinContent({ db, eventId }: { db: Db; eventId: string }) {
                   name={uid + '-place'}
                   checked={effectiveChoice === NEW_TEAM}
                   onChange={() => setChoice(NEW_TEAM)}
+                  // Already selected as the suggestion, a click makes no change event. Keep it as a choice.
+                  onClick={() => setChoice(NEW_TEAM)}
                 />
                 <span>
                   New team{selectedColor ? ' (' + selectedColor.name + ')' : ''}
