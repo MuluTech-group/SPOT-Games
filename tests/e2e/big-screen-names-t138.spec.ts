@@ -63,6 +63,18 @@ for (const [width, height] of [
     expect(await smallerThan(page, '.board-team-name .team-label', Math.min(height * 0.026, width * 0.0132))).toEqual([]);
     expect(await fontSize(page, '.board-team')).toBeGreaterThanOrEqual(height * 0.03);
 
+    // Words of every length, so the result does not depend on one lucky width.
+    const cardMin = height * 0.025;
+    const rowMin = Math.min(height * 0.026, width * 0.0132);
+    for (let length = 8; length <= 20; length++) {
+      const text = 'TestGuestWithoutSpac'.slice(0, length);
+      for (const team of [teams[0], teams[6]]) await dbPut(ev(eventId, 'nicknames/' + team.id), { text, at: length });
+      await expect(page.locator('.board-team-name .team-label', { hasText: new RegExp('^' + text + '$') }).nth(1)).toBeVisible();
+      expect(await smallerThan(page, '.board-place-name .team-label', cardMin)).toEqual([]);
+      expect(await smallerThan(page, '.board-team-name .team-label', rowMin)).toEqual([]);
+      expect(await cutNames(page, '.board-place-name, .board-team-name, .board-page .team-label')).toEqual([]);
+    }
+
     // The leaderboard beside a game.
     await dbPut(ev(eventId, 'games/verse'), { status: 'open' });
     await expect(page.getByTestId('side-board-row')).toHaveCount(10);

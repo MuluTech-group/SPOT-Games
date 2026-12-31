@@ -2,8 +2,8 @@ import { useLayoutEffect, useRef } from 'react';
 
 /** 1, 0.975, 0.95 ... 0.4, in em. */
 const SIZES = Array.from({ length: 25 }, (_, i) => 1 - i * 0.025);
-/** Below this size a long word is broken onto the second line, where the name can be larger. */
-const WHOLE_WORDS_FROM = 0.76;
+/** A long word is broken onto the second line only when the name gets larger than this by it. */
+const WORTH_BREAKING = 0.05;
 
 export interface FitNameProps {
   text: string;
@@ -34,14 +34,19 @@ export function FitName({ text, className, row, testId }: FitNameProps) {
     };
     const fit = () => {
       if (parent.clientWidth === 0) return;
-      for (const wrap of ['normal', 'anywhere']) {
+      const largest = (wrap: string) => {
         el.style.overflowWrap = wrap;
         for (const size of SIZES) {
-          if (wrap === 'normal' && size < WHOLE_WORDS_FROM) break;
           el.style.fontSize = size + 'em';
-          if (fits()) return;
+          if (fits()) return size;
         }
-      }
+        return 0;
+      };
+      const broken = largest('anywhere');
+      const whole = largest('normal');
+      if (whole >= broken - WORTH_BREAKING - 0.001) return;
+      el.style.overflowWrap = 'anywhere';
+      el.style.fontSize = broken + 'em';
     };
 
     fit();
