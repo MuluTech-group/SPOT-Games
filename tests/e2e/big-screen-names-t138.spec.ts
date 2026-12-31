@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { dbPut, ev, expect, openDevice, seedTeams, staffSignIn, test } from './helpers';
 
-const NICKNAMES = ['Gate of Heaven Crew', 'Lions of Judah', 'The Mustard Seeds', 'WWWWWWWWWW WWWWWWW 1', 'Ark', 'WWWWWWWWWWWWWWWWWWWW', 'Test Guest ABC'];
+const NICKNAMES = ['Gate of Heaven Crew', 'TestGuestWithoutSpac', 'The Mustard Seeds', 'WWWWWWWWWW WWWWWWW 1', 'Ark', 'WWWWWWWWWWWWWWWWWWWW', 'TestGuestABCDEFGHIJ', 'Test Guest ABC'];
 
 /** Names that are cut off, sideways or at the bottom. */
 const cutNames = (page: Page, selector: string) =>

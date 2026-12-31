@@ -2,8 +2,8 @@ import { useLayoutEffect, useRef } from 'react';
 
 /** 1, 0.975, 0.95 ... 0.4, in em. */
 const SIZES = Array.from({ length: 25 }, (_, i) => 1 - i * 0.025);
-/** Below this size a long word is broken instead of made smaller. */
-const WHOLE_WORDS_FROM = 0.5;
+/** Below this size a long word is broken onto the second line, where the name can be larger. */
+const WHOLE_WORDS_FROM = 0.76;
 
 export interface FitNameProps {
   text: string;
