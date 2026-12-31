@@ -81,7 +81,7 @@ function BonusHost({ db, eventId }: Required<PageProps>) {
   const presence = useDbValue<PresenceMap>(db, eventPath('presence', eventId)).value;
   const winnersStep = normalizePublic(useDbValue<object>(db, winnersPublicPath(eventId)).value).step;
   const feudEnd = useDbValue<unknown>(db, feudGamePath(eventId) + '/endedAt');
-  const { ties, teams } = useOpenTies(db, eventId);
+  const { ties, teams, places } = useOpenTies(db, eventId);
   const now = useNow(db, 250);
   const phase = bonusPhase(state, now);
   const questionCount = readyBonusQuestions(readBonusQuestions(content)).length;
@@ -139,7 +139,7 @@ function BonusHost({ db, eventId }: Required<PageProps>) {
         </p>
         {phase === 'closed' ? (
           <>
-            <p data-testid="bonus-no-tie">Only for teams that are tied for place 1, 2 or 3 after Family Feud</p>
+            <p data-testid="bonus-no-tie">Only for teams that are tied for a top {places} place after Family Feud</p>
             <p className="muted">
               {beforeFeudEnd
                 ? 'When Family Feud ends, any tied teams are called here by themselves. Until then you can try a practice round below.'

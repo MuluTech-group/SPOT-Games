@@ -462,7 +462,7 @@ export function checkBonus(snapshot: ReadySnapshot): ReadyCheck {
     level: enough ? 'green' : 'yellow',
     message:
       `${count} ${plural(count, 'bonus question')} ready` +
-      (enough ? ', in case teams are tied for a top 3 place.' : `. ${BONUS_MIN_QUESTIONS} or more are needed if teams are tied for a top 3 place.`),
+      (enough ? ', in case teams are tied for a top place.' : `. ${BONUS_MIN_QUESTIONS} or more are needed if teams are tied for a top place.`),
     fixTo: '/host/questions',
     fixLabel: 'Question board',
   };

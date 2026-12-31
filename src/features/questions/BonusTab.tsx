@@ -44,7 +44,7 @@ export function BonusTab({ db, eventId }: { db: Db; eventId: string }) {
         </button>
       </div>
       <p className="muted">
-        Only used when teams are tied for place 1, 2 or 3 after Family Feud. Every team gets the ready questions in this order.
+        Only used when teams are tied for a top place after Family Feud. Every team gets the ready questions in this order.
       </p>
       {view}
       {raw.loaded ? (

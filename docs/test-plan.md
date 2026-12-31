@@ -587,11 +587,11 @@ Use made-up nicknames only.
 
 Use made-up questions only. Import at least 20 on `/host/questions`, tab "Bonus round". To make a tie, use `/score` to give two teams the same total for place 1.
 
-1. End Family Feud with two teams tied for place 1, 2 or 3. Look at `/host`, the phones of the tied teams and the phone of another team.
-   - Expected: `/host` shows the Bonus round card with the tied teams and the place. The tied phones say "Your team is tied for a top 3 place!" and never which place, and they show no rank until 1st place is revealed. The other phone says "Bonus round: watch the big screen!". With no tie, none of this appears.
+1. End Family Feud with two teams tied for one of the top 5 places. Look at `/host`, the phones of the tied teams and the phone of another team.
+   - Expected: `/host` shows the Bonus round card with the tied teams and the place. The tied phones say "Your team is tied for a top place!" and never which place, and they show no rank until 1st place is revealed. The other phone says "Bonus round: watch the big screen!". With no tie, none of this appears.
    - Result: PASS / FAIL
-2. Correct a score so the tie is gone, then make it again.
-   - Expected: the call goes away and comes back by itself.
+2. Correct a score so the tie is gone, then make it again. Then make a tie for 4th place only, and switch "Bonus round places" on `/settings` between Top 5 and Top 3.
+   - Expected: the call goes away and comes back by itself. The 4th place tie is called with Top 5 and not with Top 3.
    - Result: PASS / FAIL
 3. Tap "Skip", then "Undo skip".
    - Expected: after Skip the teams share the place as before. Undo calls them again.

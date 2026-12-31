@@ -65,7 +65,7 @@ test('bonus round: a tie after Family Feud, two phones play, the big screen move
   await expect(host.getByTestId('feud-status')).toHaveText('closed');
 
   // The tied teams are called by themselves, without the place.
-  await expect(phones[0].getByTestId('bonus-panel-offered')).toContainText('Your team is tied for a top 3 place!');
+  await expect(phones[0].getByTestId('bonus-panel-offered')).toContainText('Your team is tied for a top place!');
   await expect(phones[1].getByTestId('bonus-panel-offered')).toBeVisible();
   await expect(phones[2].getByText('Bonus round: watch the big screen!')).toBeVisible();
   await expect(phones[0].getByTestId('team-rank')).toHaveCount(0);

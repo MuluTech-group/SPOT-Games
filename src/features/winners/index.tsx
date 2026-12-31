@@ -5,14 +5,14 @@ import { Icon } from '../../components/Icon';
 import TeamLabel from '../../components/TeamLabel';
 import { useNicknames } from '../../components/useNicknames';
 import { formatTeamLabel } from '../../lib/domain/nickname';
-import { bonusGamePath, bonusOrderPath, readBonusState } from '../bonus-host/bonusData';
+import { bonusGamePath, bonusOrderPath, bonusPlacesPath, readBonusState } from '../bonus-host/bonusData';
 import { openBonusRound } from '../bonus-host/bonusGame';
 import { useBonusRunner } from '../bonus-host/bonusRunner';
 import { NightPlanBackLink } from '../host/NightPlanBackLink';
 import type { Db } from '../../lib/db/types';
 import { db as appDb, EVENT_ID } from '../../lib/db';
 import { eventPath } from '../../lib/db/event';
-import { isTieOrderStale, openTies, readTieOrder } from '../../lib/domain/bonusRound';
+import { isTieOrderStale, openTies, readBonusPlaces, readTieOrder } from '../../lib/domain/bonusRound';
 import type { Guest, ScoreEntry, Settings, Team } from '../../lib/domain/types';
 import {
   buildResults,
@@ -158,9 +158,10 @@ export function WinnersHost({ db = appDb, eventId = EVENT_ID }: PageProps) {
   const [asking, setAsking] = useState(false);
   const bonus = readBonusState(useValue<unknown>(db, bonusGamePath(eventId)));
   const totals = live.map((t) => ({ teamId: t.teamId, name: t.name, total: t.points }));
+  const bonusPlaces = readBonusPlaces(useValue<unknown>(db, bonusPlacesPath(eventId)));
   // A skip is a decision to share the place, so only an open tie is asked about.
   const tieOpen =
-    (bonus.status === 'offered' || bonus.status === 'done') && !bonus.practice && openTies(totals, bonus.order).length > 0;
+    (bonus.status === 'offered' || bonus.status === 'done') && !bonus.practice && openTies(totals, bonus.order, bonusPlaces).length > 0;
   const bonusRunning = bonus.status === 'running' && !bonus.practice;
 
   const doPrepare = () => {
