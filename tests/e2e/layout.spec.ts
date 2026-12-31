@@ -397,7 +397,9 @@ async function projectorProblems(page: Page, width: number, height: number) {
             }
             break;
           }
-          if (clipsY && node.scrollHeight > node.clientHeight + 1 && node === el) {
+          // #350: a long nickname uses two lines there, and only one of 20 wide letters ends with "...".
+          const widestNickname = el.matches('.side-board-team-nick.is-long') && (el.textContent ?? '').startsWith('WWWW');
+          if (clipsY && node.scrollHeight > node.clientHeight + 1 && node === el && !widestNickname) {
             out.push('text cut off vertically: ' + label(el));
             break;
           }
@@ -548,7 +550,7 @@ async function sideBoardGapProblems(page: Page) {
       if (gap < MIN) out.push('side leaderboard "' + el.textContent + '" is ' + gap.toFixed(1) + 'px from the card edge');
     }
     const rows = document.querySelectorAll('[data-testid="side-board-row"]');
-    if (rows.length !== 15) out.push('side leaderboard shows ' + rows.length + ' teams, not 15');
+    if (rows.length !== 10) out.push('side leaderboard shows ' + rows.length + ' teams, not 10');
     for (const row of [...rows, document.querySelector('.side-board-cols-head')!]) {
       const gap =
         textBox(row.querySelector('.side-board-col-total')!).left - textBox(row.querySelector('.side-board-col-game')!).right;

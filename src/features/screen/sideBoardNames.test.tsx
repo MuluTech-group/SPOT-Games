@@ -74,7 +74,7 @@ describe('side leaderboard team names (#148, #154)', () => {
     expect(document.querySelectorAll('.side-board-team-nick')).toHaveLength(0);
   });
 
-  it('shows only the nickname for guests, in a part that may end with "..." when it is long', async () => {
+  it('shows only the nickname for guests, a long one in two smaller lines (#350)', async () => {
     const db = createMemoryDb();
     await seed(db, { t0: 'Wonderful Nickname', t1: 'Another Long Nick 20' });
     renderScreen(db);
@@ -85,6 +85,7 @@ describe('side leaderboard team names (#148, #154)', () => {
     const byTeam = Object.fromEntries(rows.map((r) => [r.getAttribute('data-team'), r]));
     expect(byTeam.t0.querySelector('.side-board-team-nick')?.textContent).toBe('Wonderful Nickname');
     expect(byTeam.t1.querySelector('.side-board-team-nick')?.textContent).toBe('Another Long Nick 20');
+    expect(byTeam.t0.querySelector('.side-board-team-nick')).toHaveClass('is-long');
     expect(byTeam.t0.querySelector('.side-board-team-base')).toBeNull();
     // A team without a nickname shows the short name, number and color together.
     expect(byTeam.t2.querySelector('.side-board-team-base')).toHaveTextContent('Green-11');
@@ -94,8 +95,8 @@ describe('side leaderboard team names (#148, #154)', () => {
   it('styles the protected part so it never shrinks, and keeps the badge out of the name width', () => {
     const css = readFileSync(resolve(__dirname, 'side-board.css'), 'utf8');
     expect(css).toMatch(/\.side-board \.side-board-team-base \{[^}]*flex: 0 0 auto;/);
-    expect(css).toMatch(/\.side-board \.side-board-team-nick \{[^}]*text-overflow: ellipsis;/);
-    expect(css).toContain('font-size: clamp(20px, min(2.85vh, 1.64vw), 30px);');
+    expect(css).toMatch(/\.side-board \.side-board-team-nick\.is-long \{[^}]*line-clamp: 2;/);
+    expect(css).toContain('font-size: clamp(20px, min(3.7vh, 2.1vw), 40px);');
   });
 
   it('keeps the badge in the normal flow, so it always has its own room beside the name', () => {

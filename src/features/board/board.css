@@ -161,7 +161,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 700;
-  font-size: clamp(0.9rem, 2.5vh, 1.9rem);
+  font-size: clamp(0.9rem, min(3.1vh, 1.5vw), 2.3rem);
   line-height: 1.2;
   color: var(--text);
 }
@@ -313,7 +313,8 @@
   gap: 0.55em;
   padding: 0 0 0 0.6vw;
   font-size: clamp(1rem, 2.6vh, 2.1rem);
-  font-size: clamp(0.875rem, min(2.6vh, 2.8cqi), 2.1rem);
+  /* #350: as large as two lines in the row and the width of the column allow. */
+  font-size: clamp(0.875rem, min(calc(25vh / var(--board-rows, 10)), 4.8vh, 4.5cqi), 3.4rem);
   font-weight: 700;
   overflow: hidden;
 }
@@ -478,16 +479,24 @@
   }
 }
 
-/* The name itself stays inside its clipping box, so a shortened nickname never sticks out. */
+/* A nickname goes onto a second line instead of being cut with "..." (#350). */
+.board-place-name:has(.team-label),
+.board-team-name:has(.team-label) {
+  white-space: normal;
+}
+
 .board-place-name .team-label,
 .board-team-name .team-label {
-  display: block;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   max-width: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  font-size: 0.82em;
   /* Room for the font's full height, so the layout check does not see the name cut vertically. */
-  line-height: 1.35;
+  line-height: 1.27;
 }
 
 /* Phones (/board only): place, team and total fit without sideways scrolling, and the points per

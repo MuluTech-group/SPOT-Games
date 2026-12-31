@@ -116,14 +116,14 @@ describe('sideBoardData helpers (T49)', () => {
     expect(shouldShowSideBoard(null, true)).toBe(false);
   });
 
-  it('paginates 6, 15, 16 and 30 rows into pages of up to 15', () => {
+  it('paginates 6, 10, 11 and 30 rows into pages of up to 10', () => {
     expect(pageCount(6)).toBe(1);
-    expect(pageCount(15)).toBe(1);
-    expect(pageCount(16)).toBe(2);
-    expect(pageCount(30)).toBe(2);
-    const items = Array.from({ length: 16 }, (_, i) => i + 1);
-    expect(pageSlice(items, 0)).toHaveLength(15);
-    expect(pageSlice(items, 1)).toEqual([16]);
+    expect(pageCount(10)).toBe(1);
+    expect(pageCount(11)).toBe(2);
+    expect(pageCount(30)).toBe(3);
+    const items = Array.from({ length: 11 }, (_, i) => i + 1);
+    expect(pageSlice(items, 0)).toHaveLength(10);
+    expect(pageSlice(items, 1)).toEqual([11]);
   });
 
   it('detects the last 10 seconds of an open timer', () => {
@@ -161,28 +161,28 @@ describe('SideLeaderboard on /screen (T49)', () => {
     expect(screen.queryByTestId('side-board-pager')).toBeNull();
   });
 
-  it('shows 15 teams on one page with no pager', async () => {
+  it('shows 10 teams on one page with no pager', async () => {
     const db = createMemoryDb();
-    await seedTeams(db, 15);
+    await seedTeams(db, 10);
     await openEmoji(db);
     renderScreen(db);
 
     const rows = await screen.findAllByTestId('side-board-row');
-    expect(rows).toHaveLength(15);
+    expect(rows).toHaveLength(10);
     expect(screen.queryByTestId('side-board-pager')).toBeNull();
   });
 
-  it('paginates 16 teams across 2 pages every 8 seconds and shows "1 of 2" / "2 of 2"', async () => {
+  it('paginates 11 teams across 2 pages every 8 seconds and shows "1 of 2" / "2 of 2"', async () => {
     vi.useFakeTimers();
     const db = createMemoryDb();
-    await seedTeams(db, 16);
+    await seedTeams(db, 11);
     await openEmoji(db);
     renderScreen(db);
 
     await act(async () => {
       await Promise.resolve();
     });
-    expect(screen.getAllByTestId('side-board-row')).toHaveLength(15);
+    expect(screen.getAllByTestId('side-board-row')).toHaveLength(10);
     expect(screen.getByTestId('side-board-pager')).toHaveTextContent('1 of 2');
 
     await act(async () => {
@@ -194,7 +194,7 @@ describe('SideLeaderboard on /screen (T49)', () => {
     await act(async () => {
       vi.advanceTimersByTime(SIDE_BOARD_PAGE_MS);
     });
-    expect(screen.getAllByTestId('side-board-row')).toHaveLength(15);
+    expect(screen.getAllByTestId('side-board-row')).toHaveLength(10);
     expect(screen.getByTestId('side-board-pager')).toHaveTextContent('1 of 2');
   });
 
@@ -208,14 +208,14 @@ describe('SideLeaderboard on /screen (T49)', () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(screen.getAllByTestId('side-board-row')).toHaveLength(15);
-    expect(screen.getByTestId('side-board-pager')).toHaveTextContent('1 of 2');
+    expect(screen.getAllByTestId('side-board-row')).toHaveLength(10);
+    expect(screen.getByTestId('side-board-pager')).toHaveTextContent('1 of 3');
 
     // Move to page 2
     await act(async () => {
       vi.advanceTimersByTime(SIDE_BOARD_PAGE_MS);
     });
-    expect(screen.getByTestId('side-board-pager')).toHaveTextContent('2 of 2');
+    expect(screen.getByTestId('side-board-pager')).toHaveTextContent('2 of 3');
 
     // Award +3 points to Team 01 (on page 1) and measure update latency
     const startMs = performance.now();
@@ -236,7 +236,7 @@ describe('SideLeaderboard on /screen (T49)', () => {
     expect(elapsedMs).toBeLessThan(1000);
 
     // Immediately back on page 1 with Team 01 highlighted and showing "+3"
-    expect(screen.getByTestId('side-board-pager')).toHaveTextContent('1 of 2');
+    expect(screen.getByTestId('side-board-pager')).toHaveTextContent('1 of 3');
     const topRow = screen.getAllByTestId('side-board-row')[0];
     expect(topRow).toHaveAttribute('data-team', 't01');
     expect(topRow).toHaveAttribute('data-changed', 'true');
@@ -259,7 +259,7 @@ describe('SideLeaderboard on /screen (T49)', () => {
   it('never shows the QR code for lost pages by itself on the side leaderboard, which only turns through its team pages (#315)', async () => {
     vi.useFakeTimers();
     const db = createMemoryDb();
-    await seedTeams(db, 16);
+    await seedTeams(db, 11);
     renderScreen(db);
     const next = () => act(async () => void vi.advanceTimersByTime(SIDE_BOARD_PAGE_MS));
     const seen = async () => {
@@ -286,7 +286,7 @@ describe('SideLeaderboard on /screen (T49)', () => {
   it('never shows the QR code for lost pages by itself on the leaderboard view (#315)', async () => {
     vi.useFakeTimers();
     const db = createMemoryDb();
-    await seedTeams(db, 16);
+    await seedTeams(db, 11);
     await db.set('events/' + EVENT_ID + '/display/screen', 'leaderboard');
     renderScreen(db);
     await act(async () => {});
@@ -300,7 +300,7 @@ describe('SideLeaderboard on /screen (T49)', () => {
 
   it('opens the QR code for lost pages with the button, and "Close" or Escape closes it (#315)', async () => {
     const db = createMemoryDb();
-    await seedTeams(db, 16);
+    await seedTeams(db, 11);
     await db.set('events/' + EVENT_ID + '/display/screen', 'leaderboard');
     renderScreen(db);
     const button = await screen.findByRole('button', { name: 'Lost page QR code' });
@@ -471,7 +471,7 @@ describe('SideLeaderboard on /screen (T49)', () => {
     expect(feudCss).toContain('cqi');
     expect(screenCss).toContain('grid-template-columns: minmax(0, 70fr) minmax(0, 30fr)');
     expect(screenCss).toContain('container-type: inline-size');
-    expect(sideCss).toContain('grid-template-rows: repeat(15, minmax(0, 1fr))');
+    expect(sideCss).toContain('grid-template-rows: repeat(10, minmax(0, 1fr))');
     expect(sideCss).toContain('overflow: hidden');
     expect(sideCss).toContain('clamp(20px,');
     expect(sideCss).toContain('prefers-reduced-motion: reduce');
