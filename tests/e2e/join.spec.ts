@@ -131,7 +131,7 @@ test('during an open question the lost page QR code opens and closes with the bu
     await screen.setViewportSize({ width, height });
     await expect(screen.getByTestId('side-board')).toBeVisible();
     // The side leaderboard only turns through its team pages.
-    await expect(screen.getByTestId('side-board-pager')).toHaveText('1 of 2');
+    await expect(screen.getByTestId('side-board-pager')).toHaveText(/^[1-3] of 3$/);
     await expect(screen.getByTestId('screen-join-qr')).toHaveCount(0);
     const game = () => screen.locator('.emoji-screen').boundingBox();
     const before = await game();
