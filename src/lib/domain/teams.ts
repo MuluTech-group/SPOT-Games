@@ -265,14 +265,18 @@ export function repeatedNames(names: readonly string[]): (number | null)[] {
 /** Thrown when a guest would get the full name of another guest. Nothing was saved. */
 export class NameTakenError extends Error {}
 
+/** Thrown when a suggested team filled up on another device before the save. Nothing was saved. */
+export class TeamFullError extends Error {}
+
 /**
  * Changes the guests in one transaction, so two devices can never save the same name at the
- * same moment. `change` returns the new guests, and calls `take` for each name it gives out.
+ * same moment. `change` returns the new guests, or undefined to save nothing, and calls `take` for
+ * each name it gives out.
  */
 async function changeGuests(
   db: Db,
   eventId: string,
-  change: (guests: GuestMap, take: (name: string, guestId: string) => void) => GuestMap,
+  change: (guests: GuestMap, take: (name: string, guestId: string) => void) => GuestMap | undefined,
 ): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     let taken: { name: string; by: Guest } | null = null;
@@ -326,12 +330,15 @@ export async function addGuest(db: Db, fullName: string, teamId: string, eventId
 /**
  * Adds a group that arrived together to one team. All of them or nobody: when one full name is
  * taken, nothing is saved and it throws a {@link NameTakenError}.
+ * @param maxSize only for a team the app suggested: when the group no longer fits, nothing is saved
+ *   and it throws a {@link TeamFullError}. Left out for a team that staff picked, which may go over.
  */
 export async function addGuests(
   db: Db,
   fullNames: readonly string[],
   teamId: string,
   eventId: string = EVENT_ID,
+  maxSize?: number,
 ): Promise<{ guestIds: string[]; earlyArrival?: EarlyArrivalAward }> {
   const now = Date.now();
   const added = fullNames.map((fullName, i) => ({
@@ -343,13 +350,18 @@ export async function addGuests(
   // Write first, then check again: if the team is being retired at the same
   // moment, either this check sees the team gone, or the retire's second check
   // sees this guest. At worst both are refused, never a guest on a missing team.
+  let full = false;
   await changeGuests(db, eventId, (guests, take) => {
+    const members = Object.values(guests).filter((g) => g?.teamId === teamId).length;
+    full = maxSize !== undefined && members + added.length > maxSize;
+    if (full) return undefined;
     for (const { id, guest } of added) {
       take(guest.fullName, id);
       guests[id] = guest;
     }
     return guests;
   });
+  if (full) throw new TeamFullError('Another device just filled this team. Nobody was checked in. Look at the new suggestion and press "Check in" again.');
   if ((await db.get<Team>(`events/${eventId}/teams/${teamId}`)) == null) {
     await db.update(eventBase(eventId), Object.fromEntries(guestIds.map((id) => ['guests/' + id, null])));
     throw new Error(TEAM_GONE_MESSAGE);
