@@ -74,7 +74,7 @@ describe('side leaderboard team names (#148, #154)', () => {
     expect(document.querySelectorAll('.side-board-team-nick')).toHaveLength(0);
   });
 
-  it('shows only the nickname for guests, in a part that may end with "..." when it is long', async () => {
+  it('shows only the nickname for guests, which never ends with "..." (#350)', async () => {
     const db = createMemoryDb();
     await seed(db, { t0: 'Wonderful Nickname', t1: 'Another Long Nick 20' });
     renderScreen(db);
@@ -94,8 +94,9 @@ describe('side leaderboard team names (#148, #154)', () => {
   it('styles the protected part so it never shrinks, and keeps the badge out of the name width', () => {
     const css = readFileSync(resolve(__dirname, 'side-board.css'), 'utf8');
     expect(css).toMatch(/\.side-board \.side-board-team-base \{[^}]*flex: 0 0 auto;/);
-    expect(css).toMatch(/\.side-board \.side-board-team-nick \{[^}]*text-overflow: ellipsis;/);
-    expect(css).toContain('font-size: clamp(20px, min(2.85vh, 1.64vw), 30px);');
+    expect(css).toMatch(/\.side-board \.side-board-team-nick \{[^}]*white-space: normal;/);
+    expect(css).not.toContain('text-overflow: ellipsis;\n  white-space: pre;');
+    expect(css).toContain('font-size: clamp(20px, min(3.7vh, 2.1vw), 40px);');
   });
 
   it('keeps the badge in the normal flow, so it always has its own room beside the name', () => {

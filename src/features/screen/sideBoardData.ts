@@ -2,9 +2,9 @@ import { normalizeSideBoard, type BoardRow } from '../board/boardData';
 import type { ScreenView } from './screenData';
 
 /** Maximum number of teams shown on one page of the side leaderboard. */
-export const SIDE_BOARD_PAGE_SIZE = 15;
+export const SIDE_BOARD_PAGE_SIZE = 10;
 
-/** Milliseconds each page stays on screen when there are more than 15 teams. */
+/** Milliseconds each page stays on screen when there are more than 10 teams. */
 export const SIDE_BOARD_PAGE_MS = 8000;
 
 /** Milliseconds a team row stays highlighted with its point delta after a score change. */

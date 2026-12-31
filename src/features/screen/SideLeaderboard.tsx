@@ -29,6 +29,7 @@ import {
   pageSlice,
 } from './sideBoardData';
 import { teamLabelParts } from '../../lib/domain/nickname';
+import { FitName } from '../../components/FitName';
 import { Icon } from '../../components/Icon';
 import { TeamColorSquare } from '../board/TeamColorSquare';
 import { useNicknames } from '../../components/useNicknames';
@@ -69,7 +70,7 @@ const INITIAL_TRACKER: ScoreTracker = {
 
 /**
  * Compact, full-roster leaderboard panel shown beside games on /screen.
- * Uses the same ranking and color rules as /board, paginates 15 teams at a time
+ * Uses the same ranking and color rules as /board, paginates 10 teams at a time
  * every 8 seconds (pausing in the last 10 seconds of a timer), and highlights
  * newly scored teams for 2 seconds while returning to page 1.
  */
@@ -296,7 +297,7 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
 /**
  * Team name in the side leaderboard (#148, #154, #200). Guests see only the nickname when the
  * team has one, otherwise the short name "Red-1". The short name is in its own span that never
- * shrinks. A nickname is in a span that may end with "..." when it is long.
+ * shrinks. A nickname is as large as it fits on one or two lines (#350).
  */
 function SideTeamName({
   name,
@@ -319,7 +320,7 @@ function SideTeamName({
   }
   return (
     <span className="board-team side-board-team">
-      <span className="side-board-team-nick">{parts.base}</span>
+      <FitName text={parts.base} className="side-board-team-nick" row=".side-board-row" />
     </span>
   );
 }
