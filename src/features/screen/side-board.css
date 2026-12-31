@@ -60,7 +60,7 @@
   font-size: clamp(20px, 2.8vh, 28px);
 }
 
-/* Fixed 15-slot column: never scrolls and never shrinks text to fit more teams. */
+/* Fixed 10-slot column: never scrolls and never shrinks text to fit more teams. */
 .side-board-list {
   flex: 1 1 auto;
   min-height: 0;
@@ -70,7 +70,7 @@
   padding: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: repeat(15, minmax(0, 1fr));
+  grid-template-rows: repeat(10, minmax(0, 1fr));
   gap: 3px;
 }
 
@@ -270,8 +270,7 @@
   overflow: visible;
 }
 
-/* Same size as the row, but never wider than the panel can show at 1280px (1.64vw),
-   and never below 20px. */
+/* Larger than the points (#350), but never wider than the panel can show, and never below 20px. */
 .side-board .side-board-team.board-team {
   display: flex;
   align-items: baseline;
@@ -281,7 +280,7 @@
   overflow: hidden;
   text-overflow: clip;
   white-space: nowrap;
-  font-size: clamp(20px, min(2.85vh, 1.64vw), 30px);
+  font-size: clamp(20px, min(3.7vh, 2.1vw), 40px);
 }
 
 /* Number and color (or "Team N" before a nickname): never cut. */
@@ -290,13 +289,24 @@
   white-space: nowrap;
 }
 
-/* A long nickname may end with "...". */
+/* A nickname. FitName sets the font size, so that the whole name fits on one or two lines. */
 .side-board .side-board-team-nick {
-  flex: 0 1 auto;
+  display: block;
+  flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: pre;
+  white-space: normal;
+  line-height: 1.05;
+}
+
+/* The letters may reach a little over their line, so they are not clipped there. */
+.side-board .side-board-team.board-team:has(.side-board-team-nick) {
+  align-items: center;
+  overflow: visible;
+}
+
+/* While the "+points" badge shows there is less room for the name. */
+.side-board .side-board-row:has(.board-delta) .side-board-team.board-team {
+  font-size: clamp(20px, min(2.85vh, 1.64vw), 30px);
 }
 
 /* While the badge shows, the rank number steps aside and the team cell takes its place,

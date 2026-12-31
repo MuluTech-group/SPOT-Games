@@ -548,7 +548,7 @@ async function sideBoardGapProblems(page: Page) {
       if (gap < MIN) out.push('side leaderboard "' + el.textContent + '" is ' + gap.toFixed(1) + 'px from the card edge');
     }
     const rows = document.querySelectorAll('[data-testid="side-board-row"]');
-    if (rows.length !== 15) out.push('side leaderboard shows ' + rows.length + ' teams, not 15');
+    if (rows.length !== 10) out.push('side leaderboard shows ' + rows.length + ' teams, not 10');
     for (const row of [...rows, document.querySelector('.side-board-cols-head')!]) {
       const gap =
         textBox(row.querySelector('.side-board-col-total')!).left - textBox(row.querySelector('.side-board-col-game')!).right;
