@@ -33,6 +33,8 @@ export const bonusTeamAnswersPath = (eventId: string, roundId: string, teamId: s
   bonusAnswersPath(eventId, roundId) + '/' + teamId;
 export const bonusReadyPath = (eventId: string, roundId: string) => eventPath('submissions/bonusReady/' + roundId, eventId);
 export const bonusPointsPath = (eventId: string) => eventPath('settings/bonusPoints', eventId);
+/** 3 or 5: which ties the bonus round decides. */
+export const bonusPlacesPath = (eventId: string) => eventPath('settings/bonusPlaces', eventId);
 
 /**
  * What is stored at games/bonus/status. While a round runs, the countdown, the 60 seconds and
@@ -134,7 +136,7 @@ export function isBonusOnPhones(status: unknown): boolean {
 
 /**
  * From the call until 1st place is revealed, phones and the big screen must not show ranks: with a
- * tie for place 1, 2 or 3 they would give the winners away. Practice changes nothing.
+ * tie for a top place they would give the winners away. Practice changes nothing.
  */
 export function isRankSecret(status: unknown, practice: unknown, announced: boolean): boolean {
   return isBonusOnPhones(status) && practice !== true && !announced;

@@ -7,6 +7,7 @@ import {
   BONUS_GRACE_MS,
   bonusAnswersPath,
   bonusGamePath,
+  bonusPlacesPath,
   bonusRoundPath,
   readBonusRound,
   readBonusState,
@@ -96,6 +97,7 @@ export function startBonusRunner(db: Db, eventId: string): () => void {
     db.subscribe(feudGamePath(eventId) + '/endedAt', checkOffer),
     db.subscribe(winnersPublicPath(eventId) + '/step', checkOffer),
     db.subscribe(eventPath('scoreLog', eventId), checkOffer),
+    db.subscribe(bonusPlacesPath(eventId), checkOffer),
   ];
   return () => {
     for (const stop of stops) stop();

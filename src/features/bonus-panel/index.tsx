@@ -122,7 +122,7 @@ function Offered({ db, eventId, teamId, roundId, state }: InRoundProps) {
   return (
     <div className="bonus-panel-card" data-testid="bonus-panel-offered">
       <p className="bonus-panel-title">
-        <Icon name="bolt" size={22} /> {state.practice ? 'Practice for the bonus round' : 'Your team is tied for a top 3 place!'}
+        <Icon name="bolt" size={22} /> {state.practice ? 'Practice for the bonus round' : 'Your team is tied for a top place!'}
       </p>
       <p>You are in the bonus round.</p>
       <p>One tap per question. The rules are below, under How to play.</p>

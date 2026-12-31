@@ -3,6 +3,7 @@ import { eventPath } from '../../lib/db/event';
 import { computeTotals, type TeamTotal } from '../../lib/domain/score';
 import {
   openTies,
+  readBonusPlaces,
   scoreBonus,
   tieOrder,
   type BonusAnswer,
@@ -23,6 +24,7 @@ import {
   bonusGamePath,
   bonusOrderPath,
   bonusPhase,
+  bonusPlacesPath,
   bonusPointsPath,
   bonusReadyPath,
   bonusRoundPath,
@@ -116,6 +118,12 @@ async function readTotals(db: Db, eventId: string): Promise<TeamTotal[]> {
   return teamTotals(teams, log);
 }
 
+/** The ties the bonus round decides, by the live scores and the "Bonus round places" setting. */
+async function readOpenTies(db: Db, eventId: string, order: TieOrder | null): Promise<TieGroup[]> {
+  const [totals, places] = await Promise.all([readTotals(db, eventId), db.get<unknown>(bonusPlacesPath(eventId))]);
+  return openTies(totals, order, readBonusPlaces(places));
+}
+
 const idsOf = (groups: readonly TieGroup[]) => groups.flatMap((g) => g.teamIds).sort();
 
 /** True when Family Feud was played to its end. */
@@ -159,7 +167,7 @@ export async function syncBonusOffer(db: Db, eventId: string, now: number = db.n
   const state = readBonusState(await db.get(bonusGamePath(eventId)));
   if (state.practice || (state.status !== 'closed' && state.status !== 'offered')) return;
   const possible = (await feudEnded(db, eventId)) && !(await winnersStartedOrKnown(db, eventId));
-  const ids = possible ? idsOf(openTies(await readTotals(db, eventId), state.order)) : [];
+  const ids = possible ? idsOf(await readOpenTies(db, eventId, state.order)) : [];
   const same = (s: BonusState) => [...s.teamIds].sort().join() === ids.join();
   if (state.status === 'closed' ? ids.length === 0 : same(state)) return;
   await changeGame(db, eventId, now, undefined, (s, raw) => {
@@ -251,7 +259,7 @@ export async function startBonusRound(
   if (before.status !== 'offered' || before.practice) return STALE_STEP;
   const questions = readyBonusQuestions(readBonusQuestions(await db.get(bonusContentPath(eventId))));
   if (questions.length === 0) return { ok: false, message: 'No bonus questions are ready. Import them on the question board.' };
-  const groups = openTies(await readTotals(db, eventId), before.order);
+  const groups = await readOpenTies(db, eventId, before.order);
   if (groups.length === 0) {
     await syncBonusOffer(db, eventId, now);
     return { ok: false, message: 'The scores changed and no team is tied any more.' };
@@ -279,8 +287,8 @@ export async function stopBonusRound(db: Db, eventId: string, now: number = db.n
 /** Run again: the old result goes away, and every team tied now is called. */
 export async function runBonusAgain(db: Db, eventId: string, now: number = db.now()): Promise<ActionResult> {
   if (await winnersStarted(db, eventId)) return { ok: false, message: 'End the winners first.' };
-  const ids = idsOf(openTies(await readTotals(db, eventId), null));
-  if (ids.length === 0) return { ok: false, message: 'No teams are tied for place 1 to 3.' };
+  const ids = idsOf(await readOpenTies(db, eventId, null));
+  if (ids.length === 0) return { ok: false, message: 'No teams are tied for a top place.' };
   await forgetAnnouncement(db, eventId);
   const ok = await changeGame(db, eventId, now, undefined, (s, raw) =>
     s.status === 'done' && !s.practice ? { ...offer({ ...raw, stepChangedAt: now }, ids, now, {}), onScreen: true } : null,
@@ -291,7 +299,7 @@ export async function runBonusAgain(db: Db, eventId: string, now: number = db.no
 /** Calls teams that became tied after the round was played. The first result stays for the others. */
 export async function callNewTie(db: Db, eventId: string, now: number = db.now()): Promise<ActionResult> {
   const state = readBonusState(await db.get(bonusGamePath(eventId)));
-  const ids = idsOf(openTies(await readTotals(db, eventId), state.order));
+  const ids = idsOf(await readOpenTies(db, eventId, state.order));
   if (ids.length === 0) return { ok: false, message: 'No new tie.' };
   await forgetAnnouncement(db, eventId);
   const ok = await changeGame(db, eventId, now, undefined, (s, raw) =>

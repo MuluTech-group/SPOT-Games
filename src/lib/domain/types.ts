@@ -64,6 +64,8 @@ export interface Settings {
   earlyArrival?: EarlyArrivalPoints;
   /** Bonus round: points for a right answer, and points taken off for a wrong one. Default 3 and 1. */
   bonusPoints?: { right: number; wrong: number };
+  /** Bonus round: ties for the top 3 or the top 5 places are called. Default 5. */
+  bonusPlaces?: 3 | 5;
 }
 
 /** /events/{eventId}/teams/{teamId} */

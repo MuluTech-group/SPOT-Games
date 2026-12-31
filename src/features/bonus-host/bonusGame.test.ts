@@ -279,7 +279,7 @@ describe('several staff devices at once', () => {
     expect(s.status).toBe('done');
     expect(s.order['team-2'].pos).toBe(1);
     const teams = teamTotals(await db.get(eventPath('teams', EVENT)), await db.get(eventPath('scoreLog', EVENT)));
-    expect(openTies(teams, s.order)).toEqual([]);
+    expect(openTies(teams, s.order, 5)).toEqual([]);
     expect(await db.get(eventPath('scoreLog', EVENT))).toEqual(log);
     for (const stop of stops) stop();
   });

@@ -50,7 +50,7 @@ afterEach(() => {
 describe('BonusPanel', () => {
   it('calls a tied team without naming the place, and saves "ready"', async () => {
     await open('team-1');
-    expect(screen.getByText('Your team is tied for a top 3 place!')).toBeInTheDocument();
+    expect(screen.getByText('Your team is tied for a top place!')).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/1st|2nd|3rd|(first|second|third) place/i);
     fireEvent.click(screen.getByRole('button', { name: "We're ready" }));
     await wait(50);

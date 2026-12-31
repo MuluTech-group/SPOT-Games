@@ -13,7 +13,7 @@ import BonusHostPage from './index';
 
 // T120 (#268). Fake data only.
 const EVENT = 'bonus-home-test';
-const RULE = 'Only for teams that are tied for place 1, 2 or 3 after Family Feud';
+const RULE = 'Only for teams that are tied for a top 5 place after Family Feud';
 let db: MemoryDb;
 
 beforeEach(() => {
@@ -63,7 +63,7 @@ describe('Bonus round on the home page', () => {
     expect(card).toHaveAttribute('href', '/host/bonus');
     expect(card).toHaveClass('home-card');
     expect(within(card).getByText('Bonus round')).toBeInTheDocument();
-    expect(within(card).getByText('Breaks a tie for the top 3')).toBeInTheDocument();
+    expect(within(card).getByText('Breaks a tie for a top place')).toBeInTheDocument();
 
     const tile = card.querySelector('.home-icon-tile')!;
     const icon = tile.querySelector('[data-icon]')!.getAttribute('data-icon');
@@ -159,8 +159,8 @@ describe('Bonus round start rule is unchanged', () => {
     expect((await state()).status).toBe('closed');
   });
 
-  it('does not start after Family Feud when no team is tied for the top 3', async () => {
-    await setup([9, 7, 5, 3, 3]);
+  it('does not start after Family Feud when no team is tied for the top 5', async () => {
+    await setup([9, 7, 5, 4, 3, 2, 2]);
     await syncBonusOffer(db, EVENT);
     expect((await startBonusRound(db, EVENT)).ok).toBe(false);
     expect((await state()).status).toBe('closed');
