@@ -1,7 +1,7 @@
 import { rank, type RankedTeam, type TeamTotal } from './score';
 
 /**
- * Bonus round (T79, #208): the 60 second lightning round that breaks a tie for place 1, 2 or 3.
+ * Bonus round (T79, #208): the 60 second lightning round that breaks a tie for a top place (top 5, or top 3 in the settings).
  * Pure functions only. The bonus score is never added to a team's total and never written to
  * the score log. It only decides the order inside a tie.
  */
@@ -51,11 +51,20 @@ export type TieOrder = Record<string, TieOrderEntry>;
 /** A ranked team. `tieBreak` is true when the bonus round decided its place. */
 export type TieRankedTeam<T extends TeamTotal = TeamTotal> = T & RankedTeam & { tieBreak?: true };
 
-/** Groups of 2 or more teams that share place 1, 2 or 3. Teams with 0 points are left out. */
-export function findTies(ranked: readonly RankedTeam[]): TieGroup[] {
+/** How many top places the bonus round decides (settings.bonusPlaces). */
+export const BONUS_PLACES = [3, 5] as const;
+export type BonusPlaces = (typeof BONUS_PLACES)[number];
+export const DEFAULT_BONUS_PLACES: BonusPlaces = 5;
+
+export function readBonusPlaces(raw: unknown): BonusPlaces {
+  return BONUS_PLACES.find((n) => n === raw) ?? DEFAULT_BONUS_PLACES;
+}
+
+/** Groups of 2 or more teams that share one of the top `places`. Teams with 0 points are left out. */
+export function findTies(ranked: readonly RankedTeam[], places: BonusPlaces): TieGroup[] {
   const groups = new Map<number, TieGroup>();
   for (const team of ranked) {
-    if (team.rank > 3 || team.total <= 0) continue;
+    if (team.rank > places || team.total <= 0) continue;
     const group = groups.get(team.rank);
     if (group) group.teamIds.push(team.teamId);
     else groups.set(team.rank, { place: team.rank, total: team.total, teamIds: [team.teamId] });
@@ -187,9 +196,13 @@ export function rankWithTieOrder<T extends TeamTotal>(
   return out;
 }
 
-/** Ties for place 1 to 3 that the bonus round has not decided yet. */
-export function openTies(teams: readonly TeamTotal[], order: TieOrder | null | undefined): TieGroup[] {
-  return findTies(rank(teams)).filter((g) => !isDecided(g.teamIds, g.total, order ?? {}));
+/** Ties for the top `places` that the bonus round has not decided yet. */
+export function openTies(
+  teams: readonly TeamTotal[],
+  order: TieOrder | null | undefined,
+  places: BonusPlaces,
+): TieGroup[] {
+  return findTies(rank(teams), places).filter((g) => !isDecided(g.teamIds, g.total, order ?? {}));
 }
 
 /** True when a saved order no longer counts, because a total changed after the round. */

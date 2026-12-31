@@ -22,6 +22,7 @@ import '../auth/auth.css';
 import { Icon } from '../../components/Icon';
 import { TimerSoundSwitch } from './TimerSoundSwitch';
 import { ComebackSwitch } from '../family-feud-host/ComebackSwitch';
+import { BonusPlacesChoice } from './BonusPlacesChoice';
 import './settings.css';
 
 interface PageProps {
@@ -79,6 +80,10 @@ function SettingsContent({ db, eventId }: { db: Db; eventId: string }) {
       <section className="settings-section" aria-labelledby="comeback-title">
         <h2 id="comeback-title">Comeback questions</h2>
         <ComebackSwitch db={db} eventId={eventId} settings={settings} />
+      </section>
+      <section className="settings-section" aria-labelledby="bonus-places-title">
+        <h2 id="bonus-places-title">Bonus round places</h2>
+        <BonusPlacesChoice db={db} eventId={eventId} settings={settings} />
       </section>
       <section className="settings-section" aria-labelledby="timer-sound-title">
         <h2 id="timer-sound-title">Sound</h2>

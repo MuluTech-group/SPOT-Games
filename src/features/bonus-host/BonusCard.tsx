@@ -11,13 +11,13 @@ import { useOpenTies } from './useTies';
 import './bonus-host.css';
 
 /**
- * "Tie for a top 3 place" (#209). Comes up by itself on the host pages when Family Feud ends with
+ * "Tie for a top 5 place", or top 3 (#209). Comes up by itself on the host pages when Family Feud ends with
  * a tie, and goes away when there is none. Without a tie it shows nothing.
  */
 export function BonusCard({ db, eventId }: { db: Db; eventId: string }) {
   const state = readBonusState(useDbValue<unknown>(db, bonusGamePath(eventId)).value);
   const winners = normalizePublic(useDbValue<object>(db, winnersPublicPath(eventId)).value);
-  const { ties, teams } = useOpenTies(db, eventId);
+  const { ties, teams, places } = useOpenTies(db, eventId);
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -47,11 +47,11 @@ export function BonusCard({ db, eventId }: { db: Db; eventId: string }) {
     <section className="bonus-card" aria-labelledby="bonus-card-title" data-testid="bonus-card" data-status={state.status}>
       <h2 id="bonus-card-title">
         <Icon name="bolt" size={22} />{' '}
-        {running ? 'The bonus round is running' : skipped ? 'Bonus round skipped' : 'Tie for a top 3 place'}
+        {running ? 'The bonus round is running' : skipped ? 'Bonus round skipped' : 'Tie for a top ' + places + ' place'}
       </h2>
       {running ? null : <TieList db={db} eventId={eventId} ties={ties} teams={teams} />}
       {skipped ? <p>These teams share {ties.map((t) => placeName(t.place)).join(' and ')}.</p> : null}
-      {newTie ? <p>A score changed after the bonus round, and these teams are tied now.</p> : null}
+      {newTie ? <p>These teams are tied now, after the bonus round was played.</p> : null}
       <div className="bonus-buttons">
         {offered ? (
           <>
