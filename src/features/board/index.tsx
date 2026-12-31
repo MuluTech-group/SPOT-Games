@@ -20,11 +20,11 @@ import {
   type BoardRow,
 } from './boardData';
 import { useDbValue, useFlipReorder, usePrefersReducedMotion } from './useBoard';
-import TeamLabel from '../../components/TeamLabel';
+import { FitName } from '../../components/FitName';
 import { bonusOrderPath } from '../bonus-host/bonusData';
 import { useRankSecret } from '../bonus-host/useRankSecret';
 import { useNicknames } from '../../components/useNicknames';
-import { formatTeamLabel } from '../../lib/domain/nickname';
+import { formatTeamLabel, teamLabelParts } from '../../lib/domain/nickname';
 import { TeamColorSquare } from './TeamColorSquare';
 import './board.css';
 
@@ -128,7 +128,7 @@ function BoardPage({ db = appDb, eventId = EVENT_ID }: BoardPageProps) {
                       className="board-place-name"
                       title={formatTeamLabel({ name: row.name }, nicknames.of(row.teamId), { on: nicknames.on })}
                     >
-                      <TeamLabel team={{ name: row.name }} nickname={nicknames.of(row.teamId)} on={nicknames.on} />
+                      <BoardTeamName name={row.name} nickname={nicknames.of(row.teamId)} on={nicknames.on} />
                     </span>
                   </li>
                 ))}
@@ -258,7 +258,7 @@ function BoardTableRow({
       >
         <TeamColorSquare colorHex={row.colorHex} colorId={row.colorId} />
         <span className="board-team-name">
-          <TeamLabel team={{ name: row.name }} nickname={nicknames.of(row.teamId)} on={nicknames.on} />
+          <BoardTeamName name={row.name} nickname={nicknames.of(row.teamId)} on={nicknames.on} row=".board-row" />
         </span>
       </span>
       <span className="board-cell board-num" role="cell" data-testid="board-col-early-arrival">
@@ -286,3 +286,10 @@ function BoardTableRow({
 }
 
 export default BoardPage;
+
+/** The nickname, as large as it fits, or the short name "Red-1". */
+function BoardTeamName({ name, nickname, on, row }: { name: string; nickname: string | null; on: boolean; row?: string }) {
+  const parts = teamLabelParts({ name }, nickname, { on });
+  if (!parts.nickname) return <>{parts.base}</>;
+  return <FitName text={parts.base} className="team-label" testId="team-label" row={row} />;
+}

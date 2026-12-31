@@ -1,14 +1,30 @@
 import type { Page } from '@playwright/test';
 import { dbPut, ev, expect, openDevice, seedTeams, staffSignIn, test } from './helpers';
 
-const NICKNAMES = ['Gate of Heaven Crew', 'Lions of Judah', 'The Mustard Seeds', 'Wonderful Shepherds', 'Ark'];
+const NICKNAMES = ['Gate of Heaven Crew', 'Lions of Judah', 'The Mustard Seeds', 'WWWWWWWWWW WWWWWWW 1', 'Ark', 'WWWWWWWWWWWWWWWWWWWW', 'Test Guest ABC'];
 
 /** Names that are cut off, sideways or at the bottom. */
 const cutNames = (page: Page, selector: string) =>
   page.locator(selector).evaluateAll((els) =>
     els
-      .filter((el) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 3)
+      .filter((el) => el.scrollWidth > el.clientWidth + 1 || (getComputedStyle(el).overflowY !== 'visible' && el.scrollHeight > el.clientHeight + 1))
       .map((el) => el.textContent),
+  );
+/** Names that stick out of their row, or over the text next to them. */
+const outside = (page: Page, name: string, row: string) =>
+  page.locator(name).evaluateAll((els, selector) =>
+    els
+      .filter((el) => {
+        const n = el.getBoundingClientRect();
+        const r = el.closest(selector)!.getBoundingClientRect();
+        return n.top < r.top - 1 || n.bottom > r.bottom + 1 || n.right > r.right + 1;
+      })
+      .map((el) => el.textContent), row);
+/** Font sizes before #350: a usual nickname is never smaller than it was. */
+const smallerThan = (page: Page, selector: string, px: number) =>
+  page.locator(selector).evaluateAll(
+    (els, min) => els.filter((el) => !/^W+/.test(el.textContent ?? '') && parseFloat(getComputedStyle(el).fontSize) < min).map((el) => el.textContent + ' ' + getComputedStyle(el).fontSize),
+    px,
   );
 const fontSize = (page: Page, selector: string) =>
   page.locator(selector).first().evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
@@ -25,7 +41,7 @@ for (const [width, height] of [
       ev(eventId, 'guests'),
       Object.fromEntries(
         teams.flatMap((t) =>
-          [1, 2, 3, 4, 5].map((n) => [t.id + '-' + n, { fullName: 'Bethelhem Tadesse' + ' ' + n, teamId: t.id, isLeader: n === 1, checkedInAt: n }]),
+          [1, 2, 3, 4, 5].map((n) => [t.id + '-' + n, { fullName: 'Test Guest Longname ' + n, teamId: t.id, isLeader: n === 1, checkedInAt: n }]),
         ),
       ),
     );
@@ -42,6 +58,9 @@ for (const [width, height] of [
     await page.evaluate(() => document.fonts.ready);
     await shot('board');
     expect(await cutNames(page, '.board-place-name, .board-team-name, .board-page .team-label')).toEqual([]);
+    expect(await outside(page, '.board-team-name', '.board-row')).toEqual([]);
+    expect(await smallerThan(page, '.board-place-name .team-label', height * 0.025)).toEqual([]);
+    expect(await smallerThan(page, '.board-team-name .team-label', Math.min(height * 0.026, width * 0.0132))).toEqual([]);
     expect(await fontSize(page, '.board-team')).toBeGreaterThanOrEqual(height * 0.03);
 
     // The leaderboard beside a game.
@@ -50,6 +69,8 @@ for (const [width, height] of [
     await page.waitForTimeout(600);
     await shot('side');
     expect(await cutNames(page, '.side-board-team, .side-board-team-nick, .side-board-team-base')).toEqual([]);
+    expect(await outside(page, '.side-board-team', '.side-board-row')).toEqual([]);
+    expect(await smallerThan(page, '.side-board-team-nick', Math.min(30, height * 0.0284))).toEqual([]);
     expect(await fontSize(page, '.side-board-team')).toBeGreaterThanOrEqual(height * 0.036);
 
     // The winners, with their members.

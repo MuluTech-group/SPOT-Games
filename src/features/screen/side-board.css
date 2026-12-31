@@ -289,26 +289,19 @@
   white-space: nowrap;
 }
 
-/* A name of one line. */
+/* A nickname. FitName sets the font size, so that the whole name fits on one or two lines. */
 .side-board .side-board-team-nick {
-  flex: 0 1 auto;
+  display: block;
+  flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: pre;
+  white-space: normal;
+  line-height: 1.05;
 }
 
-/* A long nickname: two smaller lines instead of "...". */
-.side-board .side-board-team-nick.is-long {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  font-size: max(20px, 0.72em);
-  line-height: 1.1;
-  padding-bottom: 0.08em;
+/* The letters may reach a little over their line, so they are not clipped there. */
+.side-board .side-board-team.board-team:has(.side-board-team-nick) {
+  align-items: center;
+  overflow: visible;
 }
 
 /* While the "+points" badge shows there is less room for the name. */

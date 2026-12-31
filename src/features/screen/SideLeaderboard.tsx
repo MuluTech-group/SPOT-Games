@@ -29,6 +29,7 @@ import {
   pageSlice,
 } from './sideBoardData';
 import { teamLabelParts } from '../../lib/domain/nickname';
+import { FitName } from '../../components/FitName';
 import { Icon } from '../../components/Icon';
 import { TeamColorSquare } from '../board/TeamColorSquare';
 import { useNicknames } from '../../components/useNicknames';
@@ -293,13 +294,10 @@ export function SideLeaderboard({ db, eventId, timerStatus, timerEndsAt, game = 
   );
 }
 
-/** A nickname with more characters than this gets two smaller lines. */
-const LONG_NICKNAME = 9;
-
 /**
  * Team name in the side leaderboard (#148, #154, #200). Guests see only the nickname when the
  * team has one, otherwise the short name "Red-1". The short name is in its own span that never
- * shrinks. A long nickname is smaller and may use two lines (#350).
+ * shrinks. A nickname is as large as it fits on one or two lines (#350).
  */
 function SideTeamName({
   name,
@@ -322,7 +320,7 @@ function SideTeamName({
   }
   return (
     <span className="board-team side-board-team">
-      <span className={'side-board-team-nick' + (parts.base.length > LONG_NICKNAME ? ' is-long' : '')}>{parts.base}</span>
+      <FitName text={parts.base} className="side-board-team-nick" row=".side-board-row" />
     </span>
   );
 }

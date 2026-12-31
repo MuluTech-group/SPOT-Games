@@ -462,7 +462,7 @@ Use made-up questions, answers and team names only.
     - Expected: The game takes about 72% of the width on the left and the side leaderboard takes about 28% on the right. Nothing is cut off, covered or scrolling; the corner logo, timer and offline badge stay clear; side leaderboard text is at least 20px tall at 1280x720. The leaderboard, Welcome, Blank and winners views stay full width, and `?view=screen` pages stay full width without the side panel.
     - Result: PASS / FAIL
 83. Check the side leaderboard with 6, 10, 11 and 30 teams.
-    - Expected: Teams are sorted by points with ties sharing a rank, matching `/board`. Up to 10 teams fit in one column with no page indicator. With 11 or 30 teams, pages of up to 10 rotate every 8 seconds with "1 of 2" or "1 of 3" at the bottom, without scrolling or shrinking text.
+    - Expected: Teams are sorted by points with ties sharing a rank, matching `/board`. Up to 10 teams fit in one column with no page indicator. With 11 or 30 teams, pages of up to 10 rotate every 8 seconds with "1 of 2" or "1 of 3" at the bottom, without scrolling. A long nickname uses two lines and gets smaller only as far as needed to stay fully readable.
     - Expected: The side table has three columns: team (with its team color square and outline beside the name), this game (header "Emoji", "Feud" or "Verse", matching the game on screen) and Total, with a thin rank in front. All text in the side table is at least 20px tall at 1280x720.
     - Result: PASS / FAIL
 84. Watch the side leaderboard during the last 10 seconds of an open Emoji or Family Feud countdown timer when there are more than 10 teams.

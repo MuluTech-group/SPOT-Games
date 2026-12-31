@@ -88,7 +88,7 @@
 .board-place-card {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 0.2vh;
   width: clamp(9rem, 15.5vw, 19rem);
   min-width: 0;
@@ -485,16 +485,11 @@
   white-space: normal;
 }
 
+/* FitName sets the font size, so that the whole name fits on one or two lines. */
 .board-place-name .team-label,
 .board-team-name .team-label {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  display: block;
   max-width: 100%;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  font-size: 0.82em;
   /* Room for the font's full height, so the layout check does not see the name cut vertically. */
   line-height: 1.27;
 }

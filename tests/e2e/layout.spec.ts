@@ -397,9 +397,7 @@ async function projectorProblems(page: Page, width: number, height: number) {
             }
             break;
           }
-          // #350: a long nickname uses two lines there, and only one of 20 wide letters ends with "...".
-          const widestNickname = el.matches('.side-board-team-nick.is-long') && (el.textContent ?? '').startsWith('WWWW');
-          if (clipsY && node.scrollHeight > node.clientHeight + 1 && node === el && !widestNickname) {
+          if (clipsY && node.scrollHeight > node.clientHeight + 1 && node === el) {
             out.push('text cut off vertically: ' + label(el));
             break;
           }
